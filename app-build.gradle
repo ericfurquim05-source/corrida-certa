@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'br.com.corridacerta'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'br.com.corridacerta'
+        minSdk 26          // Android 8.0+
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        // Chave fixa: assim cada APK novo instala por cima do anterior sem perder o histórico.
+        fixa {
+            storeFile file('corrida-certa.jks')
+            storePassword 'corridacerta'
+            keyAlias 'corridacerta'
+            keyPassword 'corridacerta'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.fixa
+        }
+        debug {
+            signingConfig signingConfigs.fixa
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
