@@ -90,6 +90,18 @@ public final class Insights {
         return m;
     }
 
+    /** Por categoria (UberX, Comfort, 99Pop...), com o nome da plataforma quando não há categoria. */
+    public static Map<String, Bucket> byCategory(List<Offer> list, Analyzer.Rules r) {
+        Map<String, Bucket> m = new LinkedHashMap<>();
+        for (Offer o : list) {
+            String k = o.category != null ? o.category : o.platformLabel() + " (sem categoria)";
+            Bucket b = m.get(k);
+            if (b == null) { b = new Bucket(); m.put(k, b); }
+            b.add(o, Analyzer.analyze(o, r));
+        }
+        return m;
+    }
+
     /**
      * Melhores faixas de 2 horas pelo R$/km médio das ofertas recebidas.
      * Só considera faixas com pelo menos minOffers ofertas, para não se enganar com uma corrida isolada.

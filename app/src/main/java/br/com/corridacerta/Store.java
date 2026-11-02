@@ -34,7 +34,22 @@ public final class Store {
 
     // ---------------- Ajustes ----------------
 
+    /** Versão 2: carro alugado automático no Comfort (R$ 899/semana, gasolina, meta de 80 corridas). */
+    private static void migrate(Context c) {
+        SharedPreferences p = prefs(c);
+        if (p.getInt("rulesVersion", 1) >= 2) return;
+        Analyzer.Rules d = new Analyzer.Rules();
+        p.edit().putFloat("kmGreen", (float) d.kmGreen).putFloat("kmYellow", (float) d.kmYellow)
+                .putFloat("hourGreen", (float) d.hourGreen).putFloat("hourYellow", (float) d.hourYellow)
+                .putFloat("costPerKm", (float) d.costPerKm)
+                .putFloat("fuelPrice", 6.49f).putFloat("kmPerL", 10f)
+                .putFloat("rentWeek", 899f).putFloat("kmWeek", 2500f).putFloat("otherPerKm", 0f)
+                .putInt("weeklyGoal", 80)
+                .putInt("rulesVersion", 2).apply();
+    }
+
     public static Analyzer.Rules rules(Context c) {
+        migrate(c);
         SharedPreferences p = prefs(c);
         Analyzer.Rules r = new Analyzer.Rules();
         r.kmGreen = d(p, "kmGreen", r.kmGreen);

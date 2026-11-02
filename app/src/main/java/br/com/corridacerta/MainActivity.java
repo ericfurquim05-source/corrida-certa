@@ -202,6 +202,43 @@ public class MainActivity extends Activity {
             q.addView(leg);
         }
 
+        // Meta da semana (Uber)
+        int goal = Store.prefs(this).getInt("weeklyGoal", 80);
+        if (goal > 0) {
+            Calendar mon = Calendar.getInstance();
+            mon.setFirstDayOfWeek(Calendar.MONDAY);
+            mon.set(Calendar.HOUR_OF_DAY, 0);
+            mon.set(Calendar.MINUTE, 0);
+            mon.set(Calendar.SECOND, 0);
+            mon.set(Calendar.MILLISECOND, 0);
+            while (mon.get(Calendar.DAY_OF_WEEK) != Calendar.MONDAY) mon.add(Calendar.DAY_OF_MONTH, -1);
+            int done = 0;
+            for (Offer o : all) if (o.accepted && Offer.UBER.equals(o.platform) && o.id >= mon.getTimeInMillis()) done++;
+            int daysLeft = 8 - ((Calendar.getInstance().get(Calendar.DAY_OF_WEEK) + 5) % 7 + 1);
+            LinearLayout gc = card(col);
+            LinearLayout gh = new LinearLayout(this);
+            gh.setGravity(Gravity.CENTER_VERTICAL);
+            gh.addView(tv("Meta da semana · Uber", 15, TEXT, medium), weight());
+            gh.addView(tv(done + " / " + goal, 15, done >= goal ? GREEN : TEXT, heavy));
+            gc.addView(gh);
+            space(gc, 10);
+            LinearLayout track = new LinearLayout(this);
+            track.setBackground(rounded(SURF2, 6));
+            float frac = Math.min(1f, (float) done / goal);
+            if (frac > 0) {
+                View fill = new View(this);
+                fill.setBackground(rounded(done >= goal ? GREEN : YELLOW, 6));
+                track.addView(fill, new LinearLayout.LayoutParams(0, -1, frac));
+            }
+            track.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 1f - frac));
+            gc.addView(track, new LinearLayout.LayoutParams(-1, dp(12)));
+            space(gc, 8);
+            int missing = Math.max(0, goal - done);
+            gc.addView(tv(missing == 0 ? "Meta batida! Desconto garantido nesta semana."
+                    : "Faltam " + missing + " corridas · uns " + (int) Math.ceil(missing / (double) daysLeft) + " por dia até domingo",
+                    12, MUTED, null));
+        }
+
         // Horário
         List<Offer> month = filter(all, 2, "all", 0);
         Insights.Bucket[] hours = Insights.byHour(month, rules);
@@ -447,6 +484,26 @@ public class MainActivity extends Activity {
             dc.addView(r);
         }
 
+        // Categorias (UberX × Comfort…)
+        Map<String, Insights.Bucket> cats = Insights.byCategory(list, rules);
+        if (!cats.isEmpty()) {
+            LinearLayout cc = card(col);
+            cc.addView(cardTitle("Por categoria"));
+            cc.addView(tv("Quanto cada tipo de corrida paga de verdade (ex.: UberX × Comfort)", 12, DIM, null));
+            space(cc, 6);
+            for (Map.Entry<String, Insights.Bucket> en : cats.entrySet()) {
+                Insights.Bucket b = en.getValue();
+                LinearLayout r = new LinearLayout(this);
+                r.setGravity(Gravity.CENTER_VERTICAL);
+                r.setPadding(0, dp(8), 0, dp(8));
+                r.addView(tv(en.getKey(), 14, TEXT, medium), new LinearLayout.LayoutParams(0, -2, 1.4f));
+                r.addView(kpiSmall("R$ " + Analyzer.dec(b.rsKm(), 2), "por km", levelColor(b.rsKm(), rules.kmGreen, rules.kmYellow)), weight());
+                r.addView(kpiSmall("R$ " + Analyzer.dec(b.rsHour(), 0), "por hora", levelColor(b.rsHour(), rules.hourGreen, rules.hourYellow)), weight());
+                r.addView(kpiSmall(String.valueOf(b.n), "ofertas", MUTED), weight());
+                cc.addView(r);
+            }
+        }
+
         // Plataformas
         if ("all".equals(platFilter)) {
             Map<String, Insights.Bucket> pm = Insights.byPlatform(list, rules);
@@ -680,22 +737,29 @@ public class MainActivity extends Activity {
 
         LinearLayout c = card(col);
         c.addView(cardTitle("Custo do carro"));
-        c.addView(tv("Usado para calcular o lucro real de cada corrida (desconta também os km da busca).", 12, DIM, null));
-        field(c, "Custo por km (R$)", "costPerKm", r.costPerKm, null);
-        field(c, "Combustível (R$/litro)", "fuelPrice", p.getFloat("fuelPrice", 6.19f), null);
-        field(c, "Consumo (km/litro)", "kmPerL", p.getFloat("kmPerL", 11f), null);
-        field(c, "Outros custos por km (R$)", "otherPerKm", p.getFloat("otherPerKm", 0f), "Manutenção, pneus, parcela ou aluguel");
+        c.addView(tv("Usado no lucro de cada corrida (desconta também os km da busca).", 12, DIM, null));
+        field(c, "Custo por km (R$)", "costPerKm", r.costPerKm, "Gasolina + aluguel divididos pelos km rodados");
+        field(c, "Combustível (R$/litro)", "fuelPrice", p.getFloat("fuelPrice", 6.49f), "Etanol compensa se custar até 70% da gasolina");
+        field(c, "Consumo (km/litro)", "kmPerL", p.getFloat("kmPerL", 10f), null);
+        field(c, "Aluguel por semana (R$)", "rentWeek", p.getFloat("rentWeek", 899f), "Com o desconto da meta, se você costuma bater");
+        field(c, "Km rodados por semana", "kmWeek", p.getFloat("kmWeek", 2500f), "Uns 25 km por hora online");
+        field(c, "Outros custos por km (R$)", "otherPerKm", p.getFloat("otherPerKm", 0f), "Lavagem, pneus, etc. 0 se a locadora cobre");
         TextView calc = secondaryButton("Calcular custo por km");
         calc.setOnClickListener(v -> {
-            double fuel = val("fuelPrice"), kml = val("kmPerL"), other = val("otherPerKm");
+            double fuel = val("fuelPrice"), kml = val("kmPerL"), rent = val("rentWeek"), kmw = val("kmWeek"), other = val("otherPerKm");
             if (kml <= 0) { toast("Informe o consumo em km/litro."); return; }
-            double cost = fuel / kml + other;
+            double cost = fuel / kml + (kmw > 0 ? rent / kmw : 0) + other;
             fields.get("costPerKm").setText(Analyzer.dec(cost, 2));
             toast("R$ " + Analyzer.dec(cost, 2) + " por km. Toque em Salvar.");
         });
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, dp(46));
         clp.topMargin = dp(12);
         c.addView(calc, clp);
+
+        LinearLayout gl = card(col);
+        gl.addView(cardTitle("Meta da semana"));
+        gl.addView(tv("Corridas Uber aceitas de segunda a domingo (ex.: desconto da Zarp com 80 corridas).", 12, DIM, null));
+        field(gl, "Meta de corridas Uber por semana", "weeklyGoal", p.getInt("weeklyGoal", 80), "0 desliga");
 
         LinearLayout a = card(col);
         a.addView(cardTitle("Apps e avisos"));
@@ -758,6 +822,9 @@ public class MainActivity extends Activity {
         e.putFloat("fuelPrice", (float) val("fuelPrice"))
                 .putFloat("kmPerL", (float) val("kmPerL"))
                 .putFloat("otherPerKm", (float) val("otherPerKm"))
+                .putFloat("rentWeek", (float) val("rentWeek"))
+                .putFloat("kmWeek", (float) val("kmWeek"))
+                .putInt("weeklyGoal", (int) Math.round(val("weeklyGoal")))
                 .putInt("autoHideSec", (int) Math.round(val("autoHideSec")))
                 .putBoolean("voice", checks.get("voice").isChecked())
                 .putBoolean("bubble", checks.get("bubble").isChecked())

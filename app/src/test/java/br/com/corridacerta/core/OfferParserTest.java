@@ -32,7 +32,7 @@ public class OfferParserTest {
         assertEquals(1850, o.ratingCount);
         assertEquals("UberX", o.category);
         assertEquals(2, o.addresses.size());
-        assertEquals(Analyzer.YELLOW, a.verdict);
+        assertEquals(Analyzer.RED, a.verdict); // 1,48/km fica abaixo do amarelo de 1,50 (carro alugado)
     }
 
     @Test
