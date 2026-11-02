@@ -110,6 +110,75 @@ public final class Overlay {
         }
     }
 
+    // ---------- Bolinha indicadora: mostra que o copiloto está vigiando ----------
+    private TextView bubble;
+    private WindowManager.LayoutParams blp;
+    private boolean bubbleAdded;
+
+    @SuppressLint("ClickableViewAccessibility")
+    public void showBubble() {
+        if (bubbleAdded) return;
+        if (bubble == null) {
+            bubble = new TextView(ctx);
+            bubble.setText("R$");
+            bubble.setTextSize(12);
+            bubble.setTextColor(GREEN);
+            bubble.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            bubble.setGravity(Gravity.CENTER);
+            GradientDrawable g = new GradientDrawable();
+            g.setShape(GradientDrawable.OVAL);
+            g.setColor(0xE6111214);
+            g.setStroke(dp(2), GREEN);
+            bubble.setBackground(g);
+            blp = new WindowManager.LayoutParams(dp(40), dp(40),
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                    PixelFormat.TRANSLUCENT);
+            blp.gravity = Gravity.TOP | Gravity.END;
+            blp.x = dp(10);
+            blp.y = Store.prefs(ctx).getInt("bubbleY", dp(260));
+            bubble.setOnTouchListener(new View.OnTouchListener() {
+                float downY;
+                int startY;
+
+                @Override
+                public boolean onTouch(View v, MotionEvent e) {
+                    if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                        downY = e.getRawY();
+                        startY = blp.y;
+                        return true;
+                    }
+                    if (e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                        blp.y = Math.max(0, startY + (int) (e.getRawY() - downY));
+                        try { wm.updateViewLayout(bubble, blp); } catch (Exception ignored) { }
+                        return true;
+                    }
+                    if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+                        Store.prefs(ctx).edit().putInt("bubbleY", blp.y).apply();
+                        return true;
+                    }
+                    return false;
+                }
+            });
+        }
+        try {
+            wm.addView(bubble, blp);
+            bubbleAdded = true;
+        } catch (Exception ignored) {
+        }
+    }
+
+    public boolean isBubbleShowing() {
+        return bubbleAdded;
+    }
+
+    public void hideBubble() {
+        if (bubble != null && bubbleAdded) {
+            bubbleAdded = false;
+            try { wm.removeView(bubble); } catch (Exception ignored) { }
+        }
+    }
+
     private LinearLayout metric(String label, String value, int level) {
         LinearLayout cell = new LinearLayout(ctx);
         cell.setOrientation(LinearLayout.HORIZONTAL);

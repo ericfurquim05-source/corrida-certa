@@ -65,7 +65,7 @@ public final class Analyzer {
         return res;
     }
 
-    static int level(double value, double green, double yellow) {
+    public static int level(double value, double green, double yellow) {
         if (Double.isNaN(value)) return UNKNOWN;
         if (value >= green) return GREEN;
         if (value >= yellow) return YELLOW;

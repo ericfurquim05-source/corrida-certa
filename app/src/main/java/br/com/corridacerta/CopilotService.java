@@ -96,7 +96,7 @@ public class CopilotService extends AccessibilityService {
             }
         }
 
-        if (platform != null || (overlay != null && overlay.isShowing())) {
+        if (platform != null || (overlay != null && (overlay.isShowing() || overlay.isBubbleShowing()))) {
             handler.removeCallbacks(scanRunnable);
             handler.postDelayed(scanRunnable, SCAN_DEBOUNCE_MS);
         }
@@ -131,6 +131,10 @@ public class CopilotService extends AccessibilityService {
                 }
             }
         }
+
+        // bolinha indicadora: aparece enquanto o app de corrida está na tela
+        if (!byPlatform.isEmpty() && Store.prefs(this).getBoolean("bubble", true)) overlay.showBubble();
+        else overlay.hideBubble();
 
         Offer found = null;
         for (Map.Entry<String, List<String>> en : byPlatform.entrySet()) {
@@ -217,7 +221,7 @@ public class CopilotService extends AccessibilityService {
 
     @Override
     public void onDestroy() {
-        if (overlay != null) overlay.hide();
+        if (overlay != null) { overlay.hide(); overlay.hideBubble(); }
         if (tts != null) tts.shutdown();
         handler.removeCallbacksAndMessages(null);
         instance = null;
