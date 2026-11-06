@@ -33,7 +33,10 @@ public class CopilotService extends AccessibilityService {
     public static final LinkedHashSet<String> recentPackages = new LinkedHashSet<>();
     public static String lastCapture = "";
 
-    private static final long SCAN_DEBOUNCE_MS = 250;
+    /** Intervalo mínimo entre leituras. Não é "debounce": a leitura acontece mesmo com a tela mudando sem parar (contador da oferta). */
+    private static final long SCAN_INTERVAL_MS = 300;
+    /** Enquanto o app de corrida está aberto, lê a tela também por tempo, mesmo sem eventos. */
+    private static final long HEARTBEAT_MS = 1500;
     private static final long HIDE_AFTER_GONE_MS = 1500;
     private static final long ACCEPT_WINDOW_MS = 120_000;
     private static final int MAX_NODES = 1200;
@@ -50,7 +53,33 @@ public class CopilotService extends AccessibilityService {
     private String currentSig = "";
     private long lastSeenOfferAt;
 
-    private final Runnable scanRunnable = this::scan;
+    private boolean scanPending;
+    private long lastScanAt;
+    public static long scans, lastScanTime, offersSeen;
+    private final Runnable scanRunnable = () -> {
+        scanPending = false;
+        lastScanAt = android.os.SystemClock.uptimeMillis();
+        try {
+            scan();
+        } catch (Exception ignored) {
+        }
+    };
+    private final Runnable heartbeat = new Runnable() {
+        @Override
+        public void run() {
+            if (overlay != null && overlay.isBubbleShowing()) {
+                requestScan();
+                handler.postDelayed(this, HEARTBEAT_MS);
+            }
+        }
+    };
+
+    private void requestScan() {
+        if (scanPending) return; // já tem uma leitura agendada: não adia
+        scanPending = true;
+        long wait = Math.max(0, SCAN_INTERVAL_MS - (android.os.SystemClock.uptimeMillis() - lastScanAt));
+        handler.postDelayed(scanRunnable, wait);
+    }
     private final Runnable staleCheck = new Runnable() {
         @Override
         public void run() {
@@ -97,8 +126,7 @@ public class CopilotService extends AccessibilityService {
         }
 
         if (platform != null || (overlay != null && (overlay.isShowing() || overlay.isBubbleShowing()))) {
-            handler.removeCallbacks(scanRunnable);
-            handler.postDelayed(scanRunnable, SCAN_DEBOUNCE_MS);
+            requestScan();
         }
     }
 
@@ -133,13 +161,23 @@ public class CopilotService extends AccessibilityService {
         }
 
         // bolinha indicadora: aparece enquanto o app de corrida está na tela
-        if (!byPlatform.isEmpty() && Store.prefs(this).getBoolean("bubble", true)) overlay.showBubble();
-        else overlay.hideBubble();
+        scans++;
+        lastScanTime = System.currentTimeMillis();
+        if (!byPlatform.isEmpty() && Store.prefs(this).getBoolean("bubble", true)) {
+            boolean wasShowing = overlay.isBubbleShowing();
+            overlay.showBubble();
+            if (!wasShowing) {
+                handler.removeCallbacks(heartbeat);
+                handler.postDelayed(heartbeat, HEARTBEAT_MS);
+            }
+        } else {
+            overlay.hideBubble();
+        }
 
         Offer found = null;
         for (Map.Entry<String, List<String>> en : byPlatform.entrySet()) {
             List<String> texts = en.getValue();
-            if (Store.prefs(this).getBoolean("diag", false) && !texts.isEmpty()) {
+            if (!texts.isEmpty()) {
                 String joined = String.join("\n", texts);
                 if (joined.contains("R$")) lastCapture = "[" + en.getKey() + "]\n" + joined;
             }
@@ -158,6 +196,7 @@ public class CopilotService extends AccessibilityService {
             Analyzer.Result a = Analyzer.analyze(found, Store.rules(this));
             String sig = found.signature();
             if (!sig.equals(currentSig)) {
+                offersSeen++;
                 currentSig = sig;
                 found.id = now;
                 current = found;

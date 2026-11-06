@@ -109,6 +109,20 @@ public class OfferParserTest {
     }
 
     @Test
+    public void palavrasEntreTempoEDistancia() {
+        Offer o = p(Offer.UBER, "UberX", "R$ 21,90", "4,93 ★", "6 min de distância (2,4 km)", "Viagem de 15 min (7,3 km)", "Aceitar");
+        assertNotNull(o);
+        assertEquals(2.4, o.pickupKm, 1e-9);
+        assertEquals(6, o.pickupMin, 1e-9);
+        assertEquals(7.3, o.tripKm, 1e-9);
+        assertEquals(15, o.tripMin, 1e-9);
+        Offer n = p(Offer.P99, "99Pop", "R$ 14,20", "Embarque a 4 min (1,3 km)", "Corrida de 12 min · 5,6 km", "Aceitar");
+        assertNotNull(n);
+        assertEquals(1.3, n.pickupKm, 1e-9);
+        assertEquals(5.6, n.tripKm, 1e-9);
+    }
+
+    @Test
     public void telaDeGanhosNaoEOferta() {
         assertNull(p(Offer.UBER, "Ganhos", "R$ 1.864,38", "Hoje", "12 viagens"));
     }

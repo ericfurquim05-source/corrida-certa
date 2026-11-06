@@ -840,7 +840,11 @@ public class MainActivity extends Activity {
 
     private void showDiagnostics() {
         StringBuilder sb = new StringBuilder();
-        sb.append("Serviço: ").append(CopilotService.instance != null ? "rodando" : "parado").append("\n\n");
+        sb.append("Serviço: ").append(CopilotService.instance != null ? "rodando" : "parado — ative em Acessibilidade").append("\n");
+        sb.append("Leituras de tela: ").append(CopilotService.scans).append("  ·  ofertas reconhecidas: ").append(CopilotService.offersSeen).append("\n");
+        if (CopilotService.lastScanTime > 0) sb.append("Última leitura: há ")
+                .append((System.currentTimeMillis() - CopilotService.lastScanTime) / 1000).append(" s\n");
+        sb.append("\n");
         sb.append("Apps vistos recentemente:\n");
         synchronized (CopilotService.recentPackages) {
             for (String s : CopilotService.recentPackages) {
@@ -850,7 +854,7 @@ public class MainActivity extends Activity {
         }
         sb.append("\nÚltimo texto lido com R$:\n");
         String cap = CopilotService.lastCapture;
-        sb.append(cap.isEmpty() ? "(nada ainda — ligue o modo diagnóstico)" : cap);
+        sb.append(cap.isEmpty() ? "(nada ainda — abra o Uber ou a 99 e espere uma oferta)" : cap);
         if (!cap.isEmpty()) {
             int idx = cap.indexOf('\n');
             String pl = cap.substring(1, Math.max(1, cap.indexOf(']')));

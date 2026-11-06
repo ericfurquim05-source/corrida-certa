@@ -30,7 +30,8 @@ public final class OfferParser {
     // ---------- Padrões ----------
     private static final String DUR = "(?:(\\d{1,2})\\s*h(?:oras?|rs?)?\\s*)?(\\d{1,3})\\s*min(?:utos?|s)?\\.?";
     private static final String DIST = "(\\d{1,3}(?:[.,]\\d{1,2})?)\\s*(km|m)\\b";
-    private static final String SEP = "\\s*[·•|\\-–—,]?\\s*";
+    // separador entre tempo e distância: símbolos ou poucas palavras ("de distância", "de viagem"), nunca outro número
+    private static final String SEP = "[^\\d]{0,25}?";
 
     // "6 min (2,4 km)"  |  "57 minutos (41,0 km)"  |  "3 min · 1,2 km"
     private static final Pattern DUR_THEN_DIST = Pattern.compile(DUR + SEP + "\\(?\\s*" + DIST + "\\s*\\)?", Pattern.CASE_INSENSITIVE);
