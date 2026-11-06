@@ -259,6 +259,70 @@ public class CopilotService extends AccessibilityService {
         if (viaOcr) secs = (int) Math.min(secs > 0 ? secs : 999, OCR_CARD_MS / 1000);
         handler.removeCallbacks(autoHide);
         if (secs > 0) handler.postDelayed(autoHide, secs * 1000L);
+        maybeAutoAccept(found, a, viaOcr);
+    }
+
+    // ---------------- Aceite automático (opcional, desligado por padrão) ----------------
+    public static long autoAccepted;
+    public static String lastAutoAccept = "";
+    private static final Pattern ACCEPT_BUTTON = Pattern.compile("(?i)^\\s*(aceitar|aceitar corrida|aceite|toque para aceitar)\\s*$");
+
+    /**
+     * Aceita sozinho só se: o motorista ligou a opção, a plataforma é a 99, a oferta foi lida pelo texto,
+     * o cartão está VERDE (passou valor mínimo, busca, nota) e o R$/km é igual ou maior que o limite.
+     */
+    private void maybeAutoAccept(Offer o, Analyzer.Result a, boolean viaOcr) {
+        android.content.SharedPreferences p = Store.prefs(this);
+        if (!p.getBoolean("autoAccept", false) || viaOcr) return;
+        if (!Offer.P99.equals(o.platform)) return;
+        double min = p.getFloat("autoAcceptKm", 1.70f);
+        if (a.verdict != Analyzer.GREEN || Double.isNaN(a.rsKm) || a.rsKm < min) return;
+        final String sig = o.signature();
+        long delay = 700 + (long) (Math.random() * 700); // dá tempo de ver o cartão
+        handler.postDelayed(() -> {
+            if (current == null || !sig.equals(current.signature())) return;
+            if (System.currentTimeMillis() - lastSeenOfferAt > 1500) return; // oferta já sumiu
+            if (clickAccept(o.platform)) {
+                autoAccepted++;
+                lastAutoAccept = new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date())
+                        + "  R$ " + Analyzer.money(o.price) + "  R$ " + Analyzer.dec(a.rsKm, 2) + "/km";
+                markAccepted();
+            }
+        }, delay);
+    }
+
+    private boolean clickAccept(String platform) {
+        List<AccessibilityWindowInfo> windows;
+        try {
+            windows = getWindows();
+        } catch (Exception e) {
+            return false;
+        }
+        for (AccessibilityWindowInfo w : windows) {
+            AccessibilityNodeInfo root = w.getRoot();
+            if (root == null || !platform.equals(Store.platformFor(this, root.getPackageName()))) continue;
+            List<AccessibilityNodeInfo> nodes = root.findAccessibilityNodeInfosByText("Aceit");
+            if (nodes == null) continue;
+            for (AccessibilityNodeInfo n : nodes) {
+                CharSequence t = n.getText() != null ? n.getText() : n.getContentDescription();
+                if (t == null || !ACCEPT_BUTTON.matcher(t).matches() || !n.isVisibleToUser()) continue;
+                AccessibilityNodeInfo c = n;
+                for (int i = 0; i < 5 && c != null && !c.isClickable(); i++) c = c.getParent();
+                if (c != null && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+                // botão que não aceita clique "lógico": toca no centro dele
+                android.graphics.Rect r = new android.graphics.Rect();
+                n.getBoundsInScreen(r);
+                if (!r.isEmpty()) {
+                    android.graphics.Path path = new android.graphics.Path();
+                    path.moveTo(r.exactCenterX(), r.exactCenterY());
+                    android.accessibilityservice.GestureDescription g = new android.accessibilityservice.GestureDescription.Builder()
+                            .addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 60))
+                            .build();
+                    return dispatchGesture(g, null, null);
+                }
+            }
+        }
+        return false;
     }
 
     private void noOffer(boolean driverVisible) {

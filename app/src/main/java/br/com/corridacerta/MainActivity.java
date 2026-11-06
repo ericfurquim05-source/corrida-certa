@@ -798,6 +798,24 @@ public class MainActivity extends Activity {
         check(a, "Falar o resultado em voz alta", "voice", p.getBoolean("voice", false));
         field(a, "Fechar o cartão depois de (segundos)", "autoHideSec", p.getInt("autoHideSec", 30), "0 = só quando a oferta sumir");
 
+        LinearLayout aa = card(col);
+        aa.addView(cardTitle("Aceite automático (99)"));
+        aa.addView(tv("Aceita sozinho as corridas da 99 com cartão VERDE e R$/km igual ou acima do limite. "
+                + "Atenção: os termos da 99 e do Uber proíbem aceite automático e podem bloquear a conta. Use por sua conta e risco.", 12, YELLOW, null));
+        check(aa, "Aceitar automaticamente na 99", "autoAccept", p.getBoolean("autoAccept", false));
+        CheckBox autoBox = checks.get("autoAccept");
+        autoBox.setOnCheckedChangeListener((btn, on) -> {
+            if (!on) return;
+            new AlertDialog.Builder(this)
+                    .setTitle("Ligar aceite automático?")
+                    .setMessage("A 99 pode bloquear contas que usam aceite automático. O app só aceita corridas VERDES da 99 "
+                            + "acima do R$/km que você definir. Deseja ligar mesmo assim?")
+                    .setPositiveButton("Ligar", null)
+                    .setNegativeButton("Cancelar", (d, w) -> btn.setChecked(false))
+                    .show();
+        });
+        field(aa, "Aceitar sozinho a partir de (R$/km)", "autoAcceptKm", p.getFloat("autoAcceptKm", 1.70f), "Só corridas verdes acima disso");
+
         LinearLayout adv = card(col);
         adv.addView(cardTitle("Avançado"));
         adv.addView(tv("Se um app de corrida mudar o nome do pacote, corrija aqui.", 12, DIM, null));
@@ -861,7 +879,9 @@ public class MainActivity extends Activity {
                 .putInt("dailyGoal", (int) Math.round(val("dailyGoal")))
                 .putBoolean("bubble", checks.get("bubble").isChecked())
                 .putBoolean("diag", checks.get("diag").isChecked())
-                .putBoolean("ocr", checks.get("ocr").isChecked());
+                .putBoolean("ocr", checks.get("ocr").isChecked())
+                .putBoolean("autoAccept", checks.get("autoAccept").isChecked())
+                .putFloat("autoAcceptKm", (float) val("autoAcceptKm"));
         for (String pl : new String[]{Offer.UBER, Offer.P99, Offer.INDRIVE}) {
             e.putBoolean("on_" + pl, checks.get("on_" + pl).isChecked());
             String pkg = fields.get("pkg_" + pl).getText().toString().trim();
@@ -885,6 +905,8 @@ public class MainActivity extends Activity {
                 sb.append("• ").append(s).append(pl != null ? "  ← " + pl : "").append('\n');
             }
         }
+        sb.append("Aceites automáticos: ").append(CopilotService.autoAccepted)
+                .append(CopilotService.lastAutoAccept.isEmpty() ? "" : "  (último " + CopilotService.lastAutoAccept + ")").append("\n");
         sb.append("Ofertas pelo texto: ").append(CopilotService.a11yOffers)
                 .append("  ·  pela imagem: ").append(CopilotService.ocrOffers)
                 .append("  ·  leituras de imagem: ").append(CopilotService.ocrRuns).append("\n");

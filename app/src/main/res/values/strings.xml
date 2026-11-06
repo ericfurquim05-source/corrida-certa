@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">Corrida Certa</string>
     <string name="a11y_summary">Lê as ofertas do Uber, 99 e inDrive e mostra se a corrida vale a pena.</string>
-    <string name="a11y_description">O Corrida Certa lê o texto da oferta de corrida que aparece na tela do Uber Driver, 99 Motorista e inDrive (valor, distância, tempo e nota) para calcular R$/km, R$/hora e lucro e mostrar um cartão com semáforo. A leitura acontece só no seu celular e nada é enviado para a internet. O app não clica, não aceita e não recusa corridas.</string>
+    <string name="a11y_description">O Corrida Certa lê o texto da oferta de corrida que aparece na tela do Uber Driver, 99 Motorista e inDrive (valor, distância, tempo e nota) para calcular R$/km, R$/hora e lucro e mostrar um cartão com semáforo. A leitura acontece só no seu celular e nada é enviado para a internet. O app não recusa corridas. Ele só toca em \"Aceitar\" se você ligar o aceite automático da 99 nos Ajustes.</string>
 </resources>
