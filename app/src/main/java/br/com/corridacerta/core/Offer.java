@@ -30,7 +30,8 @@ public final class Offer {
     public double totalMin() { return pickupMin + tripMin; }
 
     public String signature() {
-        return platform + "|" + Math.round(price * 100) + "|" + Math.round(tripKm * 10) + "|" + Math.round(pickupKm * 10);
+        // sem a busca: ela muda enquanto o carro anda, e a mesma oferta não pode contar duas vezes
+        return platform + "|" + Math.round(price * 100) + "|" + Math.round(tripKm * 10);
     }
 
     public String platformLabel() {

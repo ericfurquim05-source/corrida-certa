@@ -25,6 +25,8 @@ public final class Analyzer {
         public boolean overFranchise;
         /** Corrida pequena (abaixo deste valor) só vale se pagar bem por km. */
         public double smallRidePrice = 10.00, smallRideMinKm = 1.80;
+        /** Corrida maior (a partir deste valor) aceita R$/km um pouco menor. */
+        public double bigRidePrice = 12.00, bigRideMinKm = 1.50;
     }
 
     public static final class Result {
@@ -45,7 +47,10 @@ public final class Analyzer {
         res.profit = o.price - r.costPerKm * km;
         res.profitPct = o.price > 0 ? res.profit / o.price : 0;
 
-        res.levelKm = level(res.rsKm, r.kmGreen, r.kmYellow);
+        // corrida maior: o mínimo de R$/km cai (ex.: a partir de R$ 12 aceita R$ 1,50/km)
+        double kmMin = r.kmYellow;
+        if (r.bigRidePrice > 0 && o.price >= r.bigRidePrice && !r.overFranchise) kmMin = Math.min(kmMin, r.bigRideMinKm);
+        res.levelKm = level(res.rsKm, Math.max(r.kmGreen, kmMin), kmMin);
         res.levelHour = level(res.rsHour, r.hourGreen, r.hourYellow);
         res.levelRating = level(o.rating, r.ratingGreen, r.ratingYellow);
 
@@ -70,10 +75,11 @@ public final class Analyzer {
         if (o.newPassenger) { if (r.newPaxIsYellow) v = worst(v, YELLOW); res.reasons.add("Passageiro novo"); }
         if (o.cash) { if (r.cashIsYellow) v = worst(v, YELLOW); res.reasons.add("Pagamento em dinheiro"); }
         if (o.marketPickup) res.reasons.add("Embarque em mercado");
-        if (o.partial) res.reasons.add("Busca não informada");
+        if (o.partial) res.reasons.add("Leitura incompleta (sem a busca): confira");
         if (o.kmCorrected) res.reasons.add("km conferidos pelo R$/km do app");
         if (r.overFranchise) res.reasons.add("Passou da franquia de km");
-        if (r.binary && v == YELLOW) v = GREEN;
+        if (o.partial && v == GREEN) v = YELLOW;          // sem a busca, a conta pode estar errada
+        if (r.binary && v == YELLOW && !o.partial) v = GREEN;
         res.verdict = v;
         return res;
     }

@@ -72,12 +72,49 @@ public final class OfferParser {
         List<String> texts = new java.util.ArrayList<>(rawTexts.size());
         for (String t : rawTexts) texts.add(normalize(t));
         String joined = String.join("\n", texts);
+        boolean hasAccept = ACCEPT.matcher(joined).find();
 
+        // Tela com várias ofertas (ex.: lista "Solicitações" da 99): lê um cartão por vez,
+        // do valor de um até o valor do próximo, para não misturar km de uma com valor de outra.
+        List<int[]> prices = pricePositions(joined);
+        if (prices.size() >= 2) {
+            for (int i = 0; i < prices.size(); i++) {
+                int st = prices.get(i)[0];
+                int a = joined.lastIndexOf('\n', Math.max(0, st - 1));
+                int b = a > 0 ? joined.lastIndexOf('\n', a - 1) : -1;
+                int from = a < 0 ? 0 : b + 1;                    // inclui a linha de cima (categoria)
+                int to = i + 1 < prices.size() ? prices.get(i + 1)[0] : joined.length();
+                Offer o = parseSegment(platform, java.util.Arrays.asList(joined.substring(from, to).split("\n")), hasAccept);
+                if (o != null) return o;
+            }
+            return null;
+        }
+        return parseSegment(platform, texts, hasAccept);
+    }
+
+    /** Posições dos valores "de corrida" (ignora "+R$ 3,00" de bônus e "R$ 1,22/km"). */
+    static List<int[]> pricePositions(String s) {
+        List<int[]> out = new ArrayList<>();
+        Matcher m = PRICE.matcher(s);
+        while (m.find()) {
+            int k = m.start() - 1;
+            while (k >= 0 && s.charAt(k) == ' ') k--;
+            if (k >= 0 && s.charAt(k) == '+') continue;
+            if (s.substring(m.end()).matches("(?s)^\\s*/.*")) continue;
+            Double v = num(m.group(1));
+            if (v == null || v <= 0) continue;
+            out.add(new int[]{m.start(), m.end()});
+        }
+        return out;
+    }
+
+    private static Offer parseSegment(String platform, List<String> texts, boolean hasAccept) {
+        String joined = String.join("\n", texts);
         Double price = findPrice(joined);
-        if (price == null || price <= 0 || price > 5000) return null;
+        // nenhuma corrida custa menos de R$ 4: valor menor é leitura errada (ex.: "R$0,67" de outro campo)
+        if (price == null || price < 4 || price > 5000) return null;
 
         List<double[]> legs = findLegs(joined); // cada item: {min, km}
-        boolean hasAccept = ACCEPT.matcher(joined).find();
         if (legs.isEmpty()) return null;
         if (legs.size() < 2 && !hasAccept) return null;
 

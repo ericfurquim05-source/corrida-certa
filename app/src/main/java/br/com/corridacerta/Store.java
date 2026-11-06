@@ -151,6 +151,8 @@ public final class Store {
         r.binary = p.getBoolean("binary", r.binary);
         r.smallRidePrice = d(p, "smallRidePrice", r.smallRidePrice);
         r.smallRideMinKm = d(p, "smallRideMinKm", r.smallRideMinKm);
+        r.bigRidePrice = d(p, "bigRidePrice", r.bigRidePrice);
+        r.bigRideMinKm = d(p, "bigRideMinKm", r.bigRideMinKm);
         return r;
     }
 
@@ -165,6 +167,7 @@ public final class Store {
                 .putBoolean("cashIsYellow", r.cashIsYellow)
                 .putBoolean("binary", r.binary)
                 .putFloat("smallRidePrice", (float) r.smallRidePrice).putFloat("smallRideMinKm", (float) r.smallRideMinKm)
+                .putFloat("bigRidePrice", (float) r.bigRidePrice).putFloat("bigRideMinKm", (float) r.bigRideMinKm)
                 .apply();
     }
 

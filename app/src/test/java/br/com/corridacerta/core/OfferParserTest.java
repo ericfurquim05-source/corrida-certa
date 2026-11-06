@@ -182,6 +182,45 @@ public class OfferParserTest {
     }
 
     @Test
+    public void faixasPorValor() {
+        Analyzer.Rules r = new Analyzer.Rules();
+        // exportação real 06/11: R$ 20,72 em 13,8 km = 1,50/km → corrida maior, agora verde
+        Offer a = p(Offer.P99, "R$ 20,72", "(8 min 3,3 km)", "(15 min 10,5 km)", "Aceitar");
+        assertEquals(Analyzer.GREEN, Analyzer.analyze(a, r).verdict);
+        // R$ 12,40 em 8,0 km = 1,55/km → verde (a partir de R$ 12)
+        Offer b = p(Offer.P99, "R$ 12,40", "(5 min 1,8 km)", "(9 min 6,2 km)", "Aceitar");
+        assertEquals(Analyzer.GREEN, Analyzer.analyze(b, r).verdict);
+        // R$ 11,35 em 9,2 km = 1,23/km → vermelho
+        Offer c = p(Offer.P99, "R$ 11,35", "(9 min 4,8 km)", "(7 min 4,4 km)", "Aceitar");
+        assertEquals(Analyzer.RED, Analyzer.analyze(c, r).verdict);
+        // R$ 10,90 a 1,55/km → vermelho (entre R$ 10 e 12 vale o mínimo normal de 1,60)
+        Offer d = p(Offer.P99, "R$ 10,90", "(5 min 2,0 km)", "(9 min 5,0 km)", "Aceitar");
+        assertEquals(Analyzer.RED, Analyzer.analyze(d, r).verdict);
+    }
+
+    @Test
+    public void listaComVariasOfertasNaoMistura() {
+        Offer o = p(Offer.P99, "Solicitações (2)", "Negocia", "R$15,19", "R$1,46/km", "(9 min 2,8 km) Rua A, 10", "(19 min 7,6 km) Rua B, 20",
+                "Negocia", "R$8,20", "R$0,61/km", "(13 min 10,4 km) Rua C, 30", "(6 min 3,0 km) Rua D, 40", "Aceitar");
+        assertNotNull(o);
+        assertEquals(15.19, o.price, 1e-9);
+        assertEquals(2.8, o.pickupKm, 1e-9);
+        assertEquals(7.6, o.tripKm, 1e-9);
+    }
+
+    @Test
+    public void valorDeCentavosNaoEOferta() {
+        assertNull(p(Offer.P99, "R$0,67", "(12 min 9,4 km)", "Aceitar"));
+    }
+
+    @Test
+    public void leituraIncompletaNaoFicaVerde() {
+        Offer o = p(Offer.P99, "R$ 8,20", "(6 min 3,0 km)", "Aceitar"); // sem a busca: daria 2,73/km
+        assertTrue(o.partial);
+        assertEquals(Analyzer.YELLOW, Analyzer.analyze(o, new Analyzer.Rules()).verdict);
+    }
+
+    @Test
     public void telaDeGanhosNaoEOferta() {
         assertNull(p(Offer.UBER, "Ganhos", "R$ 1.864,38", "Hoje", "12 viagens"));
     }

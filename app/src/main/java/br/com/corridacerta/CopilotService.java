@@ -66,7 +66,7 @@ public class CopilotService extends AccessibilityService {
     private static final int MAX_NODES = 1200;
 
     private static final Pattern ACCEPT_CLICK = Pattern.compile("(?i)^\\s*(aceitar|selecionar|aceite|confirmar)\\b.*");
-    private static final Pattern IN_TRIP = Pattern.compile("(?i)(iniciar viagem|a caminho do|indo at[eé]|buscando passageiro|cheguei|chegou ao local|aguardando (o )?passageiro|confirmar embarque|embarque do passageiro|iniciar corrida|finalizar (viagem|corrida))");
+    private static final Pattern IN_TRIP = Pattern.compile("(?i)(iniciar viagem|a caminho do|indo at[eé]|indo buscar|buscar (o )?passageiro|buscando passageiro|cheguei|chegou ao local|aguardando (o )?passageiro|confirmar embarque|embarque do passageiro|iniciar corrida|finalizar (viagem|corrida)|cancelar corrida|ligar para (o )?passageiro|passageiro a bordo)");
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Overlay overlay;
@@ -149,9 +149,18 @@ public class CopilotService extends AccessibilityService {
         if (platform != null && e.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             String clicked = e.getText() == null ? "" : e.getText().toString().replace("[", "").replace("]", "");
             CharSequence cd = e.getContentDescription();
-            if (ACCEPT_CLICK.matcher(clicked).matches() || (cd != null && ACCEPT_CLICK.matcher(cd).matches())) {
-                markAccepted();
+            boolean acc = ACCEPT_CLICK.matcher(clicked).matches() || (cd != null && ACCEPT_CLICK.matcher(cd).matches());
+            if (!acc) {
+                try {
+                    AccessibilityNodeInfo src = e.getSource();
+                    if (src != null) {
+                        CharSequence st = src.getText() != null ? src.getText() : src.getContentDescription();
+                        acc = st != null && ACCEPT_CLICK.matcher(st).matches();
+                    }
+                } catch (Exception ignored) {
+                }
             }
+            if (acc) markAccepted();
         }
 
         if (platform != null || (overlay != null && (overlay.isShowing() || overlay.isBubbleShowing()))) {
@@ -244,8 +253,17 @@ public class CopilotService extends AccessibilityService {
     }
 
     /** Oferta reconhecida (pelo texto ou pela imagem). */
+    private long partialSince;
+
     private void onOffer(Offer found, boolean viaOcr) {
         long now = System.currentTimeMillis();
+        // leitura incompleta (sem a busca): espera até 1,5 s pela leitura completa antes de mostrar
+        if (found.partial) {
+            if (partialSince == 0) partialSince = now;
+            if (now - partialSince < 1500) return;
+        } else {
+            partialSince = 0;
+        }
         lastSeenOfferAt = now;
         String sig = found.signature();
         boolean duplicate = current != null && sig.equals(current.signature()) && now - current.id < 60_000;
@@ -331,6 +349,7 @@ public class CopilotService extends AccessibilityService {
     }
 
     private void noOffer(boolean driverVisible) {
+        partialSince = 0;
         if (shownByOcr) {
             // cartão veio da imagem: o texto nunca "vê" a oferta, então só some ao sair do app ou pelo tempo
             if (!driverVisible && overlay.isShowing()) overlay.hide();
