@@ -227,6 +227,47 @@ public class MainActivity extends Activity {
             q.addView(leg);
         }
 
+        // Km da semana (franquia do aluguel)
+        int fr = Store.prefs(this).getInt("franchiseKm", 1500);
+        if (fr > 0) {
+            double wk = Store.weekKm(this);
+            double todayKm = 0;
+            for (Offer o : acc) todayKm += o.totalKm();
+            todayKm *= Store.EMPTY_KM_FACTOR;
+            int dow = (Calendar.getInstance().get(Calendar.DAY_OF_WEEK) + 5) % 7; // seg=0 … dom=6
+            int daysLeft = 7 - dow;
+            double startOfToday = wk - todayKm;
+            double perDay = Math.max(0, (fr - startOfToday) / daysLeft);
+            boolean over = wk >= fr;
+            LinearLayout kc = card(col);
+            LinearLayout kh = new LinearLayout(this);
+            kh.setGravity(Gravity.CENTER_VERTICAL);
+            kh.addView(tv("Km da semana (franquia)", 15, TEXT, medium), weight());
+            kh.addView(tv(Analyzer.dec(wk, 0) + " / " + fr + " km", 15, over ? RED : TEXT, heavy));
+            kc.addView(kh);
+            space(kc, 10);
+            LinearLayout tr2 = new LinearLayout(this);
+            tr2.setBackground(rounded(SURF2, 6));
+            float f2 = (float) Math.min(1.0, wk / fr);
+            if (f2 > 0) {
+                View fill = new View(this);
+                fill.setBackground(rounded(over ? RED : f2 > 0.85f ? YELLOW : GREEN, 6));
+                tr2.addView(fill, new LinearLayout.LayoutParams(0, -1, f2));
+            }
+            tr2.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 1f - f2));
+            kc.addView(tr2, new LinearLayout.LayoutParams(-1, dp(12)));
+            space(kc, 8);
+            kc.addView(tv(over ? "Passou da franquia: cada km agora custa mais R$ "
+                    + Analyzer.dec(Store.prefs(this).getFloat("excessPerKm", 0.75f), 2) + ". Só aceite corridas muito boas."
+                    : "Hoje: " + Analyzer.dec(todayKm, 0) + " km de " + Analyzer.dec(perDay, 0) + " km do dia  ·  renova na segunda",
+                    12, over ? RED : MUTED, null));
+            kc.addView(tv("Estimativa pelas corridas aceitas + 15%. Confira no painel do carro.", 11, DIM, null));
+            TextView fix = tv("Corrigir pelo painel do carro", 12, GREEN, medium);
+            fix.setPadding(0, dp(10), 0, 0);
+            fix.setOnClickListener(v -> askWeekKm(wk));
+            kc.addView(fix);
+        }
+
         // Meta da semana (Uber)
         int goal = Store.prefs(this).getInt("weeklyGoal", 0);
         if (goal > 0) {
@@ -315,6 +356,30 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(-1, dp(50));
         tlp.topMargin = dp(14);
         how.addView(test, tlp);
+    }
+
+    /** O motorista informa quantos km já rodou na semana (pelo painel); o app guarda a diferença como ajuste. */
+    private void askWeekKm(double estimated) {
+        EditText e = numberInput(Analyzer.dec(estimated, 0));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(e);
+        new AlertDialog.Builder(this)
+                .setTitle("Km rodados desde segunda")
+                .setMessage("Pelo painel: km de agora menos o km de segunda de manhã.")
+                .setView(box)
+                .setPositiveButton("Salvar", (d, w) -> {
+                    Double real = OfferParser.num(e.getText().toString());
+                    if (real == null) return;
+                    SharedPreferences p = Store.prefs(this);
+                    long ws = Store.weekStart();
+                    double oldAdj = p.getLong("kmAdjWeek", 0) == ws ? p.getFloat("kmAdj", 0f) : 0;
+                    double base = estimated - oldAdj;
+                    p.edit().putLong("kmAdjWeek", ws).putFloat("kmAdj", (float) (real - base)).apply();
+                    showTab(0);
+                })
+                .setNegativeButton("Cancelar", null).show();
     }
 
     private void buildSetupCard(LinearLayout col) {
@@ -737,7 +802,7 @@ public class MainActivity extends Activity {
     private void buildSettings(LinearLayout col) {
         fields.clear();
         checks.clear();
-        Analyzer.Rules r = Store.rules(this);
+        Analyzer.Rules r = Store.baseRules(this);
         SharedPreferences p = Store.prefs(this);
 
         col.addView(tv("Ajustes", 30, TEXT, heavy));
@@ -764,17 +829,19 @@ public class MainActivity extends Activity {
         LinearLayout c = card(col);
         c.addView(cardTitle("Custo do carro"));
         c.addView(tv("Usado no lucro de cada corrida (desconta também os km da busca).", 12, DIM, null));
-        field(c, "Custo por km (R$)", "costPerKm", r.costPerKm, "Gasolina + aluguel divididos pelos km rodados");
+        field(c, "Custo por km da corrida (R$)", "costPerKm", r.costPerKm, "Gasolina (e desgaste). O aluguel já entra na meta do dia");
         field(c, "Combustível (R$/litro)", "fuelPrice", p.getFloat("fuelPrice", 6.49f), "Etanol compensa se custar até 70% da gasolina");
         field(c, "Consumo (km/litro)", "kmPerL", p.getFloat("kmPerL", 13f), null);
-        field(c, "Aluguel por semana (R$)", "rentWeek", p.getFloat("rentWeek", 899f), "Com o desconto da meta, se você costuma bater");
-        field(c, "Km rodados por semana", "kmWeek", p.getFloat("kmWeek", 2500f), "Uns 25 km por hora online");
+        field(c, "Aluguel por semana (R$)", "rentWeek", p.getFloat("rentWeek", 1000f), "Usado para sugerir a meta do dia");
+        field(c, "Franquia de km por semana", "franchiseKm", p.getInt("franchiseKm", 1500), "0 = km livre");
+        field(c, "Valor do km excedente (R$)", "excessPerKm", p.getFloat("excessPerKm", 0.75f), null);
+        field(c, "R$/km mínimo depois da franquia", "minAfterFranchise", p.getFloat("minAfterFranchise", 1.80f), "Passou da franquia, o semáforo fica mais exigente");
         field(c, "Outros custos por km (R$)", "otherPerKm", p.getFloat("otherPerKm", 0f), "Lavagem, pneus, etc. 0 se a locadora cobre");
         TextView calc = secondaryButton("Calcular custo por km");
         calc.setOnClickListener(v -> {
-            double fuel = val("fuelPrice"), kml = val("kmPerL"), rent = val("rentWeek"), kmw = val("kmWeek"), other = val("otherPerKm");
+            double fuel = val("fuelPrice"), kml = val("kmPerL"), other = val("otherPerKm");
             if (kml <= 0) { toast("Informe o consumo em km/litro."); return; }
-            double cost = fuel / kml + (kmw > 0 ? rent / kmw : 0) + other;
+            double cost = fuel / kml + other;
             fields.get("costPerKm").setText(Analyzer.dec(cost, 2));
             toast("R$ " + Analyzer.dec(cost, 2) + " por km. Toque em Salvar.");
         });
@@ -871,7 +938,9 @@ public class MainActivity extends Activity {
                 .putFloat("kmPerL", (float) val("kmPerL"))
                 .putFloat("otherPerKm", (float) val("otherPerKm"))
                 .putFloat("rentWeek", (float) val("rentWeek"))
-                .putFloat("kmWeek", (float) val("kmWeek"))
+                .putInt("franchiseKm", (int) Math.round(val("franchiseKm")))
+                .putFloat("excessPerKm", (float) val("excessPerKm"))
+                .putFloat("minAfterFranchise", (float) val("minAfterFranchise"))
                 .putInt("weeklyGoal", (int) Math.round(val("weeklyGoal")))
                 .putInt("autoHideSec", (int) Math.round(val("autoHideSec")))
                 .putBoolean("voice", checks.get("voice").isChecked())

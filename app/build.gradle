@@ -10,8 +10,8 @@ android {
         applicationId 'br.com.corridacerta'
         minSdk 26          // Android 8.0+
         targetSdk 34
-        versionCode 9
-        versionName '1.8'
+        versionCode 10
+        versionName '1.9'
     }
 
     signingConfigs {

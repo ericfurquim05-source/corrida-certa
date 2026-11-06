@@ -72,10 +72,58 @@ public final class Store {
                 .putInt("rulesVersion", 4).apply();
     }
 
+    /** Versão 5: lucro da corrida desconta só a gasolina; franquia de 1.500 km/semana com excedente de R$ 0,75. */
+    private static void migrate5(Context c) {
+        SharedPreferences p = prefs(c);
+        if (p.getInt("rulesVersion", 1) >= 5) return;
+        p.edit().putFloat("costPerKm", 0.47f).putInt("franchiseKm", 1500).putFloat("excessPerKm", 0.75f)
+                .putFloat("minAfterFranchise", 1.80f).putInt("rulesVersion", 5).apply();
+    }
+
+    /** Início da semana (segunda 00:00). */
+    public static long weekStart() {
+        java.util.Calendar m = java.util.Calendar.getInstance();
+        m.set(java.util.Calendar.HOUR_OF_DAY, 0);
+        m.set(java.util.Calendar.MINUTE, 0);
+        m.set(java.util.Calendar.SECOND, 0);
+        m.set(java.util.Calendar.MILLISECOND, 0);
+        while (m.get(java.util.Calendar.DAY_OF_WEEK) != java.util.Calendar.MONDAY) m.add(java.util.Calendar.DAY_OF_MONTH, -1);
+        return m.getTimeInMillis();
+    }
+
+    /** Fator para km rodados sem passageiro entre uma corrida e outra (voltar, procurar demanda). */
+    public static final double EMPTY_KM_FACTOR = 1.15;
+
+    /** Km estimados desde a segunda: corridas aceitas (busca + viagem) + 15%, mais o ajuste manual. */
+    public static double weekKm(Context c) {
+        long from = weekStart();
+        double km = 0;
+        for (Offer o : history(c)) if (o.accepted && o.id >= from) km += o.totalKm();
+        SharedPreferences p = prefs(c);
+        double adj = p.getLong("kmAdjWeek", 0) == from ? p.getFloat("kmAdj", 0f) : 0;
+        return km * EMPTY_KM_FACTOR + adj;
+    }
+
+    /** Regras efetivas: as dos Ajustes + franquia de km (passou dela, o km fica mais caro e o mínimo sobe). */
     public static Analyzer.Rules rules(Context c) {
+        Analyzer.Rules r = baseRules(c);
+        SharedPreferences p = prefs(c);
+        int fr = p.getInt("franchiseKm", 1500);
+        if (fr > 0 && weekKm(c) >= fr) {
+            r.overFranchise = true;
+            r.costPerKm += p.getFloat("excessPerKm", 0.75f);
+            r.kmYellow = Math.max(r.kmYellow, p.getFloat("minAfterFranchise", 1.80f));
+            r.kmGreen = Math.max(r.kmGreen, r.kmYellow);
+        }
+        return r;
+    }
+
+    /** Regras exatamente como estão nos Ajustes (usar na tela de Ajustes). */
+    public static Analyzer.Rules baseRules(Context c) {
         migrate(c);
         migrate3(c);
         migrate4(c);
+        migrate5(c);
         SharedPreferences p = prefs(c);
         Analyzer.Rules r = new Analyzer.Rules();
         r.kmGreen = d(p, "kmGreen", r.kmGreen);

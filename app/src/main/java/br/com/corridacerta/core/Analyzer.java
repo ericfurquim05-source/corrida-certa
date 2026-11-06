@@ -17,10 +17,12 @@ public final class Analyzer {
         public double minPrice = 7.00;                        // abaixo disso: vermelho
         public double maxPickupKm = 5.0;                      // busca mais longe: vermelho (0 = desligado)
         public double maxTripKm = 0;                          // viagem mais longa: amarelo (0 = desligado)
-        public double costPerKm = 1.14;                       // gasolina (~0,47) + aluguel (~0,67) por km
+        public double costPerKm = 0.47;                       // custo de cada km da corrida (gasolina); o aluguel entra na meta do dia
         public boolean stopIsYellow = true, newPaxIsYellow = true, cashIsYellow = false;
         /** Só verde (aceita) ou vermelho (recusa): o amarelo vira verde, porque passou do mínimo. */
         public boolean binary = true;
+        /** Já passou da franquia de km da semana: cada km custa também o excedente. */
+        public boolean overFranchise;
     }
 
     public static final class Result {
@@ -63,6 +65,7 @@ public final class Analyzer {
         if (o.cash) { if (r.cashIsYellow) v = worst(v, YELLOW); res.reasons.add("Pagamento em dinheiro"); }
         if (o.marketPickup) res.reasons.add("Embarque em mercado");
         if (o.partial) res.reasons.add("Busca não informada");
+        if (r.overFranchise) res.reasons.add("Passou da franquia de km");
         if (r.binary && v == YELLOW) v = GREEN;
         res.verdict = v;
         return res;
