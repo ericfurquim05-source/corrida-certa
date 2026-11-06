@@ -202,6 +202,7 @@ public class CopilotService extends AccessibilityService {
                 current = found;
                 Store.add(this, found);
                 speak(found, a);
+                vibrate(a.verdict);
                 overlay.show(found, a);
                 int secs = Store.prefs(this).getInt("autoHideSec", 30);
                 handler.removeCallbacks(autoHide);
@@ -232,6 +233,18 @@ public class CopilotService extends AccessibilityService {
         if (System.currentTimeMillis() - current.id > ACCEPT_WINDOW_MS) return;
         current.accepted = true;
         Store.save(this);
+    }
+
+    /** Verde: um toque curto. Vermelho: dois toques longos. Dá para saber sem olhar. */
+    private void vibrate(int verdict) {
+        if (!Store.prefs(this).getBoolean("vibrate", true)) return;
+        try {
+            android.os.Vibrator v = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
+            if (v == null) return;
+            long[] pattern = verdict == Analyzer.RED ? new long[]{0, 400, 150, 400} : new long[]{0, 120};
+            v.vibrate(android.os.VibrationEffect.createWaveform(pattern, -1));
+        } catch (Exception ignored) {
+        }
     }
 
     private void speak(Offer o, Analyzer.Result a) {

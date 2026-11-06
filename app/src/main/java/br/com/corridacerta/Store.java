@@ -48,8 +48,23 @@ public final class Store {
                 .putInt("rulesVersion", 2).apply();
     }
 
+    /** Versão 3: Fiat Mobi alugado a R$ 1.000/semana, gasolina de Porto Alegre, só verde e vermelho. */
+    private static void migrate3(Context c) {
+        SharedPreferences p = prefs(c);
+        if (p.getInt("rulesVersion", 1) >= 3) return;
+        Analyzer.Rules d = new Analyzer.Rules();
+        p.edit().putFloat("kmGreen", (float) d.kmGreen).putFloat("kmYellow", (float) d.kmYellow)
+                .putFloat("hourGreen", (float) d.hourGreen).putFloat("hourYellow", (float) d.hourYellow)
+                .putFloat("costPerKm", (float) d.costPerKm).putBoolean("binary", true)
+                .putFloat("fuelPrice", 6.16f).putFloat("kmPerL", 12.5f)
+                .putFloat("rentWeek", 1000f).putFloat("kmWeek", 1500f).putFloat("otherPerKm", 0f)
+                .putInt("weeklyGoal", 0).putInt("dailyGoal", 400).putBoolean("vibrate", true)
+                .putInt("rulesVersion", 3).apply();
+    }
+
     public static Analyzer.Rules rules(Context c) {
         migrate(c);
+        migrate3(c);
         SharedPreferences p = prefs(c);
         Analyzer.Rules r = new Analyzer.Rules();
         r.kmGreen = d(p, "kmGreen", r.kmGreen);
@@ -65,6 +80,7 @@ public final class Store {
         r.stopIsYellow = p.getBoolean("stopIsYellow", r.stopIsYellow);
         r.newPaxIsYellow = p.getBoolean("newPaxIsYellow", r.newPaxIsYellow);
         r.cashIsYellow = p.getBoolean("cashIsYellow", r.cashIsYellow);
+        r.binary = p.getBoolean("binary", r.binary);
         return r;
     }
 
@@ -77,6 +93,7 @@ public final class Store {
                 .putFloat("maxTripKm", (float) r.maxTripKm).putFloat("costPerKm", (float) r.costPerKm)
                 .putBoolean("stopIsYellow", r.stopIsYellow).putBoolean("newPaxIsYellow", r.newPaxIsYellow)
                 .putBoolean("cashIsYellow", r.cashIsYellow)
+                .putBoolean("binary", r.binary)
                 .apply();
     }
 

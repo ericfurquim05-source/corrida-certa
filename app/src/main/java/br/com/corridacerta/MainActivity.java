@@ -185,6 +185,31 @@ public class MainActivity extends Activity {
         hlp.bottomMargin = dp(14);
         col.addView(hero, hlp);
 
+        // Meta do dia
+        int dGoal = Store.prefs(this).getInt("dailyGoal", 400);
+        if (dGoal > 0) {
+            LinearLayout dc = card(col);
+            LinearLayout dh = new LinearLayout(this);
+            dh.setGravity(Gravity.CENTER_VERTICAL);
+            dh.addView(tv("Meta do dia", 15, TEXT, medium), weight());
+            dh.addView(tv("R$ " + Analyzer.dec(billed, 0) + " / " + dGoal, 15, billed >= dGoal ? GREEN : TEXT, heavy));
+            dc.addView(dh);
+            space(dc, 10);
+            LinearLayout tr = new LinearLayout(this);
+            tr.setBackground(rounded(SURF2, 6));
+            float fr = (float) Math.min(1.0, billed / dGoal);
+            if (fr > 0) {
+                View fill = new View(this);
+                fill.setBackground(rounded(billed >= dGoal ? GREEN : YELLOW, 6));
+                tr.addView(fill, new LinearLayout.LayoutParams(0, -1, fr));
+            }
+            tr.addView(new View(this), new LinearLayout.LayoutParams(0, -1, 1f - fr));
+            dc.addView(tr, new LinearLayout.LayoutParams(-1, dp(12)));
+            space(dc, 8);
+            dc.addView(tv(billed >= dGoal ? "Meta batida! O que vier agora é extra."
+                    : "Faltam R$ " + Analyzer.dec(dGoal - billed, 0) + " para a meta de hoje", 12, MUTED, null));
+        }
+
         // Qualidade das ofertas de hoje
         Insights.Bucket tb = Insights.total(today, rules);
         LinearLayout q = card(col);
@@ -203,7 +228,7 @@ public class MainActivity extends Activity {
         }
 
         // Meta da semana (Uber)
-        int goal = Store.prefs(this).getInt("weeklyGoal", 80);
+        int goal = Store.prefs(this).getInt("weeklyGoal", 0);
         if (goal > 0) {
             Calendar mon = Calendar.getInstance();
             mon.setFirstDayOfWeek(Calendar.MONDAY);
@@ -721,7 +746,8 @@ public class MainActivity extends Activity {
 
         LinearLayout s = card(col);
         s.addView(cardTitle("Semáforo"));
-        s.addView(tv("O cartão fica com a pior cor entre R$/km, R$/hora e nota.", 12, DIM, null));
+        s.addView(tv("O amarelo é o mínimo para aceitar. Com \"Só verde e vermelho\" ligado, acima do mínimo o cartão fica verde.", 12, DIM, null));
+        check(s, "Só verde e vermelho (mais rápido de ver)", "binary", r.binary);
         pair(s, "R$ por km", "kmGreen", r.kmGreen, "kmYellow", r.kmYellow);
         pair(s, "R$ por hora", "hourGreen", r.hourGreen, "hourYellow", r.hourYellow);
         pair(s, "Nota do passageiro", "ratingGreen", r.ratingGreen, "ratingYellow", r.ratingYellow);
@@ -759,7 +785,8 @@ public class MainActivity extends Activity {
         LinearLayout gl = card(col);
         gl.addView(cardTitle("Meta da semana"));
         gl.addView(tv("Corridas Uber aceitas de segunda a domingo (ex.: desconto da Zarp com 80 corridas).", 12, DIM, null));
-        field(gl, "Meta de corridas Uber por semana", "weeklyGoal", p.getInt("weeklyGoal", 80), "0 desliga");
+        field(gl, "Meta de faturamento por dia (R$)", "dailyGoal", p.getInt("dailyGoal", 400), "Aparece na tela Hoje · 0 desliga");
+        field(gl, "Meta de corridas Uber por semana", "weeklyGoal", p.getInt("weeklyGoal", 0), "Só se a locadora der desconto por corridas · 0 desliga");
 
         LinearLayout a = card(col);
         a.addView(cardTitle("Apps e avisos"));
@@ -767,6 +794,7 @@ public class MainActivity extends Activity {
         check(a, "Ler 99 Motorista", "on_" + Offer.P99, Store.platformEnabled(this, Offer.P99));
         check(a, "Ler inDrive", "on_" + Offer.INDRIVE, Store.platformEnabled(this, Offer.INDRIVE));
         check(a, "Bolinha indicadora quando o app de corrida está aberto", "bubble", p.getBoolean("bubble", true));
+        check(a, "Vibrar quando chegar oferta (1 toque = aceita, 2 longos = recusa)", "vibrate", p.getBoolean("vibrate", true));
         check(a, "Falar o resultado em voz alta", "voice", p.getBoolean("voice", false));
         field(a, "Fechar o cartão depois de (segundos)", "autoHideSec", p.getInt("autoHideSec", 30), "0 = só quando a oferta sumir");
 
@@ -813,6 +841,7 @@ public class MainActivity extends Activity {
         r.stopIsYellow = checks.get("stopIsYellow").isChecked();
         r.newPaxIsYellow = checks.get("newPaxIsYellow").isChecked();
         r.cashIsYellow = checks.get("cashIsYellow").isChecked();
+        r.binary = checks.get("binary").isChecked();
         if (r.kmYellow > r.kmGreen || r.hourYellow > r.hourGreen || r.ratingYellow > r.ratingGreen) {
             toast("O valor do amarelo não pode ser maior que o do verde.");
             return;
@@ -827,6 +856,8 @@ public class MainActivity extends Activity {
                 .putInt("weeklyGoal", (int) Math.round(val("weeklyGoal")))
                 .putInt("autoHideSec", (int) Math.round(val("autoHideSec")))
                 .putBoolean("voice", checks.get("voice").isChecked())
+                .putBoolean("vibrate", checks.get("vibrate").isChecked())
+                .putInt("dailyGoal", (int) Math.round(val("dailyGoal")))
                 .putBoolean("bubble", checks.get("bubble").isChecked())
                 .putBoolean("diag", checks.get("diag").isChecked());
         for (String pl : new String[]{Offer.UBER, Offer.P99, Offer.INDRIVE}) {

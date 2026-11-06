@@ -11,14 +11,16 @@ public final class Analyzer {
 
     /** Faixas definidas pelo motorista. Os valores padrão podem ser trocados em Ajustes. */
     public static final class Rules {
-        public double kmGreen = 2.00, kmYellow = 1.50;        // R$/km
-        public double hourGreen = 55, hourYellow = 40;        // R$/hora
+        public double kmGreen = 1.80, kmYellow = 1.50;        // R$/km (amarelo = mínimo para aceitar)
+        public double hourGreen = 40, hourYellow = 30;        // R$/hora
         public double ratingGreen = 4.85, ratingYellow = 4.70;
         public double minPrice = 7.00;                        // abaixo disso: vermelho
         public double maxPickupKm = 5.0;                      // busca mais longe: vermelho (0 = desligado)
         public double maxTripKm = 0;                          // viagem mais longa: amarelo (0 = desligado)
-        public double costPerKm = 1.15;                       // gasolina (~0,65) + aluguel (~0,50) por km
+        public double costPerKm = 1.16;                       // gasolina (~0,49) + aluguel (~0,67) por km
         public boolean stopIsYellow = true, newPaxIsYellow = true, cashIsYellow = false;
+        /** Só verde (aceita) ou vermelho (recusa): o amarelo vira verde, porque passou do mínimo. */
+        public boolean binary = true;
     }
 
     public static final class Result {
@@ -27,7 +29,7 @@ public final class Analyzer {
         public final List<String> reasons = new ArrayList<>();
 
         public String verdictLabel() {
-            return verdict == GREEN ? "ACEITAR" : verdict == YELLOW ? "ANALISAR" : "REJEITAR";
+            return verdict == GREEN ? "ACEITA" : verdict == YELLOW ? "ANALISA" : "RECUSA";
         }
     }
 
@@ -61,6 +63,7 @@ public final class Analyzer {
         if (o.cash) { if (r.cashIsYellow) v = worst(v, YELLOW); res.reasons.add("Pagamento em dinheiro"); }
         if (o.marketPickup) res.reasons.add("Embarque em mercado");
         if (o.partial) res.reasons.add("Busca não informada");
+        if (r.binary && v == YELLOW) v = GREEN;
         res.verdict = v;
         return res;
     }

@@ -16,7 +16,16 @@ public class OfferParserTest {
         return OfferParser.parse(plat, Arrays.asList(t));
     }
 
-    private final Analyzer.Rules rules = new Analyzer.Rules();
+    private final Analyzer.Rules rules = rules3();
+
+    private static Analyzer.Rules rules3() {
+        Analyzer.Rules r = new Analyzer.Rules();
+        r.binary = false;
+        r.kmGreen = 2.00;
+        r.hourGreen = 55;
+        r.hourYellow = 40;
+        return r;
+    }
 
     @Test
     public void uberViagemLonga() {
@@ -52,6 +61,8 @@ public class OfferParserTest {
         assertEquals("1,62", Analyzer.dec(a.rsKm, 2));
         assertEquals("41", Analyzer.dec(a.rsHour, 0));
         assertEquals(Analyzer.YELLOW, a.verdict);
+        Analyzer.Rules bin = new Analyzer.Rules();
+        assertEquals(Analyzer.GREEN, Analyzer.analyze(o, bin).verdict); // modo verde/vermelho: passou do mínimo
     }
 
     @Test

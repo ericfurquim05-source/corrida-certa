@@ -47,47 +47,42 @@ public final class Overlay {
     public void show(Offer o, Analyzer.Result a) {
         if (root == null) create();
         root.removeAllViews();
-        int vc = color(a.verdict);
 
+        // Cartão inteiro na cor do veredito: dá para ver de relance, sem ler nada
+        int bgc = a.verdict == Analyzer.GREEN ? 0xFF15A34A : a.verdict == Analyzer.RED ? 0xFFDC2626 : 0xFFEAB308;
+        int fg = a.verdict == Analyzer.YELLOW ? Color.BLACK : Color.WHITE;
+        int fgSoft = a.verdict == Analyzer.YELLOW ? 0xCC000000 : 0xE6FFFFFF;
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xF2111214);
-        bg.setCornerRadius(dp(14));
-        bg.setStroke(dp(2), vc);
+        bg.setColor(bgc);
+        bg.setCornerRadius(dp(22));
+        bg.setStroke(dp(3), 0x66000000);
         root.setBackground(bg);
 
-        // Linha 1: plataforma, categoria, tempo e distância totais
-        String head = o.platformLabel() + (o.category != null ? " · " + o.category : "")
-                + "   " + Analyzer.duration(o.totalMin()) + " · " + Analyzer.dec(o.totalKm(), 1) + " km";
-        root.addView(text(head, 12, 0xFFD1D5DB, false));
+        // Linha 1: ACEITA / RECUSA bem grande + valor da corrida
+        LinearLayout top = new LinearLayout(ctx);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        String word = a.verdict == Analyzer.GREEN ? "✓ ACEITA" : a.verdict == Analyzer.RED ? "✕ RECUSA" : "? ANALISA";
+        TextView big = text(word, 34, fg, true);
+        top.addView(big, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        top.addView(text("R$ " + Analyzer.money(o.price), 22, fg, true));
+        root.addView(top);
 
-        // Linha 2: R$/km | R$/hora | Nota
-        LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, dp(4), 0, dp(6));
-        row.addView(metric("R$/km", Analyzer.dec(a.rsKm, 2), a.levelKm));
-        row.addView(metric("R$/hora", Analyzer.dec(a.rsHour, 0), a.levelHour));
-        row.addView(metric("Nota", Double.isNaN(o.rating) ? "–" : Analyzer.dec(o.rating, 2), a.levelRating));
-        root.addView(row);
+        // Linha 2: os dois números que importam
+        TextView nums = text("R$ " + Analyzer.dec(a.rsKm, 2) + "/km   ·   R$ " + Analyzer.dec(a.rsHour, 0) + "/h", 22, fg, true);
+        nums.setPadding(0, dp(2), 0, dp(4));
+        root.addView(nums);
 
-        // Linha 3: veredito + lucro
-        LinearLayout row3 = new LinearLayout(ctx);
-        row3.setOrientation(LinearLayout.HORIZONTAL);
-        row3.setGravity(Gravity.CENTER_VERTICAL);
-        TextView chip = text(a.verdictLabel(), 12, a.verdict == Analyzer.YELLOW ? Color.BLACK : Color.WHITE, true);
-        GradientDrawable cbg = new GradientDrawable();
-        cbg.setColor(vc);
-        cbg.setCornerRadius(dp(20));
-        chip.setBackground(cbg);
-        chip.setPadding(dp(10), dp(3), dp(10), dp(3));
-        row3.addView(chip);
-        TextView profit = text("  R$ " + Analyzer.money(o.price) + "  ·  lucro R$ " + Analyzer.money(a.profit)
-                + " (" + Math.round(a.profitPct * 100) + "%)", 12, Color.WHITE, false);
-        row3.addView(profit);
-        root.addView(row3);
+        // Linha 3: detalhes pequenos
+        String det = o.platformLabel() + (o.category != null ? " " + o.category : "")
+                + "  ·  " + Analyzer.dec(o.totalKm(), 1) + " km  ·  " + Analyzer.duration(o.totalMin())
+                + (Double.isNaN(o.rating) ? "" : "  ·  ★ " + Analyzer.dec(o.rating, 2))
+                + "  ·  lucro R$ " + Analyzer.money(a.profit);
+        root.addView(text(det, 13, fgSoft, false));
 
         if (!a.reasons.isEmpty()) {
-            TextView rs = text("⚠ " + String.join(" · ", a.reasons), 11, YELLOW, false);
-            rs.setPadding(0, dp(5), 0, 0);
+            TextView rs = text("⚠ " + String.join(" · ", a.reasons), 13, fg, true);
+            rs.setPadding(0, dp(4), 0, 0);
             root.addView(rs);
         }
 
@@ -213,19 +208,20 @@ public final class Overlay {
     private void create() {
         root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(12), dp(8), dp(12), dp(10));
-        root.setMinimumWidth(dp(280));
+        root.setPadding(dp(18), dp(12), dp(18), dp(14));
+        
 
+        int screenW0 = ctx.getResources().getDisplayMetrics().widthPixels;
         lp = new WindowManager.LayoutParams(
-                dp(300),
+                screenW0 - dp(24),
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
         int screenW = ctx.getResources().getDisplayMetrics().widthPixels;
-        lp.x = Store.prefs(ctx).getInt("overlayX", Math.max(0, (screenW - dp(300)) / 2));
-        lp.y = Store.prefs(ctx).getInt("overlayY", dp(150));
+        lp.x = Store.prefs(ctx).getInt("overlayX2", dp(12));
+        lp.y = Store.prefs(ctx).getInt("overlayY2", dp(90));
 
         root.setOnTouchListener(new View.OnTouchListener() {
             float downX, downY;
@@ -256,7 +252,7 @@ public final class Overlay {
                         return true;
                     case MotionEvent.ACTION_UP:
                         if (moved) {
-                            Store.prefs(ctx).edit().putInt("overlayX", lp.x).putInt("overlayY", lp.y).apply();
+                            Store.prefs(ctx).edit().putInt("overlayX2", lp.x).putInt("overlayY2", lp.y).apply();
                         } else {
                             hide();
                         }
