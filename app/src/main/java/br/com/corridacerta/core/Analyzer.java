@@ -14,7 +14,7 @@ public final class Analyzer {
         public double kmGreen = 1.90, kmYellow = 1.60;        // R$/km (amarelo = mínimo para aceitar)
         public double hourGreen = 40, hourYellow = 30;        // R$/hora
         public double ratingGreen = 4.85, ratingYellow = 4.70;
-        public double minPrice = 7.00;                        // abaixo disso: vermelho
+        public double minPrice = 6.00;                        // abaixo disso: vermelho
         public double maxPickupKm = 5.0;                      // busca mais longe: vermelho (0 = desligado)
         public double maxTripKm = 0;                          // viagem mais longa: amarelo (0 = desligado)
         public double costPerKm = 0.47;                       // custo de cada km da corrida (gasolina); o aluguel entra na meta do dia
@@ -23,6 +23,8 @@ public final class Analyzer {
         public boolean binary = true;
         /** Já passou da franquia de km da semana: cada km custa também o excedente. */
         public boolean overFranchise;
+        /** Corrida pequena (abaixo deste valor) só vale se pagar bem por km. */
+        public double smallRidePrice = 10.00, smallRideMinKm = 1.80;
     }
 
     public static final class Result {
@@ -56,6 +58,10 @@ public final class Analyzer {
         if (res.levelRating == RED) res.reasons.add("Nota baixa");
 
         if (o.price < r.minPrice) { v = RED; res.reasons.add("Abaixo do valor mínimo"); }
+        else if (r.smallRidePrice > 0 && o.price < r.smallRidePrice && !Double.isNaN(res.rsKm) && res.rsKm < r.smallRideMinKm) {
+            v = RED;
+            res.reasons.add("Corrida pequena abaixo de R$ " + dec(r.smallRideMinKm, 2) + "/km");
+        }
         if (r.maxPickupKm > 0 && o.pickupKm > r.maxPickupKm) {
             v = RED; res.reasons.add(String.format(Locale.ROOT, "Busca longe (%.1f km)", o.pickupKm).replace('.', ','));
         }

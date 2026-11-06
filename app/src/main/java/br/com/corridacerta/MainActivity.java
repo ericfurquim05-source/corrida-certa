@@ -820,6 +820,8 @@ public class MainActivity extends Activity {
         LinearLayout l = card(col);
         l.addView(cardTitle("Limites"));
         field(l, "Valor mínimo da corrida (R$)", "minPrice", r.minPrice, "Abaixo disso fica vermelho");
+        field(l, "Corrida pequena: até (R$)", "smallRidePrice", r.smallRidePrice, "0 desliga a regra");
+        field(l, "Corrida pequena só vale com (R$/km)", "smallRideMinKm", r.smallRideMinKm, "Ex.: R$ 6,50 só fica verde com R$ 1,80/km ou mais");
         field(l, "Busca máxima (km)", "maxPickupKm", r.maxPickupKm, "Mais longe fica vermelho · 0 desliga");
         field(l, "Viagem máxima (km)", "maxTripKm", r.maxTripKm, "Mais longa fica amarelo · 0 desliga");
         check(l, "Corrida com parada fica amarela", "stopIsYellow", r.stopIsYellow);
@@ -924,6 +926,8 @@ public class MainActivity extends Activity {
         r.maxPickupKm = val("maxPickupKm");
         r.maxTripKm = val("maxTripKm");
         r.costPerKm = val("costPerKm");
+        r.smallRidePrice = val("smallRidePrice");
+        r.smallRideMinKm = val("smallRideMinKm");
         r.stopIsYellow = checks.get("stopIsYellow").isChecked();
         r.newPaxIsYellow = checks.get("newPaxIsYellow").isChecked();
         r.cashIsYellow = checks.get("cashIsYellow").isChecked();

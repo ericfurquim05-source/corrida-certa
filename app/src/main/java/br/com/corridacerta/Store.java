@@ -80,6 +80,14 @@ public final class Store {
                 .putFloat("minAfterFranchise", 1.80f).putInt("rulesVersion", 5).apply();
     }
 
+    /** Versão 6: foco na 99 (Uber desligado), corrida mínima R$ 6 e corrida pequena só com R$ 1,80/km. */
+    private static void migrate6(Context c) {
+        SharedPreferences p = prefs(c);
+        if (p.getInt("rulesVersion", 1) >= 6) return;
+        p.edit().putFloat("minPrice", 6.00f).putFloat("smallRidePrice", 10f).putFloat("smallRideMinKm", 1.80f)
+                .putBoolean("on_" + Offer.UBER, false).putInt("rulesVersion", 6).apply();
+    }
+
     /** Início da semana (segunda 00:00). */
     public static long weekStart() {
         java.util.Calendar m = java.util.Calendar.getInstance();
@@ -124,6 +132,7 @@ public final class Store {
         migrate3(c);
         migrate4(c);
         migrate5(c);
+        migrate6(c);
         SharedPreferences p = prefs(c);
         Analyzer.Rules r = new Analyzer.Rules();
         r.kmGreen = d(p, "kmGreen", r.kmGreen);
@@ -140,6 +149,8 @@ public final class Store {
         r.newPaxIsYellow = p.getBoolean("newPaxIsYellow", r.newPaxIsYellow);
         r.cashIsYellow = p.getBoolean("cashIsYellow", r.cashIsYellow);
         r.binary = p.getBoolean("binary", r.binary);
+        r.smallRidePrice = d(p, "smallRidePrice", r.smallRidePrice);
+        r.smallRideMinKm = d(p, "smallRideMinKm", r.smallRideMinKm);
         return r;
     }
 
@@ -153,6 +164,7 @@ public final class Store {
                 .putBoolean("stopIsYellow", r.stopIsYellow).putBoolean("newPaxIsYellow", r.newPaxIsYellow)
                 .putBoolean("cashIsYellow", r.cashIsYellow)
                 .putBoolean("binary", r.binary)
+                .putFloat("smallRidePrice", (float) r.smallRidePrice).putFloat("smallRideMinKm", (float) r.smallRideMinKm)
                 .apply();
     }
 

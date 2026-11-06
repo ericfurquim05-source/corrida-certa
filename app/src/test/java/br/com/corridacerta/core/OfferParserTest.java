@@ -24,6 +24,7 @@ public class OfferParserTest {
         r.kmGreen = 2.00;
         r.hourGreen = 55;
         r.hourYellow = 40;
+        r.smallRidePrice = 0;
         return r;
     }
 
@@ -62,7 +63,7 @@ public class OfferParserTest {
         assertEquals("41", Analyzer.dec(a.rsHour, 0));
         assertEquals(Analyzer.YELLOW, a.verdict);
         Analyzer.Rules bin = new Analyzer.Rules();
-        assertEquals(Analyzer.GREEN, Analyzer.analyze(o, bin).verdict); // modo verde/vermelho: passou do mínimo
+        assertEquals(Analyzer.RED, Analyzer.analyze(o, bin).verdict); // corrida pequena (R$ 8,12) a R$ 1,62/km: abaixo de 1,80
     }
 
     @Test
@@ -149,6 +150,17 @@ public class OfferParserTest {
         Analyzer.Result a = Analyzer.analyze(o, new Analyzer.Rules());
         assertEquals("1,45", Analyzer.dec(a.rsKm, 2));  // 19,37 ÷ 13,4 km → abaixo de 1,60: recusa
         assertEquals(Analyzer.RED, a.verdict);
+    }
+
+    @Test
+    public void corridaPequena() {
+        Analyzer.Rules r = new Analyzer.Rules();
+        Offer boa = p(Offer.P99, "99Pop", "R$ 6,50", "2 min · 0,8 km", "6 min · 2,6 km", "Aceitar");     // 6,50 / 3,4 km = 1,91
+        assertEquals(Analyzer.GREEN, Analyzer.analyze(boa, r).verdict);
+        Offer ruim = p(Offer.P99, "99Pop", "R$ 6,50", "4 min · 1,5 km", "7 min · 2,4 km", "Aceitar");    // 6,50 / 3,9 km = 1,67
+        assertEquals(Analyzer.RED, Analyzer.analyze(ruim, r).verdict);
+        Offer barata = p(Offer.P99, "99Pop", "R$ 5,50", "1 min · 0,3 km", "4 min · 1,5 km", "Aceitar");  // abaixo de R$ 6
+        assertEquals(Analyzer.RED, Analyzer.analyze(barata, r).verdict);
     }
 
     @Test
