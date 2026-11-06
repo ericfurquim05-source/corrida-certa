@@ -766,7 +766,7 @@ public class MainActivity extends Activity {
         c.addView(tv("Usado no lucro de cada corrida (desconta também os km da busca).", 12, DIM, null));
         field(c, "Custo por km (R$)", "costPerKm", r.costPerKm, "Gasolina + aluguel divididos pelos km rodados");
         field(c, "Combustível (R$/litro)", "fuelPrice", p.getFloat("fuelPrice", 6.49f), "Etanol compensa se custar até 70% da gasolina");
-        field(c, "Consumo (km/litro)", "kmPerL", p.getFloat("kmPerL", 10f), null);
+        field(c, "Consumo (km/litro)", "kmPerL", p.getFloat("kmPerL", 13f), null);
         field(c, "Aluguel por semana (R$)", "rentWeek", p.getFloat("rentWeek", 899f), "Com o desconto da meta, se você costuma bater");
         field(c, "Km rodados por semana", "kmWeek", p.getFloat("kmWeek", 2500f), "Uns 25 km por hora online");
         field(c, "Outros custos por km (R$)", "otherPerKm", p.getFloat("otherPerKm", 0f), "Lavagem, pneus, etc. 0 se a locadora cobre");

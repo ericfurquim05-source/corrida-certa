@@ -62,9 +62,20 @@ public final class Store {
                 .putInt("rulesVersion", 3).apply();
     }
 
+    /** Versão 4: mínimo de R$ 1,60/km para aceitar e Mobi fazendo 13 km/l. */
+    private static void migrate4(Context c) {
+        SharedPreferences p = prefs(c);
+        if (p.getInt("rulesVersion", 1) >= 4) return;
+        Analyzer.Rules d = new Analyzer.Rules();
+        p.edit().putFloat("kmGreen", (float) d.kmGreen).putFloat("kmYellow", (float) d.kmYellow)
+                .putFloat("costPerKm", (float) d.costPerKm).putFloat("kmPerL", 13f)
+                .putInt("rulesVersion", 4).apply();
+    }
+
     public static Analyzer.Rules rules(Context c) {
         migrate(c);
         migrate3(c);
+        migrate4(c);
         SharedPreferences p = prefs(c);
         Analyzer.Rules r = new Analyzer.Rules();
         r.kmGreen = d(p, "kmGreen", r.kmGreen);

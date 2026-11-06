@@ -11,13 +11,13 @@ public final class Analyzer {
 
     /** Faixas definidas pelo motorista. Os valores padrão podem ser trocados em Ajustes. */
     public static final class Rules {
-        public double kmGreen = 1.80, kmYellow = 1.50;        // R$/km (amarelo = mínimo para aceitar)
+        public double kmGreen = 1.90, kmYellow = 1.60;        // R$/km (amarelo = mínimo para aceitar)
         public double hourGreen = 40, hourYellow = 30;        // R$/hora
         public double ratingGreen = 4.85, ratingYellow = 4.70;
         public double minPrice = 7.00;                        // abaixo disso: vermelho
         public double maxPickupKm = 5.0;                      // busca mais longe: vermelho (0 = desligado)
         public double maxTripKm = 0;                          // viagem mais longa: amarelo (0 = desligado)
-        public double costPerKm = 1.16;                       // gasolina (~0,49) + aluguel (~0,67) por km
+        public double costPerKm = 1.14;                       // gasolina (~0,47) + aluguel (~0,67) por km
         public boolean stopIsYellow = true, newPaxIsYellow = true, cashIsYellow = false;
         /** Só verde (aceita) ou vermelho (recusa): o amarelo vira verde, porque passou do mínimo. */
         public boolean binary = true;
