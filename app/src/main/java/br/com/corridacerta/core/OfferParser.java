@@ -67,8 +67,10 @@ public final class OfferParser {
     // ---------- API ----------
 
     /** Devolve a oferta ou null se a tela não parece uma oferta de corrida. */
-    public static Offer parse(String platform, List<String> texts) {
-        if (texts == null || texts.isEmpty()) return null;
+    public static Offer parse(String platform, List<String> rawTexts) {
+        if (rawTexts == null || rawTexts.isEmpty()) return null;
+        List<String> texts = new java.util.ArrayList<>(rawTexts.size());
+        for (String t : rawTexts) texts.add(normalize(t));
         String joined = String.join("\n", texts);
 
         Double price = findPrice(joined);
@@ -196,6 +198,16 @@ public final class OfferParser {
             if (Pattern.compile(c[0]).matcher(low).find()) return c[1];
         }
         return null;
+    }
+
+    /**
+     * Os apps usam espaços "especiais" (sem quebra, finos) e caracteres invisíveis:
+     * o Uber escreve "R$\u00a019,37" e "11\u00a0min". Troca tudo por espaço comum.
+     */
+    public static String normalize(String t) {
+        if (t == null) return "";
+        return t.replaceAll("[\\u00A0\\u2000-\\u200A\\u202F\\u205F\\u3000]", " ")
+                .replaceAll("[\\u200B-\\u200F\\u2060\\uFEFF]", "");
     }
 
     /** "1.234,56" → 1234.56 · "2,4" → 2.4 · "2.4" → 2.4 */

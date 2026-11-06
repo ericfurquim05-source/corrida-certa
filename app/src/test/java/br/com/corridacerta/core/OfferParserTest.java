@@ -134,6 +134,24 @@ public class OfferParserTest {
     }
 
     @Test
+    public void ofertaRealUberComEspacosEspeciais() {
+        // Print real (Lajeado, 05/11/2026): o Uber usa espaço sem quebra (\u00a0)
+        Offer o = p(Offer.UBER, "UberX", "R$\u00a019,37", "5,00 (17)", "Verificado", "11\u00a0min (5.7\u00a0km)",
+                "R. 25 de Fevereiro, Bom Pastor, Lajeado", "10\u00a0minutos (7.7\u00a0km)", "Rua Dezenove, Lajeado", "Aceitar");
+        assertNotNull(o);
+        assertEquals(19.37, o.price, 1e-9);
+        assertEquals(5.7, o.pickupKm, 1e-9);
+        assertEquals(11, o.pickupMin, 1e-9);
+        assertEquals(7.7, o.tripKm, 1e-9);
+        assertEquals(10, o.tripMin, 1e-9);
+        assertEquals(5.0, o.rating, 1e-9);
+        assertEquals(17, o.ratingCount);
+        Analyzer.Result a = Analyzer.analyze(o, new Analyzer.Rules());
+        assertEquals("1,45", Analyzer.dec(a.rsKm, 2));  // 19,37 ÷ 13,4 km → abaixo de 1,60: recusa
+        assertEquals(Analyzer.RED, a.verdict);
+    }
+
+    @Test
     public void telaDeGanhosNaoEOferta() {
         assertNull(p(Offer.UBER, "Ganhos", "R$ 1.864,38", "Hoje", "12 viagens"));
     }
