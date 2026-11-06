@@ -804,6 +804,7 @@ public class MainActivity extends Activity {
         textField(adv, "Pacote do Uber", "pkg_" + Offer.UBER, Store.pkgFor(this, Offer.UBER));
         textField(adv, "Pacote da 99", "pkg_" + Offer.P99, Store.pkgFor(this, Offer.P99));
         textField(adv, "Pacote do inDrive", "pkg_" + Offer.INDRIVE, Store.pkgFor(this, Offer.INDRIVE));
+        check(adv, "Ler pela imagem da tela quando o app esconder o texto (OCR)", "ocr", p.getBoolean("ocr", true));
         check(adv, "Modo diagnóstico", "diag", p.getBoolean("diag", false));
         TextView diag = secondaryButton("Ver diagnóstico");
         diag.setOnClickListener(v -> showDiagnostics());
@@ -859,7 +860,8 @@ public class MainActivity extends Activity {
                 .putBoolean("vibrate", checks.get("vibrate").isChecked())
                 .putInt("dailyGoal", (int) Math.round(val("dailyGoal")))
                 .putBoolean("bubble", checks.get("bubble").isChecked())
-                .putBoolean("diag", checks.get("diag").isChecked());
+                .putBoolean("diag", checks.get("diag").isChecked())
+                .putBoolean("ocr", checks.get("ocr").isChecked());
         for (String pl : new String[]{Offer.UBER, Offer.P99, Offer.INDRIVE}) {
             e.putBoolean("on_" + pl, checks.get("on_" + pl).isChecked());
             String pkg = fields.get("pkg_" + pl).getText().toString().trim();
@@ -883,6 +885,15 @@ public class MainActivity extends Activity {
                 sb.append("• ").append(s).append(pl != null ? "  ← " + pl : "").append('\n');
             }
         }
+        sb.append("Ofertas pelo texto: ").append(CopilotService.a11yOffers)
+                .append("  ·  pela imagem: ").append(CopilotService.ocrOffers)
+                .append("  ·  leituras de imagem: ").append(CopilotService.ocrRuns).append("\n");
+        if (!CopilotService.lastOcrError.isEmpty()) sb.append("Erro imagem: ").append(CopilotService.lastOcrError).append("\n");
+        sb.append("Janelas: ").append(CopilotService.lastWindows).append("\n");
+        sb.append("Última tela com \"Aceitar\" (texto):\n")
+                .append(CopilotService.lastOfferScreen.isEmpty() ? "(nenhuma)" : CopilotService.lastOfferScreen).append("\n\n");
+        String ocr = CopilotService.lastOcrText;
+        sb.append("Última leitura por imagem:\n").append(ocr.isEmpty() ? "(nenhuma)" : (ocr.length() > 1200 ? ocr.substring(0, 1200) + "…" : ocr)).append("\n");
         sb.append("\nÚltimo texto lido com R$:\n");
         String cap = CopilotService.lastCapture;
         sb.append(cap.isEmpty() ? "(nada ainda — abra o Uber ou a 99 e espere uma oferta)" : cap);
@@ -907,6 +918,12 @@ public class MainActivity extends Activity {
                     ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
                     cm.setPrimaryClip(ClipData.newPlainText("diagnostico", text));
                     toast("Copiado.");
+                })
+                .setNeutralButton("Enviar", (d, w) -> {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_TEXT, text);
+                    startActivity(Intent.createChooser(send, "Enviar diagnóstico"));
                 })
                 .setNegativeButton("Fechar", null).show();
     }

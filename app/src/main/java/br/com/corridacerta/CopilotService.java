@@ -1,6 +1,11 @@
 package br.com.corridacerta;
 
 import android.accessibilityservice.AccessibilityService;
+import android.graphics.Bitmap;
+import android.hardware.HardwareBuffer;
+import android.os.Build;
+import android.os.SystemClock;
+import android.view.Display;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
@@ -20,6 +25,12 @@ import br.com.corridacerta.core.Analyzer;
 import br.com.corridacerta.core.Offer;
 import br.com.corridacerta.core.OfferParser;
 
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.Text;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+
 /**
  * Lê o texto visível do Uber Driver, 99 Motorista e inDrive (permissão de Acessibilidade),
  * reconhece a oferta, calcula o semáforo e mostra o cartão flutuante.
@@ -32,6 +43,17 @@ public class CopilotService extends AccessibilityService {
     /** Diagnóstico: últimos pacotes vistos e último texto lido de um app de corrida. */
     public static final LinkedHashSet<String> recentPackages = new LinkedHashSet<>();
     public static String lastCapture = "";
+    /** Diagnóstico extra: tela com "Aceitar", janelas lidas e leitura por imagem (OCR). */
+    public static String lastOfferScreen = "", lastWindows = "", lastOcrText = "", lastOcrError = "";
+    public static long a11yOffers, ocrOffers, ocrRuns;
+
+    /** Leitura pela imagem da tela: usada quando o app de corrida esconde o texto da oferta. */
+    private static final long OCR_MIN_INTERVAL_MS = 800, OCR_IDLE_INTERVAL_MS = 2500, OCR_CARD_MS = 12_000;
+    private static final Pattern ACCEPT_WORD = Pattern.compile("(?i)(aceitar|selecionar|toque para aceitar)");
+    private TextRecognizer recognizer;
+    private boolean ocrBusy, shownByOcr;
+    private long lastOcrAt;
+    private int lastTreeHash;
 
     /** Intervalo mínimo entre leituras. Não é "debounce": a leitura acontece mesmo com a tela mudando sem parar (contador da oferta). */
     private static final long SCAN_INTERVAL_MS = 300;
@@ -95,6 +117,11 @@ public class CopilotService extends AccessibilityService {
         super.onServiceConnected();
         instance = this;
         overlay = new Overlay(this);
+        try {
+            recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+        } catch (Exception e) {
+            lastOcrError = "OCR indisponível: " + e;
+        }
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
                 tts.setLanguage(Locale.forLanguageTag("pt-BR"));
@@ -175,43 +202,145 @@ public class CopilotService extends AccessibilityService {
         }
 
         Offer found = null;
+        StringBuilder win = new StringBuilder();
+        int treeHash = 17;
+        String clock = new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date());
         for (Map.Entry<String, List<String>> en : byPlatform.entrySet()) {
             List<String> texts = en.getValue();
-            if (!texts.isEmpty()) {
-                String joined = String.join("\n", texts);
-                if (joined.contains("R$")) lastCapture = "[" + en.getKey() + "]\n" + joined;
-            }
+            String joined = String.join("\n", texts);
+            treeHash = treeHash * 31 + joined.hashCode();
+            win.append(en.getKey()).append(": ").append(texts.size()).append(" textos\n");
+            if (joined.contains("R$")) lastCapture = "[" + en.getKey() + "] " + clock + "\n" + joined;
+            if (ACCEPT_WORD.matcher(joined).find()) lastOfferScreen = "[" + en.getKey() + "] " + clock + "\n" + joined;
             found = OfferParser.parse(en.getKey(), texts);
             if (found != null) break;
             // sem oferta na tela: se a viagem começou logo depois da oferta, marca como aceita
             if (current != null && !current.accepted && System.currentTimeMillis() - current.id < ACCEPT_WINDOW_MS
-                    && IN_TRIP.matcher(String.join("\n", texts)).find()) {
+                    && IN_TRIP.matcher(joined).find()) {
                 markAccepted();
             }
         }
+        lastWindows = win.toString();
 
-        long now = System.currentTimeMillis();
         if (found != null) {
-            lastSeenOfferAt = now;
-            Analyzer.Result a = Analyzer.analyze(found, Store.rules(this));
-            String sig = found.signature();
-            if (!sig.equals(currentSig)) {
-                offersSeen++;
-                currentSig = sig;
-                found.id = now;
-                current = found;
-                Store.add(this, found);
-                speak(found, a);
-                vibrate(a.verdict);
-                overlay.show(found, a);
-                int secs = Store.prefs(this).getInt("autoHideSec", 30);
-                handler.removeCallbacks(autoHide);
-                if (secs > 0) handler.postDelayed(autoHide, secs * 1000L);
-            }
-        } else {
-            if (now - lastSeenOfferAt > 4000) currentSig = ""; // mesma oferta reaparecendo depois conta como nova
-            handler.removeCallbacks(staleCheck);
-            handler.postDelayed(staleCheck, HIDE_AFTER_GONE_MS);
+            a11yOffers++;
+            onOffer(found, false);
+            return;
+        }
+
+        boolean driverVisible = !byPlatform.isEmpty();
+        // O texto não trouxe a oferta: lê pela imagem da tela (mesma coisa que o motorista vê)
+        if (driverVisible && !overlay.isShowing()) {
+            boolean changed = treeHash != lastTreeHash;
+            lastTreeHash = treeHash;
+            maybeOcr(byPlatform.keySet().iterator().next(), changed);
+        }
+        noOffer(driverVisible);
+    }
+
+    /** Oferta reconhecida (pelo texto ou pela imagem). */
+    private void onOffer(Offer found, boolean viaOcr) {
+        long now = System.currentTimeMillis();
+        lastSeenOfferAt = now;
+        String sig = found.signature();
+        boolean duplicate = current != null && sig.equals(current.signature()) && now - current.id < 60_000;
+        if (duplicate) return;
+        Analyzer.Result a = Analyzer.analyze(found, Store.rules(this));
+        offersSeen++;
+        currentSig = sig;
+        found.id = now;
+        current = found;
+        shownByOcr = viaOcr;
+        Store.add(this, found);
+        speak(found, a);
+        vibrate(a.verdict);
+        overlay.show(found, a);
+        int secs = Store.prefs(this).getInt("autoHideSec", 30);
+        if (viaOcr) secs = (int) Math.min(secs > 0 ? secs : 999, OCR_CARD_MS / 1000);
+        handler.removeCallbacks(autoHide);
+        if (secs > 0) handler.postDelayed(autoHide, secs * 1000L);
+    }
+
+    private void noOffer(boolean driverVisible) {
+        if (shownByOcr) {
+            // cartão veio da imagem: o texto nunca "vê" a oferta, então só some ao sair do app ou pelo tempo
+            if (!driverVisible && overlay.isShowing()) overlay.hide();
+            return;
+        }
+        handler.removeCallbacks(staleCheck);
+        handler.postDelayed(staleCheck, HIDE_AFTER_GONE_MS);
+    }
+
+    private void maybeOcr(String platform, boolean screenChanged) {
+        if (Build.VERSION.SDK_INT < 30 || recognizer == null || ocrBusy) return;
+        if (!Store.prefs(this).getBoolean("ocr", true)) return;
+        long now = SystemClock.uptimeMillis();
+        long wait = screenChanged ? OCR_MIN_INTERVAL_MS : OCR_IDLE_INTERVAL_MS;
+        if (now - lastOcrAt < wait) return;
+        lastOcrAt = now;
+        ocrBusy = true;
+        ocrRuns++;
+        try {
+            takeScreenshot(Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
+                @Override
+                public void onSuccess(ScreenshotResult result) {
+                    Bitmap bmp = null;
+                    try {
+                        HardwareBuffer hb = result.getHardwareBuffer();
+                        Bitmap hw = Bitmap.wrapHardwareBuffer(hb, result.getColorSpace());
+                        if (hw != null) {
+                            // só a parte de baixo (onde fica o cartão da oferta), reduzida para ser rápido
+                            int w = hw.getWidth(), h = hw.getHeight();
+                            int top = (int) (h * 0.35);
+                            Bitmap soft = hw.copy(Bitmap.Config.ARGB_8888, false);
+                            Bitmap crop = Bitmap.createBitmap(soft, 0, top, w, h - top);
+                            if (w > 1080) {
+                                float k = 1080f / w;
+                                crop = Bitmap.createScaledBitmap(crop, 1080, Math.round((h - top) * k), true);
+                            }
+                            bmp = crop;
+                        }
+                        hb.close();
+                    } catch (Exception e) {
+                        lastOcrError = "imagem: " + e;
+                    }
+                    if (bmp == null) {
+                        ocrBusy = false;
+                        return;
+                    }
+                    recognizer.process(InputImage.fromBitmap(bmp, 0))
+                            .addOnSuccessListener(text -> {
+                                ocrBusy = false;
+                                List<String> lines = new ArrayList<>();
+                                for (Text.TextBlock blk : text.getTextBlocks()) {
+                                    for (Text.Line ln : blk.getLines()) {
+                                        String t = ln.getText().trim();
+                                        if (t.matches("(?i)R\\$?S?")) continue; // a própria bolinha "R$"
+                                        lines.add(t);
+                                    }
+                                }
+                                lastOcrText = String.join("\n", lines);
+                                Offer o = OfferParser.parse(platform, lines);
+                                if (o != null && !overlay.isShowing()) {
+                                    ocrOffers++;
+                                    onOffer(o, true);
+                                }
+                            })
+                            .addOnFailureListener(e -> {
+                                ocrBusy = false;
+                                lastOcrError = "OCR: " + e.getMessage();
+                            });
+                }
+
+                @Override
+                public void onFailure(int errorCode) {
+                    ocrBusy = false;
+                    lastOcrError = "captura de tela falhou (código " + errorCode + ")";
+                }
+            });
+        } catch (Exception e) {
+            ocrBusy = false;
+            lastOcrError = "captura: " + e;
         }
     }
 
@@ -275,6 +404,7 @@ public class CopilotService extends AccessibilityService {
     public void onDestroy() {
         if (overlay != null) { overlay.hide(); overlay.hideBubble(); }
         if (tts != null) tts.shutdown();
+        if (recognizer != null) recognizer.close();
         handler.removeCallbacksAndMessages(null);
         instance = null;
         super.onDestroy();
