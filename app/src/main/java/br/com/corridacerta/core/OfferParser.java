@@ -97,6 +97,7 @@ public final class OfferParser {
             }
         }
 
+        fixKm(o, joined);
         findRating(joined, o);
         o.category = findCategory(joined);
         o.hasStop = STOP.matcher(joined).find() || legs.size() > 2;
@@ -113,6 +114,36 @@ public final class OfferParser {
     }
 
     // ---------- Helpers ----------
+
+    private static final Pattern RS_PER_KM = Pattern.compile("R\\$\\s*(\\d{1,2}[.,]\\d{1,2})\\s*/\\s*km");
+
+    /**
+     * Confere os km lidos. Às vezes o app de corrida entrega "3,6" quebrado e vira 36.
+     * 1) km impossível para o tempo (mais de 150 km/h) → provavelmente perdeu a vírgula: divide por 10.
+     * 2) Se a tela mostra o R$/km do próprio app (99: "R$1,22/km", Uber: "R$1,48/km aprox."),
+     *    o total de km tem que bater com valor ÷ R$/km; se não bater, usa o do app.
+     */
+    static void fixKm(Offer o, String joined) {
+        if (o.pickupMin > 0 && o.pickupKm >= 10 && o.pickupKm / o.pickupMin > 2.5) { o.pickupKm /= 10; o.kmCorrected = true; }
+        if (o.tripMin > 0 && o.tripKm >= 10 && o.tripKm / o.tripMin > 2.5) { o.tripKm /= 10; o.kmCorrected = true; }
+        Matcher m = RS_PER_KM.matcher(joined);
+        if (!m.find()) return;
+        Double rate = num(m.group(1));
+        if (rate == null || rate <= 0) return;
+        o.platformRsKm = rate;
+        double implied = o.price / rate;
+        double total = o.pickupKm + o.tripKm;
+        if (implied <= 0 || total <= 0 || Math.abs(total - implied) / implied <= 0.15) return;
+        // tenta consertar só a viagem; se a busca sozinha já passa do total, escala os dois
+        if (o.pickupKm > 0 && o.pickupKm < implied) {
+            o.tripKm = implied - o.pickupKm;
+        } else {
+            double k = implied / total;
+            o.pickupKm *= k;
+            o.tripKm *= k;
+        }
+        o.kmCorrected = true;
+    }
 
     static Double findPrice(String s) {
         Matcher m = PRICE.matcher(s);

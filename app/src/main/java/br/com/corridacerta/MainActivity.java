@@ -985,6 +985,8 @@ public class MainActivity extends Activity {
                 .append("  ·  leituras de imagem: ").append(CopilotService.ocrRuns).append("\n");
         if (!CopilotService.lastOcrError.isEmpty()) sb.append("Erro imagem: ").append(CopilotService.lastOcrError).append("\n");
         sb.append("Janelas: ").append(CopilotService.lastWindows).append("\n");
+        sb.append("Texto da última oferta reconhecida:\n")
+                .append(CopilotService.lastOfferRaw.isEmpty() ? "(nenhuma)" : CopilotService.lastOfferRaw).append("\n\n");
         sb.append("Última tela com \"Aceitar\" (texto):\n")
                 .append(CopilotService.lastOfferScreen.isEmpty() ? "(nenhuma)" : CopilotService.lastOfferScreen).append("\n\n");
         String ocr = CopilotService.lastOcrText;

@@ -164,6 +164,24 @@ public class OfferParserTest {
     }
 
     @Test
+    public void corrigeKmPeloRsKmDoApp() {
+        // Print real 99 (06/11/2026): R$ 10,03, busca 4,6 km, viagem 3,6 km, a 99 mostra R$1,22/km.
+        // O app leu a viagem como 36 km. Agora confere pelo R$/km da própria 99.
+        Offer o = p(Offer.P99, "Negocia", "R$10,03", "x1,4", "R$1,22/km", "(9 min 4,6 km) Rua Forquetinha, 417, Igrejinha",
+                "(7 min 36 km) Rua Coelho Neto, 688", "Aceitar");
+        assertNotNull(o);
+        assertEquals(10.03, o.price, 1e-9);
+        assertEquals(1.22, o.platformRsKm, 1e-9);
+        assertTrue(o.kmCorrected);
+        assertEquals(8.2, o.totalKm(), 0.1);
+        Analyzer.Result a = Analyzer.analyze(o, new Analyzer.Rules());
+        assertEquals("1,22", Analyzer.dec(a.rsKm, 2));
+        // sem o R$/km na tela: a trava de velocidade (36 km em 7 min) também corrige
+        Offer b = p(Offer.P99, "R$10,03", "(9 min 4,6 km)", "(7 min 36 km)", "Aceitar");
+        assertEquals(3.6, b.tripKm, 1e-9);
+    }
+
+    @Test
     public void telaDeGanhosNaoEOferta() {
         assertNull(p(Offer.UBER, "Ganhos", "R$ 1.864,38", "Hoje", "12 viagens"));
     }

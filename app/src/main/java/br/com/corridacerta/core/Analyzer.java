@@ -71,6 +71,7 @@ public final class Analyzer {
         if (o.cash) { if (r.cashIsYellow) v = worst(v, YELLOW); res.reasons.add("Pagamento em dinheiro"); }
         if (o.marketPickup) res.reasons.add("Embarque em mercado");
         if (o.partial) res.reasons.add("Busca não informada");
+        if (o.kmCorrected) res.reasons.add("km conferidos pelo R$/km do app");
         if (r.overFranchise) res.reasons.add("Passou da franquia de km");
         if (r.binary && v == YELLOW) v = GREEN;
         res.verdict = v;

@@ -46,6 +46,8 @@ public class CopilotService extends AccessibilityService {
     /** Diagnóstico extra: tela com "Aceitar", janelas lidas e leitura por imagem (OCR). */
     public static String lastOfferScreen = "", lastWindows = "", lastOcrText = "", lastOcrError = "";
     public static long a11yOffers, ocrOffers, ocrRuns;
+    /** Texto exato da última oferta reconhecida (para conferir erros de leitura). */
+    public static String lastOfferRaw = "";
 
     /** Leitura pela imagem da tela: usada quando o app de corrida esconde o texto da oferta. */
     private static final long OCR_MIN_INTERVAL_MS = 800, OCR_IDLE_INTERVAL_MS = 2500, OCR_CARD_MS = 12_000;
@@ -213,7 +215,10 @@ public class CopilotService extends AccessibilityService {
             if (joined.contains("R$")) lastCapture = "[" + en.getKey() + "] " + clock + "\n" + joined;
             if (ACCEPT_WORD.matcher(joined).find()) lastOfferScreen = "[" + en.getKey() + "] " + clock + "\n" + joined;
             found = OfferParser.parse(en.getKey(), texts);
-            if (found != null) break;
+            if (found != null) {
+                lastOfferRaw = "[" + en.getKey() + "] " + clock + "\n" + joined;
+                break;
+            }
             // sem oferta na tela: se a viagem começou logo depois da oferta, marca como aceita
             if (current != null && !current.accepted && System.currentTimeMillis() - current.id < ACCEPT_WINDOW_MS
                     && IN_TRIP.matcher(joined).find()) {
@@ -385,6 +390,7 @@ public class CopilotService extends AccessibilityService {
                                 }
                                 lastOcrText = String.join("\n", lines);
                                 Offer o = OfferParser.parse(platform, lines);
+                                if (o != null) lastOfferRaw = "[" + platform + " · imagem]\n" + lastOcrText;
                                 if (o != null && !overlay.isShowing()) {
                                     ocrOffers++;
                                     onOffer(o, true);

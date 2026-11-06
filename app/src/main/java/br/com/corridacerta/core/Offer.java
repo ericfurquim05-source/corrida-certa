@@ -19,6 +19,8 @@ public final class Offer {
     public int ratingCount = -1;
     public boolean hasStop, newPassenger, cash, longTrip, exclusive, marketPickup;
     public boolean partial;      // só achou um trecho (não sabe a busca)
+    public double platformRsKm = Double.NaN; // "R$ 1,22/km" que o próprio app de corrida mostra
+    public boolean kmCorrected;  // os km lidos não batiam com o R$/km do app e foram corrigidos
     public List<String> addresses = new ArrayList<>();
 
     // preenchido depois
