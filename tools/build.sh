@@ -12,8 +12,14 @@ JSON_VERSION=20240303
 echo "android.jar: $AJ"; echo "build-tools: $BT"
 rm -rf out && mkdir -p out/classes out/dex out/tools out/testlib out/tests
 
-[ -f out/tools/apktool.jar ] || curl -fsSL -o out/tools/apktool.jar "https://github.com/iBotPeaches/Apktool/releases/download/v${APKTOOL_VERSION}/apktool_${APKTOOL_VERSION}.jar"
-curl -fsSL -o out/tools/json.jar "https://repo1.maven.org/maven2/org/json/json/${JSON_VERSION}/json-${JSON_VERSION}.jar"
+curl -fsSL -o out/tools/apktool.jar "https://github.com/iBotPeaches/Apktool/releases/download/v${APKTOOL_VERSION}/apktool_${APKTOOL_VERSION}.jar"
+# org.json real só para os testes na JVM (no aparelho o Android já traz a sua)
+if ! curl -fsSL -o out/tools/json.jar "https://repo1.maven.org/maven2/org/json/json/${JSON_VERSION}/json-${JSON_VERSION}.jar"; then
+  echo "Maven Central indisponível; compilando org.json do código-fonte oficial"
+  git clone -q --depth 1 --branch "${JSON_VERSION}" https://github.com/stleary/JSON-java out/tools/json-src
+  mkdir -p out/tools/json-classes && javac -nowarn -d out/tools/json-classes out/tools/json-src/src/main/java/org/json/*.java
+  (cd out/tools/json-classes && zip -qr ../json.jar .)
+fi
 
 echo "== 1. Compila o Java (stubs e compile-only servem só para compilar; nunca entram no APK)"
 javac -source 8 -target 8 -encoding UTF-8 -nowarn -Xlint:-options -cp "$AJ" -d out/classes $(find src stubs compile-only -name '*.java')
