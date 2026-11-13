@@ -1,0 +1,313 @@
+ASSUMA A MANUTENÇÃO DO CORRIDA CERTA — CONTEXTO COMPLETO
+
+Sou Eric, motorista em Lajeado/RS. Uso Rota77 e 99 e quero controlar ganhos do Uber. Meu telefone é um Samsung SM-A176B com Android 16.
+Quero corrigir o aplicativo existente, preservar meus dados e manter todas as funções úteis. Não comece apagando dados ou refazendo a partir da versão GitHub 2.2.
+
+Leia LEIA_PRIMEIRO_CLAUDE.txt e o projeto anexado. A versão entregue é 4.19, versionCode 48, pacote br.com.corridacerta.rota77. A base autoritativa é apktool/smali, não Gradle; Java em src/ é parcial. A chave e a senha estão em signing/, conforme instruções. Não preciso desinstalar para atualizar com a mesma chave.
+
+1. O QUE ESTÁ ERRADO AGORA
+
+Em 13/11/2026:
+- Meu Corrida Certa mostrava aproximadamente R$93 do Rota77.
+- Relatei aproximadamente R$146 feitos.
+- O print mais recente do Rota77 oficial mostra R$149,96 às 19:35.
+Use o print para conferir a diferença, sem inventar corridas individuais.
+
+Aceito várias corridas manualmente quando o automático falha. Elas também têm que ser registradas e contabilizadas após terminar.
+Na 99, faço a corrida e o ganho não entra. Estou precisando lançar o total manualmente, mas quero automatizar isso.
+“Compartilhar diagnóstico” não funciona no meu celular, o que impede enviar detalhes do erro.
+
+A versão 4.19 passou por testes JVM e verificação de compilação/assinatura. Não houve validação real de acessibilidade, captura ou interface em Android físico/emulador. Não presuma funcionamento no meu celular só porque os testes passaram.
+
+2. ESTADOS E RECEITAS
+
+Separe:
+oferta → aceite/proposta enviada → confirmação do passageiro/viagem ativa → conclusão → valor recebido conferido.
+
+Oferta, toque de aceite enviado e proposta aguardando passageiro não são receita.
+Não dependa de um clique enviado pelo automático para reconhecer uma corrida manual.
+Não conclua uma corrida antiga por causa de uma avaliação genérica de outra.
+
+Rota77:
+- Use número da corrida e telas de viagem/conclusão para vínculo seguro.
+- Investigue ofertas expiradas antes de o aceite manual ser reconhecido.
+- Investigue perda do vínculo por tempo excedido, troca de current_offer/active_trip e telas rápidas.
+- Não conte aceite como conclusão.
+
+99:
+- A avaliação do passageiro confirma que a corrida terminou.
+- O valor correto é “Seus ganhos”, e não “Cobrar do passageiro”.
+Exemplo real: cobrar R$28,05 / seus ganhos R$23,24 → registrar R$23,24.
+- Valor e avaliação podem aparecer em eventos ou telas diferentes. Investigue como guardar temporariamente o recibo e ligá-lo à conclusão correta.
+- Investigue trava de deduplicação que fica ligada e bloqueia a corrida seguinte.
+- Reconheça corridas manuais, mesmo quando o início ou a oferta não foram capturados. Nesse caso, salve o ganho confirmado com distância desconhecida, sem inventar km.
+- Não junte recibos de viagens diferentes e não conte duas vezes a mesma tela.
+- Teste duas corridas consecutivas do mesmo valor.
+- Cancelamento não gera receita.
+
+Investigue também falta de eventos, textos invisíveis à acessibilidade, OCR atrasado, janelas flutuantes, serviço interrompido e perda silenciosa de tarefas de conclusão.
+Pode ser necessário observar periodicamente o app em primeiro plano, sem depender de um evento único rápido. Não capture outros aplicativos indiscriminadamente.
+
+3. RECONCILIAÇÃO COM O TOTAL OFICIAL
+
+Além das corridas individuais, preciso de uma conferência com o total diário do aplicativo oficial para recuperar ganhos perdidos na captura.
+- Identifique aplicativo, data, período e significado do valor.
+- Não confunda saldo de carteira com produção diária.
+- Não trate total mensal/semanal como ganho de um dia.
+- O total oficial já inclui corridas anteriores: não some novamente essas corridas por cima dele.
+- Registre o instante de conferência e acrescente somente corridas posteriores ainda não incluídas.
+- Reabrir o mesmo valor não deve deslocar indevidamente o corte e apagar ou duplicar corridas posteriores.
+- Em caso ambíguo, peça uma confirmação simples.
+- Preserve correções manuais mais recentes.
+- Identifique origem e horário do ajuste.
+- Não crie corridas fictícias para representar um total agregado.
+
+A 4.18/4.19 já tentou ler “Seus ganhos” na 99, mas continua falhando no telefone. Audite a implementação real. Em algumas situações ela pede confirmação da data porque o período não foi identificado.
+
+4. EDIÇÃO MANUAL E UBER
+
+Mantenha edição fácil:
+Ganhos → Editar 99 ou Editar Uber → total do dia → Salvar.
+O valor substitui o total correspondente; não soma de novo.
+Não exija preencher odômetro ou fechar o dia inteiro para corrigir receita.
+Uber hoje tem total diário manual, sem integração automática validada. Não anuncie leitura automática de Uber sem implementá-la e validá-la.
+
+5. ACEITE AUTOMÁTICO ROTA77
+
+Preserve as preferências atuais do usuário e não restaure defaults antigos durante migrações.
+Referência recente:
+- Regra: tarifa E taxa/km.
+- Mínimo configurado: 902 centavos = R$9,02.
+- Taxa mínima configurada: 191 centavos/km = R$1,91/km.
+Isso representava meu pedido de acima de R$9,01 e acima de R$1,90/km. Confira as comparações e não deixe arredondamento aceitar abaixo do limite.
+- Existe referência de piso obrigatório de R$1,50/km no histórico do código.
+As cores visuais não substituem esses critérios.
+
+Bairros especiais:
+Santo Antônio, Nações e Centenário.
+Minha última regra: automático apenas acima de R$2,20/km, respeitando também o mínimo de tarifa.
+Santo André não é Santo Antônio. Não confunda os nomes.
+
+Não altere aceite e negociação só para corrigir os ganhos.
+
+6. NEGOCIAÇÃO ROTA77
+
+O Rota tem negociação.
+Se a tarifa estiver abaixo de R$1,90/km e houver opção de negociar:
+- Considere busca + viagem.
+- Proponha pelo menos R$2,00/km.
+- Mínimo negociado R$10,00 ou um mínimo configurado maior.
+- Bairros especiais precisam ficar acima de R$2,20/km.
+- Arredonde o preço para cima quando necessário para alcançar o piso.
+- Vincule o diálogo e a proposta à oferta certa.
+- Não use botão ou imagem de corrida antiga.
+- Proposta enviada não é aceite confirmado nem receita.
+
+7. 99: NÃO CONFUNDIR ACEITE COM REGISTRO DE GANHOS
+
+Eu pedi para remover a automação de aceite/negociação da 99 porque não funcionava.
+Na 4.19:
+- Aceite/negociação da 99 continuam manuais.
+- Leitura de ganhos deve ser automática.
+- Painel visual e tags devem funcionar.
+A mensagem “Automação 99 removida” explica a remoção do ACEITE. Ela não significa que eu pedi para remover a contabilização automática de ganhos.
+Não reative o aceite da 99 apenas para fazer a captura ou as tags funcionarem.
+
+8. DISTÂNCIA E TARIFA
+
+Fórmula:
+valor / (km de busca + km da viagem).
+
+Erro real:
+R$10,20, busca 2,48 km, viagem 2,95 km.
+Total 5,43 km → aproximadamente R$1,88/km.
+O painel chegou a mostrar R$3,46/km por dividir só por 2,95 km. Isso está errado.
+
+Leia embarque/busca e destino separadamente. Converta metros, por exemplo 265m = 0,265km.
+Não invente busca, não reutilize distância de outra oferta e não apresente leitura parcial como tarifa confiável.
+Distância ofertada é estimativa; resultado real do carro usa odômetro.
+
+9. CORES E TAGS
+
+Regra mais recente, versão 4.19:
+Azul: >= R$2,00/km.
+Verde: >= R$1,90 e < R$2,00/km.
+Amarelo: >= R$1,50 e < R$1,90/km.
+Vermelho: < R$1,50/km.
+Cinza: leitura incompleta/distância desconhecida.
+
+Tags quando realmente identificadas:
+busca, viagem, dinheiro, parada, novo passageiro, leitura incompleta e outros fatos da oferta.
+Não afirme forma de pagamento desconhecida.
+O painel não pode bloquear os botões do aplicativo oficial.
+Remova painel velho ao encerrar a oferta, mudar de aplicativo ou sair do contexto.
+Não deixe OCR antigo sobrescrever uma oferta mais recente.
+Na 99 o painel é análise visual, não confirmação de que a corrida foi aceita.
+
+10. INTERFACE E INDICADORES
+
+Referência visual: enviei vídeo do Rota Pro, com resumo/gráfico no topo e histórico em cartões.
+Quero:
+- Hoje, semana, mês e intervalo personalizado.
+- Filtros Todos / Rota77 / 99 / Uber.
+- Ganhos em destaque.
+- Ganho/hora, ganho/km e ganho/dia.
+- Horas, km, custos, lucro, margem e fator ganhos/custos.
+- Histórico de corridas em cartões.
+- Edição fácil de receita e odômetro.
+- Poucos botões, números legíveis, acabamento bom.
+
+Não retire indicadores durante uma mudança de layout.
+Não reconstrua a tela enquanto estou digitando: isso já atrapalhou muito.
+
+Definições:
+Ganho/hora = total de ganhos / horas trabalhadas.
+Ganho/km = total de ganhos / todos os km do odômetro.
+Ganho/dia = ganhos / dias considerados; diga se inclui folgas.
+Lucro estimado = ganhos - gasolina - aluguel - mensalidade - extras.
+Margem = lucro / ganhos × 100.
+Fator ganhos/custos = ganhos / custos. 1,00× = empate.
+
+Use a razão dos totais, não média simples de tarifas.
+Não divida ganhos de todos os apps pelas horas de apenas um.
+Não some horas online sobrepostas dos aplicativos.
+Não distribua artificialmente horas, km ou custos do carro entre apps.
+Se faltar dado, identifique a falta.
+
+11. TEMPO E ODÔMETRO
+
+A 4.17 acrescentou iniciar/pausar cronômetro e editar horas por dia, com persistência e encerramento à meia-noite.
+Revise para não contar turno esquecido por dias nem perder trabalho noturno. Turnos históricos ficaram abertos durante vários dias e não são prova de trabalho contínuo.
+
+Odômetro:
+Inicial, final, diferença, salvar.
+Pode salvar só o inicial e completar o final depois.
+Permita outra data e formatos com ponto de milhar/vírgula decimal.
+Final não pode ser menor que inicial.
+Salvar odômetro não pode mudar receita.
+
+12. MELHORES HORÁRIOS
+
+Blocos:
+00–03, 03–06, 06–09, 09–12, 12–15, 15–18, 18–21, 21–24.
+Mostre receita registrada, corridas e média por corrida.
+Não invente horários para totais agregados.
+“Faixa de maior receita” não é o mesmo que “maior ganho por hora trabalhada”, sem medir o tempo de exposição/espera.
+
+13. CUSTOS E RELATÓRIOS INFORMADOS
+
+Odômetro acumulado: 9.450 → 11.190 = 1.740 km.
+Informei quatro tanques.
+Referência anterior: R$219/tanque, 36L, autonomia antiga 390km.
+A 4.18 passou a usar 435km/tanque, porque 1.740/4 = 435.
+R$876 de gasolina é uma estimativa usando quatro tanques de R$219 consumidos no período, não um extrato comprovado de abastecimentos.
+
+Aluguel corrigido:
+primeira semana R$550;
+semana seguinte R$1.020.
+A 4.18 interpretou o fechamento antigo como 05–08/11 e a semana seguinte 09–15/11:
+até 12/11, aluguel R$550 + R$582,86 (4/7 de R$1.020) = R$1.132,86;
+restante R$437,14 para 13–15/11.
+Essas datas foram herdadas do fechamento anterior, não foram confirmadas explicitamente de novo. Permita corrigir sem perder dados.
+Mensalidade Rota: R$150.
+Planejamento anterior: 26 dias/mês; meta R$400/dia.
+Não desconte gasolina/aluguel/mensalidade duas vezes.
+
+Prints até 12/11:
+Rota77 R$767,35; 52 corridas; R$2,38/km informado; 46h25 online e 15h11 trabalhadas.
+99 R$1.573,11; 122 solicitações; R$1,86/km informado.
+99 inclui R$1.565,11 de solicitações + R$5 de gorjetas + R$3 de compensação.
+R$944,70 pagos em dinheiro e R$628,41 no app.
+Rota+99 = R$2.340,46. Não some gorjeta/compensação de novo.
+Havia outras receitas antigas, inclusive R$158 num fechamento. Foram preservadas separadamente; audite antes de apagar ou somar novamente.
+
+Print 99 13/11, 12:20:
+R$149,88; 16 solicitações; R$59,76 dinheiro; R$90,12 no app.
+R$1,70/km e R$9,37/solicitação informados.
+Foi adicionada importação única na 4.18. Não reaplique repetidamente nem substitua valor posterior maior.
+
+Print Rota77 13/11, 19:35:
+R$149,96 na tela inicial.
+Não foi importado numa versão nova: eu interrompi a tentativa 4.20 e pedi esta transferência.
+
+14. DIAGNÓSTICO
+
+“Compartilhar diagnóstico” falha no telefone.
+O código tenta compartilhar um JSON grande via EXTRA_TEXT. Tamanho/Intent é uma hipótese a investigar, não causa comprovada.
+
+Quero:
+- Compartilhar como arquivo.
+- Salvar em pasta escolhida.
+- Copiar resumo curto como alternativa.
+- Ver erro real se exportar falhar.
+- Descrever o problema no relatório.
+
+Inclua versão, Android, acessibilidade, aplicativo/janela em primeiro plano, leituras nativas/OCR e horários, idade das imagens, falhas e descartes com motivo, sequência de oferta/aceite/confirmação/conclusão e por que entrou ou não nos ganhos, ajustes manuais e fontes dos totais.
+Histórico de eventos deve ser limitado para não travar o telefone.
+Não deixe falha numa fonte impedir gerar todas as outras seções.
+
+FileProvider existente:
+autoridade br.com.corridacerta.rota77.financefiles
+cache autorizado finance_reports/
+Revise URI, ClipData e FLAG_GRANT_READ_URI_PERMISSION.
+Considere ACTION_CREATE_DOCUMENT para salvar.
+Não envie automaticamente o relatório para terceiros: eu escolho como compartilhar.
+
+15. ARQUITETURA, DADOS E REBUILD
+
+Fonte autoritativa: apktool/smali.
+Pastas src, apktool, stubs, compile-only, tests, signing.
+Não recompile tudo com stubs; isso removeria implementações reais.
+Muitas correções anteriores só existem em smali.
+
+Classes:
+Rota77Dashboard: UI.
+Rota77Finance/Rota77FinancePanel: finanças/fechamentos/exportação.
+Rota77Ledger: estados e corridas Rota.
+Rota77Acceptor/Rota77Policy: captura e critérios.
+RotaNegociator/RotaNegociaPolicy: negociação.
+Receipt99/Receipt99Reader: recibos e acessibilidade.
+Screen99/Shot99: painel de ganhos e OCR.
+TagPanel99/TagOffer99/OfferTags/FareColors: análise visual e tags.
+EarningsSummary/DashboardData: resumos.
+WorkTime/PerformanceMetrics: tempo e indicadores.
+CopilotService/Store/Overlay/core/Offer/core/Analyzer: serviço, preferências, interface e modelo.
+
+Dados no telefone:
+rota77_ledger_v3.json e backup;
+rota77_finance_v1.json e backup;
+receipts99_v1.json e backup;
+work_time_v1.json e backup.
+Também há backup finance_before_report_20261113.json criado pela migração.
+Os dados atuais do telefone NÃO estão neste ZIP.
+
+Audite importRequestedWeek, importEricNovember13 e importPrint13.
+Uma importação não pode restaurar valores antigos depois de uma correção do usuário.
+Mantenha migrações idempotentes e backups.
+
+Use a chave já entregue. PKCS#12 é válido; não exige .jks.
+Mantenha pacote e assinatura. Aumente versionCode acima do instalado, que na 4.19 era 48.
+Não publique senhas em logs ou no chat.
+Não desinstale ou limpe dados.
+
+16. TRABALHO INTERROMPIDO E ENTREGÁVEIS
+
+A tentativa 4.20 foi interrompida. Não está neste pacote e não foi publicada.
+Ela tinha apenas começado a explorar reconciliação diária do Rota, registro de toque manual, recibo/avaliação em etapas separadas, polling e diagnóstico em arquivo. Trate esses itens como tarefas a investigar.
+
+Leia o projeto real, encontre as causas com evidências, priorize ganhos corretos e diagnóstico útil.
+Teste:
+oferta→aceite manual/automático→viagem→conclusão→receita;
+duas corridas seguidas de mesmo valor;
+valor e avaliação em etapas separadas;
+recibo sem início;
+cancelamento;
+proposta pendente/recusada;
+tela repetida;
+reinício do app;
+correção manual;
+total oficial + corridas posteriores;
+compartilhar e salvar diagnóstico.
+Valide num Android físico/emulador quando possível e diga exatamente o que foi testado.
+Entregue APK assinado que atualize por cima, projeto atualizado e instruções curtas.
+Não diga que funciona no celular apenas porque compilou.

@@ -1,0 +1,1 @@
+package br.com.corridacerta.core; public class Analyzer { public static class Rules {} public static class Result { public int verdict; } public static Result analyze(Offer o,Rules r){return null;} }

@@ -1,0 +1,1 @@
+package com.google.mlkit.vision.common; public class InputImage {public static InputImage fromBitmap(android.graphics.Bitmap b,int r){return null;}}

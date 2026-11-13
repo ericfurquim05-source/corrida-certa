@@ -1,0 +1,57 @@
+ENTREGA PARA CONTINUIDADE — CORRIDA CERTA 4.19
+
+Você recebeu o projeto recuperado efetivamente usado para construir a versão 4.19, versionCode 48.
+Ele NÃO é um projeto Android Studio/Gradle. A base autoritativa está em apktool/smali, com recursos e manifesto em apktool/. Há Java parcial em src/, stubs de compilação e testes.
+Não é necessário executar jadx para obter o smali: ele já está neste pacote.
+
+O repositório GitHub 2.2 é outra base. Não o use para substituir a 4.19 sem uma migração planejada.
+Não existe uma pasta app/ e não há arquivos .gradle neste pacote. Isso não significa ausência da chave ou da base apktool.
+
+ASSINATURA DISPONÍVEL
+- Arquivo: signing/corridacerta-rota77.p12
+- Formato: PKCS#12, não JKS.
+- Alias: corridacerta-rota77
+- Senha: leia signing/senha.txt localmente. A mesma senha foi usada para o keystore e a chave no fluxo anterior.
+- A chave privada, o certificado e a senha foram abertos e conferidos para esta entrega, sem imprimir a senha.
+- SHA-256 do certificado:
+d72819494dbce759f99e9c63be285d08495aa567e12f38f18474c62371e41022
+- Pacote: br.com.corridacerta.rota77
+- Código Java: br.com.corridacerta
+Uma atualização assinada com essa chave, mesmo pacote e versionCode superior ao instalado pode atualizar a 4.19. Não é necessário desinstalar apenas porque o arquivo é .p12.
+
+LEITURA INICIAL
+1. Leia PROMPT_COMPLETO_CLAUDE.txt — é o contexto completo, sem o corte ocorrido no chat.
+2. Leia LEIA-ME_Rota77.txt e verification.json.
+3. Confira apktool/apktool.yml e apktool/AndroidManifest.xml.
+4. Leia build_release.py como referência, ajustando os caminhos. Ele usa caminhos do ambiente anterior e não é um comando universal pronto para executar em qualquer diretório.
+5. Confira as implementações reais em apktool/smali antes de substituir classes usando src/.
+
+FERRAMENTAS USADAS NO AMBIENTE ANTERIOR
+- Java e ECJ 3.33, com compilação Java 8 dos helpers.
+- android.jar de Android 14 usado como classpath.
+- D8/R8 8.3.37.
+- apktool 2.12.1.
+- uber-apk-signer 1.3.0.
+Os binários dessas ferramentas NÃO fazem parte deste pacote. Use ferramentas disponíveis/autorizadas no seu ambiente. Se o ambiente impedir executar um binário baixado, informe o bloqueio e use outro ambiente de compilação autorizado; não tente contornar a proteção.
+
+IMPORTANTE SOBRE STUBS
+stubs/ e compile-only/ não são implementações de produção.
+Não embarque as classes geradas dessas pastas. Especialmente não substitua core/Offer, CopilotService, Store, bibliotecas ML Kit ou org/json/JSONException pelas versões de compilação.
+
+FLUXO ANTERIOR
+Helpers Java escolhidos eram compilados isoladamente, convertidos por D8, decodificados com apktool e seus smali selecionados inseridos na árvore autoritativa.
+Quando uma classe tinha alterações antigas apenas em smali, alguns métodos foram substituídos individualmente.
+Depois: apktool b, assinatura com a chave existente e verificação do APK resultante.
+Pode-se manter esse fluxo inicialmente ou reconstruir um Gradle depois de uma auditoria completa, sem perder funções ou assinatura.
+
+DADOS
+Não desinstale o app, não limpe dados e não recomende isso como pré-requisito apenas por presumir que a chave foi perdida: ela está aqui.
+Dados reais instalados no celular não estão incluídos neste ZIP. Há código, recursos, testes, assinatura e documentos.
+Não trate os fixtures dos testes como um backup atual do telefone.
+
+ESTADO DA ENTREGA
+A última versão publicada foi 4.19.
+A tentativa de correção 4.20 foi interrompida pelo usuário e NÃO faz parte deste pacote.
+Nenhuma alteração adicional no aplicativo foi feita para gerar esta entrega; apenas foram adicionadas estas instruções.
+
+O usuário autorizou transferir o projeto e a chave para que você continue a manutenção.

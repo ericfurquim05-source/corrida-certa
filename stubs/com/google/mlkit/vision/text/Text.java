@@ -1,0 +1,1 @@
+package com.google.mlkit.vision.text; import java.util.List; public class Text {public List<TextBlock> getTextBlocks(){return null;} public static class TextBlock {public List<Line> getLines(){return null;}} public static class Line { public String getText(){return null;} public android.graphics.Rect getBoundingBox(){return null;} } }

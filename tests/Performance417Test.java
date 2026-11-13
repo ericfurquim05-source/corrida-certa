@@ -1,0 +1,23 @@
+import br.com.corridacerta.*;import org.json.*;import java.util.*;import java.nio.file.*;import java.io.*;
+public class Performance417Test{
+ static int n;static void ok(boolean b,String msg){n++;if(!b)throw new AssertionError(msg);}static void close(double a,double b,String m){ok(Math.abs(a-b)<.00001,m);}
+ public static void main(String[]args)throws Exception{
+ TimeZone.setDefault(TimeZone.getTimeZone("America/Sao_Paulo"));long t=Rota77Finance.time("2026-11-13");File dir=Files.createTempDirectory("hours417").toFile();WorkTime w=new WorkTime(dir);
+ w.start(t);close(w.elapsed("2026-11-13",t+3600000),3600000,"one hour");w=new WorkTime(dir);ok(w.running(t+3600000),"survives restart");w.start(t+3600000);close(w.elapsed("2026-11-13",t+7200000),7200000,"repeat start no reset");w.pause(t+7200000);close(w.elapsed("2026-11-13",t+10800000),7200000,"pause excludes rest");w.start(t+10800000);w.pause(t+14400000);close(w.elapsed("2026-11-13",t+18000000),10800000,"resume sums");
+ w.start(t+18000000);w.set("2026-11-13",480,t+19000000);ok(!w.running(t+19000001),"edit pauses");close(w.elapsed("2026-11-13",t+20000000),28800000,"manual replaces");ok(new WorkTime(dir).elapsed("2026-11-13",t+20000000)==28800000,"manual persisted");
+ long late=t+11*3600000L;w.start(late);long next=t+13*3600000L;ok(!w.running(next),"auto stop midnight");close(w.elapsed("2026-11-13",next),9*3600000L,"only hour before midnight");ok(w.elapsed("2026-11-14",next)==0,"doesn't charge next day");w.start(next);w.pause(next+3600000);ok(w.elapsed("2026-11-14",next+3600000)==3600000,"new day separate");
+ ok(WorkTime.minutes("8","30")==510,"parse h/m");try{WorkTime.minutes("8","60");throw new AssertionError();}catch(IllegalArgumentException e){n++;}try{w.set("2026-11-13",1441,t);throw new AssertionError();}catch(IllegalArgumentException e){n++;}
+ JSONObject s=new JSONObject().put("income_cents",40000).put("cost_cents",20000).put("days",2).put("km",200).put("missing_km",0).put("cut_periods",0);
+ JSONObject clock=new JSONObject().put("elapsed_ms",8*3600000L).put("missing_time",0);
+ close(PerformanceMetrics.perHour(s,clock),50,"400/8h=50");close(PerformanceMetrics.perKm(s),2,"400/200=2");close(PerformanceMetrics.perDay(s),200,"400/2days=200");close(PerformanceMetrics.profit(s),200,"net 200");close(PerformanceMetrics.margin(s),50,"margin 50%");close(PerformanceMetrics.factor(s),2,"revenue cost factor2");
+ s.put("cost_cents",50000);close(PerformanceMetrics.profit(s),-100,"negative profit");close(PerformanceMetrics.margin(s),-25,"negative margin");close(PerformanceMetrics.factor(s),.8,"loss factor");
+ s.put("missing_km",1);ok(Double.isNaN(PerformanceMetrics.profit(s))&&Double.isNaN(PerformanceMetrics.perKm(s))&&Double.isNaN(PerformanceMetrics.factor(s)),"missing km does not fabricate profit");clock.put("missing_time",1);ok(Double.isNaN(PerformanceMetrics.perHour(s,clock)),"missing hours unknown");s.put("missing_km",0).put("km",0).put("income_cents",0).put("cost_cents",0);ok(Double.isNaN(PerformanceMetrics.perKm(s))&&Double.isNaN(PerformanceMetrics.margin(s))&&Double.isNaN(PerformanceMetrics.factor(s)),"zero denominators");s.put("cut_periods",1);ok(Double.isNaN(PerformanceMetrics.perDay(s)),"cut settlement unknown");
+ JSONArray rows=new JSONArray().put(new JSONObject().put("day","2026-11-13").put("income_cents",40000)).put(new JSONObject().put("day","2026-11-14").put("income_cents",10000)).put(new JSONObject().put("day","2026-11-15").put("income_cents",0));
+ s=new JSONObject().put("rows",rows);JSONObject time=w.range(s,next+7200000);ok(time.optInt("missing_time")==0&&time.optLong("elapsed_ms")==10*3600000L,"sum hours active days; rest doesn't require hours");
+ rows.put(new JSONObject().put("day","2026-11-16").put("income_cents",10000));ok(w.range(s,next+7200000).optInt("missing_time")==1,"unknown historical time explicit");
+ w.set("2026-11-17",1440,t);try{w.start(Rota77Finance.time("2026-11-17"));throw new AssertionError("24h guard");}catch(IllegalArgumentException e){n++;}
+ w.set("2026-11-18",60,t);w.set("2026-11-19",0,t);JSONObject group=new JSONObject().put("rows",new JSONArray().put(new JSONObject().put("start","2026-11-18").put("end","2026-11-19").put("income_cents",1000)));ok(w.range(group,t).optInt("missing_time")==0,"explicit rest day in grouped period");
+ JSONObject sums=new JSONObject().put("income_cents",30000).put("km",200).put("days",2);close(PerformanceMetrics.perKm(sums),1.5,"weighted average is revenue divided by all km");close(PerformanceMetrics.perHour(sums,new JSONObject().put("elapsed_ms",6*3600000L)),50,"weighted hourly ratio");
+ System.out.println(n+" work time and performance checks passed");
+ }
+}

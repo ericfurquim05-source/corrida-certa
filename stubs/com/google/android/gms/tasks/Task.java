@@ -1,0 +1,1 @@
+package com.google.android.gms.tasks; public abstract class Task<T> { public abstract Task<T> addOnSuccessListener(java.util.concurrent.Executor executor,OnSuccessListener<? super T> listener); public abstract Task<T> addOnFailureListener(java.util.concurrent.Executor executor,OnFailureListener listener); }

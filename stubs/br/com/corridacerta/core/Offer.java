@@ -1,0 +1,1 @@
+package br.com.corridacerta.core; public class Offer { public String category,platform; public boolean accepted,partial,cash,exclusive,hasStop,longTrip,marketPickup,newPassenger; public long id; public double price,pickupKm,pickupMin,tripKm,tripMin,rating; public double totalKm(){return pickupKm+tripKm;} }

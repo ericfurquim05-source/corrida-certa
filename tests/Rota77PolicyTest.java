@@ -1,0 +1,61 @@
+import br.com.corridacerta.Rota77Policy;
+public final class Rota77PolicyTest {
+    private static int checks;
+    private static void check(boolean condition, String message) { checks++; if (!condition) throw new AssertionError(message); }
+    public static void main(String[] args) {
+        String[] yes={"Aceitar","ACEITAR","aceitar corrida","Aceitar solicitação","Aceitar viagem","Aceitar chamada","Toque para aceitar","  Aceitar\n ","Aceitar (12)","Aceitar 12s","Aceitar 9 seg","\u00a0ACEITAR\u00a0","Aceitar\u200b","Aceite"};
+        for(String s:yes) check(Rota77Policy.isAccept(s),"must accept button: "+s);
+        String[] no={"Não aceitar","Recusar","Aceitar termos","Confirmar","Iniciar corrida","Finalizar viagem","Você pode aceitar a corrida","", "Aceitar cancelamento", "Aceitar permissões"};
+        for(String s:no) check(!Rota77Policy.isAccept(s),"must not act on: "+s);
+        check(!Rota77Policy.isAccept(null),"null");
+        check(Rota77Policy.isTrip("Iniciar corrida"),"trip confirmation screen");
+        check(Rota77Policy.isTrip("A caminho do passageiro"),"pickup confirmation");
+        check(!Rota77Policy.isTrip("Nova corrida\nR$ 9,90\nAceitar"),"offer is not trip confirmation");
+        check(Rota77Policy.fingerprint("R$ 9,90\nAceitar (12)").equals(Rota77Policy.fingerprint("R$ 9,90\nAceitar (11)")),"countdown must not duplicate offers");
+        check(Rota77Policy.fingerprint("R$ 9,90\nAceitar 12").equals(Rota77Policy.fingerprint("R$ 9,90\nAceitar 11")),"plain countdown");
+        check(!Rota77Policy.fingerprint("R$ 9,90\nAceitar").equals(Rota77Policy.fingerprint("R$ 12,90\nAceitar")),"different fare remains different offer");
+        Rota77Policy.Gate g=new Rota77Policy.Gate();
+        check(g.allows("offer A",0),"first tap immediate");g.attempted(0);
+        check(!g.allows("offer A",350),"no repeated tap in polling interval");
+        check(g.allows("offer A",1200),"retry if action did not transition");g.attempted(1200);
+        check(g.allows("offer A",2400),"third bounded attempt");g.attempted(2400);
+        check(!g.allows("offer A",3600),"cap repeated taps on same screen");
+        check(g.allows("offer B",3600),"new offer resets attempt cap");g.attempted(3600);
+        check(g.allows("offer C",3700),"distinct offer does not inherit previous offer delay");
+        g.gone();check(g.allows("offer A",5000),"same priced later offer can be accepted");
+        check(Rota77Policy.alwaysGreen(1.8),"Rota77 green at 1.80");
+        check(Rota77Policy.alwaysGreen(2.55),"screenshot 2.55 green");
+        check(Rota77Policy.alwaysGreen(2.65),"screenshot 2.65 green");
+        check(Rota77Policy.alwaysGreen(2.75),"user example 2.75 green");
+        check(!Rota77Policy.alwaysGreen(1.58),"screenshot 1.58 not forced green");
+        check(!Rota77Policy.alwaysGreen(1.79),"below threshold unchanged");
+        check(!Rota77Policy.alwaysGreen(Double.NaN),"missing rate not forced green");
+        check(!Rota77Policy.alwaysGreen(Double.POSITIVE_INFINITY),"invalid rate not forced green");
+        check(Rota77Policy.isAccept("Aceitar por R$ 13,00 (5)"),"Negocia77 exact screenshot");
+        check(Rota77Policy.isAccept("Aceitar por R$ 9,90 (10)"),"variable minimum fare");
+        check(Rota77Policy.isAccept("ACEITAR POR R$ 35,75 (1)"),"uppercase changing fare");
+        check(Rota77Policy.isAccept("Aceitar corrida por R$ 9,90"),"priced ride button");
+        check(!Rota77Policy.isAccept("Oferecer R$ 14,95"),"never select a counteroffer");
+        check(!Rota77Policy.isAccept("14,95"),"never tap amount shortcuts");
+        check(Rota77Policy.livePlatform("rota77","rota77"),"actual Rota77 foreground");
+        check(!Rota77Policy.livePlatform(null,"rota77"),"ChatGPT/photo or other unmapped foreground blocked");
+        check(!Rota77Policy.livePlatform("uber","rota77"),"background Rota77 window blocked");
+        check(!Rota77Policy.livePlatform("rota77",null),"unknown screenshot source blocked");
+        check(Rota77Policy.fingerprint("Aceitar por R$ 13,00 (5)").equals(Rota77Policy.fingerprint("Aceitar por R$ 13,00 (4)")),"priced countdown does not create new offers");
+        check(!Rota77Policy.autoFare(800),"R$8 manual");
+        check(!Rota77Policy.autoFare(990),"R$9.90 manual");
+        check(!Rota77Policy.autoFare(1199),"R$11.99 manual");
+        check(Rota77Policy.autoFare(1200),"exactly R$12 automatic");
+        check(Rota77Policy.autoFare(1300),"R$13 automatic");
+        check(Rota77Policy.autoFare(3800),"R$38 automatic irrespective of km flag");
+        check(!Rota77Policy.autoFare(-1),"unreadable price stays manual");
+        check(Rota77Policy.buttonFareCents("Aceitar por R$ 13,00 (5)")==1300,"Negocia77 extracts fare, ignores countdown");
+        check(!Rota77Policy.autoFare(Rota77Policy.buttonFareCents("Aceitar por R$ 9,90 (12)")),"countdown12 cannot qualify R$9.90");
+        check(Rota77Policy.buttonFareCents("Aceitar")==-1,"plain button needs actual fare");
+        check(Rota77Policy.uniqueFareCents(java.util.Arrays.asList("R$ 9,90","R$ 125,66"))==-1,"wallet/offer ambiguity must not autoaccept");
+        check(Rota77Policy.uniqueFareCents(java.util.Arrays.asList("R$ 13,00","R$ 13,00","R$ 2,50/km"))==1300,"duplicate price and rs/km excluded");
+        check(Rota77Policy.moneyLabelCents("R$ 12,00")==1200,"exact decimal cents");
+        check(Rota77Policy.moneyLabelCents("R$ 192/h")==-1,"hourly rate is not fare");
+        System.out.println(checks+" behavioral checks passed");
+    }
+}

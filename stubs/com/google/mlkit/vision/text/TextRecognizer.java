@@ -1,0 +1,1 @@
+package com.google.mlkit.vision.text; public interface TextRecognizer {com.google.android.gms.tasks.Task<Text> process(com.google.mlkit.vision.common.InputImage input);}

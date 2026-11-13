@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Compila o Corrida Certa (base apktool/smali + classes Java listadas em java-classes.txt), testa, assina e confere.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+[ -n "$SDK" ] || { echo "ANDROID_HOME não definido"; exit 1; }
+AJ="$SDK/platforms/android-34/android.jar"
+[ -f "$AJ" ] || AJ="$(ls "$SDK"/platforms/android-*/android.jar | sort -V | tail -1)"
+BT="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
+APKTOOL_VERSION=2.12.1
+JSON_VERSION=20240303
+echo "android.jar: $AJ"; echo "build-tools: $BT"
+rm -rf out && mkdir -p out/classes out/dex out/tools out/testlib out/tests
+
+[ -f out/tools/apktool.jar ] || curl -fsSL -o out/tools/apktool.jar "https://github.com/iBotPeaches/Apktool/releases/download/v${APKTOOL_VERSION}/apktool_${APKTOOL_VERSION}.jar"
+curl -fsSL -o out/tools/json.jar "https://repo1.maven.org/maven2/org/json/json/${JSON_VERSION}/json-${JSON_VERSION}.jar"
+
+echo "== 1. Compila o Java (stubs e compile-only servem só para compilar; nunca entram no APK)"
+javac -source 8 -target 8 -encoding UTF-8 -nowarn -Xlint:-options -cp "$AJ" -d out/classes $(find src stubs compile-only -name '*.java')
+
+echo "== 2. Testes de lógica (JVM, com org.json real)"
+javac -encoding UTF-8 -nowarn -cp "out/tools/json.jar:$AJ" -d out/testlib $(find src stubs -name '*.java')
+TESTS="Fix420Test Home420Test Receipt99Test Receipt99CacheTest Rota77LedgerTest Rota77RecoveryTest Rota77ProductionTest Rota77DailyUpdateTest Rota77FinanceTest Rota77PeriodsTest EarningsSummaryTest Import418Test Rota77Nov11Test TimeBandsTest Rota77ManualAreaTest"
+for t in $TESTS; do
+  javac -encoding UTF-8 -nowarn -cp "out/tools/json.jar:out/testlib:$AJ" -d out/tests "tests/$t.java"
+  java -cp "out/tools/json.jar:out/testlib:out/tests:$AJ" "$t"
+done
+# Demais testes antigos: rodam para informação; alguns dependem do ambiente anterior.
+for f in tests/*.java; do t="$(basename "$f" .java)"; case " $TESTS " in *" $t "*) continue;; esac
+  if javac -encoding UTF-8 -nowarn -cp "out/tools/json.jar:out/testlib:$AJ" -d out/tests "$f" 2>/dev/null && java -cp "out/tools/json.jar:out/testlib:out/tests:$AJ" "$t" >out/tests/$t.log 2>&1; then echo "ok (extra) $t: $(tail -1 out/tests/$t.log)"; else echo "AVISO (extra) $t não passou neste ambiente"; fi
+done
+
+echo "== 3. Converte as classes Java do app (java-classes.txt) em dex"
+CLASSES=()
+while read -r name; do [ -n "$name" ] || continue
+  for f in out/classes/br/com/corridacerta/"$name".class out/classes/br/com/corridacerta/"$name"\$*.class; do [ -f "$f" ] && CLASSES+=("$f"); done
+  if ls apktool/smali/br/com/corridacerta/"$name".smali >/dev/null 2>&1; then echo "ERRO: $name existe em smali e em Java"; exit 1; fi
+done < java-classes.txt
+"$BT/d8" --min-api 26 --lib "$AJ" --classpath out/classes --output out/dex "${CLASSES[@]}"
+
+echo "== 4. Monta o APK a partir da base smali e acrescenta o dex das classes Java"
+java -jar out/tools/apktool.jar b apktool -o out/unsigned.apk
+cp out/dex/classes.dex out/classes2.dex
+(cd out && zip -q unsigned.apk classes2.dex)
+
+echo "== 5. Alinha, assina com a chave do app e confere"
+"$BT/zipalign" -p -f 4 out/unsigned.apk out/aligned.apk
+"$BT/apksigner" sign --ks signing/corridacerta-rota77.p12 --ks-type PKCS12 --ks-key-alias corridacerta-rota77 --ks-pass file:signing/senha.txt --out out/CorridaCerta_Rota77.apk out/aligned.apk
+"$BT/apksigner" verify --print-certs out/CorridaCerta_Rota77.apk | grep -i "SHA-256" | tee out/cert.txt
+grep -qi "d72819494dbce759f99e9c63be285d08495aa567e12f38f18474c62371e41022" out/cert.txt || { echo "ERRO: assinatura diferente da chave do app"; exit 1; }
+"$BT/aapt2" dump badging out/CorridaCerta_Rota77.apk | grep -E "^package:" | tee out/badging.txt
+unzip -l out/CorridaCerta_Rota77.apk | grep -E "classes[0-9]*\.dex"
+ls -la out/CorridaCerta_Rota77.apk

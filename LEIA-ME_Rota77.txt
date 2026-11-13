@@ -1,0 +1,75 @@
+CORRIDA CERTA — 4.19 — 13/11/2026
+
+CORES E TAGS — 4.19
+Azul: R$2,00/km ou mais.
+Verde: R$1,90/km até menos de R$2,00/km.
+Amarelo: R$1,50/km até menos de R$1,90/km.
+Vermelho: abaixo de R$1,50/km.
+Cinza: leitura incompleta ou distância desconhecida.
+O valor por km usa valor / (busca + viagem), sem arredondar antes de classificar.
+As faixas valem no painel e no histórico; não mudam regras de aceite.
+
+Tags visíveis no Rota77 e no painel de análise da 99:
+BUSCA, VIAGEM, DINHEIRO, COM PARADA, NOVO PASSAGEIRO e demais fatos identificados.
+Faltando leitura, aparece LEITURA INCOMPLETA.
+Na 99, restauramos somente análise visual: o aceite continua manual.
+A 99 é analisada pela acessibilidade e, se necessário, pela imagem. R$/h só aparece com tempos de busca e viagem conhecidos.
+O painel não intercepta toques, não envia ofertas, não aceita corridas e não contabiliza ofertas como ganhos.
+Sai ao mudar de aplicativo, finalizar/cancelar, abrir ganhos ou negociação; também expira se deixar de ser atualizado.
+Resultados antigos de imagem não devem substituir uma oferta mais recente.
+A acessibilidade precisa estar conectada. AUTO pode continuar em PAUSA.
+
+99: PAINEL DE GANHOS
+Esta versão acrescenta leitura passiva de “Seus ganhos”, além da avaliação do passageiro.
+Abra a 99 → Seus ganhos → Diários. A acessibilidade precisa estar conectada; o aceite automático pode permanecer em PAUSA.
+Acessibilidade é a primeira leitura; Android 11+ também tem captura de imagem/OCR limitada à janela da 99.
+OCR não envia toques nem aceita corridas. O resultado é descartado se a janela mudar ou a imagem ficar antiga.
+Não é preciso ligar o aceite automático da 99.
+
+Quando dia e aba diária estão explícitos na leitura, o total é sincronizado. Se a data/aba não puder ser identificada, Corrida Certa → Ganhos mostra “99 • total lido” e pede para confirmar o dia.
+Painéis reconhecidos como mensais/semanais não viram receita de um único dia.
+O total lido confere/substitui os ganhos contabilizados até aquele instante; corridas posteriores entram separadamente.
+Reabrir o mesmo total não muda o instante de corte nem apaga recibos posteriores.
+Reduções no total pedem conferência. Totais conflitantes são descartados.
+As contagens do painel são mostradas como contagem informada, sem criar corridas individuais fictícias.
+
+PRINT DE 13/11
+R$149,88 às 12:20 e 16 solicitações importados uma única vez ao abrir o app.
+O valor de R$1,70/km do painel fica como referência na origem do print; ele não substitui o cálculo com o odômetro do carro.
+Um total manual mais recente ou maior não é sobrescrito pela importação.
+
+CONFERÊNCIA ATÉ 12/11
+Rota77 R$767,35 + 99 R$1.573,11 = R$2.340,46.
+Rota77 52 corridas; 99 122 solicitações.
+Odômetro 9.450 → 11.190 = 1.740 km.
+Quatro tanques, usando R$219/tanque já informado: combustível ESTIMADO R$876.
+Autonomia de referência atualizada de 390 para 435 km por tanque a partir de 13/11.
+
+Aluguel:
+Primeiro fechamento 05–08/11: R$550 (corrigido de R$600).
+Semana 09–15/11: R$1.020 (corrigido de R$1.000).
+Até 12/11 entram 4/7 desta semana = R$582,86; os R$437,14 restantes entram nos dias 13–15/11.
+Datas seguem o fechamento anterior existente no app. Se o intervalo estiver errado, corrija em Ajustes → Fechamentos anteriores.
+A mensalidade continua conforme custos cadastrados.
+
+O novo fechamento 05–12/11 substitui na soma os valores diários já incluídos, para não duplicar.
+Lançamentos e odômetros diários ficam preservados. Outras receitas/Uber anteriores ficam preservados separadamente e podem fazer o total Todos superar os R$2.340,46 dos prints Rota+99.
+Uma cópia integral do financeiro anterior é preservada em finance_before_report_20261113.json.
+Se outro fechamento cruzar parcialmente essas datas, a consolidação não é aplicada automaticamente.
+
+MÉDIAS
+Continuam na tela principal: ganho/hora, ganho/km, ganho/dia, lucro estimado, margem, fator ganhos/custos.
+Tempo: iniciar/pausar ou editar horas. Média diária inclui os dias do período, inclusive folgas.
+Custos estimados dependem dos km preenchidos. Falta de km/tempo continua indicada.
+
+INSTALAÇÃO
+Instale por cima, sem desinstalar nem limpar dados. Abra Ganhos uma vez para aplicar a conferência e importar o print.
+Pacote e assinatura anteriores preservados. Confira versão 4.19 em Ajuda.
+Se não puxar a 99, compartilhe o diagnóstico: inclui status e amostra limitada da leitura da janela da 99.
+
+VALIDAÇÃO
+34 verificações novas de limites de cor, cálculo com busca, flags/tags e identificação de oferta passaram.
+245 verificações anteriores de painel 99, custos, ganhos, odômetro, períodos e horários passaram.
+APK recompilado, alinhado, assinado com a mesma chave e decodificado.
+Aceite Rota77, negociação, finanças e recibos preservados. A classe Offer original foi preservada; stubs não foram embarcados.
+Não foi possível validar a exibição em Android real/emulador neste ambiente.

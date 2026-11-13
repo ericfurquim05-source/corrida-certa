@@ -1,0 +1,19 @@
+{
+  "version": "4.19",
+  "version_code": 48,
+  "new_color_tag_checks": 34,
+  "existing_checks_passed": 245,
+  "signature_verified": true,
+  "android_device_tested": false,
+  "color_bands": {
+    "blue": ">=2.00",
+    "green": ">=1.90 and <2.00",
+    "yellow": ">=1.50 and <1.90",
+    "red": "<1.50",
+    "gray": "partial or missing"
+  },
+  "rota_acceptance_unchanged": true,
+  "99_acceptance_enabled": false,
+  "finance_unchanged": true,
+  "offer_class_preserved": true
+}

@@ -1,0 +1,170 @@
+package br.com.corridacerta;
+
+import android.os.Handler;
+import android.os.Looper;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Leitura passiva da 99 (recibos e painel de ganhos), inclusive com o aceite automático em pausa.
+ * 4.20: além dos eventos de acessibilidade, observa a janela da 99 a cada 1,5 s enquanto ela está visível
+ * (telas rápidas e telas que não geram evento) e procura a janela da 99 mesmo quando ela não é a "ativa"
+ * (ex.: com painel flutuante por cima). Nunca envia toques.
+ */
+public final class Receipt99Reader {
+    private static final long POLL_MS = 1500;
+    private static long last;
+    private static volatile String previous = "", status = "Aguardando 99";
+    private static volatile int lastNodes;
+    private static volatile String sample = "";
+    private static volatile long lastReadAt, lastEventAt, polls, reads, misses;
+    private static final Handler handler = new Handler(Looper.getMainLooper());
+    private static boolean polling;
+    private static int emptyTicks;
+    private static final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<Runnable>(8), new ThreadPoolExecutor.DiscardOldestPolicy());
+
+    static boolean is99(CharSequence p) { return p != null && (p.toString().equals("com.app99.driver") || p.toString().equals("com.taxis99")); }
+    public static String status() { return status; }
+
+    public static String diagnostic() {
+        long now = System.currentTimeMillis();
+        return status + " • nós: " + lastNodes
+                + " • leituras: " + reads + " • por tempo: " + polls + " • sem janela: " + misses
+                + " • último evento há " + age(now, lastEventAt) + " • última leitura há " + age(now, lastReadAt)
+                + "\n" + sample;
+    }
+
+    private static String age(long now, long at) { return at == 0 ? "nunca" : ((now - at) / 1000) + " s"; }
+
+    private static final Runnable tick = new Runnable() {
+        @Override public void run() {
+            CopilotService service = CopilotService.instance;
+            if (service == null) { polling = false; return; }
+            boolean found = false;
+            try {
+                polls++;
+                found = read(service, System.currentTimeMillis(), true);
+            } catch (Throwable t) {
+                status = "99: " + t.getMessage();
+            }
+            emptyTicks = found ? 0 : emptyTicks + 1;
+            if (emptyTicks >= 4) { polling = false; return; } // a 99 saiu da tela: para de observar
+            handler.postDelayed(this, POLL_MS);
+        }
+    };
+
+    public static void event(CopilotService service, AccessibilityEvent event) {
+        if (event == null) return;
+        try { Watch77.event(service, event); } catch (Throwable ignored) { }
+        TagPanel99.elsewhere(service, event.getPackageName());
+        if (!is99(event.getPackageName())) return;
+        long now = System.currentTimeMillis();
+        lastEventAt = now;
+        if (!polling) { polling = true; emptyTicks = 0; handler.postDelayed(tick, POLL_MS); }
+        if (now - last < 350) return;
+        read(service, now, false);
+    }
+
+    /** Janela da 99: a ativa ou, se outra janela estiver por cima, qualquer janela visível do pacote da 99. */
+    private static AccessibilityNodeInfo root99(CopilotService service) {
+        AccessibilityNodeInfo root = null;
+        try {
+            root = service.getRootInActiveWindow();
+            if (root != null && is99(root.getPackageName())) return root;
+        } catch (Exception ignored) { }
+        if (root != null) root.recycle();
+        try {
+            List<AccessibilityWindowInfo> windows = service.getWindows();
+            if (windows != null) for (AccessibilityWindowInfo w : windows) {
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r == null) continue;
+                if (is99(r.getPackageName())) return r;
+                r.recycle();
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
+    private static boolean read(CopilotService service, long now, boolean poll) {
+        last = now;
+        AccessibilityNodeInfo root = null;
+        try {
+            root = root99(service);
+            if (root == null) {
+                misses++;
+                if (!poll) status = "99: janela não disponível";
+                return false;
+            }
+            ArrayList<String> lines = new ArrayList<>();
+            String[] period = {"unknown"};
+            int[] nodes = {0};
+            collect(root, lines, nodes, 0, period);
+            lastNodes = nodes[0];
+            lastReadAt = now;
+            reads++;
+            String key = period[0] + "\n" + String.join("\n", lines);
+            sample = key.length() > 2000 ? key.substring(0, 2000) : key;
+            TagPanel99.read(service, lines, now);
+            Shot99.request(service, root.getWindowId(), period[0], lines, now);
+            if (key.equals(previous)) return true;
+            previous = key;
+            submit(service.getFilesDir(), lines, period[0], now);
+            return true;
+        } catch (Exception e) {
+            status = "99: " + e.getMessage();
+            Trail.log(service.getFilesDir(), "leitura", "99: erro ao ler a janela: " + e);
+            return false;
+        } finally {
+            if (root != null) root.recycle();
+        }
+    }
+
+    static void submit(java.io.File dir, List<String> text, String period, long now) {
+        worker.execute(() -> {
+            try {
+                Receipt99 book = new Receipt99(dir);
+                book.earningsScreen(text, period, now);
+                book.observe(text, now);
+                String next = book.snapshot().optString("status", "Aguardando conclusão 99");
+                if (!next.equals(status)) Trail.log(dir, "99", next);
+                status = next;
+            } catch (Exception e) {
+                status = "99: " + e.getMessage();
+                previous = "";
+                Trail.log(dir, "99", "falha ao registrar leitura: " + e);
+            }
+        });
+    }
+
+    static void failure(String value) {
+        if (!value.equals(status)) Trail.log(null, "leitura", value);
+        status = value;
+    }
+
+    private static void collect(AccessibilityNodeInfo n, List<String> out, int[] count, int depth, String[] period) {
+        if (n == null || depth > 35 || ++count[0] > 500) return;
+        if (n.isVisibleToUser()) {
+            CharSequence t = n.getText(), d = n.getContentDescription();
+            String label = Receipt99.normalized(t != null ? t.toString() : d == null ? "" : d.toString());
+            if (n.isSelected() || n.isChecked()) {
+                if (label.trim().equals("diarios")) period[0] = "day";
+                else if (label.trim().equals("semanais")) period[0] = "week";
+                else if (label.trim().equals("mensais")) period[0] = "month";
+            }
+            if (t != null && t.length() > 0) out.add(t.toString());
+            if (d != null && d.length() > 0 && !d.equals(t)) out.add(d.toString());
+        }
+        for (int i = 0; i < n.getChildCount() && count[0] < 500; i++) {
+            AccessibilityNodeInfo child = n.getChild(i);
+            if (child != null) {
+                try { collect(child, out, count, depth + 1, period); } finally { child.recycle(); }
+            }
+        }
+    }
+}

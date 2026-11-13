@@ -1,0 +1,198 @@
+package br.com.corridacerta;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.MediaStore;
+import android.provider.Settings;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Relatório de diagnóstico. A 4.19 mandava o JSON inteiro dentro do Intent (EXTRA_TEXT); com o histórico
+ * de ofertas ele passa do limite de ~1 MB do Android e o compartilhamento falha. Aqui o relatório vira um
+ * arquivo: compartilhado pelo FileProvider, salvo em Downloads ou resumido para copiar.
+ * Cada seção é montada separadamente: falha em uma não impede as outras. Nada é enviado sozinho.
+ */
+public final class Diag {
+    static final String VERSION = "4.20";
+    private static final String AUTHORITY = "br.com.corridacerta.rota77.financefiles";
+
+    private Diag() {}
+
+    public static void open(final Activity a) {
+        try {
+            int pad = Math.round(20 * a.getResources().getDisplayMetrics().density);
+            LinearLayout box = new LinearLayout(a);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(pad, pad / 2, pad, 0);
+            TextView info = new TextView(a);
+            info.setText("O relatório é um arquivo com versão, leituras, sequência de eventos e seus registros. Nada é enviado sozinho: você escolhe para onde vai.");
+            info.setTextSize(14);
+            box.addView(info);
+            final EditText problem = new EditText(a);
+            problem.setHint("Descreva o problema (opcional)");
+            problem.setMinLines(2);
+            box.addView(problem);
+            new AlertDialog.Builder(a).setTitle("Diagnóstico • " + VERSION).setView(box)
+                    .setPositiveButton("Compartilhar arquivo", (d, w) -> share(a, problem.getText().toString()))
+                    .setNeutralButton("Salvar em Downloads", (d, w) -> save(a, problem.getText().toString()))
+                    .setNegativeButton("Copiar resumo", (d, w) -> copy(a, problem.getText().toString()))
+                    .show();
+        } catch (Throwable t) {
+            error(a, "abrir o diagnóstico", t);
+        }
+    }
+
+    private static void error(Activity a, String action, Throwable t) {
+        Trail.log(a.getFilesDir(), "diag", "falha ao " + action + ": " + t);
+        try {
+            new AlertDialog.Builder(a).setTitle("Não foi possível " + action)
+                    .setMessage(t.getClass().getSimpleName() + ": " + t.getMessage())
+                    .setPositiveButton("Copiar resumo", (d, w) -> copy(a, "Erro ao " + action + ": " + t))
+                    .setNegativeButton("Fechar", null).show();
+        } catch (Throwable ignored) { }
+    }
+
+    private static String fileName() { return "corrida_certa_diagnostico_" + new SimpleDateFormat("yyyyMMdd_HHmm", Locale.ROOT).format(new Date()) + ".json"; }
+
+    static void share(Activity a, String problem) {
+        try {
+            File dir = new File(a.getCacheDir(), "finance_reports");
+            if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("Pasta temporária indisponível");
+            File[] old = dir.listFiles();
+            if (old != null) for (File f : old) if (f.getName().startsWith("corrida_certa_diagnostico_")) f.delete();
+            File file = new File(dir, fileName());
+            try (FileOutputStream out = new FileOutputStream(file)) { out.write(report(a, problem).toString(1).getBytes(StandardCharsets.UTF_8)); }
+            Uri uri = androidx.core.content.FileProvider.getUriForFile(a, AUTHORITY, file);
+            Intent send = new Intent(Intent.ACTION_SEND).setType("application/json")
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .putExtra(Intent.EXTRA_SUBJECT, "Diagnóstico Corrida Certa " + VERSION)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(ClipData.newRawUri("diagnóstico", uri));
+            Intent chooser = Intent.createChooser(send, "Compartilhar diagnóstico");
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            a.startActivity(chooser);
+            Trail.log(a.getFilesDir(), "diag", "arquivo de diagnóstico gerado (" + file.length() / 1024 + " KB)");
+        } catch (Throwable t) {
+            error(a, "compartilhar o diagnóstico", t);
+        }
+    }
+
+    static void save(Activity a, String problem) {
+        try {
+            byte[] body = report(a, problem).toString(1).getBytes(StandardCharsets.UTF_8);
+            String name = fileName(), where;
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                v.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/CorridaCerta");
+                Uri uri = a.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                if (uri == null) throw new IllegalStateException("O Android não liberou a pasta Downloads");
+                try (OutputStream out = a.getContentResolver().openOutputStream(uri)) {
+                    if (out == null) throw new IllegalStateException("Não foi possível gravar em Downloads");
+                    out.write(body);
+                }
+                where = "Downloads/CorridaCerta/" + name;
+            } else {
+                File dir = a.getExternalFilesDir(null);
+                if (dir == null) throw new IllegalStateException("Armazenamento indisponível");
+                File f = new File(dir, name);
+                try (FileOutputStream out = new FileOutputStream(f)) { out.write(body); }
+                where = f.getAbsolutePath();
+            }
+            new AlertDialog.Builder(a).setTitle("Diagnóstico salvo").setMessage(where + "\n(" + body.length / 1024 + " KB)").setPositiveButton("Fechar", null).show();
+        } catch (Throwable t) {
+            error(a, "salvar o diagnóstico", t);
+        }
+    }
+
+    static void copy(Activity a, String problem) {
+        try {
+            ClipboardManager cm = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("Diagnóstico Corrida Certa", summary(a, problem)));
+            Toast.makeText(a, "Resumo copiado. Cole no WhatsApp ou no chat.", Toast.LENGTH_LONG).show();
+        } catch (Throwable t) {
+            try { new AlertDialog.Builder(a).setMessage("Não foi possível copiar: " + t).setPositiveButton("Fechar", null).show(); } catch (Throwable ignored) { }
+        }
+    }
+
+    private interface Section { Object build() throws Exception; }
+
+    private static void put(JSONObject out, String key, Section s) {
+        try { out.put(key, s.build()); } catch (Throwable t) { try { out.put(key + "_erro", String.valueOf(t)); } catch (Throwable ignored) { } }
+    }
+
+    private static Object rawFile(File dir, String name) throws Exception {
+        File f = new File(dir, name);
+        if (!f.exists()) return "arquivo não existe";
+        String text = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+        try { return new JSONObject(text); } catch (Exception e) { return new JSONObject().put("erro_de_formato", String.valueOf(e)).put("tamanho", text.length()).put("modificado", f.lastModified()); }
+    }
+
+    private static boolean accessibilityOn(Context c) {
+        String s = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        return s != null && s.contains(c.getPackageName() + "/");
+    }
+
+    private static String foreground() {
+        CopilotService s = CopilotService.instance;
+        if (s == null) return "serviço desconectado";
+        android.view.accessibility.AccessibilityNodeInfo r = null;
+        try { r = s.getRootInActiveWindow(); return r == null ? "sem janela ativa" : String.valueOf(r.getPackageName()); }
+        catch (Throwable t) { return "erro: " + t; }
+        finally { if (r != null) r.recycle(); }
+    }
+
+    static JSONObject report(final Context c, final String problem) {
+        final JSONObject out = new JSONObject();
+        final long now = System.currentTimeMillis();
+        final File dir = c.getFilesDir();
+        put(out, "gerado_em", () -> new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date(now)));
+        put(out, "problema_descrito", () -> problem == null ? "" : problem.trim());
+        put(out, "app", () -> { android.content.pm.PackageInfo p = c.getPackageManager().getPackageInfo(c.getPackageName(), 0); return new JSONObject().put("versao", p.versionName).put("version_code", p.versionCode).put("pacote", c.getPackageName()); });
+        put(out, "aparelho", () -> new JSONObject().put("modelo", Build.MANUFACTURER + " " + Build.MODEL).put("android", Build.VERSION.RELEASE).put("sdk", Build.VERSION.SDK_INT));
+        put(out, "acessibilidade", () -> new JSONObject().put("ligada_nas_configuracoes", accessibilityOn(c)).put("servico_conectado", CopilotService.instance != null).put("app_na_frente", foreground()));
+        put(out, "rota77", () -> new JSONObject().put("status", Rota77Acceptor.status()).put("captura", Rota77Acceptor.captureDiagnostic()).put("automatico", Rota77App.automatic(c)).put("minimo_centavos", Rota77App.minimum(c)).put("taxa_minima_centavos_km", Rota77App.rateMinimum(c)).put("total_automatico_da_tela", Store.prefs(c).getBoolean("rota77AutoOfficialTotal", false)).put("tela_inicial_valor_centavos", Watch77.lastCents).put("tela_inicial_lida_em", Watch77.lastSeenAt).put("tela_inicial_amostra", Watch77.sample));
+        put(out, "rota77_hoje", () -> Rota77App.ledger(c).production(now, null));
+        put(out, "leitura_99", () -> Receipt99Reader.diagnostic());
+        put(out, "eventos", () -> { JSONArray a = new JSONArray(); for (String l : Trail.recent(dir, 400)) a.put(l); return a; });
+        put(out, "registros_rota77", () -> Rota77App.ledger(c).snapshot());
+        put(out, "registros_99", () -> rawFile(dir, "receipts99_v1.json"));
+        put(out, "financeiro", () -> rawFile(dir, "rota77_finance_v1.json"));
+        put(out, "tempo_trabalhado", () -> rawFile(dir, "work_time_v1.json"));
+        return out;
+    }
+
+    static String summary(Context c, String problem) {
+        StringBuilder s = new StringBuilder("Corrida Certa " + VERSION + " • " + new SimpleDateFormat("dd/MM HH:mm", Locale.ROOT).format(new Date()) + "\n");
+        if (problem != null && !problem.trim().isEmpty()) s.append("Problema: ").append(problem.trim()).append('\n');
+        try { s.append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append(" • Android ").append(Build.VERSION.RELEASE).append('\n'); } catch (Throwable ignored) { }
+        try { s.append("Acessibilidade: ").append(accessibilityOn(c) ? "ligada" : "DESLIGADA").append(" • serviço ").append(CopilotService.instance != null ? "conectado" : "DESCONECTADO").append(" • na frente: ").append(foreground()).append('\n'); } catch (Throwable t) { s.append("Acessibilidade: erro ").append(t).append('\n'); }
+        try { s.append("Rota77: ").append(Rota77Acceptor.status()).append('\n'); } catch (Throwable t) { s.append("Rota77: erro ").append(t).append('\n'); }
+        try { JSONObject p = Rota77App.ledger(c).production(System.currentTimeMillis(), null); s.append("Rota77 hoje: R$ ").append(RotaTotal.money(p.optLong("estimated_cents"))).append(" • corridas registradas: ").append(p.optInt("count")).append(" (R$ ").append(RotaTotal.money(p.optLong("counted_cents"))).append(")"); if (p.has("official_cents")) s.append(" • total conferido R$ ").append(RotaTotal.money(p.optLong("official_cents"))); s.append('\n'); } catch (Throwable t) { s.append("Rota77 hoje: erro ").append(t).append('\n'); }
+        try { String d = Receipt99Reader.diagnostic(); int cut = d.indexOf('\n'); s.append("99: ").append(cut > 0 ? d.substring(0, cut) : d).append('\n'); } catch (Throwable t) { s.append("99: erro ").append(t).append('\n'); }
+        try { List<String> lines = Trail.recent(c.getFilesDir(), 30); s.append("Últimos eventos:\n"); for (String l : lines) s.append(l).append('\n'); } catch (Throwable ignored) { }
+        return s.length() > 6000 ? s.substring(0, 6000) : s.toString();
+    }
+}
