@@ -16,6 +16,21 @@ public final class Receipt99 {
  public static long earnings(String raw){Matcher m=Pattern.compile("seus ganhos\\s*(?:r\\$\\s*)?([0-9]+(?:\\.[0-9]{3})*,[0-9]{2})(?![0-9])").matcher(normalized(raw));long found=-1;while(m.find()){long v=cents(m.group(1));if(found>=0&&found!=v)return -1;found=v;}return found;}
  public static double[] distances(String raw){Matcher m=Pattern.compile("\\(\\s*([0-9]+(?:[.,][0-9]+)?)\\s*(km|m)\\s*\\)").matcher(normalized(raw));ArrayList<Double>a=new ArrayList<>();while(m.find()){double v=Double.parseDouble(m.group(1).replace(',','.'));if(m.group(2).equals("m"))v/=1000;a.add(v);}return a.size()==2&&a.get(0)>=0&&a.get(1)>0?new double[]{a.get(0),a.get(1)}:null;}
  private void reload(){if(!recovered&&file.exists())try{data=read(file);}catch(Exception e){throw new IllegalStateException("Não foi possível atualizar registros 99",e);}}
+ /**
+  * Oferta da 99 (texto de acessibilidade ou de imagem): {valor, km de busca, km de viagem} ou null.
+  * Exige dois trechos "N min (X km)". Havendo o R$/km da 99 na tela, o valor escolhido é o que bate com valor ÷ R$/km.
+  */
+ public static double[] offerFacts(String raw){String text=normalized(raw);
+  Matcher leg=Pattern.compile("([0-9]{1,3})\\s*min(?:utos?)?\\s*[(\\[{]?\\s*([0-9]{1,3}(?:[.,][0-9]{1,2})?)\\s*(km|m)\\b").matcher(text);ArrayList<Double> km=new ArrayList<>();
+  while(leg.find()){double v=Double.parseDouble(leg.group(2).replace(',','.'));if(leg.group(3).equals("m"))v/=1000;km.add(v);}
+  if(km.size()!=2||km.get(1)<=0)return null;double total=km.get(0)+km.get(1);
+  Matcher rm=Pattern.compile("r[$s]\\s?([0-9]{1,2},[0-9]{2})\\s?/\\s?km").matcher(text);double rate=rm.find()?Double.parseDouble(rm.group(1).replace(',','.')):Double.NaN;
+  Matcher by=Pattern.compile("aceitar por\\s*r[$s]\\s?([0-9]{1,4}(?:,[0-9]{2})?)").matcher(text);
+  if(by.find())return new double[]{Double.parseDouble(by.group(1).replace(',','.')),km.get(0),km.get(1)};
+  Matcher pm=Pattern.compile("r[$s]\\s?([0-9]{1,4},[0-9]{2})(?!\\s?/|[0-9])").matcher(text);double first=Double.NaN,match=Double.NaN;
+  while(pm.find()){double v=Double.parseDouble(pm.group(1).replace(',','.'));if(v<=0)continue;if(Double.isNaN(first))first=v;if(rate>0&&Double.isNaN(match)&&Math.abs(v/rate-total)/total<=0.12)match=v;}
+  double price=!Double.isNaN(match)?match:rate>0?Double.NaN:first; // com R$/km na tela, só aceita o valor coerente com ele
+  return Double.isNaN(price)?null:new double[]{price,km.get(0),km.get(1)};}
  private static String lastSample="";
  /** Guarda no diagnóstico o texto exato que foi lido quando algo não pôde ser reconhecido (uma vez por texto). */
  private void sample(String why,String text){String cut=text.length()>700?text.substring(0,700):text;String key=why+"|"+cut;synchronized(Receipt99.class){if(key.equals(lastSample))return;lastSample=key;}log("TEXTO LIDO ("+why+"): "+cut);}
@@ -62,15 +77,23 @@ public final class Receipt99 {
    if(pv!=null&&now-pv.optLong("at")<=180000){receipt(pv.optLong("cents"),now,active,"Seus ganhos e avaliação 99 em telas separadas; leitura passiva");return;}
    JSONObject last=data.optJSONObject("last_receipt");
    if(last!=null&&!data.optBoolean("trip_since_receipt")&&now-last.optLong("seen")<=180000){last.put("seen",now);save();return;}
+   // Print real (14/11): a avaliação da 99 não mostra valor. A receita é o valor da oferta da corrida acompanhada.
+   if(active!=null&&active.optLong("price_cents")>0){receipt(active.optLong("price_cents"),now,active,"Avaliação 99 vista; valor da oferta aceita");return;}
    JSONObject pr=data.optJSONObject("pending_rating");
-   if(pr==null||now-pr.optLong("at")>30000){data.put("pending_rating",new JSONObject().put("at",now));status("Avaliação 99 vista; aguardando Seus ganhos");save();}
+   if(pr==null||now-pr.optLong("at")>30000){data.put("pending_rating",new JSONObject().put("at",now));status(active==null?"Avaliação 99 vista, mas a corrida não foi acompanhada; use Editar 99":"Avaliação 99 vista; valor da oferta não identificado; use Editar 99");save();}
    sample("avaliação sem valor reconhecido",text);
    return;
   }
   if(text.contains("corrida cancelada")||text.contains("passageiro cancelou")||text.contains("viagem cancelada")){boolean had=data.has("active")||data.has("candidate");data.remove("active");data.remove("candidate");data.remove("pending_value");data.remove("pending_rating");if(had||!"99 cancelada; sem receita".equals(data.optString("status"))){status("99 cancelada; sem receita");save();}return;}
-  boolean offer=text.contains("aceitar por")||text.contains("aceitar corrida");if(offer){if(!data.optBoolean("trip_since_receipt")&&data.has("last_receipt"))data.put("trip_since_receipt",true);double[] d=distances(text);if(d==null){data.remove("candidate");data.put("status","Oferta 99: distâncias incompletas");save();sample("oferta com distâncias incompletas",text);return;}String key=text.replaceAll("\\([0-9]+\\)","");JSONObject candidate=data.optJSONObject("candidate");if(candidate==null||!key.equals(candidate.optString("key")))candidate=new JSONObject().put("first_seen",now).put("id","99-"+UUID.randomUUID());candidate.put("key",key).put("seen",now).put("pickup_km",d[0]).put("trip_km",d[1]).put("total_km",d[0]+d[1]);data.put("candidate",candidate);save();return;}
-  boolean trip=text.contains("iniciar corrida")||text.contains("finalizar corrida")||text.contains("encerrar corrida")||text.contains("cheguei no embarque")||text.contains("cheguei ao embarque")||text.contains("embarcar passageiro")||text.contains("iniciar viagem")||text.contains("finalizar viagem")||text.contains("deslize para iniciar")||text.contains("deslize para finalizar")||text.contains("a caminho do embarque")||text.contains("concluir corrida");
-  if(trip){JSONObject candidate=data.optJSONObject("candidate");boolean changed=!data.optBoolean("trip_since_receipt")&&data.has("last_receipt");if(changed)data.put("trip_since_receipt",true);if(active==null){active=new JSONObject().put("id","99-"+UUID.randomUUID()).put("first_seen",now);if(candidate!=null&&now-candidate.optLong("seen")<=90000)active=new JSONObject(candidate.toString());active.remove("key");active.put("confirmed_at",now).put("platform","99").put("state","aceita");data.put("active",active);data.remove("candidate");data.remove("pending_value");data.remove("pending_rating");data.put("receipt_latched",false);status("Acompanhando corrida 99; aguardando avaliação");save();}else if(changed)save();}
+  boolean acceptText=text.contains("aceitar por")||text.contains("aceitar corrida");
+  double[] facts=offerFacts(text);
+  if(acceptText||facts!=null){if(!data.optBoolean("trip_since_receipt")&&data.has("last_receipt"))data.put("trip_since_receipt",true);
+   if(facts==null){data.put("status","Oferta 99: valor ou distâncias incompletos");save();sample("oferta incompleta",text);return;}
+   String key=Math.round(facts[0]*100)+"|"+Math.round(facts[2]*100);JSONObject candidate=data.optJSONObject("candidate");
+   if(candidate==null||!key.equals(candidate.optString("key"))){candidate=new JSONObject().put("first_seen",now).put("id","99-"+UUID.randomUUID());log("oferta vista: "+money(Math.round(facts[0]*100))+" • busca "+facts[1]+" km • viagem "+facts[2]+" km");}
+   candidate.put("key",key).put("seen",now).put("price_cents",Math.round(facts[0]*100)).put("pickup_km",facts[1]).put("trip_km",facts[2]).put("total_km",facts[1]+facts[2]);data.put("candidate",candidate);save();return;}
+  boolean trip=text.contains("iniciar corrida")||text.contains("finalizar corrida")||text.contains("encerrar corrida")||text.contains("cheguei no embarque")||text.contains("cheguei ao embarque")||text.contains("embarcar passageiro")||text.contains("iniciar viagem")||text.contains("finalizar viagem")||text.contains("deslize para iniciar")||text.contains("deslize para finalizar")||text.contains("a caminho do embarque")||text.contains("concluir corrida")||text.contains("pagamento no aplicativo")||text.contains("pagamento em dinheiro");
+  if(trip){JSONObject candidate=data.optJSONObject("candidate");boolean changed=!data.optBoolean("trip_since_receipt")&&data.has("last_receipt");if(changed)data.put("trip_since_receipt",true);if(active==null){active=new JSONObject().put("id","99-"+UUID.randomUUID()).put("first_seen",now);if(candidate!=null&&now-candidate.optLong("seen")<=900000)active=new JSONObject(candidate.toString());active.remove("key");active.put("confirmed_at",now).put("platform","99").put("state","aceita");data.put("active",active);data.remove("candidate");data.remove("pending_value");data.remove("pending_rating");data.put("receipt_latched",false);status(active.optLong("price_cents")>0?"Acompanhando corrida 99 de "+money(active.optLong("price_cents"))+"; aguardando avaliação":"Acompanhando corrida 99 sem valor da oferta; aguardando avaliação");save();}else if(changed)save();}
  }}
  /** Grava um recibo confirmado ou reconhece que é a mesma tela ainda aberta. Chamado com o monitor da classe. */
  private void receipt(long value,long now,JSONObject active,String reason){

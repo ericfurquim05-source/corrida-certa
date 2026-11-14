@@ -192,6 +192,38 @@ public class Fix420Test {
         see(oc, t, "Como foi sua corrida com Ana?", "Cobrar do passageiro", "Seus ganhos", "R$28,05", "R$23,24", "Avaliar como anônimo");
         ok(rides(oc) == 1 && oc.snapshot().getJSONArray("offers").getJSONObject(0).optLong("paid_cents") == 2324, "OCR column layout saved with the driver's net");
 
+        // j) 4.24: sequência real dos prints de 13 e 14/11 — oferta, "Finalizar corrida", avaliação SEM valor.
+        String[] offer99 = {"Dinheiro", "Prioritário", "R$12,30", "R$1,70/km", "R$3,35 Tarifa base dinâmica incl.", "5,00", "5 corridas", "Perfil Essencial", "6 min (1,4 km)", "Avenida Parque do Imigrante - Alto do Parque", "12 min (5,9 km)", "Rua Arnoldo Uhry, 2201, Santo Antonio"};
+        String[] trip99 = {"Avenida Piraí, 1550, São Cristóvão", "Ir", "1 min · 10 m", "Pagamento no aplicativo", "Finalizar corrida"};
+        String[] rating99 = {"Como foi sua corrida com Gabriela?", "Seu feedback sincero pode ajudar outros motoristas", "Avaliar como anônimo", "Pular"};
+        double[] of = Receipt99.offerFacts(String.join("\n", offer99));
+        ok(of != null && of[0] == 12.30 && of[1] == 1.4 && of[2] == 5.9, "real 99 offer: fare, pickup and trip");
+        ok(Receipt99.offerFacts(String.join("\n", trip99)) == null && Receipt99.offerFacts(String.join("\n", rating99)) == null, "trip and rating screens are not offers");
+        ok(Receipt99.offerFacts("R$3,35 Tarifa base R$12,30 R$1,70/km 6 min (1,4 km) 12 min {5,9 km)")[0] == 12.30, "fare chosen by the app's R$/km even if another value comes first and OCR bends a parenthesis");
+        Receipt99 q = new Receipt99(tmp("r99real"));
+        see(q, t, offer99);
+        ok(rides(q) == 0, "offer is not income");
+        see(q, t + 40000, "Passageiro a 3 min", "Pagamento no aplicativo", "Cheguei");
+        see(q, t + 12 * MIN, trip99);
+        ok(rides(q) == 0, "trip in progress is not income");
+        see(q, t + 13 * MIN, rating99);
+        JSONObject saved = q.snapshot().getJSONArray("offers").getJSONObject(0);
+        ok(rides(q) == 1 && saved.optLong("paid_cents") == 1230 && Math.abs(saved.optDouble("total_km") - 7.3) < 1e-9, "rating without value: accepted offer fare is counted with its km");
+        see(q, t + 13 * MIN + 8000, rating99);
+        ok(rides(q) == 1, "rating still open does not duplicate");
+        see(q, t + 20 * MIN, "R$9,10", "R$1,82/km", "3 min (1,0 km)", "Rua A", "9 min (4,0 km)", "Rua B");
+        see(q, t + 21 * MIN, "Pagamento em dinheiro", "Iniciar corrida");
+        see(q, t + 30 * MIN, "Cobrar do passageiro R$11,00", "Seus ganhos R$9,10");
+        see(q, t + 30 * MIN + 9000, rating99);
+        ok(rides(q) == 2 && q.snapshot().getJSONArray("offers").getJSONObject(1).optLong("paid_cents") == 910, "cash ride: one receipt, not two");
+        see(q, t + 50 * MIN, rating99);
+        ok(rides(q) == 2, "rating with no followed ride is not income");
+        Receipt99 q2 = new Receipt99(tmp("r99declined"));
+        see(q2, t, offer99);
+        see(q2, t + 20 * MIN, trip99);
+        see(q2, t + 21 * MIN, rating99);
+        ok(rides(q2) == 0, "offer seen 20 minutes before the trip is not assumed to be the ride");
+
         System.out.println(n + " checks for 4.20 passed");
     }
 }
