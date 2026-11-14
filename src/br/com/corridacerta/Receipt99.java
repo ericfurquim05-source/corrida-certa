@@ -14,7 +14,7 @@ public final class Receipt99 {
  private static long cents(String s){try{return new java.math.BigDecimal(s.replace(".","").replace(',','.')).movePointRight(2).longValueExact();}catch(Exception e){return -1;}}
  /** Only money immediately attached to Seus ganhos. Never Cobrar do passageiro. */
  public static long earnings(String raw){Matcher m=Pattern.compile("seus ganhos\\s*(?:r\\$\\s*)?([0-9]+(?:\\.[0-9]{3})*,[0-9]{2})(?![0-9])").matcher(normalized(raw));long found=-1;while(m.find()){long v=cents(m.group(1));if(found>=0&&found!=v)return -1;found=v;}return found;}
- public static double[] distances(String raw){Matcher m=Pattern.compile("\\(\\s*([0-9]+(?:[.,][0-9]+)?)\\s*(km|m)\\s*\\)").matcher(normalized(raw));ArrayList<Double>a=new ArrayList<>();while(m.find()){double v=Double.parseDouble(m.group(1).replace(',','.'));if(m.group(2).equals("m"))v/=1000;a.add(v);}return a.size()==2&&a.get(0)>=0&&a.get(1)>0?new double[]{a.get(0),a.get(1)}:null;}
+ public static double[] distances(String raw){Matcher m=Pattern.compile("\\(\\s*(?:[0-9]{1,3}\\s*min(?:utos?)?\\s*)?([0-9]+(?:[.,][0-9]+)?)\\s*(km|m)\\s*\\)").matcher(normalized(raw));ArrayList<Double>a=new ArrayList<>();while(m.find()){double v=Double.parseDouble(m.group(1).replace(',','.'));if(m.group(2).equals("m"))v/=1000;a.add(v);}return a.size()==2&&a.get(0)>=0&&a.get(1)>0?new double[]{a.get(0),a.get(1)}:null;}
  private void reload(){if(!recovered&&file.exists())try{data=read(file);}catch(Exception e){throw new IllegalStateException("Não foi possível atualizar registros 99",e);}}
  /**
   * Oferta da 99 (texto de acessibilidade ou de imagem): {valor, km de busca, km de viagem} ou null.

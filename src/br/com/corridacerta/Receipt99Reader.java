@@ -119,6 +119,7 @@ public final class Receipt99Reader {
             String key = period[0] + "\n" + String.join("\n", lines);
             sample = key.length() > 2000 ? key.substring(0, 2000) : key;
             TagPanel99.read(service, lines, now);
+            Shot99.fromEvent = !poll;
             Shot99.request(service, root.getWindowId(), period[0], lines, now);
             if (key.equals(previous)) return true;
             previous = key;

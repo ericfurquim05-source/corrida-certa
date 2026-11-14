@@ -11,3 +11,4 @@ TagPanel99
 Shot99
 FareColors
 Fala
+TagOffer99
