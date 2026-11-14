@@ -34,7 +34,7 @@ import org.json.JSONObject;
  * Cada seção é montada separadamente: falha em uma não impede as outras. Nada é enviado sozinho.
  */
 public final class Diag {
-    static final String VERSION = "4.22";
+    static final String VERSION = "4.23";
     private static final String AUTHORITY = "br.com.corridacerta.rota77.financefiles";
 
     private Diag() {}

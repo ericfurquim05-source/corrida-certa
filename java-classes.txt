@@ -8,3 +8,4 @@ RotaTotalAction
 Diag
 RotaLegs
 TagPanel99
+Shot99

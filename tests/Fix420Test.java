@@ -182,6 +182,16 @@ public class Fix420Test {
         JSONObject sum = fin.day("2026-11-13", new Rota77Ledger(hd));
         ok(sum.optLong("other99_cents") == 16988, "official 99 total plus two later rides of equal value");
 
+        // i) 4.23: leitura por imagem com rótulos e valores em colunas separadas.
+        ok(Receipt99.ratingValue("Como foi sua corrida? Cobrar do passageiro Seus ganhos R$28,05 R$23,24") == 2324, "labels then values");
+        ok(Receipt99.ratingValue("Como foi sua corrida? Seus ganhos Detalhes RS 12,40") == 1240, "single value, OCR reads R$ as RS");
+        ok(Receipt99.ratingValue("Cobrar do passageiro Seus ganhos R$10,00 R$23,24") == -1, "net larger than gross rejected");
+        ok(Receipt99.ratingValue("Seus ganhos R$10,00 gorjeta R$2,00 R$5,00") == -1, "several values without labels are ambiguous");
+        ok(Receipt99.ratingValue("Como foi sua corrida? R$23,24") == -1, "needs the Seus ganhos label");
+        Receipt99 oc = new Receipt99(tmp("r99ocr"));
+        see(oc, t, "Como foi sua corrida com Ana?", "Cobrar do passageiro", "Seus ganhos", "R$28,05", "R$23,24", "Avaliar como anônimo");
+        ok(rides(oc) == 1 && oc.snapshot().getJSONArray("offers").getJSONObject(0).optLong("paid_cents") == 2324, "OCR column layout saved with the driver's net");
+
         System.out.println(n + " checks for 4.20 passed");
     }
 }
