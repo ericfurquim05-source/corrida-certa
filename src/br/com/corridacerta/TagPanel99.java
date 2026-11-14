@@ -10,7 +10,7 @@ public final class TagPanel99 {
   String key=Math.round(offer.price*100)+"|"+Math.round(offer.tripKm*100)+"|"+offer.partial;long now=System.currentTimeMillis();
   if(key.equals(shownKey)&&now-shownAt<90000)return;
   shownKey=key;shownAt=now;
-  try{show(service,offer);long token=++generation;main.postDelayed(()->{if(token==generation)hideNow();},seconds(service)*1000L);}catch(Exception e){hideNow();Receipt99Reader.failure("99: painel não pôde ser exibido");}});}
+  try{show(service,offer);Fala.say(service,offer);long token=++generation;main.postDelayed(()->{if(token==generation)hideNow();},seconds(service)*1000L);}catch(Exception e){hideNow();Receipt99Reader.failure("99: painel não pôde ser exibido");}});}
  private static String shownKey="";private static long shownAt;
  /** Tempo do cartão na tela (Ajuste "autoHideSec"), entre 2 e 15 s; padrão 4 s. */
  static int seconds(CopilotService s){int n=4;try{n=Store.prefs(s).getInt("autoHideSec",4);}catch(Exception ignored){}return n<2?4:Math.min(n,15);}
