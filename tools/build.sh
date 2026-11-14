@@ -26,7 +26,7 @@ javac -source 8 -target 8 -encoding UTF-8 -nowarn -Xlint:-options -cp "$AJ" -d o
 
 echo "== 2. Testes de lógica (JVM, com org.json real)"
 javac -encoding UTF-8 -nowarn -cp "out/tools/json.jar:$AJ" -d out/testlib $(find src stubs -name '*.java')
-TESTS="Fix420Test Home420Test Receipt99Test Receipt99CacheTest Rota77LedgerTest Rota77RecoveryTest Rota77ProductionTest Rota77DailyUpdateTest Rota77FinanceTest Rota77PeriodsTest EarningsSummaryTest Import418Test Rota77Nov11Test TimeBandsTest Rota77ManualAreaTest"
+TESTS="Fix420Test Home420Test RotaLegsTest Receipt99Test Receipt99CacheTest Rota77LedgerTest Rota77RecoveryTest Rota77ProductionTest Rota77DailyUpdateTest Rota77FinanceTest Rota77PeriodsTest EarningsSummaryTest Import418Test Rota77Nov11Test TimeBandsTest Rota77ManualAreaTest"
 for t in $TESTS; do
   javac -encoding UTF-8 -nowarn -cp "out/tools/json.jar:out/testlib:$AJ" -d out/tests "tests/$t.java"
   java -cp "out/tools/json.jar:out/testlib:out/tests:$AJ" "$t"

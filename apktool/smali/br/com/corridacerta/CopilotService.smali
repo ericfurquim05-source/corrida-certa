@@ -2837,6 +2837,8 @@
     invoke-static {v0, p1}, Lbr/com/corridacerta/core/OfferParser;->parse(Ljava/lang/String;Ljava/util/List;)Lbr/com/corridacerta/core/Offer;
     move-result-object v0
     if-eqz v0, :observe_return
+    # 4.21: busca "(3,22 km)" sem minutos + viagem "6 min (2,73 km)"
+    invoke-static {v0, p1}, Lbr/com/corridacerta/RotaLegs;->fix(Lbr/com/corridacerta/core/Offer;Ljava/util/List;)V
     invoke-static {p1}, Lbr/com/corridacerta/Rota77App;->orderFromList(Ljava/util/List;)Ljava/lang/String;
     move-result-object v1
     iput-object v1, v0, Lbr/com/corridacerta/core/Offer;->rotaOrder:Ljava/lang/String;
