@@ -25,7 +25,7 @@ public final class Receipt99Reader {
     private static volatile String sample = "";
     private static volatile long lastReadAt, lastEventAt, polls, reads, misses;
     private static final Handler handler = new Handler(Looper.getMainLooper());
-    private static boolean polling;
+    private static boolean polling, panelMigrated;
     private static int emptyTicks;
     private static final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<Runnable>(8), new ThreadPoolExecutor.DiscardOldestPolicy());
 
@@ -61,6 +61,14 @@ public final class Receipt99Reader {
 
     public static void event(CopilotService service, AccessibilityEvent event) {
         if (event == null) return;
+        if (!panelMigrated) {
+            panelMigrated = true;
+            // 4.22: cartões da oferta ficam só o tempo de ler (4 s) em vez de 30 s. Feito uma única vez.
+            try {
+                android.content.SharedPreferences p = Store.prefs(service);
+                if (p.getInt("panelTimeVersion", 0) < 1) p.edit().putInt("autoHideSec", 4).putInt("panelTimeVersion", 1).apply();
+            } catch (Throwable ignored) { }
+        }
         try { Watch77.event(service, event); } catch (Throwable ignored) { }
         TagPanel99.elsewhere(service, event.getPackageName());
         if (!is99(event.getPackageName())) return;

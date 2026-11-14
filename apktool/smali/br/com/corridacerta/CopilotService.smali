@@ -1400,7 +1400,7 @@
 
     const-string v1, "autoHideSec"
 
-    const/16 v2, 0x1e
+    const/16 v2, 0x4
 
     invoke-interface {v0, v1, v2}, Landroid/content/SharedPreferences;->getInt(Ljava/lang/String;I)I
 
