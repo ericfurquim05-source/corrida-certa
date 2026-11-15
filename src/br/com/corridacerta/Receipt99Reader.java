@@ -67,9 +67,10 @@ public final class Receipt99Reader {
             try {
                 android.content.SharedPreferences p = Store.prefs(service);
                 if (p.getInt("panelTimeVersion", 0) < 1) p.edit().putInt("autoHideSec", 4).putInt("panelTimeVersion", 1).apply();
+                // 4.28: Rota77 aceita a partir de R$ 1,80/km (negociação pede 1,90). Feito uma única vez.
+                if (p.getInt("simplesVersion", 0) < 1) p.edit().putLong("rota77RateMinCents", 180).putInt("simplesVersion", 1).commit();
             } catch (Throwable ignored) { }
         }
-        try { Watch77.event(service, event); } catch (Throwable ignored) { }
         TagPanel99.elsewhere(service, event.getPackageName());
         if (!is99(event.getPackageName())) return;
         long now = System.currentTimeMillis();
@@ -135,6 +136,7 @@ public final class Receipt99Reader {
     }
 
     static void submit(java.io.File dir, List<String> text, String period, long now) {
+        if (true) { status = Auto99.enabled(CopilotService.instance) ? "99: aceite automático ligado (R$ 2,00/km ou mais)" : "99: aceite automático desligado"; return; } // 4.28: soma de ganhos retirada a pedido
         worker.execute(() -> {
             try {
                 Receipt99 book = new Receipt99(dir);

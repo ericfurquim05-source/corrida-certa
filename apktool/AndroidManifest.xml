@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <application android:allowBackup="true" android:appComponentFactory="androidx.core.app.CoreComponentFactory" android:extractNativeLibs="false" android:icon="@mipmap/ic_launcher" android:label="@string/app_name" android:roundIcon="@mipmap/ic_launcher" android:supportsRtl="true" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:exported="false" android:name="br.com.corridacerta.Rota77Dashboard" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:screenOrientation="portrait" />
+        <activity android:exported="false" android:name="br.com.corridacerta.Simples" android:theme="@android:style/Theme.Material.NoActionBar" android:screenOrientation="portrait" />
         <activity android:exported="true" android:name="br.com.corridacerta.MainActivity" android:screenOrientation="portrait">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>

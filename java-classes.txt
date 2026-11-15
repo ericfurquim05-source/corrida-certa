@@ -12,3 +12,6 @@ Shot99
 FareColors
 Fala
 TagOffer99
+RotaNegociaPolicy
+Auto99
+Simples
