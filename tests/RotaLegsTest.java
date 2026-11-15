@@ -8,7 +8,15 @@ public class RotaLegsTest {
     static void ok(boolean b, String m) { n++; if (!b) throw new AssertionError(m); }
     static Offer wrong() { Offer o = new Offer(); o.price = 10.10; o.platformRsKm = 1.70; o.partial = true; o.kmCorrected = true; o.pickupKm = 0; o.tripKm = 5.94; o.tripMin = 6; o.pickupMin = 0; return o; }
 
+    static void alertChecks() {
+        java.util.List<String> t = java.util.Arrays.asList("R$ 12,00", "(3,22 km) Imec Supermercados - Centro", "6 min (2,73 km) Rua Getúlio Vargas, Jardim do Cedro");
+        if (!"Mercado: imec • Bairro: Jardim do Cedro".equals(Alertas.message(t, "Conservas\nJardim do Cedro", "imec, STR"))) throw new AssertionError("market and district alert");
+        if (Alertas.message(t, "Cedro Alto", "Desco") != null) throw new AssertionError("no partial-name alert");
+        if (Alertas.message(t, "", "") != null) throw new AssertionError("empty lists");
+        if (!"Bairro: centro".equals(Alertas.message(t, "centro", ""))) throw new AssertionError("accent/case-insensitive whole word");
+    }
     public static void main(String[] a) {
+        alertChecks();
         List<String> screen = Arrays.asList("R$ 10,10", "R$ 1,70/km", "(3,22 km) Av. Benjamin Constant, 3599  - Montanha", "6 min (2,73 km) R. Oscár Pedro Scherer, 338 - Planalto, Lajeado", "77Promo X Economia", "Dinheiro", "Novo", "Aceitar (5)", "OS 790695067");
         Offer o = wrong();
         RotaLegs.fix(o, screen);

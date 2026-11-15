@@ -15,3 +15,4 @@ TagOffer99
 RotaNegociaPolicy
 Auto99
 Painel
+Alertas
