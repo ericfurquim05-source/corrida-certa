@@ -73,6 +73,7 @@ public final class Receipt99Reader {
         }
         // 4.29, pedido do motorista: o app só trabalha no Rota 77. A 99 não é mais lida, fotografada nem tocada.
         try { android.content.SharedPreferences p = Store.prefs(service); if (p.getInt("simplesVersion", 0) < 2) p.edit().putBoolean("on_99", false).putBoolean("on_uber", false).putBoolean("on_indrive", false).putBoolean("autoAccept99", false).putInt("simplesVersion", 2).commit(); } catch (Throwable ignored) { }
+        try { Watch77.event(service, event); } catch (Throwable ignored) { } // 4.30: total do dia do Rota 77 volta a ser lido
         if (true) return;
         TagPanel99.elsewhere(service, event.getPackageName());
         if (!is99(event.getPackageName())) return;

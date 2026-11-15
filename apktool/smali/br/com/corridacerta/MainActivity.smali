@@ -12379,27 +12379,313 @@
 .end method
 
 .method protected onCreate(Landroid/os/Bundle;)V
-    .locals 2
+    .locals 14
 
+    .line 72
     invoke-super {p0, p1}, Landroid/app/Activity;->onCreate(Landroid/os/Bundle;)V
+    invoke-static {p0}, Lbr/com/corridacerta/Rota77App;->redirectLauncher(Landroid/app/Activity;)Z
+    move-result v0
+    if-eqz v0, :legacy_activity_requested
+    return-void
+    :legacy_activity_requested
 
-    new-instance v0, Landroid/content/Intent;
 
-    const-class v1, Lbr/com/corridacerta/Simples;
+    .line 73
+    const-string p1, "sans-serif-medium"
 
-    invoke-direct {v0, p0, v1}, Landroid/content/Intent;-><init>(Landroid/content/Context;Ljava/lang/Class;)V
+    const/4 v0, 0x0
 
-    invoke-virtual {p0, v0}, Lbr/com/corridacerta/MainActivity;->startActivity(Landroid/content/Intent;)V
+    invoke-static {p1, v0}, Landroid/graphics/Typeface;->create(Ljava/lang/String;I)Landroid/graphics/Typeface;
 
-    invoke-virtual {p0}, Lbr/com/corridacerta/MainActivity;->finish()V
+    move-result-object p1
+
+    iput-object p1, p0, Lbr/com/corridacerta/MainActivity;->medium:Landroid/graphics/Typeface;
+
+    .line 74
+    const-string p1, "sans-serif-black"
+
+    invoke-static {p1, v0}, Landroid/graphics/Typeface;->create(Ljava/lang/String;I)Landroid/graphics/Typeface;
+
+    move-result-object p1
+
+    iput-object p1, p0, Lbr/com/corridacerta/MainActivity;->heavy:Landroid/graphics/Typeface;
+
+    .line 75
+    invoke-virtual {p0}, Lbr/com/corridacerta/MainActivity;->getWindow()Landroid/view/Window;
+
+    move-result-object p1
+
+    const v1, -0xf5f4f3
+
+    invoke-virtual {p1, v1}, Landroid/view/Window;->setStatusBarColor(I)V
+
+    .line 76
+    invoke-virtual {p0}, Lbr/com/corridacerta/MainActivity;->getWindow()Landroid/view/Window;
+
+    move-result-object p1
+
+    const v2, -0xeae8e5
+
+    invoke-virtual {p1, v2}, Landroid/view/Window;->setNavigationBarColor(I)V
+
+    .line 78
+    new-instance p1, Landroid/widget/LinearLayout;
+
+    invoke-direct {p1, p0}, Landroid/widget/LinearLayout;-><init>(Landroid/content/Context;)V
+
+    const/4 v3, 0x1
+
+    .line 79
+    invoke-virtual {p1, v3}, Landroid/widget/LinearLayout;->setOrientation(I)V
+
+    .line 80
+    invoke-virtual {p1, v1}, Landroid/widget/LinearLayout;->setBackgroundColor(I)V
+
+    .line 82
+    new-instance v1, Landroid/widget/FrameLayout;
+
+    invoke-direct {v1, p0}, Landroid/widget/FrameLayout;-><init>(Landroid/content/Context;)V
+
+    iput-object v1, p0, Lbr/com/corridacerta/MainActivity;->content:Landroid/widget/FrameLayout;
+
+    .line 83
+    new-instance v4, Landroid/widget/LinearLayout$LayoutParams;
+
+    const/4 v5, -0x1
+
+    const/high16 v6, 0x3f800000    # 1.0f
+
+    invoke-direct {v4, v5, v0, v6}, Landroid/widget/LinearLayout$LayoutParams;-><init>(IIF)V
+
+    invoke-virtual {p1, v1, v4}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
+
+    .line 85
+    new-instance v1, Landroid/widget/LinearLayout;
+
+    invoke-direct {v1, p0}, Landroid/widget/LinearLayout;-><init>(Landroid/content/Context;)V
+
+    .line 86
+    invoke-virtual {v1, v2}, Landroid/widget/LinearLayout;->setBackgroundColor(I)V
+
+    const/high16 v2, 0x41000000    # 8.0f
+
+    .line 87
+    invoke-direct {p0, v2}, Lbr/com/corridacerta/MainActivity;->dp(F)I
+
+    move-result v4
+
+    const/high16 v7, 0x40c00000    # 6.0f
+
+    invoke-direct {p0, v7}, Lbr/com/corridacerta/MainActivity;->dp(F)I
+
+    move-result v8
+
+    invoke-direct {p0, v2}, Lbr/com/corridacerta/MainActivity;->dp(F)I
+
+    move-result v9
+
+    invoke-direct {p0, v7}, Lbr/com/corridacerta/MainActivity;->dp(F)I
+
+    move-result v7
+
+    invoke-virtual {v1, v4, v8, v9, v7}, Landroid/widget/LinearLayout;->setPadding(IIII)V
+
+    const/4 v4, 0x4
+
+    .line 88
+    new-array v7, v4, [[Ljava/lang/String;
+
+    const/4 v8, 0x2
+
+    new-array v9, v8, [Ljava/lang/String;
+
+    const-string v10, "\u25c9"
+
+    aput-object v10, v9, v0
+
+    const-string v10, "Hoje"
+
+    aput-object v10, v9, v3
+
+    aput-object v9, v7, v0
+
+    new-array v9, v8, [Ljava/lang/String;
+
+    const-string v10, "\u25a6"
+
+    aput-object v10, v9, v0
+
+    const-string v10, "An\u00e1lise"
+
+    aput-object v10, v9, v3
+
+    aput-object v9, v7, v3
+
+    new-array v9, v8, [Ljava/lang/String;
+
+    const-string v10, "\u2630"
+
+    aput-object v10, v9, v0
+
+    const-string v10, "Hist\u00f3rico"
+
+    aput-object v10, v9, v3
+
+    aput-object v9, v7, v8
+
+    new-array v8, v8, [Ljava/lang/String;
+
+    const-string v9, "\u2699"
+
+    aput-object v9, v8, v0
+
+    const-string v9, "Ajustes"
+
+    aput-object v9, v8, v3
+
+    const/4 v9, 0x3
+
+    aput-object v8, v7, v9
+
+    move v8, v0
+
+    :goto_0
+    const/4 v9, -0x2
+
+    if-ge v8, v4, :cond_0
+
+    .line 91
+    new-instance v10, Ljava/lang/StringBuilder;
+
+    invoke-direct {v10}, Ljava/lang/StringBuilder;-><init>()V
+
+    aget-object v11, v7, v8
+
+    aget-object v11, v11, v0
+
+    invoke-virtual {v10, v11}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v10
+
+    const-string v11, "\n"
+
+    invoke-virtual {v10, v11}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v10
+
+    aget-object v11, v7, v8
+
+    aget-object v11, v11, v3
+
+    invoke-virtual {v10, v11}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v10
+
+    invoke-virtual {v10}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v10
+
+    const v11, -0x756f66
+
+    iget-object v12, p0, Lbr/com/corridacerta/MainActivity;->medium:Landroid/graphics/Typeface;
+
+    const/high16 v13, 0x41400000    # 12.0f
+
+    invoke-direct {p0, v10, v13, v11, v12}, Lbr/com/corridacerta/MainActivity;->tv(Ljava/lang/String;FILandroid/graphics/Typeface;)Landroid/widget/TextView;
+
+    move-result-object v10
+
+    const/16 v11, 0x11
+
+    .line 92
+    invoke-virtual {v10, v11}, Landroid/widget/TextView;->setGravity(I)V
+
+    const/high16 v11, 0x40000000    # 2.0f
+
+    .line 93
+    invoke-direct {p0, v11}, Lbr/com/corridacerta/MainActivity;->dp(F)I
+
+    move-result v11
+
+    int-to-float v11, v11
+
+    invoke-virtual {v10, v11, v6}, Landroid/widget/TextView;->setLineSpacing(FF)V
+
+    .line 94
+    invoke-direct {p0, v2}, Lbr/com/corridacerta/MainActivity;->dp(F)I
+
+    move-result v11
+
+    invoke-direct {p0, v2}, Lbr/com/corridacerta/MainActivity;->dp(F)I
+
+    move-result v12
+
+    invoke-virtual {v10, v0, v11, v0, v12}, Landroid/widget/TextView;->setPadding(IIII)V
+
+    .line 95
+    new-instance v11, Lbr/com/corridacerta/MainActivity$$ExternalSyntheticLambda16;
+
+    invoke-direct {v11, p0, v8}, Lbr/com/corridacerta/MainActivity$$ExternalSyntheticLambda16;-><init>(Lbr/com/corridacerta/MainActivity;I)V
+
+    invoke-virtual {v10, v11}, Landroid/widget/TextView;->setOnClickListener(Landroid/view/View$OnClickListener;)V
+
+    .line 96
+    iget-object v11, p0, Lbr/com/corridacerta/MainActivity;->navItems:Ljava/util/List;
+
+    invoke-interface {v11, v10}, Ljava/util/List;->add(Ljava/lang/Object;)Z
+
+    .line 97
+    new-instance v11, Landroid/widget/LinearLayout$LayoutParams;
+
+    invoke-direct {v11, v0, v9, v6}, Landroid/widget/LinearLayout$LayoutParams;-><init>(IIF)V
+
+    const/high16 v9, 0x40800000    # 4.0f
+
+    .line 98
+    invoke-direct {p0, v9}, Lbr/com/corridacerta/MainActivity;->dp(F)I
+
+    move-result v12
+
+    iput v12, v11, Landroid/widget/LinearLayout$LayoutParams;->leftMargin:I
+
+    .line 99
+    invoke-direct {p0, v9}, Lbr/com/corridacerta/MainActivity;->dp(F)I
+
+    move-result v9
+
+    iput v9, v11, Landroid/widget/LinearLayout$LayoutParams;->rightMargin:I
+
+    .line 100
+    invoke-virtual {v1, v10, v11}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
+
+    add-int/lit8 v8, v8, 0x1
+
+    goto :goto_0
+
+    .line 102
+    :cond_0
+    new-instance v0, Landroid/widget/LinearLayout$LayoutParams;
+
+    invoke-direct {v0, v5, v9}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V
+
+    invoke-virtual {p1, v1, v0}, Landroid/widget/LinearLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
+
+    .line 103
+    invoke-virtual {p0, p1}, Lbr/com/corridacerta/MainActivity;->setContentView(Landroid/view/View;)V
 
     return-void
 .end method
 
 .method protected onResume()V
-    .locals 0
+    .locals 1
 
+    .line 108
     invoke-super {p0}, Landroid/app/Activity;->onResume()V
+
+    .line 109
+    iget v0, p0, Lbr/com/corridacerta/MainActivity;->tab:I
+
+    invoke-direct {p0, v0}, Lbr/com/corridacerta/MainActivity;->showTab(I)V
 
     return-void
 .end method
