@@ -14,4 +14,4 @@ Fala
 TagOffer99
 RotaNegociaPolicy
 Auto99
-Simples
+Painel
