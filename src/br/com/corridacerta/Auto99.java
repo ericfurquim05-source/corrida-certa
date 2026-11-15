@@ -14,7 +14,7 @@ public final class Auto99 {
   if(button<0)return -1;Offer match=null;for(Offer o:TagOffer99.parseAll(lines.subList(0,button))){if(Math.round(o.price*100)==cents)match=o;}
   if(match==null||match.partial)return -1;double km=match.totalKm();if(!(km>0))return -1;
   return Math.round(match.price*100/km)>=MIN_RATE_CENTS?button:-1;}
- public static boolean enabled(android.content.Context c){try{return Store.prefs(c).getBoolean("autoAccept99",true);}catch(Throwable e){return false;}}
+ public static boolean enabled(android.content.Context c){try{return Store.prefs(c).getBoolean("autoAccept99",false)&&false;}catch(Throwable e){return false;}}
  static synchronized void consider(CopilotService service,List<String> lines,List<Rect> boxes,long shotAt){try{
    if(!enabled(service))return;int i=target(lines);if(i<0||i>=boxes.size()||boxes.get(i)==null)return;long now=System.currentTimeMillis();if(now-shotAt>2500)return; // tela pode ter mudado
    String key=Receipt99.normalized(lines.get(i));if(!key.equals(lastKey)||now-lastAt>120000){lastKey=key;attempts=0;lastAt=0;}

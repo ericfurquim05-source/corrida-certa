@@ -14,8 +14,7 @@ public final class Simples extends Activity {
   Button open=new Button(this);open.setText("Abrir Acessibilidade");open.setOnClickListener(v->{try{startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));}catch(Exception ignored){}});root.addView(open);
   root.addView(toggle("Rota 77 automático",Rota77App.automatic(this),(v,on)->{try{Rota77App.setAutomatic(this,on);}catch(Throwable t){Store.prefs(this).edit().putBoolean("autoAcceptRota77",on).apply();}}));
   root.addView(text("Aceita sozinho a partir de R$ 1,80 por km (corrida mínima de "+String.format(java.util.Locale.forLanguageTag("pt-BR"),"R$ %.2f",Rota77App.minimum(this)/100.0)+"). Abaixo de 1,80 manda proposta pedindo R$ 1,90 por km.",14,0xffcbd5e1,false));
-  root.addView(toggle("99 automático",Auto99.enabled(this),(v,on)->Store.prefs(this).edit().putBoolean("autoAccept99",on).apply()));
-  root.addView(text("Toca em \"Aceitar por\" quando a corrida dá R$ 2,00 por km ou mais (busca + viagem). Depende de fotografar a tela da 99: quando não conseguir ler, não aceita.",14,0xffcbd5e1,false));
+  root.addView(text("Só funciona no Rota 77. A 99 e os outros apps não são mais lidos.",14,0xffcbd5e1,false));
   root.addView(text("Cartão: verde acima de 1,80 • amarelo de 1,51 a 1,80 • vermelho abaixo. A voz só fala no aceite.",14,0xffcbd5e1,false));
   ScrollView sc=new ScrollView(this);sc.addView(root);sc.setBackgroundColor(0xff0f172a);setContentView(sc);}
  @Override protected void onResume(){super.onResume();boolean on=CopilotService.instance!=null;status.setText(on?"● Leitura de tela LIGADA":"● Leitura de tela DESLIGADA — ative na Acessibilidade");status.setTextColor(on?0xff22c55e:0xffef4444);}

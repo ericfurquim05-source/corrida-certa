@@ -68,9 +68,12 @@ public final class Receipt99Reader {
                 android.content.SharedPreferences p = Store.prefs(service);
                 if (p.getInt("panelTimeVersion", 0) < 1) p.edit().putInt("autoHideSec", 4).putInt("panelTimeVersion", 1).apply();
                 // 4.28: Rota77 aceita a partir de R$ 1,80/km (negociação pede 1,90). Feito uma única vez.
-                if (p.getInt("simplesVersion", 0) < 1) p.edit().putLong("rota77RateMinCents", 180).putInt("simplesVersion", 1).commit();
+                if (p.getInt("simplesVersion", 0) < 1 && p.getLong("rota77RateMinCents", 191) != 180) p.edit().putLong("rota77RateMinCents", 180).putInt("simplesVersion", 1).commit();
             } catch (Throwable ignored) { }
         }
+        // 4.29, pedido do motorista: o app só trabalha no Rota 77. A 99 não é mais lida, fotografada nem tocada.
+        try { android.content.SharedPreferences p = Store.prefs(service); if (p.getInt("simplesVersion", 0) < 2) p.edit().putBoolean("on_99", false).putBoolean("on_uber", false).putBoolean("on_indrive", false).putBoolean("autoAccept99", false).putInt("simplesVersion", 2).commit(); } catch (Throwable ignored) { }
+        if (true) return;
         TagPanel99.elsewhere(service, event.getPackageName());
         if (!is99(event.getPackageName())) return;
         long now = System.currentTimeMillis();
