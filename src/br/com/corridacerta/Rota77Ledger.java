@@ -68,10 +68,23 @@ public final class Rota77Ledger {
         JSONObject j=new JSONObject(new String(Files.readAllBytes(f.toPath()),StandardCharsets.UTF_8));
         if(j.optInt("schema")!=3 || j.optJSONArray("offers")==null || j.optJSONArray("shifts")==null)throw new IOException("Formato inválido");return j;
     }
+    /**
+     * 4.34: no aparelho a gravação vai para uma fila em segundo plano. Antes, cada leitura de oferta gravava o arquivo
+     * inteiro (com sync e cópia de segurança) na frente do toque de aceitar, atrasando o aceite.
+     * Os testes e qualquer uso sem a flag continuam gravando na hora.
+     */
+    public static volatile boolean backgroundSave;
+    private static final java.util.concurrent.ExecutorService DISK=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private boolean savePending;
     private void save(){
+        if(!backgroundSave){write(data.toString());return;}
+        if(savePending)return;savePending=true;
+        DISK.execute(new Runnable(){public void run(){String text;synchronized(Rota77Ledger.this){savePending=false;text=data.toString();}try{synchronized(DISK){write(text);}}catch(Throwable t){try{Trail.log(null,"rota77","falha ao gravar registros: "+t);}catch(Throwable ignored){}}}});
+    }
+    private void write(String text){
         File temp=new File(file.getPath()+".tmp");
         try{
-            try(FileOutputStream out=new FileOutputStream(temp)){out.write(data.toString().getBytes(StandardCharsets.UTF_8));out.getFD().sync();}
+            try(FileOutputStream out=new FileOutputStream(temp)){out.write(text.getBytes(StandardCharsets.UTF_8));out.getFD().sync();}
             if(file.exists() && !recoveredBackup)Files.copy(file.toPath(),backup.toPath(),StandardCopyOption.REPLACE_EXISTING);
             try{Files.move(temp.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
             catch(AtomicMoveNotSupportedException ex){Files.move(temp.toPath(),file.toPath(),StandardCopyOption.REPLACE_EXISTING);}
@@ -177,7 +190,14 @@ public final class Rota77Ledger {
         return null;
     }
     /** A corrida anterior ficou sem avaliação vista e outra começou: não vira receita presumida, fica para conferência. */
-    private void abandon(JSONObject old,long now,String why){old.put("state","sem conclusão").put("abandoned_at",now).put("reason","Outra corrida começou sem a avaliação desta ter sido vista ("+why+"). Confira pelo total do dia.");if(old.optString("id").equals(data.optString("active_trip")))data.remove("active_trip");data.remove("trip_ambiguous");log("corrida sem conclusão vista: "+brief(old)+" • "+why);}
+    /** Viagem acompanhada na tela por pelo menos 4 minutos e não cancelada: a corrida aconteceu, mesmo sem a avaliação ter sido vista. */
+    private static boolean travelled(JSONObject o){long start=o.optLong("confirmed_at"),last=o.optLong("trip_seen_at");return start>0 && last-start>=240000 && !o.has("canceled_at");}
+    private void finishUnseen(JSONObject old,String why){long last=old.optLong("trip_seen_at");old.put("finished_at",last).put("finish_source","viagem acompanhada").put("finish_link","viagem vista por "+Math.round((last-old.optLong("confirmed_at"))/60000.0)+" min; avaliação não vista ("+why+")").put("state","finalizada").put("reason","viagem acompanhada até o fim; a tela de avaliação não foi vista");old.remove("abandoned_at");}
+    /** Conserta corridas marcadas "sem conclusão" pelas versões até 4.33 que tinham viagem acompanhada. Devolve quantas mudaram. */
+    public synchronized int repairAbandoned(){JSONArray all=data.getJSONArray("offers");int n=0;for(int i=0;i<all.length();i++){JSONObject o=all.getJSONObject(i);if("sem conclusão".equals(o.optString("state")) && o.has("abandoned_at") && travelled(o)){finishUnseen(o,"corrigida depois");log("FINALIZADA (correção): "+brief(o));n++;}}if(n>0)save();return n;}
+    private void abandon(JSONObject old,long now,String why){
+        if(travelled(old)){finishUnseen(old,why);if(old.optString("id").equals(data.optString("active_trip")))data.remove("active_trip");data.remove("trip_ambiguous");log("FINALIZADA e contabilizada sem avaliação vista: "+brief(old)+" • "+old.optString("finish_link"));return;}
+        old.put("state","sem conclusão").put("abandoned_at",now).put("reason","Outra corrida começou sem a avaliação desta ter sido vista ("+why+"). Confira pelo total do dia.");if(old.optString("id").equals(data.optString("active_trip")))data.remove("active_trip");data.remove("trip_ambiguous");log("corrida sem conclusão vista: "+brief(old)+" • "+why);}
     public synchronized void gone(long now){JSONObject o=offer(data.optString("current_offer"));if(o!=null && now-o.optLong("seen")>2200 && !o.has("click_sent_at") && !terminal(o.optString("state")) && !"aceita".equals(o.optString("state"))){o.put("state","expirada").put("reason","oferta saiu sem confirmação de aceite");data.remove("current_offer");save();log("oferta saiu da tela: "+brief(o));}}
     /** A successfully dispatched command contributes only to provisional production. */
     public synchronized void sent(String id,long now){JSONObject o=offer(id);if(o==null || "cancelada".equals(o.optString("state")))return;if(!o.has("click_sent_at")){o.put("click_sent_at",now);save();}}

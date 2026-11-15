@@ -34,7 +34,7 @@ import org.json.JSONObject;
  * Cada seção é montada separadamente: falha em uma não impede as outras. Nada é enviado sozinho.
  */
 public final class Diag {
-    static final String VERSION = "4.33";
+    static final String VERSION = "4.34";
     private static final String AUTHORITY = "br.com.corridacerta.rota77.financefiles";
 
     private Diag() {}
@@ -191,6 +191,7 @@ public final class Diag {
         try { s.append("Acessibilidade: ").append(accessibilityOn(c) ? "ligada" : "DESLIGADA").append(" • serviço ").append(CopilotService.instance != null ? "conectado" : "DESCONECTADO").append(" • na frente: ").append(foreground()).append('\n'); } catch (Throwable t) { s.append("Acessibilidade: erro ").append(t).append('\n'); }
         try { s.append("Rota77: ").append(Rota77Acceptor.status()).append('\n'); } catch (Throwable t) { s.append("Rota77: erro ").append(t).append('\n'); }
         try { JSONObject p = Rota77App.ledger(c).production(System.currentTimeMillis(), null); s.append("Rota77 hoje: R$ ").append(RotaTotal.money(p.optLong("estimated_cents"))).append(" • corridas registradas: ").append(p.optInt("count")).append(" (R$ ").append(RotaTotal.money(p.optLong("counted_cents"))).append(")"); if (p.has("official_cents")) s.append(" • total conferido R$ ").append(RotaTotal.money(p.optLong("official_cents"))); s.append('\n'); } catch (Throwable t) { s.append("Rota77 hoje: erro ").append(t).append('\n'); }
+        try { org.json.JSONArray all = Rota77App.ledger(c).snapshot().getJSONArray("offers"); StringBuilder d = new StringBuilder(); int n = 0; for (int i = all.length() - 1; i >= 0 && n < 6; i--) { JSONObject o = all.getJSONObject(i); if (!o.has("click_sent_at") || o.optLong("first_seen") <= 0) continue; d.append(n++ == 0 ? "" : ", ").append(String.format(Locale.ROOT, "%.1fs", (o.optLong("click_sent_at") - o.optLong("first_seen")) / 1000.0)); } if (n > 0) s.append("Tempo da oferta até o toque (últimas): ").append(d).append('\n'); } catch (Throwable ignored) { }
         try { String d = Receipt99Reader.diagnostic(); int cut = d.indexOf('\n'); s.append("99: ").append(cut > 0 ? d.substring(0, cut) : d).append('\n'); } catch (Throwable t) { s.append("99: erro ").append(t).append('\n'); }
         try { List<String> lines = Trail.recent(c.getFilesDir(), 30); s.append("Últimos eventos:\n"); for (String l : lines) s.append(l).append('\n'); } catch (Throwable ignored) { }
         return s.length() > 6000 ? s.substring(0, 6000) : s.toString();

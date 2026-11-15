@@ -158,7 +158,7 @@ public final class Painel extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putInt("tab", tab); out.putString("mode", mode); }
 
-    @Override protected void onResume() { super.onResume(); render(); }
+    @Override protected void onResume() { super.onResume(); try { Rota77App.ledger(this).repairAbandoned(); } catch (Throwable ignored) { } render(); }
 
     private void render() {
         content.removeAllViews();

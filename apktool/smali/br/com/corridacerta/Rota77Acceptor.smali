@@ -6169,7 +6169,7 @@
 
     iget-object v0, p0, Lbr/com/corridacerta/Rota77Acceptor;->handler:Landroid/os/Handler;
 
-    const-wide/16 v1, 0xc8
+    const-wide/16 v1, 0x64
 
     invoke-virtual {v0, p0, v1, v2}, Landroid/os/Handler;->postDelayed(Ljava/lang/Runnable;J)Z
 

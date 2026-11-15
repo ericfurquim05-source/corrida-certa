@@ -59,6 +59,15 @@ public class Fix420Test {
         ok("sem conclusão".equals(row(l, r1).optString("state")), "ride whose rating was never seen is set aside, not counted");
         ok(l.finishScreen("", t + 25 * MIN, "rating").equals(r2), "next ride finishes normally");
         ok(l.production(t + 26 * MIN, null).optLong("estimated_cents") == 1400, "only the ride with seen conclusion counts");
+        // d2) 4.34 (diagnóstico de 15/11): viagem acompanhada por minutos e emendada em outra corrida conta, mesmo sem avaliação vista.
+        l = new Rota77Ledger(tmp("followed"));
+        String f1 = l.observe("791482532", "ride followed", t, 2590, 2); l.sent(f1, t + 100);
+        for (int k = 0; k <= 16; k++) l.trackTrip("791482532", t + 2000 + k * MIN);
+        String f2 = l.observe("791490818", "next ride", t + 17 * MIN, 1210, 2); l.sent(f2, t + 17 * MIN + 100);
+        l.trackTrip("791490818", t + 17 * MIN + 3000);
+        ok("finalizada".equals(row(l, f1).optString("state")), "ride followed on the trip screen for 16 min is counted when the next one starts");
+        ok(l.production(t + 18 * MIN, null).optLong("estimated_cents") == 2590, "its fare enters the day");
+        ok(l.repairAbandoned() == 0, "nothing left to repair");
 
         // e) duas corridas possíveis, a anterior vista há segundos: continua ambíguo (sem chute).
         l = new Rota77Ledger(tmp("ambiguous"));
