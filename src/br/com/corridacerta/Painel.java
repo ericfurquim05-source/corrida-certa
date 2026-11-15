@@ -445,6 +445,13 @@ public final class Painel extends Activity {
     private void settings() {
         header("Ajustes", "Corrida Certa " + Diag.VERSION);
         content.addView(autoCard());
+        section("Alertas na oferta do Rota 77");
+        LinearLayout al = card();
+        al.addView(action("Mercados", count(Alertas.MERCADOS), () -> names(Alertas.MERCADOS, "Mercados", "Um nome por linha. Ex.: Imec, STR, Desco")));
+        al.addView(divider());
+        al.addView(action("Bairros", count(Alertas.BAIRROS), () -> names(Alertas.BAIRROS, "Bairros", "Um nome por linha. Ex.: Conservas, Jardim do Cedro")));
+        al.addView(text("Quando um desses nomes aparece na oferta, o app avisa por voz e na tela. Só avisa: não muda o aceite automático.", 13, MUTED, false));
+        content.addView(al);
         section("Ferramentas");
         LinearLayout c = card();
         c.addView(action("Diagnóstico", "Ver o que o app leu e enviar o resumo", () -> Diag.open(this)));
@@ -456,6 +463,22 @@ public final class Painel extends Activity {
         LinearLayout info = card();
         info.addView(text("O app lê só o Rota 77. Ganhos da 99 e do Uber são lançados à mão em Início → Lançar hoje.", 13, MUTED, false));
         content.addView(info);
+    }
+
+    private String count(String key) { int n = Alertas.names(Store.prefs(this).getString(key, "")).size(); return n == 0 ? "Nenhum cadastrado" : n + " cadastrado(s)"; }
+
+    private void names(final String key, String title, String hint) {
+        LinearLayout box = column();
+        box.setPadding(dp(22), dp(8), dp(22), 0);
+        box.addView(text(hint, 13, MUTED, false));
+        final EditText e = new EditText(this);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        e.setMinLines(5); e.setGravity(Gravity.TOP);
+        e.setText(Store.prefs(this).getString(key, ""));
+        box.addView(e);
+        new AlertDialog.Builder(this).setTitle(title).setView(box)
+            .setPositiveButton("Salvar", (d, w) -> { Store.prefs(this).edit().putString(key, e.getText().toString().trim()).apply(); render(); })
+            .setNegativeButton("Cancelar", null).show();
     }
 
     /** Gráfico de barras simples (um valor por dia). */

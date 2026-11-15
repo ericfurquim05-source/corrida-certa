@@ -36,6 +36,7 @@ public final class RotaLegs {
 
     /** Corrige a oferta já lida, sem inventar distância: só age com exatamente dois trechos na tela. */
     public static void fix(Offer o, List<String> texts) {
+        Alertas.check(o, texts);
         try {
             if (o == null) return;
             List<double[]> legs = legs(texts);

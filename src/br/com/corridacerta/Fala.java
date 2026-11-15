@@ -13,5 +13,9 @@ public final class Fala {
    long reais=(long)Math.floor(best.price),cents=Math.round(best.price*100)%100;String value=reais+(cents>0?" e "+cents:" reais");String word=band==0?"Recusa todas":(band==2?"Aceita a de ":"Analisa a de ")+value;
    if(tts==null){pending=word;final Context app=context.getApplicationContext();tts=new TextToSpeech(app,status->{synchronized(Fala.class){if(status!=TextToSpeech.SUCCESS){tts=null;return;}try{tts.setLanguage(Locale.forLanguageTag("pt-BR"));}catch(Exception ignored){}ready=true;if(!pending.isEmpty()){speak(pending);pending="";}}});return;}
    if(ready)speak(word);else pending=word;}catch(Throwable ignored){}}
+ /** Aviso falado que não corta o "Aceita" (entra na fila). */
+ public static synchronized void alert(Context context,String text){try{if(context==null||text==null||text.isEmpty())return;
+   if(tts==null){pending=text;final Context app=context.getApplicationContext();tts=new TextToSpeech(app,status->{synchronized(Fala.class){if(status!=TextToSpeech.SUCCESS){tts=null;return;}try{tts.setLanguage(Locale.forLanguageTag("pt-BR"));}catch(Exception ignored){}ready=true;if(!pending.isEmpty()){speak(pending);pending="";}}});return;}
+   if(ready)tts.speak(text,TextToSpeech.QUEUE_ADD,null,"alerta");else pending=text;}catch(Throwable ignored){}}
  private static void speak(String word){try{tts.speak(word,TextToSpeech.QUEUE_FLUSH,null,"veredito");}catch(Throwable ignored){}}
 }
