@@ -356,28 +356,72 @@ public final class Painel extends Activity {
             content.addView(c);
             return;
         }
-        SimpleDateFormat when = new SimpleDateFormat("dd/MM HH:mm", BR);
+        // Resumo das corridas listadas: razão de somas (não média de médias).
+        long sumFare = 0, sumMs = 0, fareWithKm = 0, fareWithTime = 0; double sumKm = 0;
+        for (int i = 0; i < rides.length(); i++) {
+            JSONObject o = rides.getJSONObject(i);
+            long fare = DashboardData.fare(o), ms = duration(o); double km = DashboardData.totalKm(o);
+            sumFare += fare;
+            if (km > 0 && !Double.isNaN(km)) { sumKm += km; fareWithKm += fare; }
+            if (ms > 0) { sumMs += ms; fareWithTime += fare; }
+        }
+        LinearLayout top = card();
+        top.addView(text(rides.length() + " corrida(s) • " + money(sumFare), 16, INK, true));
+        LinearLayout tm = row();
+        tm.setPadding(0, dp(10), 0, 0);
+        tm.addView(metric("Média por corrida", money(sumFare / rides.length()), INK));
+        tm.addView(metric("Por hora em corrida", sumMs > 0 ? money(Math.round(fareWithTime * 3600000.0 / sumMs)) : "—", INK));
+        tm.addView(metric("Por km em corrida", sumKm > 0 ? money(Math.round(fareWithKm / sumKm)) : "—", INK));
+        top.addView(tm);
+        content.addView(top);
+
+        SimpleDateFormat when = new SimpleDateFormat("HH:mm", BR), dayName = new SimpleDateFormat("EEE, d MMM", BR);
+        String lastDay = "";
         for (int i = 0; i < Math.min(rides.length(), 80); i++) {
             JSONObject o = rides.getJSONObject(i);
             long at = DashboardData.end(o) > 0 ? DashboardData.end(o) : o.optLong("first_seen");
+            String day = Rota77Ledger.day(at);
+            if (!day.equals(lastDay)) { lastDay = day; section(dayName.format(new Date(at))); }
             double km = DashboardData.totalKm(o);
-            long fare = DashboardData.fare(o);
+            boolean hasKm = km > 0 && !Double.isNaN(km);
+            long fare = DashboardData.fare(o), ms = duration(o);
+            int band = hasKm ? FareColors.band(fare / 100.0 / km, false) : -1;
+            int color = band == 2 ? GOOD : band == 1 ? WARN : band == 0 ? BAD : MUTED;
             LinearLayout c = card();
-            c.setOrientation(LinearLayout.HORIZONTAL);
-            c.setGravity(Gravity.CENTER_VERTICAL);
-            View bar = new View(this);
-            bar.setBackground(round(DashboardData.color(o), 3));
-            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(5), dp(42)); bp.rightMargin = dp(12);
-            c.addView(bar, bp);
+            LinearLayout head = row();
+            TextView badge = text("R77", 13, 0xffffffff, true);
+            badge.setGravity(Gravity.CENTER);
+            badge.setBackground(round(HEAD, 12));
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(44), dp(44)); bp.rightMargin = dp(12);
+            head.addView(badge, bp);
             LinearLayout texts = column();
-            texts.addView(text(money(fare), 18, INK, true));
-            String detail = when.format(new Date(at)) + (km > 0 && !Double.isNaN(km) ? " • " + num(km, 1) + " km" : "");
+            LinearLayout fr = row();
+            fr.addView(text(money(fare), 20, INK, true));
+            TextView hour = text("  · " + when.format(new Date(at)), 14, MUTED, false);
+            fr.addView(hour);
+            texts.addView(fr);
             String os = o.optString("order");
-            texts.addView(text(detail + (os.isEmpty() ? "" : " • OS " + os), 13, MUTED, false));
-            c.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
-            if (km > 0 && !Double.isNaN(km)) c.addView(text(num(fare / 100.0 / km, 2) + "/km", 15, DashboardData.color(o), true));
+            texts.addView(text((o.has("proposed_cents") ? "Negociada" : o.optBoolean("manual_accept") ? "Aceite manual" : "Aceite") + (os.isEmpty() ? "" : " • OS " + os), 13, MUTED, false));
+            head.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+            head.addView(text("● " + (band == 2 ? "Boa" : band == 1 ? "Média" : band == 0 ? "Ruim" : "Sem km"), 14, color, true));
+            c.addView(head);
+            c.addView(divider());
+            LinearLayout m = row();
+            m.addView(metric("por km", hasKm ? money(Math.round(fare / km)) : "—", color));
+            m.addView(metric("por hora", ms > 0 ? money(Math.round(fare * 3600000.0 / ms)) : "—", INK));
+            m.addView(metric("duração", ms > 0 ? Math.max(1, Math.round(ms / 60000.0)) + " min" : "—", INK));
+            c.addView(m);
+            double[] legs = Receipt99.distances(o.optString("fingerprint"));
+            if (legs != null) { TextView l = text("Busca " + num(legs[0], 1) + " km  →  Viagem " + num(legs[1], 1) + " km  •  Total " + num(legs[0] + legs[1], 1) + " km", 13, MUTED, false); l.setPadding(0, dp(10), 0, 0); c.addView(l); }
+            else if (hasKm) { TextView l = text("Total " + num(km, 1) + " km", 13, MUTED, false); l.setPadding(0, dp(10), 0, 0); c.addView(l); }
             content.addView(c);
         }
+    }
+
+    /** Tempo da corrida, do aceite ao fim, quando os dois foram registrados (entre 1 min e 4 h). */
+    private static long duration(JSONObject o) {
+        long start = o.optLong("confirmed_at"), end = DashboardData.end(o), ms = end - start;
+        return start > 0 && end > 0 && ms >= 60000 && ms <= 4 * 3600000L ? ms : 0;
     }
 
     // ---------- Finanças ----------
