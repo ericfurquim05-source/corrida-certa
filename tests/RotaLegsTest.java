@@ -10,10 +10,10 @@ public class RotaLegsTest {
 
     static void alertChecks() {
         java.util.List<String> t = java.util.Arrays.asList("R$ 12,00", "(3,22 km) Imec Supermercados - Centro", "6 min (2,73 km) Rua Getúlio Vargas, Jardim do Cedro");
-        if (!"Mercado: imec • Bairro: Jardim do Cedro".equals(Alertas.message(t, "Conservas\nJardim do Cedro", "imec, STR"))) throw new AssertionError("market and district alert");
-        if (Alertas.message(t, "Cedro Alto", "Desco") != null) throw new AssertionError("no partial-name alert");
-        if (Alertas.message(t, "", "") != null) throw new AssertionError("empty lists");
-        if (!"Bairro: centro".equals(Alertas.message(t, "centro", ""))) throw new AssertionError("accent/case-insensitive whole word");
+        if (!"Mercado: imec • Bairro: Jardim do Cedro".equals(br.com.corridacerta.Alertas.message(t, "Conservas\nJardim do Cedro", "imec, STR"))) throw new AssertionError("market and district alert");
+        if (br.com.corridacerta.Alertas.message(t, "Cedro Alto", "Desco") != null) throw new AssertionError("no partial-name alert");
+        if (br.com.corridacerta.Alertas.message(t, "", "") != null) throw new AssertionError("empty lists");
+        if (!"Bairro: centro".equals(br.com.corridacerta.Alertas.message(t, "centro", ""))) throw new AssertionError("accent/case-insensitive whole word");
     }
     public static void main(String[] a) {
         alertChecks();
