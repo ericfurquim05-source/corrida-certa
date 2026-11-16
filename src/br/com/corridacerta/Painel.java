@@ -22,7 +22,9 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -244,7 +246,7 @@ public final class Painel extends Activity {
         hero.addView(line("Rota 77", money(s.optLong("rota_cents")), INK, false));
         hero.addView(line("99", money(s.optLong("other99_cents")), INK, false));
         hero.addView(line("Uber", money(s.optLong("uber_cents")), INK, false));
-        if (s.optInt("missing_km") > 0) hero.addView(text("Informe o km de hoje para ver lucro e R$/km.", 13, WARN, false));
+        if (s.optInt("missing_km") > 0) { TextView warn = text("Informe o km de hoje para ver lucro e R$/km. Toque aqui ›", 13, WARN, false); warn.setOnClickListener(v -> odometer(day)); hero.addView(warn); }
         content.addView(hero);
 
         section("Lançar hoje");
@@ -303,23 +305,57 @@ public final class Painel extends Activity {
             }).setNegativeButton("Cancelar", null).show();
     }
 
-    private void odometer() {
-        final String day = today();
+    private void odometer() { odometer(today()); }
+
+    /** 4.36: km de qualquer dia (hoje ou um dia que ficou faltando). Aceita odômetro ou só o total do dia. */
+    private void odometer(final String day) {
         JSONObject od;
         try { od = book().odometer(day); } catch (Throwable t) { fail(t); return; }
+        final boolean isToday = day.equals(today());
         LinearLayout box = column();
         box.setPadding(dp(22), dp(8), dp(22), 0);
-        final EditText start = field(box, "Odômetro no início do dia (km)", od.has("start") ? num(od.optDouble("start"), 1).replace(".", "") : "");
-        final EditText end = field(box, "Odômetro agora / no fim do dia (km)", od.has("end") ? num(od.optDouble("end"), 1).replace(".", "") : "");
-        new AlertDialog.Builder(this).setTitle("Km rodados • hoje").setView(box)
+        boolean onlyTotal = od.has("end") && od.optDouble("start") == 0;
+        final EditText start = field(box, "Odômetro no início do dia (km)", od.has("start") && !onlyTotal ? num(od.optDouble("start"), 1).replace(".", "") : "");
+        final EditText end = field(box, isToday ? "Odômetro agora / no fim do dia (km)" : "Odômetro no fim do dia (km)", od.has("end") && !onlyTotal ? num(od.optDouble("end"), 1).replace(".", "") : "");
+        box.addView(text("Não anotou o odômetro? Coloque só o total rodado no dia:", 13, MUTED, false));
+        final EditText total = field(box, "Km rodados no dia", onlyTotal ? num(od.optDouble("end"), 1).replace(".", "") : "");
+        new AlertDialog.Builder(this).setTitle("Km rodados • " + (isToday ? "hoje" : shortDay(day))).setView(box)
             .setPositiveButton("Salvar", (d, w) -> {
                 try {
-                    double a = km(start.getText().toString()), b = end.getText().toString().trim().isEmpty() ? Double.NaN : km(end.getText().toString());
-                    book().odometer(day, a, b);
-                    Toast.makeText(this, Double.isNaN(b) ? "Início salvo" : "Hoje: " + num(b - a, 1) + " km", Toast.LENGTH_SHORT).show();
+                    String t = total.getText().toString().trim();
+                    if (!t.isEmpty() && start.getText().toString().trim().isEmpty()) {
+                        double k = km(t);
+                        book().odometer(day, 0, k);
+                        Toast.makeText(this, shortDay(day) + ": " + num(k, 1) + " km", Toast.LENGTH_SHORT).show();
+                    } else {
+                        double a0 = km(start.getText().toString()), b0 = end.getText().toString().trim().isEmpty() ? Double.NaN : km(end.getText().toString());
+                        book().odometer(day, a0, b0);
+                        Toast.makeText(this, Double.isNaN(b0) ? "Início salvo" : shortDay(day) + ": " + num(b0 - a0, 1) + " km", Toast.LENGTH_SHORT).show();
+                    }
                     render();
-                } catch (Throwable t) { fail(t); }
+                } catch (Throwable e) { fail(e); }
             }).setNegativeButton("Cancelar", null).show();
+    }
+
+    /** Dias do período sem km, do mais recente para o mais antigo. */
+    private static List<String> missingKmDays(JSONObject s) {
+        List<String> out = new ArrayList<>();
+        JSONArray rows = s.optJSONArray("rows");
+        if (rows != null) for (int i = rows.length() - 1; i >= 0; i--) {
+            JSONObject r = rows.optJSONObject(i);
+            if (r != null && !r.optBoolean("cut") && r.has("km_known") && !r.optBoolean("km_known") && r.optString("label").matches("\\d{4}-\\d{2}-\\d{2}")) out.add(r.optString("label"));
+        }
+        return out;
+    }
+
+    /** Uma linha tocável para cada dia sem km (até 7), abrindo o lançamento daquele dia. */
+    private void missingKmActions(LinearLayout card, JSONObject s) {
+        List<String> days = missingKmDays(s);
+        for (int i = 0; i < days.size() && i < 7; i++) {
+            final String d = days.get(i);
+            card.addView(action("Informar km de " + (d.equals(today()) ? "hoje" : shortDay(d)), "Toque para lançar o km desse dia", () -> odometer(d)));
+        }
+        if (days.size() > 7) card.addView(text("E mais " + (days.size() - 7) + " dia(s) sem km.", 13, MUTED, false));
     }
 
     private static double km(String raw) {
@@ -430,19 +466,28 @@ public final class Painel extends Activity {
         periodChips();
         String[] w = window();
         JSONObject s = summary(w[0], w[1]);
-        JSONObject time = new WorkTime(getFilesDir()).range(s, System.currentTimeMillis());
-        double profit = PerformanceMetrics.profit(s), margin = PerformanceMetrics.margin(s);
+        // 4.36: se só falta o km de hoje (dia ainda em andamento), o lucro do período vai até ontem.
+        List<String> missing = missingKmDays(s);
+        JSONObject k = s;
+        String heroTitle = "Lucro no período";
+        if (missing.size() == 1 && missing.get(0).equals(today()) && w[0].compareTo(today()) < 0) {
+            String yesterday = Rota77Ledger.day(Rota77Finance.time(today()) - 3600000L);
+            if (w[0].compareTo(yesterday) <= 0) { k = summary(w[0], yesterday); heroTitle = "Lucro até ontem (hoje ainda sem km)"; }
+        }
+        JSONObject time = new WorkTime(getFilesDir()).range(k, System.currentTimeMillis());
+        double profit = PerformanceMetrics.profit(k), margin = PerformanceMetrics.margin(k);
 
         LinearLayout hero = card();
-        hero.addView(text("Lucro no período", 13, MUTED, true));
+        hero.addView(text(heroTitle, 13, MUTED, true));
         hero.addView(text(moneyOr(profit), 32, Double.isNaN(profit) ? MUTED : profit >= 0 ? GOOD : BAD, true));
-        if (Double.isNaN(profit)) hero.addView(text(s.optInt("missing_km") + " dia(s) sem km informado: sem o km não dá para calcular gasolina nem lucro.", 13, WARN, false));
+        if (Double.isNaN(profit)) hero.addView(text(k.optInt("missing_km") + " dia(s) sem km informado: sem o km não dá para calcular gasolina nem lucro.", 13, WARN, false));
+        if (!missing.isEmpty()) missingKmActions(hero, s);
         LinearLayout m = row();
         m.setPadding(0, dp(12), 0, 0);
         m.addView(metric("Margem", Double.isNaN(margin) ? "—" : num(margin, 0) + "%", INK));
-        m.addView(metric("R$/km", num(PerformanceMetrics.perKm(s), 2), INK));
-        m.addView(metric("R$/h", num(PerformanceMetrics.perHour(s, time), 0), INK));
-        m.addView(metric("R$/dia", num(PerformanceMetrics.perDay(s), 0), INK));
+        m.addView(metric("R$/km", num(PerformanceMetrics.perKm(k), 2), INK));
+        m.addView(metric("R$/h", num(PerformanceMetrics.perHour(k, time), 0), INK));
+        m.addView(metric("R$/dia", num(PerformanceMetrics.perDay(k), 0), INK));
         hero.addView(m);
         content.addView(hero);
 
