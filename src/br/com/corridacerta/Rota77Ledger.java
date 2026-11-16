@@ -74,12 +74,14 @@ public final class Rota77Ledger {
      * Os testes e qualquer uso sem a flag continuam gravando na hora.
      */
     public static volatile boolean backgroundSave;
-    private static final java.util.concurrent.ExecutorService DISK=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final java.util.concurrent.ScheduledExecutorService DISK=java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
     private boolean savePending;
     private void save(){
         if(!backgroundSave){write(data.toString());return;}
         if(savePending)return;savePending=true;
-        DISK.execute(new Runnable(){public void run(){String text;synchronized(Rota77Ledger.this){savePending=false;text=data.toString();}try{synchronized(DISK){write(text);}}catch(Throwable t){try{Trail.log(null,"rota77","falha ao gravar registros: "+t);}catch(Throwable ignored){}}}});
+        // 4.35: espera 1,5 s antes de montar o texto do arquivo. Montar segura o registro, e o toque de aceitar
+        // (que consulta o registro logo depois de ver a oferta) ficava esperando essa montagem terminar.
+        DISK.schedule(new Runnable(){public void run(){String text;synchronized(Rota77Ledger.this){savePending=false;text=data.toString();}try{synchronized(DISK){write(text);}}catch(Throwable t){try{Trail.log(null,"rota77","falha ao gravar registros: "+t);}catch(Throwable ignored){}}}},1500,java.util.concurrent.TimeUnit.MILLISECONDS);
     }
     private void write(String text){
         File temp=new File(file.getPath()+".tmp");

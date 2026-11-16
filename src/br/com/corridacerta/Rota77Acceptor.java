@@ -31,16 +31,28 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Runs on the accessibility main thread. Rota77 autoaccept requires a confirmed fare meeting the configured minimum. */
+/**
+ * Runs on the accessibility main thread. Rota77 autoaccept requires a confirmed fare meeting the configured minimum.
+ * 4.35: compilado em Java (antes só smali). Para aceitar mais rápido: o toque sai antes de montar o cartão na tela,
+ * a árvore da tela é lida uma vez por ciclo, a imagem é capturada na hora quando aparece oferta nova, o preparo da
+ * imagem sai da linha principal e os registros em arquivo vão para segundo plano.
+ */
 public final class Rota77Acceptor implements Runnable {
+    private static final java.util.concurrent.ExecutorService IO=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final java.util.concurrent.ExecutorService SHOT=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final long IDLE_CAPTURE_MS=600,URGENT_CAPTURE_MS=350;
+    private long nextCapture,lastCaptureStart=Long.MIN_VALUE/2;
+    private int shortFailures;
+    private boolean pendingUrgent;
+    private String screenPrint="";
     private static Rota77Acceptor instance;
     private final CopilotService service;
     private final Rota77Ledger ledger;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Rota77Policy.Gate gate = new Rota77Policy.Gate();
-    private boolean stopped, scanning, ocrBusy;
+    private boolean stopped, scanning;
+    private volatile boolean ocrBusy;
     private long lastOcr;
-    private final Rota77Policy.CaptureGate captureGate=new Rota77Policy.CaptureGate();
     private int captureFailures,lastCaptureError,ocrResults,ocrLines,ocrButtons,ocrErrors,captureWindow=-1,resultWindow=-1,windowDrops;
     private long lastTextAt,lastOcrAgeMs;
     private int staleResults;
@@ -49,7 +61,7 @@ public final class Rota77Acceptor implements Runnable {
     private String foregroundPackage="";
     private String readStage="aguardando captura",ocrError="";
     private long captureSuccessAt;
-    public static org.json.JSONObject captureDiagnostic(){Rota77Acceptor a=instance;return new org.json.JSONObject().put("failures",a==null?0:a.captureFailures).put("last_error",a==null?0:a.lastCaptureError).put("last_success_at",a==null?0:a.captureSuccessAt).put("ocr_results",a==null?0:a.ocrResults).put("last_ocr_lines",a==null?0:a.ocrLines).put("last_accept_buttons",a==null?0:a.ocrButtons).put("ocr_errors",a==null?0:a.ocrErrors).put("last_text_at",a==null?0:a.lastTextAt).put("stage",a==null?"serviço desconectado":a.readStage).put("ocr_error",a==null?"":a.ocrError).put("capture_window",a==null?-1:a.captureWindow).put("result_window",a==null?-1:a.resultWindow).put("window_drops",a==null?0:a.windowDrops).put("foreground_package",a==null?"":a.foregroundPackage).put("last_ocr_age_ms",a==null?0:a.lastOcrAgeMs).put("stale_results",a==null?0:a.staleResults).put("reading_samples",a==null?new org.json.JSONArray():a.readingSamples);}
+    public static org.json.JSONObject captureDiagnostic(){Rota77Acceptor a=instance;return new org.json.JSONObject().put("failures",a==null?0:a.captureFailures).put("last_error",a==null?0:a.lastCaptureError).put("last_success_at",a==null?0:a.captureSuccessAt).put("ocr_results",a==null?0:a.ocrResults).put("last_ocr_lines",a==null?0:a.ocrLines).put("last_accept_buttons",a==null?0:a.ocrButtons).put("ocr_errors",a==null?0:a.ocrErrors).put("last_text_at",a==null?0:a.lastTextAt).put("stage",a==null?"serviço desconectado":a.readStage).put("ocr_error",a==null?"":a.ocrError).put("capture_window",a==null?-1:a.captureWindow).put("result_window",a==null?-1:a.resultWindow).put("window_drops",a==null?0:a.windowDrops).put("foreground_package",a==null?"":a.foregroundPackage).put("last_ocr_age_ms",a==null?0:a.lastOcrAgeMs).put("stale_results",a==null?0:a.staleResults).put("reading_samples",a==null?new org.json.JSONArray():a.readingSamples).put("rota_negociacao_status",RotaNegociator.status());}
     private boolean pulseQueued;
     private final Runnable pulse=new Runnable(){public void run(){pulseQueued=false;if(!stopped)tick();}};
     private String offerKey = "", offerId = "", sentId = "";
@@ -83,7 +95,7 @@ public final class Rota77Acceptor implements Runnable {
     public static void event(CopilotService s,android.view.accessibility.AccessibilityEvent e){
         if(instance==null || e==null || !"rota77".equals(Store.platformFor(s,e.getPackageName())))return;
         int type=e.getEventType();
-        if(type==android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED || type==android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type==android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED){if(!instance.pulseQueued){instance.pulseQueued=true;instance.handler.postDelayed(instance.pulse,40);}}
+        if(type==android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED || type==android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type==android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED){if(!instance.pulseQueued){instance.pulseQueued=true;long since=SystemClock.uptimeMillis()-instance.lastTickAt;instance.handler.postDelayed(instance.pulse,Math.max(0,30-since));}}
         if(type!=android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED || !isForegroundPlatform(s,"rota77"))return;
         for(CharSequence label:e.getText())if(Rota77Policy.isFinishAction(label)){instance.ledger.finishRequested(System.currentTimeMillis());instance.lastMessage="Finalização acionada; aguardando avaliação do cliente";break;}
     }
@@ -91,7 +103,7 @@ public final class Rota77Acceptor implements Runnable {
     @Override public void run() {
         if (stopped) return;
         tick();
-        if (!stopped) handler.postDelayed(this, 200);
+        if (!stopped) handler.postDelayed(this, 100);
     }
     private boolean enabled() {
         SharedPreferences p = Store.prefs(service);
@@ -135,8 +147,10 @@ public final class Rota77Acceptor implements Runnable {
         return root != null && "rota77".equals(Store.platformFor(service, root.getPackageName()));
     }
     public static AccessibilityNodeInfo negotiationRoot(CopilotService s){return visibleRoot(s);}
+    private long lastTickAt=Long.MIN_VALUE/2;
     private void tick() {
         if(stopped)return;
+        lastTickAt=SystemClock.uptimeMillis();
         RotaNegociator.tick(service);if(RotaNegociator.blocksAcceptance())return;
         if (scanning || stopped) return;
         scanning = true;
@@ -146,49 +160,46 @@ public final class Rota77Acceptor implements Runnable {
             Set<Integer> ids = new HashSet<>();
             AccessibilityNodeInfo active = visibleRoot(service);
             if (!target(active)) return;
-            if (target(active)) { roots.add(active); ids.add(active.getWindowId()); }
+            roots.add(active); ids.add(active.getWindowId());
             List<AccessibilityWindowInfo> windows = service.getWindows();
             if (windows != null) for (AccessibilityWindowInfo w : windows) {
                 AccessibilityNodeInfo r = w.getRoot();
                 if (target(r) && ids.add(r.getWindowId())) roots.add(r);
             }
-            boolean hasButton = false;
+            boolean hasButton = false, urgent = false;
             StringBuilder screen = new StringBuilder();
             for (AccessibilityNodeInfo root : roots) {
                 List<String> texts = new ArrayList<>();
                 List<AccessibilityNodeInfo> buttons = new ArrayList<>();
                 collect(root, texts, buttons, new int[]{0});
-                readingSample(texts,"accessibility");
                 screen.append(String.join("\n", texts)).append('\n');
                 if (buttons.isEmpty()) {
-                    if(Rota77Policy.liveOffer(texts)){String raw=String.join("\n",texts);observe("a11y:"+Rota77Policy.fingerprint(raw),texts,"accessibility",-1);if(areaGuard(raw))return;lastMessage="Oferta lida; localizando botão pela imagem";}
+                    if(Rota77Policy.liveOffer(texts)){
+                        urgent=true;
+                        String raw=String.join("\n",texts);String key="a11y:"+Rota77Policy.fingerprint(raw);
+                        record(key,texts,"accessibility",-1);
+                        boolean blocked=areaGuard(raw);
+                        // 4.35: botão só na imagem: captura já, antes de montar o cartão.
+                        if(!blocked)screenshot(root.getWindowId(),true);
+                        show(key,texts,"accessibility");
+                        readingSample(texts,"accessibility");
+                        if(blocked)return;
+                        lastMessage="Oferta lida; localizando botão pela imagem";
+                        continue;
+                    }
+                    readingSample(texts,"accessibility");
                     continue;
                 }
                 hasButton = true;
                 String raw = String.join("\n", texts);
                 String key = "a11y:" + Rota77Policy.fingerprint(raw);
-                observe(key, texts, "accessibility",readOfferCents(buttons.get(0)));
-                if(areaGuard(raw))return;
-                // Financial flags remain in the normal offer renderer and history.
-                if (!enabled()) {ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
-                if(!ledger.canAttempt(offerId) || !gate.allows(offerId,SystemClock.uptimeMillis()))return;
-                boolean missingFare=false,eligibleSeen=false,clickSent=false;
-                for (AccessibilityNodeInfo button : buttons) {
-                    long fare=readOfferCents(button);
-                    double rate=readOfferRate(button);
-                    if(!eligible(fare,rate)) {
-                        missingFare |= fare<0 || Double.isNaN(rate);
-                        ledger.manual(offerId,manualReason(fare,rate));
-                        lastMessage="Manual • "+manualReason(fare,rate);
-                        continue;
-                    }
-                    eligibleSeen=true;
-                    if (click(button)) { clickSent=true; sent(key, "accessibility"); break; }
-                }
-                if(Rota77Policy.needsImageFallback(missingFare,eligibleSeen,clickSent))screenshot(root.getWindowId());
-                // Under R$12 or unreadable: retain flags/history; leave acceptance manual.
+                try { decide(key, texts, buttons, raw, root); }
+                finally { show(key, texts, "accessibility"); readingSample(texts,"accessibility"); }
                 return;
             }
+            // Tela mudou fora da viagem (janela de oferta abrindo): captura na hora. Na viagem o texto muda o tempo todo.
+            String print=Rota77Policy.fingerprint(screen.toString());
+            if(!print.equals(screenPrint)){screenPrint=print;if(!Rota77Policy.isTrip(screen))urgent=true;}
             if (!hasButton && !roots.isEmpty()) {
                 if (offerKey.startsWith("a11y:")) { gate.gone(); offerKey=""; }
                 if(finalScreen(screen.toString(),"accessibility"))return;
@@ -201,10 +212,34 @@ public final class Rota77Acceptor implements Runnable {
                 // OCR still checks final screens when native text exposes only trip controls.
             }
             // Canvas-rendered buttons may have no accessibility text: full-screen OCR.
-            if (target(active)) screenshot(active.getWindowId());
+            screenshot(active.getWindowId(), urgent);
         } catch (Exception e) {
             lastMessage = "Rota77: " + e.getClass().getSimpleName();
         } finally { scanning = false; }
+    }
+    /** 4.35: decisão e toque com os textos já lidos neste ciclo; o cartão da oferta é montado depois do toque. */
+    private void decide(String key,List<String> texts,List<AccessibilityNodeInfo> buttons,String raw,AccessibilityNodeInfo root){
+        record(key, texts, "accessibility", readOfferCents(buttons.get(0)));
+        if(areaGuard(raw))return;
+        // Financial flags remain in the normal offer renderer and history.
+        if (!enabled()) {ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
+        if(!ledger.canAttempt(offerId) || !gate.allows(offerId,SystemClock.uptimeMillis()))return;
+        double screenRate=Rota77Policy.hasRate(texts)?Rota77Policy.uniqueRate(texts):Double.NaN;
+        boolean missingFare=false,eligibleSeen=false,clickSent=false;
+        for (AccessibilityNodeInfo button : buttons) {
+            long fare=readOfferCents(button);
+            double rate=Double.isNaN(screenRate)?readOfferRate(button):screenRate;
+            if(!eligible(fare,rate)) {
+                missingFare |= fare<0 || Double.isNaN(rate);
+                ledger.manual(offerId,manualReason(fare,rate));
+                lastMessage="Manual • "+manualReason(fare,rate);
+                continue;
+            }
+            eligibleSeen=true;
+            if (click(button,fare,rate)) { clickSent=true; sent(key, "accessibility"); break; }
+        }
+        if(Rota77Policy.needsImageFallback(missingFare,eligibleSeen,clickSent))screenshot(root.getWindowId(),true);
+        // Under R$12 or unreadable: retain flags/history; leave acceptance manual.
     }
     private void collect(AccessibilityNodeInfo n, List<String> texts, List<AccessibilityNodeInfo> buttons, int[] count) {
         if (n == null || count[0]++ > 800) return;
@@ -216,14 +251,30 @@ public final class Rota77Acceptor implements Runnable {
         }
         for (int i = 0; i < n.getChildCount(); i++) collect(n.getChild(i), texts, buttons, count);
     }
-    private void observe(String key,List<String> texts,String source,long fare) {
-        if(!key.equals(offerKey) || savedOffer==null){savedOffer=service.rotaObserve(texts);offerKey=key;}
+    /** Registro rápido da oferta (sem cartão na tela): só o necessário para decidir e tocar. */
+    private void record(String key,List<String> texts,String source,long fare) {
+        if(!key.equals(offerKey)){savedOffer=null;offerKey=key;}
         int flag=savedOffer==null?-1:service.rotaVerdict(savedOffer);
-        String id=ledger.observe(Rota77App.order(String.join("\n",texts)),Rota77Policy.fingerprint(String.join("\n",texts)),System.currentTimeMillis(),fare,flag);
-        if(Rota77Policy.manualArea(String.join("\n",texts)))ledger.blockArea(id);
+        String joined=String.join("\n",texts);
+        String id=ledger.observe(Rota77App.order(joined),Rota77Policy.fingerprint(joined),System.currentTimeMillis(),fare,flag);
+        if(Rota77Policy.manualArea(joined))ledger.blockArea(id);
         if("accessibility".equals(source))ledger.rate(id,Rota77Policy.uniqueRate(texts));
-        if(!id.equals(offerId)){offerId=id;log("offer_seen",offerId,source,savedOffer);}
+        if(!id.equals(offerId)){offerId=id;pendingSeenLog=true;}
     }
+    private boolean pendingSeenLog;
+    /** Cartão da oferta, cores, voz e alertas: depois da decisão, para não atrasar o toque. */
+    private void show(String key,List<String> texts,String source){
+        try{
+            if(!key.equals(offerKey))return;
+            if(savedOffer==null){
+                savedOffer=service.rotaObserve(texts);
+                if(savedOffer!=null && !sentId.isEmpty() && sentId.equals(offerId) && sentOffer==null)sentOffer=savedOffer;
+                if(savedOffer!=null){String joined=String.join("\n",texts);ledger.observe(Rota77App.order(joined),Rota77Policy.fingerprint(joined),System.currentTimeMillis(),-1,service.rotaVerdict(savedOffer));}
+            }
+            if(pendingSeenLog){pendingSeenLog=false;log("offer_seen",offerId,source,savedOffer);}
+        }catch(Exception e){lastMessage="Rota77: cartão "+e.getClass().getSimpleName();}
+    }
+    private void observe(String key,List<String> texts,String source,long fare){record(key,texts,source,fare);show(key,texts,source);}
     private long readOfferCents(AccessibilityNodeInfo button) {
         CharSequence label=button.getText()!=null?button.getText():button.getContentDescription();
         long explicit=Rota77Policy.buttonFareCents(label==null?"":label.toString());
@@ -269,32 +320,38 @@ public final class Rota77Acceptor implements Runnable {
     }
 
     private boolean nativeAreaGuard(){AccessibilityNodeInfo root=visibleRoot(service);if(!target(root))return true;List<String> labels=new ArrayList<>();collect(root,labels,new ArrayList<AccessibilityNodeInfo>(),new int[]{0});return areaGuard(String.join("\n",labels));}
-    private boolean click(AccessibilityNodeInfo button) {
+    /** 4.35: valor e R$/km já conferidos neste mesmo ciclo; aqui só confere se o botão continua o mesmo e toca. */
+    private boolean click(AccessibilityNodeInfo button,long fare,double checkedRate) {
         if (!enabled() || !button.refresh() || !button.isVisibleToUser() || !button.isEnabled()) return false;
-        if(nativeAreaGuard())return false;
-        long fare=readOfferCents(button);
-        double checkedRate=readOfferRate(button);
-        if(!eligible(fare,checkedRate))return false;
+        CharSequence label=button.getText()!=null?button.getText():button.getContentDescription();
+        if(label!=null && !Rota77Policy.isAccept(label))return false;
+        long now=Rota77Policy.buttonFareCents(label==null?"":label.toString());
+        if(now>=0 && now!=fare)return false;
         if(!ledger.canAttempt(offerId) || !gate.allows(offerId,SystemClock.uptimeMillis()))return false;
-        ledger.attempt(offerId,System.currentTimeMillis(),fare,checkedRate,"accessibility");gate.attempted(SystemClock.uptimeMillis());
+        gate.attempted(SystemClock.uptimeMillis());
+        boolean retry=ledger.attempts(offerId)>=1;
+        boolean done=false;
         // If ACTION_CLICK was acknowledged but the same offer remains, try a real tap.
-        if(ledger.attempts(offerId)>1){Rect retry=new Rect();button.getBoundsInScreen(retry);return tap(retry,button.getWindowId());}
-        AccessibilityNodeInfo node = button;
-        for (int i = 0; i < 5 && node != null; i++, node = node.getParent()) {
-            if (node.isClickable() && node.isEnabled() && node.isVisibleToUser() && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)){ledger.actionResult(offerId,System.currentTimeMillis(),"accessibility_action_accepted");return true;}
+        if(retry){Rect r=new Rect();button.getBoundsInScreen(r);done=tap(r,button.getWindowId());}
+        else{
+            AccessibilityNodeInfo node = button;
+            for (int i = 0; i < 5 && node != null && !done; i++, node = node.getParent())
+                if (node.isClickable() && node.isEnabled() && node.isVisibleToUser() && node.performAction(AccessibilityNodeInfo.ACTION_CLICK))done=true;
+            if(!done){Rect bounds = new Rect(); button.getBoundsInScreen(bounds);done=tap(bounds, button.getWindowId());}
+            else ledger.actionResult(offerId,System.currentTimeMillis(),"accessibility_action_accepted");
         }
-        Rect bounds = new Rect(); button.getBoundsInScreen(bounds);
-        return tap(bounds, button.getWindowId());
+        ledger.attempt(offerId,System.currentTimeMillis(),fare,checkedRate,"accessibility");
+        return done;
     }
     private boolean tap(Rect rect, int windowId) {
-        if (!enabled() || rect == null || rect.isEmpty() || nativeAreaGuard()) return false;
+        if (!enabled() || rect == null || rect.isEmpty()) return false;
         AccessibilityNodeInfo active = visibleRoot(service);
         if (!target(active) || active.getWindowId() != windowId) return false;
         Rect window = new Rect(); active.getBoundsInScreen(window);
         int x = rect.centerX(), y = rect.centerY();
         if (!window.contains(x, y)) return false;
         Path path = new Path(); path.moveTo(x, y);
-        GestureDescription gesture = new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(path, 0, 70)).build();
+        GestureDescription gesture = new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(path, 0, 40)).build();
         final String gestureOffer=offerId;
         return service.dispatchGesture(gesture, new AccessibilityService.GestureResultCallback(){
             @Override public void onCompleted(GestureDescription g){ledger.actionResult(gestureOffer,System.currentTimeMillis(),"gesture_completed");}
@@ -327,47 +384,74 @@ public final class Rota77Acceptor implements Runnable {
         for(Rect mask:masks)if(Rect.intersects(screen,mask))return true;
         return false;
     }
-    private void screenshot(final int windowId) {
-        if (!Store.prefs(service).getBoolean("ocr",true) || Build.VERSION.SDK_INT < 30 || ocrBusy) return;
+    /**
+     * 4.35: captura urgente (oferta nova ou tela mudou) sai em até 350 ms da anterior, o mínimo que o Android aceita;
+     * sem oferta, a cada 600 ms como antes. Se uma leitura antiga ainda está em andamento, a nova captura sai
+     * assim que ela termina. O preparo da imagem (cópia e redução) roda fora da linha principal.
+     */
+    private boolean reserveCapture(long now,boolean urgent){
+        long gap=urgent?URGENT_CAPTURE_MS:IDLE_CAPTURE_MS;
+        if(now<nextCapture || now-lastCaptureStart<gap)return false;
+        lastCaptureStart=now;return true;
+    }
+    private void captureFailed(int code,long now){
+        if(code==3){shortFailures=Math.min(3,shortFailures+1);nextCapture=now+URGENT_CAPTURE_MS*shortFailures;}
+        else nextCapture=now+1500;
+    }
+    private void ocrDone(){
+        ocrBusy=false;
+        if(pendingUrgent && !stopped){pendingUrgent=false;handler.post(new Runnable(){public void run(){if(stopped)return;AccessibilityNodeInfo r=visibleRoot(service);if(target(r))screenshot(r.getWindowId(),true);}});}
+    }
+    private void screenshot(final int windowId) { screenshot(windowId, false); }
+    private void screenshot(final int windowId, boolean urgent) {
+        if (!Store.prefs(service).getBoolean("ocr",true) || Build.VERSION.SDK_INT < 30) return;
+        if (ocrBusy) { if (urgent) pendingUrgent = true; return; }
         final TextRecognizer recognizer = service.rotaRecognizer();
         if (recognizer == null) return;
         AccessibilityNodeInfo captureRoot=visibleRoot(service);if(!target(captureRoot))return;
         final int actualWindow=captureRoot.getWindowId();captureWindow=actualWindow;
-        if(!captureGate.reserve(SystemClock.uptimeMillis()))return;
-        ocrBusy = true; lastOcr = SystemClock.uptimeMillis();
+        long now=SystemClock.uptimeMillis();
+        if(!reserveCapture(now,urgent)){
+            if(urgent && !pendingUrgent){pendingUrgent=true;long wait=Math.max(Math.max(nextCapture,lastCaptureStart+URGENT_CAPTURE_MS)-now,10);handler.postDelayed(new Runnable(){public void run(){if(!pendingUrgent || stopped || ocrBusy)return;pendingUrgent=false;AccessibilityNodeInfo r=visibleRoot(service);if(target(r))screenshot(r.getWindowId(),true);}},wait);}
+            return;
+        }
+        ocrBusy = true; lastOcr = now;
         final long captureAt = lastOcr;
         final List<Rect> masks=overlayMasks();
+        final java.util.concurrent.Executor main=service.getMainExecutor();
         try {
-            service.takeScreenshot(0, service.getMainExecutor(), new AccessibilityService.TakeScreenshotCallback() {
-                @Override public void onFailure(int code) { ocrBusy=false;captureFailures++;lastCaptureError=code;captureGate.failed(code,SystemClock.uptimeMillis());lastMessage=code==3?"Leitura visual aguardando intervalo do Android; leitura direta ativa":"Captura visual indisponível ("+code+"); leitura direta ativa"; }
+            service.takeScreenshot(0, SHOT, new AccessibilityService.TakeScreenshotCallback() {
+                @Override public void onFailure(final int code) { handler.post(new Runnable(){public void run(){captureFailures++;lastCaptureError=code;captureFailed(code,SystemClock.uptimeMillis());lastMessage=code==3?"Leitura visual aguardando intervalo do Android; leitura direta ativa":"Captura visual indisponível ("+code+"); leitura direta ativa";ocrDone();}}); }
                 @Override public void onSuccess(AccessibilityService.ScreenshotResult result) {
-                    captureGate.succeeded();captureSuccessAt=System.currentTimeMillis();
+                    handler.post(new Runnable(){public void run(){shortFailures=0;captureSuccessAt=System.currentTimeMillis();}});
                     Bitmap frame = null, image = null;
                     HardwareBuffer buffer = result.getHardwareBuffer();
                     try {
                         frame = Bitmap.wrapHardwareBuffer(buffer, result.getColorSpace());
-                        if (frame == null) { ocrBusy = false; return; }
+                        if (frame == null) { handler.post(new Runnable(){public void run(){ocrDone();}}); return; }
                         final int sw = frame.getWidth(), sh = frame.getHeight();
                         image = frame.copy(Bitmap.Config.ARGB_8888, false);
-                        if (image == null) { ocrBusy = false; return; }
-                        if (image.getWidth() > 1080) {
-                            Bitmap scaled = Bitmap.createScaledBitmap(image, 1080, Math.round(sh * 1080f / sw), true);
+                        if (image == null) { handler.post(new Runnable(){public void run(){ocrDone();}}); return; }
+                        // 4.35: 75% do tamanho (como na 99): letras da oferta continuam legíveis e o reconhecimento fica ~40% mais rápido.
+                        if (image.getWidth() > 900) {
+                            int w=Math.round(image.getWidth()*0.75f);
+                            Bitmap scaled = Bitmap.createScaledBitmap(image, w, Math.round(sh * (float) w / sw), true);
                             if (scaled != image) image.recycle(); image = scaled;
                         }
                         final Bitmap input = image;
                         final float scaleX = (float) sw / input.getWidth(), scaleY = (float) sh / input.getHeight();
                         recognizer.process(InputImage.fromBitmap(input, 0))
-                            .addOnSuccessListener(service.getMainExecutor(), new OnSuccessListener<Text>() {
+                            .addOnSuccessListener(main, new OnSuccessListener<Text>() {
                                 @Override public void onSuccess(Text text) {
                                     try { onOcr(text, scaleX, scaleY, actualWindow, captureAt, masks); }
                                     catch(Exception e){ocrFailed(e);}
-                                    finally { input.recycle(); ocrBusy = false; }
+                                    finally { input.recycle(); ocrDone(); }
                                 }
-                            }).addOnFailureListener(service.getMainExecutor(), new OnFailureListener() {
-                                @Override public void onFailure(Exception e) { input.recycle(); ocrBusy = false;ocrFailed(e); }
+                            }).addOnFailureListener(main, new OnFailureListener() {
+                                @Override public void onFailure(Exception e) { input.recycle(); ocrFailed(e); ocrDone(); }
                             });
                         image = null; // owned by task listeners
-                    } catch (Exception e) { ocrBusy = false; if (image != null) image.recycle();ocrFailed(e); }
+                    } catch (final Exception e) { if (image != null) image.recycle(); handler.post(new Runnable(){public void run(){ocrFailed(e);ocrDone();}}); }
                     finally { if (frame != null) frame.recycle(); buffer.close(); }
                 }
             });
@@ -435,14 +519,18 @@ public final class Rota77Acceptor implements Runnable {
             }
             fare=Rota77Policy.uniqueFareCents(fares);
         }
-        observe(key,texts,"image",fare);
-        if(areaGuard(imageRaw) || nativeAreaGuard())return;
+        record(key,texts,"image",fare);
+        try { decideImage(key,texts,imageRaw,currentRaw,fare,buttons.get(0),imageLines,sx,sy,active,windowChanged,windowId); }
+        finally { show(key,texts,"image"); }
+    }
+    private void decideImage(String key,List<String> texts,String imageRaw,String currentRaw,long fare,Rect button,List<Text.Line> imageLines,float sx,float sy,AccessibilityNodeInfo active,boolean windowChanged,int windowId){
+        if(areaGuard(imageRaw) || areaGuard(currentRaw))return;
         if(!enabled()){ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
         if(!ledger.canAttempt(offerId))return;
         Rect rateScreen=new Rect();active.getBoundsInScreen(rateScreen);
         List<String> rateLabels=new ArrayList<>();
         for(Text.Line line:imageLines){Rect r=line.getBoundingBox();if(r==null)continue;
-            if(r.bottom*sy<buttons.get(0).top && r.centerY()*sy>rateScreen.top+rateScreen.height()*0.30)rateLabels.add(line.getText());
+            if(r.bottom*sy<button.top && r.centerY()*sy>rateScreen.top+rateScreen.height()*0.30)rateLabels.add(line.getText());
         }
         double rate=Rota77Policy.uniqueRate(rateLabels);
         ledger.rate(offerId,rate);
@@ -451,10 +539,10 @@ public final class Rota77Acceptor implements Runnable {
             lastMessage="Manual • "+manualReason(fare,rate);
             return;
         }
-        if(windowChanged){lastMessage="Oferta lida; atualizando imagem antes do aceite";return;}
+        if(windowChanged){lastMessage="Oferta lida; atualizando imagem antes do aceite";pendingUrgent=true;return;}
         if(gate.allows(offerId,SystemClock.uptimeMillis())) {
             ledger.attempt(offerId,System.currentTimeMillis(),fare,rate,"image");gate.attempted(SystemClock.uptimeMillis());
-            if(tap(buttons.get(0),windowId))sent(key,"image");
+            if(tap(button,windowId))sent(key,"image");
         }
     }
     private void log(String type, String id, String source, Offer offer) {
@@ -465,7 +553,8 @@ public final class Rota77Acceptor implements Runnable {
                 if (!Double.isNaN(offer.price) && !Double.isInfinite(offer.price)) j.put("price", offer.price);
                 double km = offer.totalKm(); if (!offer.partial && km > 0 && !Double.isInfinite(km)) j.put("km", km);
             }
-            try (FileWriter writer = new FileWriter(new File(service.getFilesDir(), LOG), true)) { writer.write(j.toString()); writer.write('\n'); }
+            final String line=j.toString();final File file=new File(service.getFilesDir(), LOG);
+            IO.execute(new Runnable(){public void run(){try (FileWriter writer = new FileWriter(file, true)) { writer.write(line); writer.write('\n'); } catch (Exception ignored) { }}});
         } catch (Exception ignored) { lastMessage = "Rota77: registro local indisponível"; }
     }
     public static View summaryButton(final Context context) {
