@@ -148,10 +148,23 @@ public final class Rota77Acceptor implements Runnable {
     }
     public static AccessibilityNodeInfo negotiationRoot(CopilotService s){return visibleRoot(s);}
     private long lastTickAt=Long.MIN_VALUE/2;
+    /** 4.38: cartão some junto com a oferta (0,4 s sem oferta na leitura direta; 1,5 s quando a oferta só aparece na imagem). */
+    private long offerSeenAt;private boolean cardUp,imageOffer;
+    private void offerPresent(boolean image){offerSeenAt=SystemClock.uptimeMillis();imageOffer=image;}
+    private void hideCardIfGone(){
+        if(!cardUp)return;
+        long gone=SystemClock.uptimeMillis()-offerSeenAt;
+        if(gone<(imageOffer?1500:400))return;
+        cardUp=false;
+        try{service.rotaHide();}catch(Throwable ignored){}
+    }
     private void tick() {
         if(stopped)return;
         lastTickAt=SystemClock.uptimeMillis();
-        RotaNegociator.tick(service);if(RotaNegociator.blocksAcceptance())return;
+        try{tickInner();}finally{if(!stopped)hideCardIfGone();}
+    }
+    private void tickInner(){
+        RotaNegociator.tick(service);if(RotaNegociator.blocksAcceptance()){offerPresent(imageOffer);return;}
         if (scanning || stopped) return;
         scanning = true;
         try {
@@ -175,7 +188,7 @@ public final class Rota77Acceptor implements Runnable {
                 screen.append(String.join("\n", texts)).append('\n');
                 if (buttons.isEmpty()) {
                     if(Rota77Policy.liveOffer(texts)){
-                        urgent=true;
+                        urgent=true;offerPresent(false);
                         String raw=String.join("\n",texts);String key="a11y:"+Rota77Policy.fingerprint(raw);
                         record(key,texts,"accessibility",-1);
                         boolean blocked=areaGuard(raw);
@@ -190,7 +203,7 @@ public final class Rota77Acceptor implements Runnable {
                     readingSample(texts,"accessibility");
                     continue;
                 }
-                hasButton = true;
+                hasButton = true;offerPresent(false);
                 String raw = String.join("\n", texts);
                 String key = "a11y:" + Rota77Policy.fingerprint(raw);
                 try { decide(key, texts, buttons, raw, root); }
@@ -268,6 +281,7 @@ public final class Rota77Acceptor implements Runnable {
             if(!key.equals(offerKey))return;
             if(savedOffer==null){
                 savedOffer=service.rotaObserve(texts);
+                if(savedOffer!=null){cardUp=true;if(offerSeenAt==0 || "image".equals(source))offerPresent("image".equals(source));}
                 if(savedOffer!=null && !sentId.isEmpty() && sentId.equals(offerId) && sentOffer==null)sentOffer=savedOffer;
                 if(savedOffer!=null){String joined=String.join("\n",texts);ledger.observe(Rota77App.order(joined),Rota77Policy.fingerprint(joined),System.currentTimeMillis(),-1,service.rotaVerdict(savedOffer));}
             }
@@ -520,6 +534,7 @@ public final class Rota77Acceptor implements Runnable {
             }
             fare=Rota77Policy.uniqueFareCents(fares);
         }
+        offerPresent(true);
         record(key,texts,"image",fare);
         try { decideImage(key,texts,imageRaw,currentRaw,fare,buttons.get(0),imageLines,sx,sy,active,windowChanged,windowId); }
         finally { show(key,texts,"image"); }

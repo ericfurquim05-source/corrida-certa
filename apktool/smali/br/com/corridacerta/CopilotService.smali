@@ -2807,3 +2807,23 @@
     :done_clear99
     return-void
 .end method
+
+# 4.38: esconde o cartão do Rota 77 assim que a oferta some da tela.
+.method public rotaHide()V
+    .locals 2
+    iget-object v0, p0, Lbr/com/corridacerta/CopilotService;->current:Lbr/com/corridacerta/core/Offer;
+    if-eqz v0, :done_rotahide
+    iget-object v0, v0, Lbr/com/corridacerta/core/Offer;->platform:Ljava/lang/String;
+    const-string v1, "rota77"
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v0
+    if-eqz v0, :done_rotahide
+    iget-object v0, p0, Lbr/com/corridacerta/CopilotService;->overlay:Lbr/com/corridacerta/Overlay;
+    if-eqz v0, :done_rotahide
+    invoke-virtual {v0}, Lbr/com/corridacerta/Overlay;->isShowing()Z
+    move-result v1
+    if-eqz v1, :done_rotahide
+    invoke-virtual {v0}, Lbr/com/corridacerta/Overlay;->hide()V
+    :done_rotahide
+    return-void
+.end method
