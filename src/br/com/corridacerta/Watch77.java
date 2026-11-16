@@ -44,6 +44,10 @@ final class Watch77 {
             if (!Store.prefs(service).getBoolean("rota77AutoOfficialTotal", false)) return;
             String day = Rota77Ledger.day(now);
             JSONObject old = ledger.dailyTotal(day);
+            if (old == null && cents < ledger.production(now, null).optLong("counted_cents")) {
+                Trail.log(service.getFilesDir(), "rota77", "tela inicial mostrou valor menor que as corridas finalizadas hoje; ignorado");
+                return;
+            }
             if (old == null) {
                 // Logo depois da meia-noite a tela pode ainda mostrar o total de ontem.
                 JSONObject yesterday = ledger.dailyTotal(Rota77Ledger.day(now - 86400000L));
@@ -68,8 +72,11 @@ final class Watch77 {
     static long homeTotal(List<String> lines) {
         boolean map = false, rides = false, online = false;
         long found = -1;
+        // 4.37: oferta aberta por cima da tela inicial (botões, R$/km, km, min) não é o total do dia.
+        if (Rota77Policy.offerEvidence(lines)) return -1;
         for (String raw : lines) {
             String l = Receipt99.normalized(raw);
+            if (l.matches(".*\\b\\d+(?:[.,]\\d+)?\\s*(?:km|min)\\b.*") || l.matches(".*\\b(?:aceitar|recusar|embarque|destino|origem|passageiro)\\b.*")) return -1;
             if (l.equals("mapa")) map = true;
             else if (l.equals("corridas")) rides = true;
             else if (l.equals("conectado") || l.equals("desconectado") || l.equals("conectar") || l.equals("desconectar")) online = true;

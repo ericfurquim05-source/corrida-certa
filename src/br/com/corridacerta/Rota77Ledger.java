@@ -323,6 +323,18 @@ public final class Rota77Ledger {
         if(old!=null)row.put("previous_cents",old.optLong("cents")).put("previous_at",old.optLong("saved_at")).put("previous_source",old.optString("source"));
         totals.put(day,row);save();log("total do dia "+day+" = "+money(cents)+" ("+source+")");return true;
     }
+    /**
+     * 4.37: total automático lido da tela inicial que ficou menor que as corridas já finalizadas no dia
+     * (ex.: valor de uma oferta aberta por cima da tela inicial) é descartado. Total conferido pelo motorista nunca é mexido.
+     */
+    public synchronized boolean dropBadAutoTotal(String day,long now){
+        JSONObject totals=data.optJSONObject("daily_totals"),row=totals==null?null:totals.optJSONObject(day);
+        if(row==null || !row.optString("source").contains("automático"))return false;
+        long counted=0;JSONArray offers=data.getJSONArray("offers");
+        for(int i=0;i<offers.length();i++){JSONObject o=offers.getJSONObject(i);String state=o.optString("state");if("cancelada".equals(state))continue;long at=o.optLong("finished_at",o.optLong("completed_at"));if(at<=0 || !day(at).equals(day) || o.optLong("price_cents",-1)<0)continue;counted+="concluída".equals(state)&&o.has("paid_cents")?o.optLong("paid_cents"):o.optLong("proposed_cents")>0?o.optLong("proposed_cents"):o.optLong("price_cents");}
+        if(row.optLong("cents")>=counted)return false;
+        totals.remove(day);save();log("total automático do dia "+day+" ("+money(row.optLong("cents"))+") menor que as corridas finalizadas ("+money(counted)+"); descartado");return true;
+    }
     public synchronized JSONObject dailyTotal(String day){JSONObject totals=data.optJSONObject("daily_totals"),row=totals==null?null:totals.optJSONObject(day);return row==null?null:new JSONObject(row.toString());}
     public synchronized void clearDailyTotal(String day){JSONObject totals=data.optJSONObject("daily_totals");if(totals!=null && totals.has(day)){totals.remove(day);save();log("total do dia "+day+" removido; voltou a somar só as corridas registradas");}}
     /** Valor que o Rota77 mostrava na tela inicial. Fica como sugestão; só vira total se o motorista confirmar ou ligar o automático. */

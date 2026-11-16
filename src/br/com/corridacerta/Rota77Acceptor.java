@@ -323,10 +323,11 @@ public final class Rota77Acceptor implements Runnable {
     /** 4.35: valor e R$/km já conferidos neste mesmo ciclo; aqui só confere se o botão continua o mesmo e toca. */
     private boolean click(AccessibilityNodeInfo button,long fare,double checkedRate) {
         if (!enabled() || !button.refresh() || !button.isVisibleToUser() || !button.isEnabled()) return false;
-        CharSequence label=button.getText()!=null?button.getText():button.getContentDescription();
-        if(label!=null && !Rota77Policy.isAccept(label))return false;
-        long now=Rota77Policy.buttonFareCents(label==null?"":label.toString());
-        if(now>=0 && now!=fare)return false;
+        // 4.37: só desiste se o próprio botão mostrar outro valor. Texto vazio ou só na descrição não trava mais o toque.
+        CharSequence t=button.getText(),dsc=button.getContentDescription();
+        CharSequence label=Rota77Policy.isAccept(t)?t:Rota77Policy.isAccept(dsc)?dsc:null;
+        long now=label==null?-1:Rota77Policy.buttonFareCents(label.toString());
+        if(now>=0 && fare>=0 && now!=fare)return false;
         if(!ledger.canAttempt(offerId) || !gate.allows(offerId,SystemClock.uptimeMillis()))return false;
         gate.attempted(SystemClock.uptimeMillis());
         boolean retry=ledger.attempts(offerId)>=1;
