@@ -63,6 +63,7 @@ public final class OfferCard {
     /** Preenche o cartão (raiz do Overlay, já sem filhos). */
     public static void fill(LinearLayout root, Context c, Offer o, Analyzer.Result r) {
         float d = c.getResources().getDisplayMetrics().density;
+        try { FareColors.load(c); } catch (Throwable ignored) { }
         int band = FareColors.band(o);
         int edge = bar(band);
         GradientDrawable outer = new GradientDrawable(); outer.setColor(edge); outer.setCornerRadius(20 * d);

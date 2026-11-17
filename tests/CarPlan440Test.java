@@ -1,0 +1,31 @@
+import br.com.corridacerta.*;
+/** 4.40: conta do "Meu carro e meta" bate com a do app de referência (prints do motorista, 17/11). */
+public class CarPlan440Test {
+    static int n; static void ok(boolean b,String m){n++;if(!b)throw new AssertionError(m);}
+    static boolean near(double a,double b,double t){return Math.abs(a-b)<=t;}
+    public static void main(String[] a){
+        CarPlan p=new CarPlan();
+        p.type="alugado";p.period="dia";p.costCents=21000;p.rentDays=26;p.energy="eletrico";
+        p.kmPerDay=330;p.workMask=0x7f;p.hoursPerDay=14;p.goalCents=500000;p.appFeeCents=0;
+        p.priceCents=169;p.consumption=169/22.1446; // R$ 0,2214/km como no print
+        ok(near(p.kmMonth(),10002,1),"km/mês 10.002");
+        ok(near(p.rentMonthly(),5460,0.01),"aluguel 5.460");
+        ok(near(p.fuelMonthly(),2214.93,1),"recarga 2.214,93");
+        ok(near(p.costsMonthly(),7674.93,1),"custos 7.674,93");
+        ok(near(p.costPerKm(),0.77,0.005),"custo 0,77/km");
+        ok(p.greenCents()==127,"aceite acima de 1,27: "+p.greenCents());
+        ok(near(p.dailyGoal(),418.18,0.5),"meta diária 418,18");
+        ok(near(p.revenueMonthly()/p.hoursMonth(),29.87,0.05),"ganho/hora 29,87");
+        ok(near(p.costsMonthly()/p.hoursMonth(),18.09,0.05),"custo/hora 18,09");
+        ok(p.yellowCents()==77,"amarelo a partir de 0,77: "+p.yellowCents());
+        ok(near(p.monthlyProfit(1.70),17003.4-7674.93,2),"sobra com 1,70");
+        // folga no domingo: menos km, custo por km sobe
+        p.workMask=0x3f; ok(p.daysPerWeek()==6 && p.costPerKm()>0.77,"6 dias");
+        // diária de 30 dias e mensalidade do Rota entram nos custos
+        p.workMask=0x7f;p.rentDays=30;p.appFeeCents=15000; ok(near(p.costsMonthly(),6300+150+2214.93,1),"30 diárias + mensalidade");
+        ok(p.problem()==null,"plano válido"); p.workMask=0; ok(p.problem()!=null,"sem dias");
+        FareColors.set(127,77); ok(FareColors.band(1.27,false)==2 && FareColors.band(1.26,false)==1 && FareColors.band(0.76,false)==0,"semáforo aplicado");
+        FareColors.set(181,151);
+        System.out.println(n+" car plan checks passed");
+    }
+}

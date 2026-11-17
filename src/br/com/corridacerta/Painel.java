@@ -160,7 +160,7 @@ public final class Painel extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putInt("tab", tab); out.putString("mode", mode); }
 
-    @Override protected void onResume() { super.onResume(); try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
+    @Override protected void onResume() { super.onResume(); try { FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
 
     private void render() {
         content.removeAllViews();
@@ -269,7 +269,7 @@ public final class Painel extends Activity {
         s.setChecked(Rota77App.automatic(this));
         s.setOnCheckedChangeListener((v, on) -> { try { Rota77App.setAutomatic(this, on); } catch (Throwable t) { Store.prefs(this).edit().putBoolean("autoAcceptRota77", on).apply(); } });
         c.addView(s);
-        c.addView(text("Aceita a partir de " + moneyOr(Rota77App.rateMinimum(this) / 100.0) + "/km, corrida mínima de " + money(Rota77App.minimum(this)) + ". Abaixo disso manda proposta pedindo R$ 1,90/km.", 13, MUTED, false));
+        c.addView(text("Aceita a partir de " + moneyOr(Rota77App.rateMinimum(this) / 100.0) + "/km, corrida mínima de " + money(Rota77App.minimum(this)) + ". Abaixo disso manda proposta pedindo " + moneyOr((RotaNegociaPolicy.acceptRateCents + 10) / 100.0) + "/km.", 13, MUTED, false));
         return c;
     }
 
@@ -534,6 +534,18 @@ public final class Painel extends Activity {
     private void settings() {
         header("Ajustes", "Corrida Certa " + Diag.VERSION);
         content.addView(autoCard());
+        section("Meu carro e meta");
+        LinearLayout car = card();
+        CarPlan plan = CarPlan.load(this);
+        if (plan == null) {
+            car.addView(action("Cadastrar meu carro e minha meta", "Diz o custo por km e de quanto a corrida precisa ser para bater a meta", () -> startActivity(new Intent(this, CarroMeta.class))));
+        } else {
+            car.addView(text((plan.name.isEmpty() ? "Meu carro" : plan.name) + " · " + moneyOr(plan.costPerKm()) + "/km de custo", 16, INK, true));
+            car.addView(text("Verde a partir de " + moneyOr(plan.greenCents() / 100.0) + "/km • meta " + moneyOr(plan.goalCents / 100.0) + "/mês", 13, GOOD, true));
+            car.addView(divider());
+            car.addView(action("Ver conta e editar", "Custos, metas, projeção e semáforo", () -> startActivity(new Intent(this, CarroMeta.class))));
+        }
+        content.addView(car);
         section("Alertas na oferta do Rota 77");
         LinearLayout al = card();
         al.addView(action("Mercados", count(Alertas.MERCADOS), () -> names(Alertas.MERCADOS, "Mercados", "Um nome por linha. Ex.: Imec, STR, Desco")));

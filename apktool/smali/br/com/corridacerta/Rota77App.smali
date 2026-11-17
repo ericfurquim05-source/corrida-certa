@@ -847,7 +847,7 @@
 
     move-result-wide v0
 
-    const-wide/16 v2, 0x96
+    const-wide/16 v2, 0x64
 
     invoke-static {v2, v3, v0, v1}, Ljava/lang/Math;->max(JJ)J
 
