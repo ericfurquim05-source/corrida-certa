@@ -17,3 +17,4 @@ Auto99
 Painel
 Alertas
 Rota77Acceptor
+OfferCard

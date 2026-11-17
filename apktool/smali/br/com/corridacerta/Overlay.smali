@@ -576,6 +576,15 @@
 
     invoke-virtual {v0}, Landroid/widget/LinearLayout;->removeAllViews()V
 
+    # 4.39: cartão compacto (R$/km, R$/hora, lucro) desenhado em OfferCard.java
+    iget-object v1, p0, Lbr/com/corridacerta/Overlay;->ctx:Landroid/accessibilityservice/AccessibilityService;
+
+    invoke-static {v0, v1, p1, p2}, Lbr/com/corridacerta/OfferCard;->fill(Landroid/widget/LinearLayout;Landroid/content/Context;Lbr/com/corridacerta/core/Offer;Lbr/com/corridacerta/core/Analyzer$Result;)V
+
+    const/4 v3, 0x1
+
+    goto :cond_9
+
     invoke-static {p1}, Lbr/com/corridacerta/FareColors;->background(Lbr/com/corridacerta/core/Offer;)I
     move-result v0
     const/4 v1, 0x2
