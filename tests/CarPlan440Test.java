@@ -6,7 +6,7 @@ public class CarPlan440Test {
     public static void main(String[] a){
         CarPlan p=new CarPlan();
         p.type="alugado";p.period="dia";p.costCents=21000;p.rentDays=26;p.energy="eletrico";
-        p.kmPerDay=330;p.workMask=0x7f;p.hoursPerDay=14;p.goalCents=500000;p.appFeeCents=0;
+        p.kmPerDay=330;p.workMask=0x7f;p.hoursPerDay=14;p.goalCents=500000;p.appFeeCents=0;p.minAcceptCents=100;
         p.priceCents=169;p.consumption=169/22.1446; // R$ 0,2214/km como no print
         ok(near(p.kmMonth(),10002,1),"km/mês 10.002");
         ok(near(p.rentMonthly(),5460,0.01),"aluguel 5.460");
@@ -24,6 +24,12 @@ public class CarPlan440Test {
         // diária de 30 dias e mensalidade do Rota entram nos custos
         p.workMask=0x7f;p.rentDays=30;p.appFeeCents=15000; ok(near(p.costsMonthly(),6300+150+2214.93,1),"30 diárias + mensalidade");
         ok(p.problem()==null,"plano válido"); p.workMask=0; ok(p.problem()!=null,"sem dias");
+        // 4.41: mínimo que o motorista aceita, gasto diário com comida e recargas do elétrico
+        p.workMask=0x7f;p.minAcceptCents=150; ok(p.greenCents()==150,"verde nunca abaixo de 1,50: "+p.greenCents());
+        double before=p.costsMonthly(); p.dailyCostCents=4000; ok(near(p.costsMonthly()-before,40*7*4.33,0.5),"comida R$40 por dia trabalhado");
+        p.rangeKm=290;p.rangeMarginPct=20;p.chargeMinutes=40;p.kmPerDay=330; ok(near(p.usableRange(),232,0.01),"232 km por carga");
+        ok(near(p.chargesPerDay(),330/232.0,0.001) && near(p.chargeMinutesPerDay(),330/232.0*40,0.01),"recargas por dia");
+        p.energy="gasolina"; ok(Double.isNaN(p.chargesPerDay()),"sem recarga na gasolina");
         FareColors.set(127,77); ok(FareColors.band(1.27,false)==2 && FareColors.band(1.26,false)==1 && FareColors.band(0.76,false)==0,"semáforo aplicado");
         FareColors.set(181,151);
         System.out.println(n+" car plan checks passed");

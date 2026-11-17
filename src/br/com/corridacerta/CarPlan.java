@@ -13,6 +13,12 @@ import android.content.SharedPreferences;
 public final class CarPlan {
     public String name = "", type = "alugado", period = "dia", energy = "gasolina";
     public long costCents = 0, extraMonthlyCents = 0, priceCents = 589, goalCents = 500000;
+    /** 4.41: menor R$/km que o motorista aceita, mesmo que a conta da meta dê menos. */
+    public long minAcceptCents = 150;
+    /** 4.41: gasto por dia trabalhado (almoço, lanche, água). */
+    public long dailyCostCents = 0;
+    /** 4.41 (elétrico): autonomia por carga, margem de reserva e tempo de cada recarga. */
+    public double rangeKm = 0, rangeMarginPct = 20, chargeMinutes = 40;
     public double consumption = 11.5, kmPerDay = 250, hoursPerDay = 12, emptyPct = 0, avgRideKm = 7;
     /** Dias de aluguel cobrados no mês (diária). */
     public int rentDays = 30;
@@ -34,8 +40,14 @@ public final class CarPlan {
         return "dia".equals(period) ? c * Math.max(0, Math.min(31, rentDays)) : "semana".equals(period) ? c * WEEKS : c;
     }
     public double otherMonthly() { return (extraMonthlyCents + appFeeCents) / 100.0; }
+    public double foodMonthly() { return Math.max(0, dailyCostCents) / 100.0 * daysPerMonth(); }
+    /** Km que dá para rodar por carga deixando a reserva (ex.: 290 km com 20% de reserva = 232 km). */
+    public double usableRange() { return rangeKm > 0 ? rangeKm * (1 - Math.max(0, Math.min(60, rangeMarginPct)) / 100.0) : Double.NaN; }
+    /** Recargas por dia trabalhado (média), carregando sempre em eletroposto. */
+    public double chargesPerDay() { double u = usableRange(); return "eletrico".equals(energy) && u > 0 ? kmPerDay / u : Double.NaN; }
+    public double chargeMinutesPerDay() { double c = chargesPerDay(); return Double.isNaN(c) ? Double.NaN : c * Math.max(0, chargeMinutes); }
     public double fuelMonthly() { return energyPerKm() * kmMonth(); }
-    public double costsMonthly() { return rentMonthly() + otherMonthly() + fuelMonthly(); }
+    public double costsMonthly() { return rentMonthly() + otherMonthly() + foodMonthly() + fuelMonthly(); }
     /** Gasolina ou recarga por km rodado. */
     public double energyPerKm() { return consumption > 0 ? priceCents / 100.0 / consumption : Double.NaN; }
     /** Custo total por km rodado. */
@@ -52,9 +64,10 @@ public final class CarPlan {
     /** Quanto sobra no mês com uma média de R$/km nas corridas. */
     public double monthlyProfit(double avgRate) { return avgRate * kmMonth() * paidShare() - costsMonthly(); }
 
+    public static long upCentsPublic(double reais) { return upCents(reais); }
     static long upCents(double reais) { return Double.isNaN(reais) || reais <= 0 ? -1 : (long) Math.ceil(Math.round(reais * 10000) / 100.0 - 1e-9); }
     /** Verde a partir deste valor (centavos por km): bate a meta. */
-    public long greenCents() { return Math.max(100, upCents(goalRate())); }
+    public long greenCents() { return Math.max(Math.max(100, minAcceptCents), upCents(goalRate())); }
     /** Amarelo a partir deste valor (centavos por km): paga os custos. Abaixo é vermelho. */
     public long yellowCents() { return Math.min(greenCents() - 1, Math.max(50, upCents(breakEvenRate()))); }
 
@@ -82,13 +95,17 @@ public final class CarPlan {
         k.goalCents = p.getLong("car_goal", k.goalCents); k.consumption = p.getFloat("car_consumption", (float) k.consumption);
         k.kmPerDay = p.getFloat("car_km_day", (float) k.kmPerDay); k.hoursPerDay = p.getFloat("car_hours", (float) k.hoursPerDay);
         k.emptyPct = p.getFloat("car_empty", 0f); k.rentDays = p.getInt("car_rent_days", 30); k.workMask = p.getInt("car_days_mask", 0x7f);
+        k.minAcceptCents = p.getLong("car_min_accept", 150); k.dailyCostCents = p.getLong("car_daily_cost", 0);
+        k.rangeKm = p.getFloat("car_range", 0f); k.rangeMarginPct = p.getFloat("car_range_margin", 20f); k.chargeMinutes = p.getFloat("car_charge_min", 40f);
         return k;
     }
     public void save(Context c) {
         Store.prefs(c).edit().putBoolean("car_set", true).putString("car_name", name).putString("car_type", type).putString("car_period", period).putString("car_energy", energy)
             .putLong("car_cost", costCents).putLong("car_extra", extraMonthlyCents).putLong("car_price", priceCents).putLong("car_goal", goalCents)
             .putFloat("car_consumption", (float) consumption).putFloat("car_km_day", (float) kmPerDay).putFloat("car_hours", (float) hoursPerDay)
-            .putFloat("car_empty", (float) emptyPct).putInt("car_rent_days", rentDays).putInt("car_days_mask", workMask).apply();
+            .putFloat("car_empty", (float) emptyPct).putInt("car_rent_days", rentDays).putInt("car_days_mask", workMask)
+            .putLong("car_min_accept", minAcceptCents).putLong("car_daily_cost", dailyCostCents)
+            .putFloat("car_range", (float) rangeKm).putFloat("car_range_margin", (float) rangeMarginPct).putFloat("car_charge_min", (float) chargeMinutes).apply();
     }
 
     /**

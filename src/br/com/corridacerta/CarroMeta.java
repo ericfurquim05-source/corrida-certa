@@ -156,6 +156,15 @@ public final class CarroMeta extends Activity {
         label(ev ? "Quanto rende (km por kWh)" : "Consumo");
         input(plain(plan.consumption), null, ev ? "km/kWh" : "km/" + plan.fuelUnit(), null).addTextChangedListener(watch(v -> plan.consumption = v));
         if (ev) note("Dolphin Mini: bateria de 38 kWh e uns 280 km por carga ≈ 7,4 km/kWh. Dolphin: 44,9 kWh e uns 290 km ≈ 6,5 km/kWh.");
+        if (ev) {
+            label("Autonomia por carga");
+            input(plan.rangeKm > 0 ? plain(plan.rangeKm) : "", null, "km", null).addTextChangedListener(watch(v -> plan.rangeKm = Double.isNaN(v) ? 0 : v));
+            label("Reserva para chegar no carregador");
+            input(plain(plan.rangeMarginPct), null, "%", null).addTextChangedListener(watch(v -> plan.rangeMarginPct = Double.isNaN(v) ? 20 : v));
+            label("Tempo de cada recarga");
+            input(plain(plan.chargeMinutes), null, "min", null).addTextChangedListener(watch(v -> plan.chargeMinutes = Double.isNaN(v) ? 40 : v));
+            note("Com 290 km e 20% de reserva, roda uns 232 km por carga. A parada da recarga serve de descanso e lanche.");
+        }
         label(ev ? "Preço do kWh na recarga" : "Preço do " + ("gnv".equals(plan.energy) ? "m³" : "litro"));
         input(plain(plan.priceCents / 100.0), "R$", null, null).addTextChangedListener(watch(v -> plan.priceCents = Double.isNaN(v) ? 0 : Math.round(v * 100)));
         TextView per = text("", 15, GREEN, true); per.setPadding(dp(20), dp(12), dp(20), 0); content.addView(per);
@@ -192,6 +201,12 @@ public final class CarroMeta extends Activity {
             public void onStartTrackingTouch(SeekBar s) {} public void onStopTrackingTouch(SeekBar s) {} });
         hc.addView(sb); hc.addView(sum); upd.run();
         content.addView(hc);
+        label("Mínimo que eu aceito");
+        input(plain(plan.minAcceptCents / 100.0), "R$", "/km", null).addTextChangedListener(watch(v -> plan.minAcceptCents = Double.isNaN(v) ? 150 : Math.round(v * 100)));
+        note("Mesmo que a conta da meta dê menos, o aceite automático e o verde nunca ficam abaixo disso.");
+        label("Gasto por dia trabalhado");
+        input(plan.dailyCostCents > 0 ? plain(plan.dailyCostCents / 100.0) : "", "R$", "/dia", null).addTextChangedListener(watch(v -> plan.dailyCostCents = Double.isNaN(v) ? 0 : Math.round(v * 100)));
+        note("Almoço, lanche, água… Entra nos custos só nos dias que você trabalha.");
         label("Km rodado sem passageiro (opcional)");
         input(plain(plan.emptyPct), null, "%", null).addTextChangedListener(watch(v -> plan.emptyPct = Double.isNaN(v) ? 0 : v));
         note("Km indo para o ponto ou voltando, sem corrida. O R$/km das ofertas já conta o caminho até o passageiro. Se não sabe, deixe 0.");
@@ -229,7 +244,7 @@ public final class CarroMeta extends Activity {
 
         label("Semáforo");
         LinearLayout s = card();
-        s.addView(band(0xff16a34a, "Verde · bate a meta", "a partir de " + money(plan.greenCents() / 100.0) + "/km"));
+        s.addView(band(0xff16a34a, plan.greenCents() == plan.minAcceptCents && CarPlan.upCentsPublic(plan.goalRate()) < plan.minAcceptCents ? "Verde · teu mínimo (a meta pede menos)" : "Verde · bate a meta", "a partir de " + money(plan.greenCents() / 100.0) + "/km"));
         s.addView(band(0xfffacc15, "Amarelo · paga os custos", money(plan.yellowCents() / 100.0) + " a " + money((plan.greenCents() - 1) / 100.0) + "/km"));
         s.addView(band(0xffdc2626, "Vermelho · prejuízo", "abaixo de " + money(plan.yellowCents() / 100.0) + "/km"));
         content.addView(s);
@@ -241,6 +256,7 @@ public final class CarroMeta extends Activity {
         n.addView(pair(stat(money(plan.goalRate()), null, "Ganho/km", INK), stat(money(hrs > 0 ? plan.revenueMonthly() / hrs : Double.NaN), null, "Ganho/hora", INK)));
         n.addView(pair(stat(money(km > 0 ? plan.goalCents / 100.0 / km : Double.NaN), null, "Lucro/km", GOOD), stat(money(hrs > 0 ? plan.goalCents / 100.0 / hrs : Double.NaN), null, "Lucro/hora", GOOD)));
         n.addView(pair(stat(money(hrs > 0 ? plan.costsMonthly() / hrs : Double.NaN), null, "Custo/hora", INK), stat("~" + num(plan.ridesPerDay(), 0), null, "Corridas/dia", INK)));
+        if (!Double.isNaN(plan.chargesPerDay())) n.addView(pair(stat(num(plan.chargesPerDay(), 1), null, "Recargas/dia", INK), stat(Math.round(plan.chargeMinutesPerDay()) + " min", null, "Parado carregando/dia", INK)));
         content.addView(n);
 
         label("Projeção por período");
@@ -258,6 +274,7 @@ public final class CarroMeta extends Activity {
         LinearLayout c = card(); double total = plan.costsMonthly();
         c.addView(costLine("financiado".equals(plan.type) ? "Parcela" : "proprio".equals(plan.type) ? "Custo fixo" : "Aluguel", plan.rentMonthly(), km, total, 0xff6366f1));
         c.addView(costLine("eletrico".equals(plan.energy) ? "Recarga" : "Combustível", plan.fuelMonthly(), km, total, 0xfff59e0b));
+        if (plan.foodMonthly() > 0) c.addView(costLine("Alimentação", plan.foodMonthly(), km, total, 0xff10b981));
         if (plan.otherMonthly() > 0) c.addView(costLine("Outros (inclui Rota 77)", plan.otherMonthly(), km, total, 0xff94a3b8));
         View d = new View(this); d.setBackgroundColor(LINE); c.addView(d, new LinearLayout.LayoutParams(-1, dp(1)));
         LinearLayout tr = row(); tr.setPadding(0, dp(12), 0, 0); tr.addView(text("Total", 18, INK, true), new LinearLayout.LayoutParams(0, -2, 1)); tr.addView(text(money(total), 18, INK, true)); c.addView(tr);
