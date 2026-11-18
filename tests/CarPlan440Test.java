@@ -32,6 +32,11 @@ public class CarPlan440Test {
         p.energy="gasolina"; ok(Double.isNaN(p.chargesPerDay()),"sem recarga na gasolina");
         FareColors.set(127,77); ok(FareColors.band(1.27,false)==2 && FareColors.band(1.26,false)==1 && FareColors.band(0.76,false)==0,"semáforo aplicado");
         FareColors.set(181,151);
+        // 4.45: negociação nunca pede menos que o mínimo (R$1,70/km), mesmo com aceite a partir de R$1,50
+        RotaNegociaPolicy.acceptRateCents=150;RotaNegociaPolicy.negotiateMinCents=170;
+        ok(RotaNegociaPolicy.target(new java.math.BigDecimal("8.0"),false,902,150)==1360,"8 km pede R$13,60");
+        RotaNegociaPolicy.negotiateMinCents=0; ok(RotaNegociaPolicy.target(new java.math.BigDecimal("8.0"),false,902,150)==1280,"sem mínimo pede 1,60");
+        RotaNegociaPolicy.acceptRateCents=180;
         System.out.println(n+" car plan checks passed");
     }
 }

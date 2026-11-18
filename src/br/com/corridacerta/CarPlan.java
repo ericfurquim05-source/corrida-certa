@@ -15,6 +15,8 @@ public final class CarPlan {
     public long costCents = 0, extraMonthlyCents = 0, priceCents = 589, goalCents = 500000;
     /** 4.41: menor R$/km que o motorista aceita, mesmo que a conta da meta dê menos. */
     public long minAcceptCents = 150;
+    /** 4.45: menor R$/km que a negociação pede. */
+    public long negotiateMinCents = 170;
     /** 4.41: gasto por dia trabalhado (almoço, lanche, água). */
     public long dailyCostCents = 0;
     /** 4.41 (elétrico): autonomia por carga, margem de reserva e tempo de cada recarga. */
@@ -95,7 +97,7 @@ public final class CarPlan {
         k.goalCents = p.getLong("car_goal", k.goalCents); k.consumption = p.getFloat("car_consumption", (float) k.consumption);
         k.kmPerDay = p.getFloat("car_km_day", (float) k.kmPerDay); k.hoursPerDay = p.getFloat("car_hours", (float) k.hoursPerDay);
         k.emptyPct = p.getFloat("car_empty", 0f); k.rentDays = p.getInt("car_rent_days", 30); k.workMask = p.getInt("car_days_mask", 0x7f);
-        k.minAcceptCents = p.getLong("car_min_accept", 150); k.dailyCostCents = p.getLong("car_daily_cost", 0);
+        k.minAcceptCents = p.getLong("car_min_accept", 150); k.negotiateMinCents = p.getLong("car_negotiate_min", 170); k.dailyCostCents = p.getLong("car_daily_cost", 0);
         k.rangeKm = p.getFloat("car_range", 0f); k.rangeMarginPct = p.getFloat("car_range_margin", 20f); k.chargeMinutes = p.getFloat("car_charge_min", 40f);
         return k;
     }
@@ -104,7 +106,7 @@ public final class CarPlan {
             .putLong("car_cost", costCents).putLong("car_extra", extraMonthlyCents).putLong("car_price", priceCents).putLong("car_goal", goalCents)
             .putFloat("car_consumption", (float) consumption).putFloat("car_km_day", (float) kmPerDay).putFloat("car_hours", (float) hoursPerDay)
             .putFloat("car_empty", (float) emptyPct).putInt("car_rent_days", rentDays).putInt("car_days_mask", workMask)
-            .putLong("car_min_accept", minAcceptCents).putLong("car_daily_cost", dailyCostCents)
+            .putLong("car_min_accept", minAcceptCents).putLong("car_negotiate_min", negotiateMinCents).putLong("car_daily_cost", dailyCostCents)
             .putFloat("car_range", (float) rangeKm).putFloat("car_range_margin", (float) rangeMarginPct).putFloat("car_charge_min", (float) chargeMinutes).apply();
     }
 
@@ -114,10 +116,11 @@ public final class CarPlan {
      */
     public void apply(Context c) {
         long green = greenCents(), yellow = yellowCents();
-        Store.prefs(c).edit().putLong("fareGreenCents", green).putLong("fareYellowCents", yellow).putLong("rota77RateMinCents", green)
+        Store.prefs(c).edit().putLong("fareGreenCents", green).putLong("fareYellowCents", yellow).putLong("rota77RateMinCents", green).putLong("rota77NegociaMinCents", negotiateMinCents)
             .putInt("rota77WorkDays", (int) Math.round(daysPerMonth())).apply();
         FareColors.set(green, yellow);
         RotaNegociaPolicy.acceptRateCents = green;
+        RotaNegociaPolicy.negotiateMinCents = negotiateMinCents;
         try {
             long now = System.currentTimeMillis();
             String today = Rota77Ledger.day(now);

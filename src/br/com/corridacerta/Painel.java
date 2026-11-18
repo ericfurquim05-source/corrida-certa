@@ -160,7 +160,7 @@ public final class Painel extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putInt("tab", tab); out.putString("mode", mode); }
 
-    @Override protected void onResume() { super.onResume(); try { FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
+    @Override protected void onResume() { super.onResume(); try { FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
 
     private void render() {
         content.removeAllViews();
@@ -269,7 +269,7 @@ public final class Painel extends Activity {
         s.setChecked(Rota77App.automatic(this));
         s.setOnCheckedChangeListener((v, on) -> { try { Rota77App.setAutomatic(this, on); } catch (Throwable t) { Store.prefs(this).edit().putBoolean("autoAcceptRota77", on).apply(); } });
         c.addView(s);
-        c.addView(text("Aceita a partir de " + moneyOr(Rota77App.rateMinimum(this) / 100.0) + "/km, corrida mínima de " + money(Rota77App.minimum(this)) + ". Abaixo disso manda proposta pedindo " + moneyOr((RotaNegociaPolicy.acceptRateCents + 10) / 100.0) + "/km.", 13, MUTED, false));
+        c.addView(text("Aceita a partir de " + moneyOr(Rota77App.rateMinimum(this) / 100.0) + "/km, corrida mínima de " + money(Rota77App.minimum(this)) + ". Abaixo disso manda proposta pedindo " + moneyOr(RotaNegociaPolicy.askRate(false, 0) / 100.0) + "/km.", 13, MUTED, false));
         return c;
     }
 
@@ -393,16 +393,18 @@ public final class Painel extends Activity {
             return;
         }
         // Resumo das corridas listadas: razão de somas (não média de médias).
-        long sumFare = 0, sumMs = 0, fareWithKm = 0, fareWithTime = 0; double sumKm = 0;
+        long sumFare = 0, sumMs = 0, fareWithKm = 0, fareWithTime = 0; double sumKm = 0, sumProfit = 0; int withProfit = 0;
+        final double fuel = OfferCard.fuelPerKm(this);
         for (int i = 0; i < rides.length(); i++) {
             JSONObject o = rides.getJSONObject(i);
             long fare = DashboardData.fare(o), ms = duration(o); double km = DashboardData.totalKm(o);
             sumFare += fare;
-            if (km > 0 && !Double.isNaN(km)) { sumKm += km; fareWithKm += fare; }
+            if (km > 0 && !Double.isNaN(km)) { sumKm += km; fareWithKm += fare; double pr = OfferCard.profit(fare / 100.0, km, fuel); if (!Double.isNaN(pr)) { sumProfit += pr; withProfit++; } }
             if (ms > 0) { sumMs += ms; fareWithTime += fare; }
         }
         LinearLayout top = card();
         top.addView(text(rides.length() + " corrida(s) • " + money(sumFare), 16, INK, true));
+        if (withProfit > 0) top.addView(text("Lucro das corridas: " + moneyOr(sumProfit) + " (já tirado " + (CarPlan.load(this) != null && "eletrico".equals(CarPlan.load(this).energy) ? "a recarga" : "o combustível") + ")", 14, GOOD, true));
         LinearLayout tm = row();
         tm.setPadding(0, dp(10), 0, 0);
         tm.addView(metric("Média por corrida", money(sumFare / rides.length()), INK));
@@ -443,13 +445,16 @@ public final class Painel extends Activity {
             c.addView(head);
             c.addView(divider());
             LinearLayout m = row();
+            double profit = hasKm ? OfferCard.profit(fare / 100.0, km, fuel) : Double.NaN;
+            // 4.45: lucro da corrida (valor menos combustível/recarga dos km totais), como no cartão da oferta.
+            m.addView(metric("lucro", moneyOr(profit), Double.isNaN(profit) ? MUTED : profit >= 0 ? GOOD : BAD));
             m.addView(metric("por km", hasKm ? money(Math.round(fare / km)) : "—", color));
             m.addView(metric("por hora", ms > 0 ? money(Math.round(fare * 3600000.0 / ms)) : "—", INK));
-            m.addView(metric("duração", ms > 0 ? Math.max(1, Math.round(ms / 60000.0)) + " min" : "—", INK));
             c.addView(m);
             double[] legs = Receipt99.distances(o.optString("fingerprint"));
-            if (legs != null) { TextView l = text("Busca " + num(legs[0], 1) + " km  →  Viagem " + num(legs[1], 1) + " km  •  Total " + num(legs[0] + legs[1], 1) + " km", 13, MUTED, false); l.setPadding(0, dp(10), 0, 0); c.addView(l); }
-            else if (hasKm) { TextView l = text("Total " + num(km, 1) + " km", 13, MUTED, false); l.setPadding(0, dp(10), 0, 0); c.addView(l); }
+            String dur = ms > 0 ? "  •  " + Math.max(1, Math.round(ms / 60000.0)) + " min" : "";
+            if (legs != null) { TextView l = text("Busca " + num(legs[0], 1) + " km  →  Viagem " + num(legs[1], 1) + " km  •  Total " + num(legs[0] + legs[1], 1) + " km" + dur, 13, MUTED, false); l.setPadding(0, dp(10), 0, 0); c.addView(l); }
+            else if (hasKm) { TextView l = text("Total " + num(km, 1) + " km" + dur, 13, MUTED, false); l.setPadding(0, dp(10), 0, 0); c.addView(l); }
             if (rideState == 0) {
                 final String id = o.optString("id"), label = money(fare) + (os.isEmpty() ? "" : " (OS " + os + ")");
                 TextView cancel = text("Foi cancelada? Tirar dos ganhos", 14, BAD, true);

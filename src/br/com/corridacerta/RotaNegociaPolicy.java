@@ -5,7 +5,11 @@ public final class RotaNegociaPolicy {
  public static BigDecimal distance(String raw){Matcher m=LEG.matcher(raw);BigDecimal sum=BigDecimal.ZERO;int n=0;while(m.find()){BigDecimal v=new BigDecimal(m.group(1).replace(',','.'));if(m.group(2).equalsIgnoreCase("m"))v=v.movePointLeft(3);sum=sum.add(v);n++;}return n==2 && sum.signum()>0?sum:null;}
  /** 4.40: R$/km do aceite automático (centavos). Abaixo dele o app negocia pedindo 10 centavos a mais. Padrão 1,80. */
  public static volatile long acceptRateCents=180;
- public static long target(BigDecimal km,boolean special,long configuredFare,long configuredRate){if(km==null)return -1;long rate=Math.max(special?221:acceptRateCents+10,configuredRate);return Math.max(Math.max(1000,configuredFare),km.multiply(BigDecimal.valueOf(rate)).setScale(0,RoundingMode.CEILING).longValueExact());}
+ /** 4.45: menor R$/km que a negociação pede (Meu carro e meta; padrão R$1,70 quando o carro foi cadastrado). */
+ public static volatile long negotiateMinCents=0;
+ public static long askRate(boolean special,long configuredRate){return Math.max(Math.max(special?221:acceptRateCents+10,negotiateMinCents),configuredRate);}
+ public static void load(android.content.Context c){android.content.SharedPreferences p=Store.prefs(c);negotiateMinCents=p.getLong("rota77NegociaMinCents",p.getBoolean("car_set",false)?170:0);}
+ public static long target(BigDecimal km,boolean special,long configuredFare,long configuredRate){if(km==null)return -1;long rate=askRate(special,configuredRate);return Math.max(Math.max(1000,configuredFare),km.multiply(BigDecimal.valueOf(rate)).setScale(0,RoundingMode.CEILING).longValueExact());}
  public static boolean needs(long fare,BigDecimal km,boolean special){if(fare<0 || km==null)return false;return BigDecimal.valueOf(fare).compareTo(km.multiply(BigDecimal.valueOf(special?220:acceptRateCents)))<(special?1:0);}
  public static long amount(String raw){try{return new BigDecimal(raw.replace("R$","").trim().replace(',','.')).movePointRight(2).longValueExact();}catch(Exception e){return -1;}}
  public static String input(long cents){return BigDecimal.valueOf(cents,2).toPlainString().replace('.',',');}

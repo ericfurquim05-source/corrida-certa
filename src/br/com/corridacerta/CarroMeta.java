@@ -204,6 +204,9 @@ public final class CarroMeta extends Activity {
         label("Mínimo que eu aceito");
         input(plain(plan.minAcceptCents / 100.0), "R$", "/km", null).addTextChangedListener(watch(v -> plan.minAcceptCents = Double.isNaN(v) ? 150 : Math.round(v * 100)));
         note("Mesmo que a conta da meta dê menos, o aceite automático e o verde nunca ficam abaixo disso.");
+        label("Negociação pede no mínimo");
+        input(plain(plan.negotiateMinCents / 100.0), "R$", "/km", null).addTextChangedListener(watch(v -> plan.negotiateMinCents = Double.isNaN(v) ? 170 : Math.round(v * 100)));
+        note("Quando a oferta fica abaixo do aceite, a proposta pede pelo menos esse valor por km.");
         label("Gasto por dia trabalhado");
         input(plan.dailyCostCents > 0 ? plain(plan.dailyCostCents / 100.0) : "", "R$", "/dia", null).addTextChangedListener(watch(v -> plan.dailyCostCents = Double.isNaN(v) ? 0 : Math.round(v * 100)));
         note("Almoço, lanche, água… Entra nos custos só nos dias que você trabalha.");
@@ -247,6 +250,7 @@ public final class CarroMeta extends Activity {
         s.addView(band(0xff16a34a, plan.greenCents() == plan.minAcceptCents && CarPlan.upCentsPublic(plan.goalRate()) < plan.minAcceptCents ? "Verde · teu mínimo (a meta pede menos)" : "Verde · bate a meta", "a partir de " + money(plan.greenCents() / 100.0) + "/km"));
         s.addView(band(0xfffacc15, "Amarelo · paga os custos", money(plan.yellowCents() / 100.0) + " a " + money((plan.greenCents() - 1) / 100.0) + "/km"));
         s.addView(band(0xffdc2626, "Vermelho · prejuízo", "abaixo de " + money(plan.yellowCents() / 100.0) + "/km"));
+        s.addView(band(0xff6366f1, "Negociação pede", money(Math.max(plan.greenCents() + 10, plan.negotiateMinCents) / 100.0) + "/km"));
         content.addView(s);
 
         label("Seus números");
