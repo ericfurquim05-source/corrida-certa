@@ -194,11 +194,16 @@ public final class Rota77Ledger {
     /** A corrida anterior ficou sem avaliação vista e outra começou: não vira receita presumida, fica para conferência. */
     /** Viagem acompanhada na tela por pelo menos 4 minutos e não cancelada: a corrida aconteceu, mesmo sem a avaliação ter sido vista. */
     private static boolean travelled(JSONObject o){long start=o.optLong("confirmed_at"),last=o.optLong("trip_seen_at");return start>0 && last-start>=240000 && !o.has("canceled_at");}
+    /**
+     * 4.43: viagem vista por pelo menos 1 min e outra corrida só começou 10 min ou mais depois do aceite: conta como feita.
+     * (Com o mapa na frente, a tela de viagem do Rota some e o acompanhamento parava antes dos 4 min.)
+     */
+    private static boolean travelled(JSONObject o,long now){long start=o.optLong("confirmed_at"),last=o.optLong("trip_seen_at");return travelled(o) || (start>0 && !o.has("canceled_at") && last-start>=60000 && now-start>=600000);}
     private void finishUnseen(JSONObject old,String why){long last=old.optLong("trip_seen_at");old.put("finished_at",last).put("finish_source","viagem acompanhada").put("finish_link","viagem vista por "+Math.round((last-old.optLong("confirmed_at"))/60000.0)+" min; avaliação não vista ("+why+")").put("state","finalizada").put("reason","viagem acompanhada até o fim; a tela de avaliação não foi vista");old.remove("abandoned_at");}
     /** Conserta corridas marcadas "sem conclusão" pelas versões até 4.33 que tinham viagem acompanhada. Devolve quantas mudaram. */
-    public synchronized int repairAbandoned(){JSONArray all=data.getJSONArray("offers");int n=0;for(int i=0;i<all.length();i++){JSONObject o=all.getJSONObject(i);if("sem conclusão".equals(o.optString("state")) && o.has("abandoned_at") && travelled(o)){finishUnseen(o,"corrigida depois");log("FINALIZADA (correção): "+brief(o));n++;}}if(n>0)save();return n;}
+    public synchronized int repairAbandoned(){JSONArray all=data.getJSONArray("offers");int n=0;for(int i=0;i<all.length();i++){JSONObject o=all.getJSONObject(i);if("sem conclusão".equals(o.optString("state")) && o.has("abandoned_at") && travelled(o,o.optLong("abandoned_at"))){finishUnseen(o,"corrigida depois");log("FINALIZADA (correção): "+brief(o));n++;}}if(n>0)save();return n;}
     private void abandon(JSONObject old,long now,String why){
-        if(travelled(old)){finishUnseen(old,why);if(old.optString("id").equals(data.optString("active_trip")))data.remove("active_trip");data.remove("trip_ambiguous");log("FINALIZADA e contabilizada sem avaliação vista: "+brief(old)+" • "+old.optString("finish_link"));return;}
+        if(travelled(old,now)){finishUnseen(old,why);if(old.optString("id").equals(data.optString("active_trip")))data.remove("active_trip");data.remove("trip_ambiguous");log("FINALIZADA e contabilizada sem avaliação vista: "+brief(old)+" • "+old.optString("finish_link"));return;}
         old.put("state","sem conclusão").put("abandoned_at",now).put("reason","Outra corrida começou sem a avaliação desta ter sido vista ("+why+"). Confira pelo total do dia.");if(old.optString("id").equals(data.optString("active_trip")))data.remove("active_trip");data.remove("trip_ambiguous");log("corrida sem conclusão vista: "+brief(old)+" • "+why);}
     public synchronized void gone(long now){JSONObject o=offer(data.optString("current_offer"));if(o!=null && now-o.optLong("seen")>2200 && !o.has("click_sent_at") && !terminal(o.optString("state")) && !"aceita".equals(o.optString("state"))){o.put("state","expirada").put("reason","oferta saiu sem confirmação de aceite");data.remove("current_offer");save();log("oferta saiu da tela: "+brief(o));}}
     /** A successfully dispatched command contributes only to provisional production. */
