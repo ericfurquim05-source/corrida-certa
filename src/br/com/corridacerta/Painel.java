@@ -450,6 +450,16 @@ public final class Painel extends Activity {
             double[] legs = Receipt99.distances(o.optString("fingerprint"));
             if (legs != null) { TextView l = text("Busca " + num(legs[0], 1) + " km  →  Viagem " + num(legs[1], 1) + " km  •  Total " + num(legs[0] + legs[1], 1) + " km", 13, MUTED, false); l.setPadding(0, dp(10), 0, 0); c.addView(l); }
             else if (hasKm) { TextView l = text("Total " + num(km, 1) + " km", 13, MUTED, false); l.setPadding(0, dp(10), 0, 0); c.addView(l); }
+            if (rideState == 0) {
+                final String id = o.optString("id"), label = money(fare) + (os.isEmpty() ? "" : " (OS " + os + ")");
+                TextView cancel = text("Foi cancelada? Tirar dos ganhos", 14, BAD, true);
+                cancel.setPadding(0, dp(12), 0, dp(2));
+                cancel.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Corrida cancelada?")
+                    .setMessage("A corrida de " + label + " sai dos ganhos do dia e do Histórico. Use quando o passageiro cancelou e você não recebeu.")
+                    .setPositiveButton("Foi cancelada", (d, x) -> { try { if (Rota77App.ledger(this).driverCanceled(id, System.currentTimeMillis())) Toast.makeText(this, "Corrida tirada dos ganhos", Toast.LENGTH_SHORT).show(); } catch (Throwable t) { fail(t); } render(); })
+                    .setNegativeButton("Voltar", null).show());
+                c.addView(cancel);
+            }
             content.addView(c);
         }
     }

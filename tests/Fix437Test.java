@@ -33,6 +33,11 @@ public class Fix437Test {
         String a1 = m.observe("792432739", "y", s0 - 5000, 1210, 2); m.sent(a1, s0 - 4000); m.confirm("792432739", s0); m.trackTrip("792432739", s0 + 1000); m.trackTrip("792432739", s0 + 204000);
         String a2 = m.observe("792452164", "z", s0 + 3415000, 980, 2); m.sent(a2, s0 + 3415500); m.confirm("792452164", s0 + 3415800); m.trackTrip("792452164", s0 + 3415900);
         ok(m.production(s0 + 3416000, null).getLong("counted_cents") >= 1210, "corrida de 12,10 contada");
+        // 4.44: motorista marca no Histórico que a corrida foi cancelada
+        long before = m.production(s0 + 3416000, null).getLong("counted_cents");
+        ok(m.driverCanceled(a1, s0 + 3417000), "marcada como cancelada");
+        ok(m.production(s0 + 3418000, null).getLong("counted_cents") == before - 1210, "saiu dos ganhos");
+        ok(!m.driverCanceled(a1, s0 + 3419000), "não marca duas vezes");
         System.out.println(n + " 4.37 total checks passed");
     }
 }
