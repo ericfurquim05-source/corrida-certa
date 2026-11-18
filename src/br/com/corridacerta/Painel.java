@@ -127,6 +127,38 @@ public final class Painel extends Activity {
         return t;
     }
 
+    /** 4.48: refaz a gasolina de um período com o consumo real (ex.: 9 km/l de 05/11 até hoje). */
+    private void recostFuel() {
+        Rota77Finance book; try { book = book(); } catch (Throwable t) { fail(t); return; }
+        String start = book.snapshot().optString("start_day", today());
+        CarPlan k = CarPlan.load(this);
+        LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
+        final EditText from = field(box, "De (dia/mês)", shortDay(start));
+        final EditText to = field(box, "Até (dia/mês)", shortDay(today()));
+        for (EditText e : new EditText[]{from, to}) { e.setInputType(InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE); e.setKeyListener(DigitsKeyListener.getInstance("0123456789/")); }
+        final EditText kml = field(box, "Consumo real (km por litro)", "9");
+        final EditText price = field(box, "Preço do litro (R$)", k != null && !"eletrico".equals(k.energy) ? num(k.priceCents / 100.0, 2) : "5,89");
+        box.addView(text("Os dias nesse intervalo passam a usar esse consumo para a gasolina. Antes e depois fica como estava.", 13, MUTED, false));
+        new AlertDialog.Builder(this).setTitle("Corrigir consumo").setView(box).setPositiveButton("Corrigir", (d, w) -> {
+            try {
+                String a = dayFrom(from.getText().toString()), b = dayFrom(to.getText().toString());
+                double c = km(kml.getText().toString());
+                long p = Math.round(km(price.getText().toString()) * 100);
+                int n = book().recostFuel(a, b, p, c);
+                Toast.makeText(this, "Gasolina refeita de " + shortDay(a) + " a " + shortDay(b) + " com " + num(c, 1) + " km/l" + (n > 0 ? " (" + n + " dia(s) fechados)" : ""), Toast.LENGTH_LONG).show();
+                render();
+            } catch (Throwable t) { fail(t); }
+        }).setNegativeButton("Cancelar", null).show();
+    }
+    /** "05/11" ou "05/11/2026" para "2026-11-05" (ano atual quando não informado). */
+    private static String dayFrom(String raw) {
+        String[] p = raw.trim().split("[/.-]");
+        if (p.length < 2) throw new IllegalArgumentException("Use dia/mês, ex.: 05/11");
+        int d = Integer.parseInt(p[0].trim()), m = Integer.parseInt(p[1].trim());
+        int y = p.length > 2 && !p[2].trim().isEmpty() ? Integer.parseInt(p[2].trim()) : java.util.Calendar.getInstance().get(java.util.Calendar.YEAR);
+        if (y < 100) y += 2000;
+        return String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", y, m, d);
+    }
     private void openCar(int index) { startActivity(new Intent(this, CarroMeta.class).putExtra("car_index", index)); }
     private void carMenu(final int index, boolean inUse) {
         String[] options = inUse ? new String[]{"Ver conta e editar", "Apagar"} : new String[]{"Usar este carro agora", "Ver conta e editar", "Apagar"};
@@ -537,6 +569,8 @@ public final class Painel extends Activity {
         out.addView(line("Total de custos", money(s.optLong("cost_cents")), BAD, true));
         out.addView(line("Km rodados", s.optInt("missing_km") > 0 ? "faltam " + s.optInt("missing_km") + " dia(s)" : num(s.optDouble("km", 0), 1) + " km", INK, false));
         out.addView(line("Custo do carro por km", moneyOr(EarningsSummary.carPerKm(s)), INK, false));
+        out.addView(divider());
+        out.addView(action("Corrigir consumo de dias passados", "O carro fez menos km/l do que estava salvo? Refaz a gasolina desses dias", this::recostFuel));
         content.addView(out);
 
         JSONArray bands = EarningsSummary.timeBands(Rota77App.ledger(this).snapshot(), w[0], w[1]);
