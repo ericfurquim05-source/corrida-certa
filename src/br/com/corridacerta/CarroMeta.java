@@ -26,6 +26,7 @@ public final class CarroMeta extends Activity {
             GREEN = 0xff059669, GREEN_SOFT = 0xffd1fae5, HEAD = 0xff1f2937, CHIP = 0xffe7e5e4, GOOD = 0xff15803d, BAD = 0xffdc2626;
     private static final Locale BR = Locale.forLanguageTag("pt-BR");
     private CarPlan plan;
+    private int index = -1;
     private int step = 1;
     private LinearLayout content, bottom;
     private ScrollView scroll;
@@ -74,8 +75,11 @@ public final class CarroMeta extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         try { getWindow().setStatusBarColor(HEAD); getWindow().setNavigationBarColor(CARD); } catch (Throwable ignored) { }
-        plan = CarPlan.loadOrNew(this);
-        if (Store.prefs(this).getBoolean("car_set", false)) step = 4;
+        // 4.47: edita o carro da posição pedida (-1 = carro novo).
+        java.util.List<CarPlan> cars = CarPlan.all(this);
+        index = getIntent().getIntExtra("car_index", cars.isEmpty() ? -1 : CarPlan.activeIndex(this));
+        if (index >= 0 && index < cars.size()) { plan = cars.get(index); step = 4; }
+        else { index = -1; plan = new CarPlan(); plan.appFeeCents = Rota77App.fee(this); if (!cars.isEmpty()) { CarPlan base = cars.get(Math.max(0, CarPlan.activeIndex(this))); plan.goalCents = base.goalCents; plan.kmPerDay = base.kmPerDay; plan.hoursPerDay = base.hoursPerDay; plan.workMask = base.workMask; plan.minAcceptCents = base.minAcceptCents; plan.negotiateMinCents = base.negotiateMinCents; plan.dailyCostCents = base.dailyCostCents; } }
         LinearLayout root = column(); root.setBackgroundColor(BG);
         scroll = new ScrollView(this); content = column(); content.setPadding(0, 0, 0, dp(24)); scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -298,11 +302,22 @@ public final class CarroMeta extends Activity {
         TextView edit = text("Editar dados do carro", 16, GREEN, true); edit.setPadding(dp(20), dp(16), dp(20), 0);
         edit.setOnClickListener(v -> { step = 1; render(); scroll.scrollTo(0, 0); }); content.addView(edit);
 
-        TextView apply = text("Aplicar ao semáforo", 18, 0xffffffff, true);
+        boolean inUse = index >= 0 && index == CarPlan.activeIndex(this);
+        TextView save = text(inUse ? "Salvar" : "Só salvar", 16, INK, true);
+        save.setGravity(Gravity.CENTER); save.setBackground(round(CHIP, 28)); save.setPadding(dp(18), dp(16), dp(18), dp(16));
+        save.setOnClickListener(v -> {
+            index = plan.saveAt(this, index);
+            if (inUse) CarPlan.use(this, index);
+            Toast.makeText(this, inUse ? "Carro salvo e aplicado" : "Carro salvo. Para usar, toque em \"Usar este carro\" em Ajustes.", Toast.LENGTH_LONG).show();
+            finish();
+        });
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2); sp.rightMargin = dp(10);
+        bottom.addView(save, sp);
+        TextView apply = text(inUse ? "Aplicar ao semáforo" : "Usar este carro", 18, 0xffffffff, true);
         apply.setGravity(Gravity.CENTER); apply.setBackground(round(GREEN, 28)); apply.setPadding(0, dp(16), 0, dp(16));
         apply.setOnClickListener(v -> {
-            plan.save(this); plan.apply(this);
-            Toast.makeText(this, "Semáforo: verde a partir de " + money(plan.greenCents() / 100.0) + "/km • aceite automático a partir desse valor", Toast.LENGTH_LONG).show();
+            index = plan.saveAt(this, index); CarPlan.use(this, index);
+            Toast.makeText(this, (plan.name.isEmpty() ? "Carro" : plan.name) + " em uso • verde a partir de " + money(plan.greenCents() / 100.0) + "/km", Toast.LENGTH_LONG).show();
             finish();
         });
         bottom.addView(apply, new LinearLayout.LayoutParams(0, -2, 1));

@@ -37,6 +37,11 @@ public class CarPlan440Test {
         ok(RotaNegociaPolicy.target(new java.math.BigDecimal("8.0"),false,902,150)==1360,"8 km pede R$13,60");
         RotaNegociaPolicy.negotiateMinCents=0; ok(RotaNegociaPolicy.target(new java.math.BigDecimal("8.0"),false,902,150)==1280,"sem mínimo pede 1,60");
         RotaNegociaPolicy.acceptRateCents=180;
+        // 4.47: carro gravado e lido de volta (lista de carros)
+        CarPlan q=new CarPlan();q.name="Mobi";q.costCents=101160;q.period="semana";q.consumption=11.5;q.priceCents=589;q.kmPerDay=210;q.workMask=0x3f;q.minAcceptCents=170;q.rangeKm=0;
+        CarPlan r=CarPlan.fromJson(q.toJson(),15000);
+        ok(r.name.equals("Mobi") && r.costCents==101160 && "semana".equals(r.period) && r.workMask==0x3f && r.minAcceptCents==170 && r.appFeeCents==15000,"ida e volta");
+        ok(near(r.costPerKm(),q.costPerKm()+150/q.kmMonth(),0.0001),"mesma conta (com mensalidade)");
         System.out.println(n+" car plan checks passed");
     }
 }

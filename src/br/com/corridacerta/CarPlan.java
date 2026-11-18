@@ -84,14 +84,31 @@ public final class CarPlan {
 
     public String fuelUnit() { return "eletrico".equals(energy) ? "kWh" : "gnv".equals(energy) ? "m³" : "L"; }
 
-    // ---------- gravação ----------
-    /** Plano gravado, ou um plano novo com valores de exemplo (e a mensalidade do Rota) para preencher. */
-    public static CarPlan loadOrNew(Context c) { CarPlan k = load(c); if (k == null) { k = new CarPlan(); k.appFeeCents = Rota77App.fee(c); } return k; }
-    public static CarPlan load(Context c) {
-        SharedPreferences p = Store.prefs(c);
+    // ---------- gravação (4.47: vários carros, um em uso) ----------
+    public org.json.JSONObject toJson() {
+        try {
+            return new org.json.JSONObject().put("name", name).put("type", type).put("period", period).put("energy", energy)
+                .put("cost", costCents).put("extra", extraMonthlyCents).put("price", priceCents).put("goal", goalCents)
+                .put("consumption", consumption).put("km_day", kmPerDay).put("hours", hoursPerDay).put("empty", emptyPct)
+                .put("rent_days", rentDays).put("days_mask", workMask).put("min_accept", minAcceptCents).put("negotiate_min", negotiateMinCents)
+                .put("daily_cost", dailyCostCents).put("range", rangeKm).put("range_margin", rangeMarginPct).put("charge_min", chargeMinutes);
+        } catch (org.json.JSONException e) { throw new IllegalStateException(e); }
+    }
+    public static CarPlan fromJson(org.json.JSONObject j, long appFee) {
+        CarPlan k = new CarPlan(); k.appFeeCents = appFee;
+        k.name = j.optString("name", ""); k.type = j.optString("type", k.type); k.period = j.optString("period", k.period); k.energy = j.optString("energy", k.energy);
+        k.costCents = j.optLong("cost", 0); k.extraMonthlyCents = j.optLong("extra", 0); k.priceCents = j.optLong("price", k.priceCents); k.goalCents = j.optLong("goal", k.goalCents);
+        k.consumption = j.optDouble("consumption", k.consumption); k.kmPerDay = j.optDouble("km_day", k.kmPerDay); k.hoursPerDay = j.optDouble("hours", k.hoursPerDay);
+        k.emptyPct = j.optDouble("empty", 0); k.rentDays = j.optInt("rent_days", 30); k.workMask = j.optInt("days_mask", 0x7f);
+        k.minAcceptCents = j.optLong("min_accept", 150); k.negotiateMinCents = j.optLong("negotiate_min", 170); k.dailyCostCents = j.optLong("daily_cost", 0);
+        k.rangeKm = j.optDouble("range", 0); k.rangeMarginPct = j.optDouble("range_margin", 20); k.chargeMinutes = j.optDouble("charge_min", 40);
+        return k;
+    }
+    /** Carro antigo (versões 4.40 a 4.46, um só carro nas preferências). */
+    private static CarPlan legacy(SharedPreferences p, long fee) {
         if (!p.getBoolean("car_set", false)) return null;
         CarPlan k = new CarPlan();
-        k.appFeeCents = Rota77App.fee(c);
+        k.appFeeCents = fee;
         k.name = p.getString("car_name", ""); k.type = p.getString("car_type", k.type); k.period = p.getString("car_period", k.period); k.energy = p.getString("car_energy", k.energy);
         k.costCents = p.getLong("car_cost", 0); k.extraMonthlyCents = p.getLong("car_extra", 0); k.priceCents = p.getLong("car_price", k.priceCents);
         k.goalCents = p.getLong("car_goal", k.goalCents); k.consumption = p.getFloat("car_consumption", (float) k.consumption);
@@ -101,14 +118,56 @@ public final class CarPlan {
         k.rangeKm = p.getFloat("car_range", 0f); k.rangeMarginPct = p.getFloat("car_range_margin", 20f); k.chargeMinutes = p.getFloat("car_charge_min", 40f);
         return k;
     }
-    public void save(Context c) {
-        Store.prefs(c).edit().putBoolean("car_set", true).putString("car_name", name).putString("car_type", type).putString("car_period", period).putString("car_energy", energy)
-            .putLong("car_cost", costCents).putLong("car_extra", extraMonthlyCents).putLong("car_price", priceCents).putLong("car_goal", goalCents)
-            .putFloat("car_consumption", (float) consumption).putFloat("car_km_day", (float) kmPerDay).putFloat("car_hours", (float) hoursPerDay)
-            .putFloat("car_empty", (float) emptyPct).putInt("car_rent_days", rentDays).putInt("car_days_mask", workMask)
-            .putLong("car_min_accept", minAcceptCents).putLong("car_negotiate_min", negotiateMinCents).putLong("car_daily_cost", dailyCostCents)
-            .putFloat("car_range", (float) rangeKm).putFloat("car_range_margin", (float) rangeMarginPct).putFloat("car_charge_min", (float) chargeMinutes).apply();
+    /** Todos os carros cadastrados. */
+    public static java.util.List<CarPlan> all(Context c) {
+        SharedPreferences p = Store.prefs(c);
+        long fee = Rota77App.fee(c);
+        java.util.List<CarPlan> out = new java.util.ArrayList<>();
+        String raw = p.getString("cars_json", null);
+        if (raw == null) { CarPlan old = legacy(p, fee); if (old != null) out.add(old); return out; }
+        try { org.json.JSONArray a = new org.json.JSONArray(raw); for (int i = 0; i < a.length(); i++) out.add(fromJson(a.getJSONObject(i), fee)); } catch (Exception ignored) { }
+        return out;
     }
+    public static int activeIndex(Context c) { java.util.List<CarPlan> l = all(c); int i = Store.prefs(c).getInt("car_active", 0); return l.isEmpty() ? -1 : Math.max(0, Math.min(l.size() - 1, i)); }
+    public static void saveAll(Context c, java.util.List<CarPlan> cars, int active) {
+        org.json.JSONArray a = new org.json.JSONArray(); for (CarPlan k : cars) a.put(k.toJson());
+        Store.prefs(c).edit().putString("cars_json", a.toString()).putInt("car_active", active).putBoolean("car_set", !cars.isEmpty()).apply();
+    }
+    /** Grava este carro na posição (ou no fim, se index < 0) e devolve a posição. */
+    public int saveAt(Context c, int index) {
+        java.util.List<CarPlan> l = all(c);
+        if (index < 0 || index >= l.size()) { l.add(this); index = l.size() - 1; } else l.set(index, this);
+        int active = Math.max(0, activeIndex(c));
+        saveAll(c, l, Math.min(active, l.size() - 1));
+        return index;
+    }
+    /** Passa a usar o carro da posição: grava como em uso e aplica semáforo, aceite, negociação e Finanças. */
+    public static void use(Context c, int index) {
+        java.util.List<CarPlan> l = all(c);
+        if (index < 0 || index >= l.size()) return;
+        saveAll(c, l, index);
+        l.get(index).apply(c);
+    }
+    public static void remove(Context c, int index) {
+        java.util.List<CarPlan> l = all(c); if (index < 0 || index >= l.size()) return;
+        int active = activeIndex(c); l.remove(index);
+        if (l.isEmpty()) {
+            saveAll(c, l, 0);
+            Store.prefs(c).edit().remove("fareGreenCents").remove("fareYellowCents").remove("rota77NegociaMinCents").putLong("rota77RateMinCents", 180).apply();
+            FareColors.set(181, 151); RotaNegociaPolicy.acceptRateCents = 180; RotaNegociaPolicy.negotiateMinCents = 0;
+            return;
+        }
+        int next = index == active ? 0 : active > index ? active - 1 : active;
+        saveAll(c, l, next);
+        if (index == active) l.get(next).apply(c);
+    }
+
+    /** Plano em uso, ou um plano novo com valores de exemplo (e a mensalidade do Rota) para preencher. */
+    public static CarPlan loadOrNew(Context c) { CarPlan k = load(c); if (k == null) { k = new CarPlan(); k.appFeeCents = Rota77App.fee(c); } return k; }
+    /** Carro em uso (null se nenhum). */
+    public static CarPlan load(Context c) { java.util.List<CarPlan> l = all(c); int i = activeIndex(c); return i < 0 ? null : l.get(i); }
+    /** Grava o carro em uso (compatibilidade). */
+    public void save(Context c) { saveAt(c, activeIndex(c)); }
 
     /**
      * Aplica: semáforo (verde/amarelo), mínimo do aceite automático do Rota 77 (e da negociação) e custos de Finanças

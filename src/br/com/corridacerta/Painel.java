@@ -127,6 +127,16 @@ public final class Painel extends Activity {
         return t;
     }
 
+    private void openCar(int index) { startActivity(new Intent(this, CarroMeta.class).putExtra("car_index", index)); }
+    private void carMenu(final int index, boolean inUse) {
+        String[] options = inUse ? new String[]{"Ver conta e editar", "Apagar"} : new String[]{"Usar este carro agora", "Ver conta e editar", "Apagar"};
+        new AlertDialog.Builder(this).setItems(options, (d, w) -> {
+            String o = options[w];
+            if (o.startsWith("Usar")) { CarPlan.use(this, index); Toast.makeText(this, "Carro em uso: semáforo, aceite e lucro já seguem este carro", Toast.LENGTH_LONG).show(); render(); }
+            else if (o.startsWith("Ver")) openCar(index);
+            else new AlertDialog.Builder(this).setMessage("Apagar este carro?").setPositiveButton("Apagar", (x, y) -> { CarPlan.remove(this, index); render(); }).setNegativeButton("Voltar", null).show();
+        }).show();
+    }
     private void fail(Throwable t) { new AlertDialog.Builder(this).setMessage("Não foi possível concluir: " + (t.getMessage() == null ? t.toString() : t.getMessage())).setPositiveButton("Fechar", null).show(); }
 
     // ---------- dados ----------
@@ -551,14 +561,26 @@ public final class Painel extends Activity {
         content.addView(autoCard());
         section("Meu carro e meta");
         LinearLayout car = card();
-        CarPlan plan = CarPlan.load(this);
-        if (plan == null) {
-            car.addView(action("Cadastrar meu carro e minha meta", "Diz o custo por km e de quanto a corrida precisa ser para bater a meta", () -> startActivity(new Intent(this, CarroMeta.class))));
+        // 4.47: vários carros; o que está "Em uso" manda no semáforo, no aceite, na negociação e no lucro.
+        java.util.List<CarPlan> cars = CarPlan.all(this);
+        int active = CarPlan.activeIndex(this);
+        if (cars.isEmpty()) {
+            car.addView(action("Cadastrar meu carro e minha meta", "Diz o custo por km e de quanto a corrida precisa ser para bater a meta", () -> openCar(-1)));
         } else {
-            car.addView(text((plan.name.isEmpty() ? "Meu carro" : plan.name) + " · " + moneyOr(plan.costPerKm()) + "/km de custo", 16, INK, true));
-            car.addView(text("Verde a partir de " + moneyOr(plan.greenCents() / 100.0) + "/km • meta " + moneyOr(plan.goalCents / 100.0) + "/mês", 13, GOOD, true));
+            for (int i = 0; i < cars.size(); i++) {
+                final int idx = i; CarPlan k = cars.get(i); boolean on = i == active;
+                if (i > 0) car.addView(divider());
+                LinearLayout r = row();
+                LinearLayout t = column();
+                t.addView(text((k.name.isEmpty() ? "Carro " + (i + 1) : k.name) + (on ? "  • EM USO" : ""), 16, on ? GOOD : INK, true));
+                t.addView(text(moneyOr(k.costPerKm()) + "/km de custo • verde a partir de " + moneyOr(k.greenCents() / 100.0) + "/km", 13, MUTED, false));
+                r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+                r.setPadding(0, dp(10), 0, dp(10));
+                r.setOnClickListener(v -> carMenu(idx, on));
+                car.addView(r);
+            }
             car.addView(divider());
-            car.addView(action("Ver conta e editar", "Custos, metas, projeção e semáforo", () -> startActivity(new Intent(this, CarroMeta.class))));
+            car.addView(action("+ Adicionar outro carro", "Ex.: o carro de hoje e o elétrico que você pega depois", () -> openCar(-1)));
         }
         content.addView(car);
         section("Alertas na oferta do Rota 77");
