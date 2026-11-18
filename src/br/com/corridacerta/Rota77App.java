@@ -20,7 +20,7 @@ public final class Rota77App {
     public static long goal(Context c){return Math.max(0,Store.prefs(c).getLong("rota77GoalCents",40000));}
     public static boolean automatic(Context c){return Store.prefs(c).getBoolean("autoAcceptRota77",false);}
     public static String money(long cents){return String.format(Locale.forLanguageTag("pt-BR"),"R$ %.2f",cents/100.0);}
-    public static String order(String raw){Matcher m=Pattern.compile("(?:\\bos\\s*[:#-]?\\s*|#\\s*)(\\d{4,})(?!\\d)").matcher(Rota77Policy.normalize(raw));String found="";while(m.find()){String next=m.group(1);if(!found.isEmpty() && !found.equals(next))return "";found=next;}return found;}
+    public static String order(String raw){Matcher m=Pattern.compile("(?:\\bos\\s*[:#-]?\\s*|#\\s*)(\\d{6,})(?!\\d)").matcher(Rota77Policy.normalize(raw));String found="";while(m.find()){String next=m.group(1);if(!found.isEmpty() && !found.equals(next))return "";found=next;}return found;}
     public static void cleanOffer(br.com.corridacerta.core.Offer offer){if("rota77".equals(offer.platform) && "99Negocia".equals(offer.category))offer.category="Negocia77";}
     public static String orderFromList(java.util.List<String> texts){return order(String.join("\n",texts));}
     public static String rule(Context c){return automatic(c)?"Automático • a partir de "+money(minimum(c))+" E "+money(rateMinimum(c))+"/km • Santo Antônio, Nações e Centenário: acima de R$2,20/km":"Automático pausado • escolha manual";}

@@ -38,6 +38,9 @@ public class Fix437Test {
         ok(m.driverCanceled(a1, s0 + 3417000), "marcada como cancelada");
         ok(m.production(s0 + 3418000, null).getLong("counted_cents") == before - 1210, "saiu dos ganhos");
         ok(!m.driverCanceled(a1, s0 + 3419000), "não marca duas vezes");
+        // 4.46: número curto (#0495) na tela de viagem não é OS e não quebra o vínculo da corrida negociada
+        ok(Rota77App.order("Embarque #0495\nRua A").isEmpty(), "#0495 não é OS");
+        ok(Rota77App.order("OS 792508944\nCódigo #0495").equals("792508944"), "OS real continua lida");
         System.out.println(n + " 4.37 total checks passed");
     }
 }

@@ -13,5 +13,5 @@ public final class RotaNegociaPolicy {
  public static boolean needs(long fare,BigDecimal km,boolean special){if(fare<0 || km==null)return false;return BigDecimal.valueOf(fare).compareTo(km.multiply(BigDecimal.valueOf(special?220:acceptRateCents)))<(special?1:0);}
  public static long amount(String raw){try{return new BigDecimal(raw.replace("R$","").trim().replace(',','.')).movePointRight(2).longValueExact();}catch(Exception e){return -1;}}
  public static String input(long cents){return BigDecimal.valueOf(cents,2).toPlainString().replace('.',',');}
- public static String order(String raw){Matcher m=Pattern.compile("(?:\\bos\\s*[:#-]?\\s*|#\\s*)(\\d{4,})(?!\\d)").matcher(Rota77Policy.normalize(raw));String found="";while(m.find()){if(!found.isEmpty()&&!found.equals(m.group(1)))return "";found=m.group(1);}return found;}
+ public static String order(String raw){Matcher m=Pattern.compile("(?:\\bos\\s*[:#-]?\\s*|#\\s*)(\\d{6,})(?!\\d)").matcher(Rota77Policy.normalize(raw));String found="";while(m.find()){if(!found.isEmpty()&&!found.equals(m.group(1)))return "";found=m.group(1);}return found;}
 }

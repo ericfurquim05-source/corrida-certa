@@ -685,7 +685,7 @@
     .locals 4
 
     .line 23
-    const-string v0, "(?:\\bos\\s*[:#-]?\\s*|#\\s*)(\\d{4,})(?!\\d)"
+    const-string v0, "(?:\\bos\\s*[:#-]?\\s*|#\\s*)(\\d{6,})(?!\\d)"
 
     invoke-static {v0}, Ljava/util/regex/Pattern;->compile(Ljava/lang/String;)Ljava/util/regex/Pattern;
 
