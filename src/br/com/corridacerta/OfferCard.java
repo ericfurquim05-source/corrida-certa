@@ -64,6 +64,9 @@ public final class OfferCard {
     public static void fill(LinearLayout root, Context c, Offer o, Analyzer.Result r) {
         float d = c.getResources().getDisplayMetrics().density;
         try { FareColors.load(c); } catch (Throwable ignored) { }
+        // 4.42: como no Rota Pro, oferta que não foi lida inteira (valor, km e minutos) não mostra cartão com tracinhos.
+        if (!readable(o)) { root.setVisibility(View.GONE); root.removeAllViews(); return; }
+        root.setVisibility(View.VISIBLE);
         int band = FareColors.band(o);
         int edge = bar(band);
         GradientDrawable outer = new GradientDrawable(); outer.setColor(edge); outer.setCornerRadius(20 * d);
@@ -100,6 +103,13 @@ public final class OfferCard {
         row.addView(column(c, d, "Lucro", o.partial ? "—" : money(lucro), bar(o.partial ? -1 : profitBand(lucro, o.price))));
         root.addView(row);
         if (o.marketPickup) { TextView a = text(c, "⚠ Local na sua lista de alertas", 13, 0xffb45309, true); a.setPadding(0, Math.round(4 * d), 0, 0); root.addView(a); }
+    }
+
+    /** Oferta lida por inteiro: valor, km totais e minutos totais. */
+    public static boolean readable(Offer o) {
+        if (o == null) return false;
+        double km = o.totalKm(), min = o.pickupMin + o.tripMin;
+        return !o.partial && o.price > 0 && km > 0 && km < 400 && min > 0 && min < 600;
     }
 
     private static LinearLayout column(Context c, float d, String label, String value, int color) {

@@ -25,8 +25,18 @@ final class Watch77 {
         CharSequence pkg = event.getPackageName();
         if (pkg == null || !"rota77".equals(Store.platformFor(service, pkg))) return;
         long now = System.currentTimeMillis();
-        if (now - last < 2000) return;
+        if (now - last < 2000 || queued) return;
         last = now;
+        // 4.42: a leitura do total sai 1,5 s depois do evento, para nunca disputar a linha principal com o aceite
+        // (quando a oferta abre, chega uma rajada de eventos e o aceite precisa ler e tocar primeiro).
+        queued = true;
+        if (main == null) main = new android.os.Handler(android.os.Looper.getMainLooper());
+        main.postDelayed(() -> { queued = false; read(service); }, 1500);
+    }
+    private static android.os.Handler main;
+    private static volatile boolean queued;
+    private static void read(CopilotService service) {
+        long now = System.currentTimeMillis();
         AccessibilityNodeInfo root = null;
         try {
             root = service.getRootInActiveWindow();
