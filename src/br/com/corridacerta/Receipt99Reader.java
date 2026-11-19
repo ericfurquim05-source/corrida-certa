@@ -144,10 +144,12 @@ public final class Receipt99Reader {
     }
 
     static void submit(java.io.File dir, List<String> text, String period, long now) {
-        // 4.49: guarda as corridas feitas na 99 (sem ler a tela de ganhos; o total do dia continua manual e manda).
+        // 4.49: guarda as corridas feitas na 99. 4.50: também lê "Seus ganhos > Diários" e salva o total do dia
+        // (só com a data do dia na tela, e nunca abaixo do valor já salvo).
         worker.execute(() -> {
             try {
                 Receipt99 book = new Receipt99(dir);
+                book.earningsScreen(text, period, now);
                 java.util.Set<String> before = finished(book.snapshot());
                 book.observe(text, now);
                 org.json.JSONArray all = book.snapshot().optJSONArray("offers");
