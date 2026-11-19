@@ -127,6 +127,23 @@ public final class Painel extends Activity {
         return t;
     }
 
+    /** 4.52: gasto avulso num dia (entra nos custos e no lucro daquele dia). */
+    private void extraCost() {
+        LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
+        final EditText value = field(box, "Valor (R$)", "");
+        final EditText day = field(box, "Dia (dia/mês)", shortDay(today()));
+        day.setInputType(InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE); day.setKeyListener(DigitsKeyListener.getInstance("0123456789/"));
+        final EditText note = new EditText(this); note.setHint("O que foi (ex.: multa devolução Localiza)"); note.setSingleLine(true); box.addView(note);
+        new AlertDialog.Builder(this).setTitle("Gasto extra").setView(box).setPositiveButton("Lançar", (d, w) -> {
+            try {
+                String dd = dayFrom(day.getText().toString());
+                long cents = Math.round(km(value.getText().toString()) * 100);
+                book().addExtra(dd, cents, note.getText().toString());
+                Toast.makeText(this, money(cents) + " lançado em " + shortDay(dd), Toast.LENGTH_SHORT).show();
+                render();
+            } catch (Throwable t) { fail(t); }
+        }).setNegativeButton("Cancelar", null).show();
+    }
     /** 4.48: refaz a gasolina de um período com o consumo real (ex.: 9 km/l de 05/11 até hoje). */
     private void recostFuel() {
         Rota77Finance book; try { book = book(); } catch (Throwable t) { fail(t); return; }
@@ -569,6 +586,8 @@ public final class Painel extends Activity {
         out.addView(line("Total de custos", money(s.optLong("cost_cents")), BAD, true));
         out.addView(line("Km rodados", s.optInt("missing_km") > 0 ? "faltam " + s.optInt("missing_km") + " dia(s)" : num(s.optDouble("km", 0), 1) + " km", INK, false));
         out.addView(line("Custo do carro por km", moneyOr(EarningsSummary.carPerKm(s)), INK, false));
+        out.addView(divider());
+        out.addView(action("Lançar gasto extra", "Multa, lavagem, conserto, caução… em qualquer dia", this::extraCost));
         out.addView(divider());
         out.addView(action("Corrigir consumo de dias passados", "O carro fez menos km/l do que estava salvo? Refaz a gasolina desses dias", this::recostFuel));
         content.addView(out);
