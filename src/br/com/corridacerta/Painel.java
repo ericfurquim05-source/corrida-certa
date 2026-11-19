@@ -155,14 +155,17 @@ public final class Painel extends Activity {
         for (EditText e : new EditText[]{from, to}) { e.setInputType(InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE); e.setKeyListener(DigitsKeyListener.getInstance("0123456789/")); }
         final EditText kml = field(box, "Consumo real (km por litro)", "9");
         final EditText price = field(box, "Preço do litro (R$)", k != null && !"eletrico".equals(k.energy) ? num(k.priceCents / 100.0, 2) : "5,89");
-        box.addView(text("Os dias nesse intervalo passam a usar esse consumo para a gasolina. Antes e depois fica como estava.", 13, MUTED, false));
-        new AlertDialog.Builder(this).setTitle("Corrigir consumo").setView(box).setPositiveButton("Corrigir", (d, w) -> {
+        final EditText weekly = field(box, "Aluguel por semana (R$) — vazio mantém", "");
+        box.addView(text("Os dias nesse intervalo passam a usar esse consumo (e esse aluguel, se informado). Antes e depois fica como estava. Ex.: Mobi de 05/11 a 17/11, 9 km/l, R$ 1.011,60 por semana.", 13, MUTED, false));
+        new AlertDialog.Builder(this).setTitle("Corrigir custos de dias passados").setView(box).setPositiveButton("Corrigir", (d, w) -> {
             try {
                 String a = dayFrom(from.getText().toString()), b = dayFrom(to.getText().toString());
                 double c = km(kml.getText().toString());
                 long p = Math.round(km(price.getText().toString()) * 100);
-                int n = book().recostFuel(a, b, p, c);
-                Toast.makeText(this, "Gasolina refeita de " + shortDay(a) + " a " + shortDay(b) + " com " + num(c, 1) + " km/l" + (n > 0 ? " (" + n + " dia(s) fechados)" : ""), Toast.LENGTH_LONG).show();
+                String wk = weekly.getText().toString().trim();
+                long wc = wk.isEmpty() ? -1 : Math.round(km(wk) * 100);
+                int n = book().recostCar(a, b, wc, p, c);
+                Toast.makeText(this, "Custos refeitos de " + shortDay(a) + " a " + shortDay(b) + ": " + num(c, 1) + " km/l" + (wc >= 0 ? ", aluguel " + money(wc) + "/semana" : "") + (n > 0 ? " (" + n + " dia(s)/período(s) fechados)" : ""), Toast.LENGTH_LONG).show();
                 render();
             } catch (Throwable t) { fail(t); }
         }).setNegativeButton("Cancelar", null).show();
@@ -589,7 +592,7 @@ public final class Painel extends Activity {
         out.addView(divider());
         out.addView(action("Lançar gasto extra", "Multa, lavagem, conserto, caução… em qualquer dia", this::extraCost));
         out.addView(divider());
-        out.addView(action("Corrigir consumo de dias passados", "O carro fez menos km/l do que estava salvo? Refaz a gasolina desses dias", this::recostFuel));
+        out.addView(action("Corrigir custos de dias passados", "Consumo real e aluguel de um carro antigo em dias que já passaram", this::recostFuel));
         content.addView(out);
 
         JSONArray bands = EarningsSummary.timeBands(Rota77App.ledger(this).snapshot(), w[0], w[1]);

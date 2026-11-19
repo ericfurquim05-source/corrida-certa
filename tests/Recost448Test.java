@@ -19,6 +19,13 @@ public class Recost448Test {
         long gas=Rota77Finance.fuel(200,f.entry("2026-11-10").getJSONObject("costs"));
         ok(Math.abs(gas-Math.round(200*589/9.0))<=1,"gasolina do dia 10 refeita: "+gas);
         try{f.recostFuel("2026-11-17","2026-11-05",589,9);ok(false,"datas invertidas");}catch(IllegalArgumentException e){ok(true,"");}
+        // 4.54: aluguel também, e fechamento por período dentro do intervalo
+        f.putPeriod("p1","2026-11-05","2026-11-09",50000,0,0,20000,60000,500,true);
+        f.recostCar("2026-11-05","2026-11-17",101160,589,9.0);
+        ok(f.profile("2026-11-17").getLong("weekly_cents")==101160,"aluguel do Mobi no dia 17");
+        ok(f.profile("2026-11-18").getLong("weekly_cents")==147000,"elétrico a partir do 18 continua");
+        org.json.JSONObject per=f.periods().getJSONObject(0);
+        ok(per.getLong("fuel_cents")==Math.round(500*589/9.0),"gasolina do período refeita: "+per.getLong("fuel_cents"));
         System.out.println(n+" recost checks passed");
     }
 }

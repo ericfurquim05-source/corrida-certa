@@ -17,12 +17,19 @@ public final class Rota77Finance{
   * Troca o custo do combustível por km nos dias de "de" a "até" (perfis e dias já fechados); antes e depois fica como estava.
   * Devolve quantos dias fechados foram corrigidos.
   */
- public synchronized int recostFuel(String from,String to,long priceCents,double kmPerUnit){time(from);time(to);if(from.compareTo(to)>0)throw new IllegalArgumentException("A data inicial vem antes da final");if(priceCents<=0||!Rota77Ledger.validKm(kmPerUnit)||kmPerUnit<=0)throw new IllegalArgumentException("Confere o preço e o consumo");
+ public synchronized int recostFuel(String from,String to,long priceCents,double kmPerUnit){return recostCar(from,to,-1,priceCents,kmPerUnit);}
+ /**
+  * 4.54: corrige os custos do carro de um período passado (ex.: Mobi de 05/11 a 17/11 com aluguel semanal e 9 km/l).
+  * weeklyCents < 0 mantém o aluguel. Muda perfis, dias fechados e a gasolina dos fechamentos por período inteiros
+  * dentro do intervalo; antes e depois fica como estava. Devolve quantos dias/períodos foram corrigidos.
+  */
+ public synchronized int recostCar(String from,String to,long weeklyCents,long priceCents,double kmPerUnit){time(from);time(to);if(from.compareTo(to)>0)throw new IllegalArgumentException("A data inicial vem antes da final");if(priceCents<=0||!Rota77Ledger.validKm(kmPerUnit)||kmPerUnit<=0)throw new IllegalArgumentException("Confere o preço e o consumo");
   String after=next(to);JSONObject keep=profile(after);JSONArray a=data.getJSONArray("profiles");boolean hasAfter=false,hasFrom=false;JSONObject base=profile(from);
-  for(int i=0;i<a.length();i++){JSONObject p=a.getJSONObject(i);String e=p.getString("effective");if(e.equals(after))hasAfter=true;if(e.equals(from))hasFrom=true;if(e.compareTo(from)>=0&&e.compareTo(to)<=0){p.put("tank_cents",priceCents).put("tank_litres",1.0).put("tank_km",kmPerUnit);}}
-  if(!hasFrom){a.put(new JSONObject(base.toString()).put("effective",from).put("tank_cents",priceCents).put("tank_litres",1.0).put("tank_km",kmPerUnit));}
+  for(int i=0;i<a.length();i++){JSONObject p=a.getJSONObject(i);String e=p.getString("effective");if(e.equals(after))hasAfter=true;if(e.equals(from))hasFrom=true;if(e.compareTo(from)>=0&&e.compareTo(to)<=0){p.put("tank_cents",priceCents).put("tank_litres",1.0).put("tank_km",kmPerUnit);if(weeklyCents>=0)p.put("weekly_cents",weeklyCents);}}
+  if(!hasFrom){JSONObject p=new JSONObject(base.toString()).put("effective",from).put("tank_cents",priceCents).put("tank_litres",1.0).put("tank_km",kmPerUnit);if(weeklyCents>=0)p.put("weekly_cents",weeklyCents);a.put(p);}
   if(!hasAfter){a.put(new JSONObject(keep.toString()).put("effective",after));}
-  int n=0;JSONObject days=data.getJSONObject("days");java.util.Iterator<String> it=days.keys();while(it.hasNext()){String d=it.next();if(d.compareTo(from)<0||d.compareTo(to)>0)continue;JSONObject e=days.getJSONObject(d);if(e.has("costs")){e.getJSONObject("costs").put("tank_cents",priceCents).put("tank_litres",1.0).put("tank_km",kmPerUnit);n++;}}
+  int n=0;JSONObject days=data.getJSONObject("days");java.util.Iterator<String> it=days.keys();while(it.hasNext()){String d=it.next();if(d.compareTo(from)<0||d.compareTo(to)>0)continue;JSONObject e=days.getJSONObject(d);if(e.has("costs")){JSONObject c=e.getJSONObject("costs");c.put("tank_cents",priceCents).put("tank_litres",1.0).put("tank_km",kmPerUnit);if(weeklyCents>=0)c.put("weekly_cents",weeklyCents);n++;}}
+  JSONArray ps=data.optJSONArray("periods");if(ps!=null)for(int i=0;i<ps.length();i++){JSONObject q=ps.getJSONObject(i);if(q.optString("start").compareTo(from)<0||q.optString("end").compareTo(to)>0)continue;double km=q.optDouble("km",0);if(km<=0)continue;long fuel=Math.round(km*priceCents/kmPerUnit),old=q.optLong("fuel_cents");long cost=q.optLong("cost_cents")-old+fuel;q.put("fuel_cents",fuel).put("cost_cents",cost).put("after_fuel_cents",q.optLong("income_cents")-fuel).put("balance_cents",q.optLong("income_cents")-cost).put("fuel_note","gasolina refeita com "+kmPerUnit+" km por litro");n++;}
   save();return n;}
  /** 4.52: gastos avulsos de um dia (multa, lavagem, conserto…), somados aos custos daquele dia. */
  public synchronized void addExtra(String day,long cents,String note){time(day);if(cents<=0)throw new IllegalArgumentException("Valor precisa ser maior que zero");JSONObject all=data.optJSONObject("extras");if(all==null){all=new JSONObject();data.put("extras",all);}JSONArray list=all.optJSONArray(day);if(list==null){list=new JSONArray();all.put(day,list);}list.put(new JSONObject().put("cents",cents).put("note",note==null?"":note.trim()).put("at",System.currentTimeMillis()));save();}
