@@ -593,6 +593,11 @@ public final class Painel extends Activity {
     private void settings() {
         header("Ajustes", "Corrida Certa " + Diag.VERSION);
         content.addView(autoCard());
+        section("99");
+        LinearLayout n99 = card();
+        final boolean on99 = Store.prefs(this).getBoolean("on_99", true);
+        n99.addView(action(on99 ? "Leitura da 99: ligada" : "Leitura da 99: desligada", on99 ? "Mostra aceita/analisa/recusa e guarda as corridas feitas. Sem aceite automático. Toque para desligar." : "Toque para ligar o semáforo e o registro das corridas da 99", () -> { Store.prefs(this).edit().putBoolean("on_99", !on99).apply(); render(); }));
+        content.addView(n99);
         section("Meu carro e meta");
         LinearLayout car = card();
         // 4.47: vários carros; o que está "Em uso" manda no semáforo, no aceite, na negociação e no lucro.

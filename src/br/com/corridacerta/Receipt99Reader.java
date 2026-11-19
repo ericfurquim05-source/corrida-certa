@@ -73,9 +73,12 @@ public final class Receipt99Reader {
         }
         // 4.29, pedido do motorista: o app só trabalha no Rota 77. A 99 não é mais lida, fotografada nem tocada.
         try { android.content.SharedPreferences p = Store.prefs(service); if (p.getInt("simplesVersion", 0) < 2) p.edit().putBoolean("on_99", false).putBoolean("on_uber", false).putBoolean("on_indrive", false).putBoolean("autoAccept99", false).putInt("simplesVersion", 2).commit(); } catch (Throwable ignored) { }
+        // 4.49, pedido do motorista: a 99 volta a ser lida só para o semáforo (aceita/analisa/recusa) e para guardar
+        // as corridas feitas. Sem aceite automático na 99. Desliga em Ajustes ("Ler ofertas da 99").
+        try { android.content.SharedPreferences p = Store.prefs(service); if (p.getInt("simplesVersion", 0) < 3) p.edit().putBoolean("on_99", true).putBoolean("autoAccept99", false).putInt("simplesVersion", 3).commit(); } catch (Throwable ignored) { }
         Rota77Ledger.backgroundSave = true;
         try { Watch77.event(service, event); } catch (Throwable ignored) { } // 4.30: total do dia do Rota 77 volta a ser lido
-        if (true) return;
+        try { if (!Store.prefs(service).getBoolean("on_99", true)) return; } catch (Throwable ignored) { return; }
         TagPanel99.elsewhere(service, event.getPackageName());
         if (!is99(event.getPackageName())) return;
         long now = System.currentTimeMillis();
@@ -141,12 +144,18 @@ public final class Receipt99Reader {
     }
 
     static void submit(java.io.File dir, List<String> text, String period, long now) {
-        if (true) { status = Auto99.enabled(CopilotService.instance) ? "99: aceite automático ligado (R$ 2,00/km ou mais)" : "99: aceite automático desligado"; return; } // 4.28: soma de ganhos retirada a pedido
+        // 4.49: guarda as corridas feitas na 99 (sem ler a tela de ganhos; o total do dia continua manual e manda).
         worker.execute(() -> {
             try {
                 Receipt99 book = new Receipt99(dir);
-                book.earningsScreen(text, period, now);
+                java.util.Set<String> before = finished(book.snapshot());
                 book.observe(text, now);
+                org.json.JSONArray all = book.snapshot().optJSONArray("offers");
+                if (all != null) for (int i = 0; i < all.length(); i++) {
+                    org.json.JSONObject o = all.optJSONObject(i);
+                    if (o != null && o.has("finished_at") && !before.contains(o.optString("id")) && o.optLong("paid_cents") > 0 && CopilotService.instance != null)
+                        Confirm99.ask(CopilotService.instance, o.optString("id"), o.optLong("paid_cents"));
+                }
                 String next = book.snapshot().optString("status", "Aguardando conclusão 99");
                 if (!next.equals(status)) Trail.log(dir, "99", next);
                 status = next;
@@ -156,6 +165,13 @@ public final class Receipt99Reader {
                 Trail.log(dir, "99", "falha ao registrar leitura: " + e);
             }
         });
+    }
+
+    private static java.util.Set<String> finished(org.json.JSONObject snap) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        org.json.JSONArray a = snap.optJSONArray("offers");
+        if (a != null) for (int i = 0; i < a.length(); i++) { org.json.JSONObject o = a.optJSONObject(i); if (o != null && o.has("finished_at")) out.add(o.optString("id")); }
+        return out;
     }
 
     static void failure(String value) {

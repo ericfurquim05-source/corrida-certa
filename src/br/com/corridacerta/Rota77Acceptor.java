@@ -116,6 +116,8 @@ public final class Rota77Acceptor implements Runnable {
     }
     public static String currentPlatform(CopilotService service,CharSequence candidate) {
         String platform=Store.platformFor(service,candidate);
+        // 4.49: a 99 é lida só pelo painel próprio (TagPanel99), sem a análise antiga nem negociação/aceite automático.
+        if("99".equals(platform))return null;
         return isForegroundPlatform(service,platform)?platform:null;
     }
     public static boolean rideForeground(CopilotService service) {
