@@ -1068,6 +1068,13 @@
     if-eqz v0, :legacy_ocr_other_platform
     return-void
     :legacy_ocr_other_platform
+    # 4.56: 99 has its own capture (Shot99); the legacy capture here collided with it (error 3).
+    const-string v0, "99"
+    invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    move-result v0
+    if-eqz v0, :legacy_ocr_not99
+    return-void
+    :legacy_ocr_not99
 
     invoke-static {p0, p1}, Lbr/com/corridacerta/Rota77Acceptor;->isForegroundPlatform(Lbr/com/corridacerta/CopilotService;Ljava/lang/String;)Z
     move-result v0

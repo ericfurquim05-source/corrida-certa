@@ -146,7 +146,7 @@ public final class Rota77Acceptor implements Runnable {
             boolean rota="rota77".equals(Store.platformFor(s,root.getPackageName()));
             if(w.getType()!=AccessibilityWindowInfo.TYPE_APPLICATION && !rota && !w.isActive() && !w.isFocused())continue;
             Rect bounds=new Rect();w.getBoundsInScreen(bounds);if(bounds.isEmpty())continue;
-            // 4.55: a bolinha flutuante do Rota 77 (janela pequena por cima de outro app, ex.: a 99) não é a tela do Rota.
+            // 4.56: a bolinha flutuante do Rota 77 (janela pequena por cima de outro app, ex.: a 99) não é a tela do Rota.
             // Antes ela virava a "tela do Rota" e o app tirava foto da 99, lia oferta da 99 como se fosse do Rota
             // e gastava as fotos que a leitura da 99 precisava. Oferta flutuante do Rota (janela grande) continua valendo.
             if(rota && w.getType()!=AccessibilityWindowInfo.TYPE_APPLICATION && smallWindow(s,bounds))continue;
@@ -422,6 +422,7 @@ public final class Rota77Acceptor implements Runnable {
     private boolean reserveCapture(long now,boolean urgent){
         long gap=urgent?URGENT_CAPTURE_MS:IDLE_CAPTURE_MS;
         if(now<nextCapture || now-lastCaptureStart<gap)return false;
+        if(!ShotGate.take(now)){nextCapture=now+ShotGate.waitMs(now)+5;return false;}
         lastCaptureStart=now;return true;
     }
     private void captureFailed(int code,long now){
