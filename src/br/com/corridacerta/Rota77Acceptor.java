@@ -128,6 +128,12 @@ public final class Rota77Acceptor implements Runnable {
     public static boolean ocrAllowed(CopilotService service,String platform) {
         return isForegroundPlatform(service,platform) && SystemClock.uptimeMillis()-service.rotaLastOcrAt()<1800;
     }
+    /** Janela com menos de 12% da tela (bolinha/ícone flutuante). */
+    static boolean smallWindow(CopilotService s,Rect r){
+        android.util.DisplayMetrics m=s.getResources().getDisplayMetrics();
+        double screen=(double)m.widthPixels*m.heightPixels;
+        return screen>0 && (double)r.width()*r.height()<screen*0.12;
+    }
     private static AccessibilityNodeInfo visibleRoot(CopilotService s){
         AccessibilityNodeInfo active=s.getRootInActiveWindow();
         List<AccessibilityWindowInfo> windows=s.getWindows();
@@ -140,6 +146,10 @@ public final class Rota77Acceptor implements Runnable {
             boolean rota="rota77".equals(Store.platformFor(s,root.getPackageName()));
             if(w.getType()!=AccessibilityWindowInfo.TYPE_APPLICATION && !rota && !w.isActive() && !w.isFocused())continue;
             Rect bounds=new Rect();w.getBoundsInScreen(bounds);if(bounds.isEmpty())continue;
+            // 4.55: a bolinha flutuante do Rota 77 (janela pequena por cima de outro app, ex.: a 99) não é a tela do Rota.
+            // Antes ela virava a "tela do Rota" e o app tirava foto da 99, lia oferta da 99 como se fosse do Rota
+            // e gastava as fotos que a leitura da 99 precisava. Oferta flutuante do Rota (janela grande) continua valendo.
+            if(rota && w.getType()!=AccessibilityWindowInfo.TYPE_APPLICATION && smallWindow(s,bounds))continue;
             if(top==null || w.getLayer()>top.getLayer())top=w;
         }
         return top==null?active:top.getRoot();
