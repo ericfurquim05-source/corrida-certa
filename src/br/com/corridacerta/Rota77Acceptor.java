@@ -73,7 +73,7 @@ public final class Rota77Acceptor implements Runnable {
     public static String status(){return instance==null?"Serviço não conectado":RotaNegociator.blocksAcceptance()?RotaNegociator.status():instance.lastMessage;}
     public static void start(CopilotService s) {
         SharedPreferences p = Store.prefs(s);
-        try { FareColors.load(s); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(s); RotaNegociaPolicy.load(s); } catch (Throwable ignored) { }
+        try { FareColors.load(s); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(s); RotaNegociaPolicy.load(s); Alertas.defaults(s); } catch (Throwable ignored) { }
         if (p.getInt("rota77AllVersion", 0) < 24) {
             p.edit().putInt("rota77AllVersion", 24).putBoolean("autoAcceptRota77", true)
                 .putBoolean("on_rota77", true).remove("rota77GreenOnly").apply();
@@ -239,6 +239,8 @@ public final class Rota77Acceptor implements Runnable {
         if(areaGuard(raw))return;
         // Financial flags remain in the normal offer renderer and history.
         if (!enabled()) {ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
+        String alert=Alertas.blockReason(raw);
+        if(alert!=null){ledger.manual(offerId,"alerta ("+alert+"): aceite manual");lastMessage="Manual • "+alert;return;}
         if(!ledger.canAttempt(offerId) || !gate.allows(offerId,SystemClock.uptimeMillis()))return;
         double screenRate=Rota77Policy.hasRate(texts)?Rota77Policy.uniqueRate(texts):Double.NaN;
         boolean missingFare=false,eligibleSeen=false,clickSent=false;
@@ -544,6 +546,8 @@ public final class Rota77Acceptor implements Runnable {
     }
     private void decideImage(String key,List<String> texts,String imageRaw,String currentRaw,long fare,Rect button,List<Text.Line> imageLines,float sx,float sy,AccessibilityNodeInfo active,boolean windowChanged,int windowId){
         if(areaGuard(imageRaw) || areaGuard(currentRaw))return;
+        String alert=Alertas.blockReason(imageRaw+"\n"+currentRaw);
+        if(alert!=null){ledger.manual(offerId,"alerta ("+alert+"): aceite manual");lastMessage="Manual • "+alert;return;}
         if(!enabled()){ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
         if(!ledger.canAttempt(offerId))return;
         Rect rateScreen=new Rect();active.getBoundsInScreen(rateScreen);

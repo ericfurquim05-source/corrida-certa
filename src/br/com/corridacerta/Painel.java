@@ -202,7 +202,7 @@ public final class Painel extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putInt("tab", tab); out.putString("mode", mode); }
 
-    @Override protected void onResume() { super.onResume(); try { FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
+    @Override protected void onResume() { super.onResume(); try { FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); Alertas.defaults(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
 
     private void render() {
         content.removeAllViews();
@@ -622,12 +622,15 @@ public final class Painel extends Activity {
             car.addView(action("+ Adicionar outro carro", "Ex.: o carro de hoje e o elétrico que você pega depois", () -> openCar(-1)));
         }
         content.addView(car);
-        section("Alertas na oferta do Rota 77");
+        section("Alertas na oferta (Rota 77 e 99)");
         LinearLayout al = card();
         al.addView(action("Mercados", count(Alertas.MERCADOS), () -> names(Alertas.MERCADOS, "Mercados", "Um nome por linha. Ex.: Imec, STR, Desco")));
         al.addView(divider());
         al.addView(action("Bairros", count(Alertas.BAIRROS), () -> names(Alertas.BAIRROS, "Bairros", "Um nome por linha. Ex.: Conservas, Jardim do Cedro")));
-        al.addView(text("Quando um desses nomes aparece na oferta, o app avisa por voz e na tela. Só avisa: não muda o aceite automático.", 13, MUTED, false));
+        al.addView(divider());
+        final boolean block = Store.prefs(this).getBoolean("alertaBloqueia", true);
+        al.addView(action(block ? "Não aceitar sozinho com alerta: ligado" : "Não aceitar sozinho com alerta: desligado", block ? "Oferta com bairro ou mercado da lista fica para você decidir (sem aceite nem negociação automática). Toque para desligar." : "Toque para o app não aceitar nem negociar sozinho essas ofertas", () -> { Store.prefs(this).edit().putBoolean("alertaBloqueia", !block).apply(); render(); }));
+        al.addView(text("Quando um desses nomes aparece na oferta, o app avisa por voz e na tela, no Rota 77 e na 99.", 13, MUTED, false));
         content.addView(al);
         section("Ferramentas");
         LinearLayout c = card();

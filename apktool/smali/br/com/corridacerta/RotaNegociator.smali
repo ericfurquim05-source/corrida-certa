@@ -1356,6 +1356,16 @@
 
     .line 46
     :cond_2c
+    # 4.51: oferta com bairro ou mercado da lista de alertas não é negociada sozinha
+    invoke-static {v12}, Lbr/com/corridacerta/Alertas;->blocksAuto(Ljava/lang/String;)Z
+
+    move-result v5
+
+    if-eqz v5, :alert_ok_451
+
+    return-void
+
+    :alert_ok_451
     invoke-static {v12}, Lbr/com/corridacerta/Rota77Policy;->manualArea(Ljava/lang/CharSequence;)Z
 
     move-result v3

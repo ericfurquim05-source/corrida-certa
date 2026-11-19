@@ -41,6 +41,11 @@ public class Fix437Test {
         // 4.46: número curto (#0495) na tela de viagem não é OS e não quebra o vínculo da corrida negociada
         ok(Rota77App.order("Embarque #0495\nRua A").isEmpty(), "#0495 não é OS");
         ok(Rota77App.order("OS 792508944\nCódigo #0495").equals("792508944"), "OS real continua lida");
+        // 4.51: listas iniciais de alertas
+        ok(Alertas.message(Arrays.asList("Embarque: Via Atacadista - Rua Bento Gonçalves"), Alertas.DEFAULT_BAIRROS, Alertas.DEFAULT_MERCADOS) != null, "Via Atacadista");
+        ok(Alertas.message(Arrays.asList("Destino: Rua Pinheiro, Bairro das Nações"), Alertas.DEFAULT_BAIRROS, Alertas.DEFAULT_MERCADOS).contains("Nações"), "Nações sem acento na tela também");
+        ok(Alertas.message(Arrays.asList("Rua Júlio de Castilhos, 120 - Centro"), Alertas.DEFAULT_BAIRROS, Alertas.DEFAULT_MERCADOS) == null, "endereço comum sem alerta");
+        ok(Alertas.message(Arrays.asList("SUPERMERCADO DESCO"), Alertas.DEFAULT_BAIRROS, Alertas.DEFAULT_MERCADOS) != null, "qualquer supermercado");
         System.out.println(n + " 4.37 total checks passed");
     }
 }
