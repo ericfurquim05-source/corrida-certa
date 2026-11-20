@@ -222,7 +222,7 @@ public final class Painel extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putInt("tab", tab); out.putString("mode", mode); }
 
-    @Override protected void onResume() { super.onResume(); try { FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); Alertas.defaults(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
+    @Override protected void onResume() { super.onResume(); try { RotaNegociaPolicy.floor(this); FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); Alertas.defaults(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
 
     private void render() {
         content.removeAllViews();

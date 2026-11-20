@@ -153,8 +153,8 @@ public final class CarPlan {
         int active = activeIndex(c); l.remove(index);
         if (l.isEmpty()) {
             saveAll(c, l, 0);
-            Store.prefs(c).edit().remove("fareGreenCents").remove("fareYellowCents").remove("rota77NegociaMinCents").putLong("rota77RateMinCents", 180).apply();
-            FareColors.set(181, 151); RotaNegociaPolicy.acceptRateCents = 180; RotaNegociaPolicy.negotiateMinCents = 0;
+            Store.prefs(c).edit().remove("fareGreenCents").remove("fareYellowCents").remove("rota77NegociaMinCents").putLong("rota77RateMinCents", RotaNegociaPolicy.ROTA_FLOOR_CENTS).apply();
+            FareColors.set(181, 151); RotaNegociaPolicy.acceptRateCents = RotaNegociaPolicy.ROTA_FLOOR_CENTS; RotaNegociaPolicy.negotiateMinCents = 0;
             return;
         }
         int next = index == active ? 0 : active > index ? active - 1 : active;
@@ -175,10 +175,10 @@ public final class CarPlan {
      */
     public void apply(Context c) {
         long green = greenCents(), yellow = yellowCents();
-        Store.prefs(c).edit().putLong("fareGreenCents", green).putLong("fareYellowCents", yellow).putLong("rota77RateMinCents", green).putLong("rota77NegociaMinCents", negotiateMinCents)
+        Store.prefs(c).edit().putLong("fareGreenCents", green).putLong("fareYellowCents", yellow).putLong("rota77RateMinCents", Math.max(green, RotaNegociaPolicy.ROTA_FLOOR_CENTS)).putLong("rota77NegociaMinCents", negotiateMinCents)
             .putInt("rota77WorkDays", (int) Math.round(daysPerMonth())).apply();
         FareColors.set(green, yellow);
-        RotaNegociaPolicy.acceptRateCents = green;
+        RotaNegociaPolicy.acceptRateCents = Math.max(green, RotaNegociaPolicy.ROTA_FLOOR_CENTS);
         RotaNegociaPolicy.negotiateMinCents = negotiateMinCents;
         try {
             long now = System.currentTimeMillis();

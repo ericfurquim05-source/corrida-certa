@@ -5,6 +5,9 @@ public final class RotaNegociaPolicy {
  public static BigDecimal distance(String raw){Matcher m=LEG.matcher(raw);BigDecimal sum=BigDecimal.ZERO;int n=0;while(m.find()){BigDecimal v=new BigDecimal(m.group(1).replace(',','.'));if(m.group(2).equalsIgnoreCase("m"))v=v.movePointLeft(3);sum=sum.add(v);n++;}return n==2 && sum.signum()>0?sum:null;}
  /** 4.40: R$/km do aceite automático (centavos). Abaixo dele o app negocia pedindo 10 centavos a mais. Padrão 1,80. */
  public static volatile long acceptRateCents=180;
+ /** 4.69: o motorista só quer aceite automático no Rota 77 a partir de R$2,00/km (no Rota o passageiro não paga taxa). */
+ public static final long ROTA_FLOOR_CENTS=200;
+ public static void floor(android.content.Context c){try{android.content.SharedPreferences p=Store.prefs(c);if(p.getInt("rotaFloorVersion",0)<1||p.getLong("rota77RateMinCents",0)<ROTA_FLOOR_CENTS)p.edit().putInt("rotaFloorVersion",1).putLong("rota77RateMinCents",Math.max(ROTA_FLOOR_CENTS,p.getLong("rota77RateMinCents",0))).apply();if(acceptRateCents<ROTA_FLOOR_CENTS)acceptRateCents=ROTA_FLOOR_CENTS;}catch(Throwable ignored){}}
  /** 4.45: menor R$/km que a negociação pede (Meu carro e meta; padrão R$1,70 quando o carro foi cadastrado). */
  public static volatile long negotiateMinCents=0;
  public static long askRate(boolean special,long configuredRate){return Math.max(Math.max(special?221:acceptRateCents+10,negotiateMinCents),configuredRate);}

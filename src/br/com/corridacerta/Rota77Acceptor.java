@@ -73,7 +73,7 @@ public final class Rota77Acceptor implements Runnable {
     public static String status(){return instance==null?"Serviço não conectado":RotaNegociator.blocksAcceptance()?RotaNegociator.status():instance.lastMessage;}
     public static void start(CopilotService s) {
         SharedPreferences p = Store.prefs(s);
-        try { FareColors.load(s); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(s); RotaNegociaPolicy.load(s); Alertas.defaults(s); } catch (Throwable ignored) { }
+        try { RotaNegociaPolicy.floor(s); FareColors.load(s); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(s); RotaNegociaPolicy.load(s); Alertas.defaults(s); } catch (Throwable ignored) { }
         if (p.getInt("rota77AllVersion", 0) < 24) {
             p.edit().putInt("rota77AllVersion", 24).putBoolean("autoAcceptRota77", true)
                 .putBoolean("on_rota77", true).remove("rota77GreenOnly").apply();
