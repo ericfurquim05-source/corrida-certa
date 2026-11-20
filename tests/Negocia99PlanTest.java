@@ -29,6 +29,14 @@ public class Negocia99PlanTest {
         // R$7,90 a R$3/km: abaixo de R$9 -> pede R$9
         List<String> l8=new ArrayList<>(l);l8.set(1,"R$7,90");l8.set(8,"Aceitar por R$7,90");l8.set(4,"4 min (1,5 km)");l8.set(6,"3 min (1,1 km)");
         p=Negocia99.planBoxes(l8,b);if(p.kind!=2||p.cents!=900)throw new AssertionError("min9 "+p.kind+" "+p.cents+" "+p.why);
+        // Solicitações com dois cartões: o de cima já paga (aceita), o de baixo é Negocia barato (lápis)
+        List<String> m=Arrays.asList("Escolha uma","Negocia","R$12,00","(3 min 1,5 km) Rua A","(5 min 4,5 km) Rua B","Aceitar por R$12,00","R$12,60","R$12,96","R$13,20",
+                                     "Negocia","R$6,68","(9 min 3 km) Rua C","(5 min 2,6 km) Rua D","Aceitar por R$6,68","R$7,01","R$7,21","R$7,35");
+        List<int[]> mb=new ArrayList<>();int[] ys={100,200,300,380,460,560,680,680,680,900,1000,1100,1180,1280,1400,1400,1400};int[] xs={0,0,0,0,0,0,0,260,520,0,0,0,0,0,0,260,520};
+        for(int i=0;i<m.size();i++){boolean wide=m.get(i).startsWith("Aceitar")||m.get(i).startsWith("(")||m.get(i).startsWith("Esc");mb.add(new int[]{xs[i]+60,ys[i],wide?860:xs[i]+260,ys[i]+80});}
+        List<Negocia99.Plan> ps=Negocia99.planAll(m,mb);
+        if(ps.size()!=2||ps.get(0).kind!=3||ps.get(1).kind!=2)throw new AssertionError("multi "+ps.size()+" "+(ps.size()>0?ps.get(0).kind+" "+ps.get(0).why:"")+" / "+(ps.size()>1?ps.get(1).kind+" "+ps.get(1).why:""));
+        if(ps.get(1).cents!=1232)throw new AssertionError("multi cents "+ps.get(1).cents);
         System.out.println("ok");
     }
 }

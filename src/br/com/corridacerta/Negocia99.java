@@ -28,6 +28,14 @@ public final class Negocia99 {
      */
     public static long rateCents = 185, smallRateCents = 220, nearRateCents = 250, smallBelowCents = 1000, minCents = 900;
     public static double nearKm = 1.2;
+    /** 4.67: regras ajustáveis em Ajustes → Regras da 99. */
+    public static void load(android.content.Context c) {
+        try {
+            android.content.SharedPreferences p = Store.prefs(c);
+            rateCents = p.getInt("n99_rate_big", 185); smallRateCents = p.getInt("n99_rate_small", 220); nearRateCents = p.getInt("n99_rate_near", 250);
+            minCents = p.getInt("n99_min", 900); smallBelowCents = p.getInt("n99_small_below", 1000); nearKm = p.getFloat("n99_near_km", 1.2f);
+        } catch (Throwable ignored) { }
+    }
     public static long rateFor(double pickupKm) { return rateFor(pickupKm, Long.MAX_VALUE); }
     public static long rateFor(double pickupKm, long offerCents) {
         long r = rateCents;
@@ -42,8 +50,7 @@ public final class Negocia99 {
     private static final Pattern CHIP = Pattern.compile("^r[$s]\\s?([0-9]{1,4},[0-9]{2})$");
     private static final Pattern VALUE = Pattern.compile("^r[$s]\\s?([0-9]{1,4}(?:,[0-9]{1,2})?)$");
 
-    private static String doneKey = "", whyKey = "";
-    private static long doneAt;
+    private static final java.util.HashMap<String, Long> done = new java.util.HashMap<>(), why = new java.util.HashMap<>();
     /** Diálogo do lápis aberto por nós: valor alvo e até quando vale. */
     private static long dialogTarget = -1, dialogUntil;
     private static int plusTaps;
@@ -62,7 +69,7 @@ public final class Negocia99 {
     /** Plano para a tela da oferta. Função pura (testada). */
     public static final class Plan {
         public final int kind; // 0 nada, 1 tocar botão de valor, 2 tocar lápis, 3 aceitar
-        public final int line; public final long cents; public final int[] box; public final String why;
+        public final int line; public final long cents; public final int[] box; public final String why; public String key = "", text = "";
         Plan(int kind, int line, long cents, int[] box, String why) { this.kind = kind; this.line = line; this.cents = cents; this.box = box; this.why = why; }
     }
 
@@ -70,6 +77,29 @@ public final class Negocia99 {
         List<int[]> boxes = new ArrayList<>();
         for (Rect r : rects) boxes.add(r == null ? null : new int[]{r.left, r.top, r.right, r.bottom});
         return planBoxes(lines, boxes);
+    }
+    /** 4.67: tela "Solicitações" com várias ofertas: separa cada cartão pelo seu "Aceitar por" e planeja um por um. */
+    public static List<Plan> planAll(List<String> lines, List<int[]> boxes) {
+        List<Integer> accepts = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) if (ACCEPT.matcher(Receipt99.normalized(lines.get(i))).find()) accepts.add(i);
+        List<Plan> out = new ArrayList<>();
+        if (accepts.size() <= 1) { Plan p = planBoxes(lines, boxes); p.key = cardKey(lines); p.text = String.join(" ", lines); out.add(p); return out; }
+        for (int i : accepts) if (i >= boxes.size() || boxes.get(i) == null) { out.add(new Plan(0, -1, -1, null, "cartões sem posição")); return out; }
+        accepts.sort((x, y) -> Integer.compare(cy(boxes.get(x)), cy(boxes.get(y))));
+        for (int k = 0; k < accepts.size(); k++) {
+            int[] ab = boxes.get(accepts.get(k)); int ah = Math.max(ab[3] - ab[1], 20);
+            int top = k == 0 ? Integer.MIN_VALUE : cy(boxes.get(accepts.get(k - 1))) + ah * 2;
+            int bottom = cy(ab) + ah * 2;
+            List<String> cl = new ArrayList<>(); List<int[]> cb = new ArrayList<>();
+            for (int i = 0; i < lines.size() && i < boxes.size(); i++) { int[] b = boxes.get(i); if (b == null) continue; int y = cy(b); if (y > top && y <= bottom) { cl.add(lines.get(i)); cb.add(b); } }
+            Plan p = planBoxes(cl, cb); p.key = cardKey(cl); p.text = String.join(" ", cl); out.add(p);
+        }
+        return out;
+    }
+    static String cardKey(List<String> lines) {
+        StringBuilder b = new StringBuilder();
+        for (String l : lines) { String t = Receipt99.normalized(l); if (t.contains("aceitar por") || t.contains("km)") || t.contains("m)")) b.append(t).append('|'); }
+        return b.toString();
     }
     static int cx(int[] b) { return (b[0] + b[2]) / 2; }
     static int cy(int[] b) { return (b[1] + b[3]) / 2; }
@@ -82,12 +112,18 @@ public final class Negocia99 {
             if (m.find()) { if (accept >= 0) return new Plan(0, -1, -1, null, "dois botões de aceitar"); accept = i; acceptCents = cents(m.group(1)); }
         }
         if (accept < 0) return new Plan(0, -1, -1, null, "sem botão de aceitar");
-        Offer match = null;
-        for (Offer o : TagOffer99.parseAll(lines.subList(0, accept))) if (Math.round(o.price * 100) == acceptCents) match = o;
-        if (match == null || match.partial) return new Plan(0, -1, -1, null, "oferta não lida inteira");
-        double km = match.totalKm();
+        // 4.67: busca e viagem pelos dois "(x min y km)" da oferta; o leitor antigo fica de reserva.
+        double pickupKm = -1, km = -1;
+        double[] legs = Receipt99.distances(all);
+        if (legs != null) { pickupKm = legs[0]; km = legs[0] + legs[1]; }
+        else {
+            Offer match = null;
+            for (Offer o : TagOffer99.parseAll(lines.subList(0, accept))) if (Math.round(o.price * 100) == acceptCents) match = o;
+            if (match == null || match.partial) return new Plan(0, -1, -1, null, "oferta não lida inteira");
+            pickupKm = match.pickupKm; km = match.totalKm();
+        }
         if (!(km > 0) || km > 200) return new Plan(0, -1, -1, null, "km não lido");
-        long rate = rateFor(match.pickupKm, acceptCents);
+        long rate = rateFor(pickupKm, acceptCents);
         long want = Math.max(minCents, target(km, rate));
         int[] acc = accept < boxes.size() ? boxes.get(accept) : null;
         if (acceptCents >= want) return acc == null ? new Plan(0, -1, -1, null, "botão de aceitar sem posição") : new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " (paga " + money(rate) + "/km e R$9 ou mais)");
@@ -135,16 +171,22 @@ public final class Negocia99 {
             String all = Receipt99.normalized(String.join(" ", lines));
             if (dialogTarget > 0 && now < dialogUntil && (all.contains("sua oferta") || all.contains("confirmar oferta") || !all.contains("aceitar por"))) { dialog(s, lines, boxes, shotAt); return; }
             if (dialogTarget > 0 && now >= dialogUntil && !confirmed) { log(s, "a tela Sua oferta não foi reconhecida a tempo; deixou para você"); dialogTarget = -1; }
-            Plan p = plan(lines, boxes);
-            if (p.kind == 0) {
-                // 4.61: oferta Negocia que o app decidiu não negociar: registra o motivo uma vez por oferta.
-                if (all.contains("negocia") && all.contains("aceitar por")) { String k = keyOf(lines); if (!k.equals(whyKey)) { whyKey = k; log(s, "não negociou: " + p.why); } }
-                return;
-            }
-            if (Alertas.blocksAuto(String.join(" ", lines))) { log(s, "não negociou: local na lista de alertas"); doneKey = keyOf(lines); doneAt = now; return; }
-            String key = keyOf(lines);
-            if (key.equals(doneKey) && now - doneAt < 60000) return;
-            doneKey = key; doneAt = now;
+            load(s);
+            List<int[]> bx = new ArrayList<>();
+            for (Rect r : boxes) bx.add(r == null ? null : new int[]{r.left, r.top, r.right, r.bottom});
+            List<Plan> plans = planAll(lines, bx);
+            done.values().removeIf(t -> now - t > 120000); why.values().removeIf(t -> now - t > 120000);
+            Plan p = null;
+            for (int pass = 0; pass < 2 && p == null; pass++)
+                for (Plan c : plans) {
+                    if (c.kind == 0 || done.containsKey(c.key)) continue;
+                    if ((pass == 0) != (c.kind == 3)) continue; // primeiro aceita o que já paga, depois negocia os outros
+                    if (Alertas.blocksAuto(c.text)) { done.put(c.key, now); log(s, "não negociou: local na lista de alertas"); continue; }
+                    p = c; break;
+                }
+            for (Plan c : plans) if (c.kind == 0 && !why.containsKey(c.key) && all.contains("aceitar por")) { why.put(c.key, now); log(s, "não negociou: " + c.why); }
+            if (p == null) return;
+            done.put(p.key, now);
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); return; }
             if (p.kind == 3) { log(s, "aceitou sozinho: " + p.why); return; }
