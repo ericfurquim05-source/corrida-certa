@@ -250,15 +250,17 @@ public final class Rota77Acceptor implements Runnable {
         // Financial flags remain in the normal offer renderer and history.
         if (!enabled()) {ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
         String alert=Alertas.blockReason(raw);
-        if(alert!=null){ledger.manual(offerId,"alerta ("+alert+"): aceite manual");lastMessage="Manual • "+alert;return;}
+        final double marketFloor=alert!=null&&Alertas.marketOnly(raw)?Alertas.marketRateCents()/100.0:0;
+        if(alert!=null&&marketFloor==0){ledger.manual(offerId,"alerta ("+alert+"): aceite manual");lastMessage="Manual • "+alert;return;}
         if(!ledger.canAttempt(offerId) || !gate.allows(offerId,SystemClock.uptimeMillis()))return;
         double screenRate=Rota77Policy.hasRate(texts)?Rota77Policy.uniqueRate(texts):Double.NaN;
         boolean missingFare=false,eligibleSeen=false,clickSent=false;
         for (AccessibilityNodeInfo button : buttons) {
             long fare=readOfferCents(button);
             double rate=Double.isNaN(screenRate)?readOfferRate(button):screenRate;
-            if(!eligible(fare,rate)) {
+            if(!eligible(fare,rate) || (marketFloor>0 && !(rate>=marketFloor-1e-9))) {
                 missingFare |= fare<0 || Double.isNaN(rate);
+                if(marketFloor>0 && eligible(fare,rate)){ledger.manual(offerId,"mercado: só a partir de R$"+String.format(java.util.Locale.ROOT,"%.2f",marketFloor).replace('.',',')+"/km");lastMessage="Manual • mercado abaixo de R$"+String.format(java.util.Locale.ROOT,"%.2f",marketFloor).replace('.',',')+"/km";continue;}
                 ledger.manual(offerId,manualReason(fare,rate));
                 lastMessage="Manual • "+manualReason(fare,rate);
                 continue;
@@ -558,7 +560,8 @@ public final class Rota77Acceptor implements Runnable {
     private void decideImage(String key,List<String> texts,String imageRaw,String currentRaw,long fare,Rect button,List<Text.Line> imageLines,float sx,float sy,AccessibilityNodeInfo active,boolean windowChanged,int windowId){
         if(areaGuard(imageRaw) || areaGuard(currentRaw))return;
         String alert=Alertas.blockReason(imageRaw+"\n"+currentRaw);
-        if(alert!=null){ledger.manual(offerId,"alerta ("+alert+"): aceite manual");lastMessage="Manual • "+alert;return;}
+        final double marketFloor=alert!=null&&Alertas.marketOnly(imageRaw+"\n"+currentRaw)?Alertas.marketRateCents()/100.0:0;
+        if(alert!=null&&marketFloor==0){ledger.manual(offerId,"alerta ("+alert+"): aceite manual");lastMessage="Manual • "+alert;return;}
         if(!enabled()){ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
         if(!ledger.canAttempt(offerId))return;
         Rect rateScreen=new Rect();active.getBoundsInScreen(rateScreen);
@@ -573,6 +576,7 @@ public final class Rota77Acceptor implements Runnable {
             lastMessage="Manual • "+manualReason(fare,rate);
             return;
         }
+        if(marketFloor>0 && !(rate>=marketFloor-1e-9)){ledger.manual(offerId,"mercado: só a partir de R$"+String.format(java.util.Locale.ROOT,"%.2f",marketFloor).replace('.',',')+"/km");lastMessage="Manual • mercado abaixo do mínimo";return;}
         if(windowChanged){lastMessage="Oferta lida; atualizando imagem antes do aceite";pendingUrgent=true;return;}
         if(gate.allows(offerId,SystemClock.uptimeMillis())) {
             ledger.attempt(offerId,System.currentTimeMillis(),fare,rate,"image");gate.attempted(SystemClock.uptimeMillis());

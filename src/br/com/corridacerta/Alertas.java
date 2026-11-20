@@ -20,6 +20,9 @@ public final class Alertas {
  /** 4.51: oferta com bairro ou mercado da lista não é aceita nem negociada sozinha (Ajustes > Alertas). Devolve o motivo ou null. */
  public static String blockReason(String raw){try{Context c=CopilotService.instance;if(c==null||raw==null)return null;android.content.SharedPreferences p=Store.prefs(c);if(!p.getBoolean("alertaBloqueia",true))return null;return message(Collections.singletonList(raw),p.getString(BAIRROS,""),p.getString(MERCADOS,""));}catch(Throwable t){return null;}}
  public static boolean blocksAuto(String raw){return blockReason(raw)!=null;}
+ /** 4.71: oferta para mercado (sem bairro da lista) pode ser aceita/negociada, mas só a partir deste R$/km (centavos). */
+ public static long marketRateCents(){try{Context c=CopilotService.instance;return c==null?270:Store.prefs(c).getLong("alertaMercadoRate",270);}catch(Throwable t){return 270;}}
+ public static boolean marketOnly(String raw){try{Context c=CopilotService.instance;if(c==null||raw==null)return false;android.content.SharedPreferences p=Store.prefs(c);if(!p.getBoolean("alertaBloqueia",true))return false;java.util.List<String> one=Collections.singletonList(raw);String j=String.join(" \n ",one);return match(j,names(p.getString(MERCADOS,"")))!=null&&match(j,names(p.getString(BAIRROS,"")))==null;}catch(Throwable t){return false;}}
  static void check(Offer offer,List<String> texts){try{final Context c=CopilotService.instance;if(c==null||offer==null)return;android.content.SharedPreferences p=Store.prefs(c);String mercados=p.getString(MERCADOS,""),bairros=p.getString(BAIRROS,"");if(mercados.isEmpty()&&bairros.isEmpty())return;
    final String msg=message(texts,bairros,mercados);if(msg==null)return;if(msg.startsWith("Mercado"))offer.marketPickup=true;
    String key=msg+"|"+Math.round(offer.price*100);long now=System.currentTimeMillis();synchronized(Alertas.class){if(key.equals(lastKey)&&now-lastAt<60000)return;lastKey=key;lastAt=now;}

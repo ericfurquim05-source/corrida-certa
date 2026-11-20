@@ -50,6 +50,11 @@ public class Negocia99PlanTest {
         List<int[]> rb=new ArrayList<>();int[] ry={200,300,380,460,560,680,680,680,1100,1180};int[] rx={0,0,0,0,0,0,260,520,0,0};
         for(int i=0;i<r.size();i++){boolean wide=r.get(i).startsWith("Aceitar")||r.get(i).startsWith("(");rb.add(new int[]{rx[i]+60,ry[i],wide?860:rx[i]+260,ry[i]+80});}
         p=Negocia99.planBoxes(r,rb);if(p.kind!=2||p.cents!=1425)throw new AssertionError("near legs "+p.kind+" "+p.cents+" "+p.why);
+        // mercado: refaz a conta a R$2,70/km
+        Negocia99.Plan mk=Negocia99.planBoxes(l,b).replan(270);
+        if(mk.kind!=2||mk.cents!=1620)throw new AssertionError("market "+mk.kind+" "+mk.cents+" "+mk.why);
+        Negocia99.Plan mk2=Negocia99.planBoxes(l4,b).replan(270);
+        if(mk2.kind!=2||mk2.cents!=1620)throw new AssertionError("market accept->negotiate "+mk2.kind+" "+mk2.cents);
         System.out.println("ok");
     }
 }
