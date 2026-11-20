@@ -108,6 +108,8 @@ public final class Receipt99Reader {
         return null;
     }
 
+    /** 4.63: leitura extra pedida pela negociação enquanto a tela "Sua oferta" está aberta. */
+    static void poke(CopilotService service) { try { read(service, System.currentTimeMillis(), false); } catch (Throwable ignored) { } }
     private static boolean read(CopilotService service, long now, boolean poll) {
         last = now;
         AccessibilityNodeInfo root = null;

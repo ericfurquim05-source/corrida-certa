@@ -35,7 +35,8 @@ public final class Negocia99 {
     /** Diálogo do lápis aberto por nós: valor alvo e até quando vale. */
     private static long dialogTarget = -1, dialogUntil;
     private static int plusTaps;
-    private static boolean confirmed;
+    private static boolean confirmed, dialogLogged, fieldLogged;
+    static synchronized boolean dialogActive() { return dialogTarget > 0 && System.currentTimeMillis() < dialogUntil && !confirmed; }
 
     public static boolean enabled(android.content.Context c) {
         try { return Store.prefs(c).getBoolean(PREF, false); } catch (Throwable t) { return false; }
@@ -115,7 +116,8 @@ public final class Negocia99 {
             long now = System.currentTimeMillis();
             if (now - shotAt > 4000) return;
             String all = Receipt99.normalized(String.join(" ", lines));
-            if (dialogTarget > 0 && now < dialogUntil && !all.contains("aceitar por")) { dialog(s, lines, boxes, now); return; }
+            if (dialogTarget > 0 && now < dialogUntil && (all.contains("sua oferta") || all.contains("confirmar oferta") || !all.contains("aceitar por"))) { dialog(s, lines, boxes, now); return; }
+            if (dialogTarget > 0 && now >= dialogUntil && !confirmed) { log(s, "a tela Sua oferta não foi reconhecida a tempo; deixou para você"); dialogTarget = -1; }
             Plan p = plan(lines, boxes);
             if (p.kind == 0) {
                 // 4.61: oferta Negocia que o app decidiu não negociar: registra o motivo uma vez por oferta.
@@ -128,9 +130,12 @@ public final class Negocia99 {
             doneKey = key; doneAt = now;
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents) + " (" + money(rateCents) + "/km)"); return; }
-            dialogTarget = p.cents; dialogUntil = now + 12000; plusTaps = 0; confirmed = false;
+            dialogTarget = p.cents; dialogUntil = now + 15000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false;
             log(s, "tocou no lápis para pedir " + money(p.cents));
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 700);
+            main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 1600);
+            // Leituras extras da tela enquanto o diálogo está aberto (a 99 quase não avisa mudanças).
+            for (int k = 1; k <= 18; k++) main().postDelayed(() -> { if (dialogActive()) Receipt99Reader.poke(s); }, 800L * k);
         } catch (Throwable t) { log(s, "erro: " + t); }
     }
 
@@ -140,10 +145,10 @@ public final class Negocia99 {
         AccessibilityNodeInfo root = s.getRootInActiveWindow();
         if (root == null || !Receipt99Reader.is99(root.getPackageName())) return;
         AccessibilityNodeInfo field = find(root, true, null);
-        if (field == null) return;
+        if (field == null) { if (!fieldLogged) { fieldLogged = true; log(s, "tela Sua oferta sem campo acessível; usando o +0,5"); } return; }
         Bundle b = new Bundle();
         b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, Negocia99Policy.input(dialogTarget));
-        if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)) return;
+        if (!field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)) { if (!fieldLogged) { fieldLogged = true; log(s, "campo não aceitou o valor; usando o +0,5"); } return; }
         final long want = dialogTarget;
         main().postDelayed(() -> {
             synchronized (Negocia99.class) {
@@ -163,14 +168,17 @@ public final class Negocia99 {
             String t = Receipt99.normalized(lines.get(i)).trim();
             Matcher m = VALUE.matcher(t);
             if (m.find() && i < boxes.size() && boxes.get(i) != null) values.add(i);
-            if (t.matches("^\\+\\s?(r[$s]\\s?)?0?,5(0)?$")) plus = i;
+            if (t.matches("^[+t]\\s?(r[$s]\\s?)?0?[,.]?5(0)?$")) plus = i;
             if (t.contains("confirmar") || t.contains("enviar oferta")) ok = i;
         }
         // O valor do campo fica na mesma linha do "+0,5" (o valor grande da oferta, atrás, fica mais acima).
         int best = Integer.MAX_VALUE;
         for (int i : values) { int dy = plus >= 0 && plus < boxes.size() && boxes.get(plus) != null ? Math.abs(boxes.get(i).centerY() - boxes.get(plus).centerY()) : -boxes.get(i).centerY(); if (dy < best) { best = dy; value = i; } }
         if (value >= 0) { Matcher m = VALUE.matcher(Receipt99.normalized(lines.get(value)).trim()); if (m.find()) current = cents(m.group(1)); }
-        if (value < 0 || ok < 0 || ok >= boxes.size() || boxes.get(ok) == null) return;
+        if (value < 0 || ok < 0 || ok >= boxes.size() || boxes.get(ok) == null) {
+            if (!dialogLogged) { dialogLogged = true; String raw = Receipt99.normalized(String.join(" ", lines)); log(s, "tela Sua oferta incompleta (valor " + (value >= 0) + ", +0,5 " + (plus >= 0) + ", confirmar " + (ok >= 0) + "): " + (raw.length() > 400 ? raw.substring(0, 400) : raw)); }
+            return;
+        }
         if (current >= dialogTarget && current <= dialogTarget + 100) {
             tap(s, boxes.get(ok)); confirmed = true; log(s, "pediu " + money(current) + " (imagem)"); dialogTarget = -1; return;
         }
