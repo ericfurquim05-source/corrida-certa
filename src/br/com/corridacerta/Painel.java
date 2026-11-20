@@ -624,7 +624,7 @@ public final class Painel extends Activity {
         final boolean on99 = Store.prefs(this).getBoolean("on_99", true);
         n99.addView(action(on99 ? "Leitura da 99: ligada" : "Leitura da 99: desligada", on99 ? "Mostra aceita/analisa/recusa e guarda as corridas feitas. Sem aceite automático. Toque para desligar." : "Toque para ligar o semáforo e o registro das corridas da 99", () -> { Store.prefs(this).edit().putBoolean("on_99", !on99).apply(); render(); }));
         final boolean neg99 = Store.prefs(this).getBoolean(Negocia99.PREF, false);
-        n99.addView(action(neg99 ? "Negociar sozinho na 99: ligado" : "Negociar sozinho na 99: desligado", neg99 ? "Oferta Negocia: de R$10 pra cima pede R$1,85/km; abaixo de R$10 ou com busca de até 1 km pede R$2,50/km (busca + viagem). Toque para desligar." : "Toque para o app negociar sozinho nas ofertas Negocia da 99: R$1,85/km nas de R$10 pra cima, R$2,50/km nas menores ou com busca de até 1 km (risco por sua conta)", () -> { Store.prefs(this).edit().putBoolean(Negocia99.PREF, !neg99).apply(); render(); }));
+        n99.addView(action(neg99 ? "99 automático (aceita e negocia): ligado" : "99 automático (aceita e negocia): desligado", neg99 ? "Aceita sozinho quando paga a regra; senão, na Negocia, pede: R$1,85/km (oferta de R$10+), R$2,20/km (abaixo de R$10), R$2,50/km (busca até 1,2 km). Nunca menos de R$9. Alertas ficam de fora. Toque para desligar." : "Toque para o app aceitar e negociar sozinho na 99 (R$1,85 / R$2,20 / R$2,50 por km, mínimo R$9; risco por sua conta)", () -> { Store.prefs(this).edit().putBoolean(Negocia99.PREF, !neg99).apply(); render(); }));
         content.addView(n99);
         section("Meu carro e meta");
         LinearLayout car = card();

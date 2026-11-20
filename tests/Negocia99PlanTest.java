@@ -7,25 +7,28 @@ public class Negocia99PlanTest {
         List<int[]> b=boxes(l.size());
         b.set(8,new int[]{75,1820,1005,1940});b.set(9,new int[]{75,1980,310,2100});b.set(10,new int[]{335,1980,570,2100});b.set(11,new int[]{595,1980,830,2100});
         Negocia99.Plan p=Negocia99.planBoxes(l,b);
-        if(p.kind!=2||p.cents!=1500)throw new AssertionError(p.kind+" "+p.cents+" "+p.why);
+        if(p.kind!=2||p.cents!=1320)throw new AssertionError(p.kind+" "+p.cents+" "+p.why);
         if(Math.abs((p.box[0]+p.box[2])/2-972)>5||Math.abs((p.box[1]+p.box[3])/2-2040)>5)throw new AssertionError("pencil "+(p.box[0]+p.box[2])/2+","+(p.box[1]+p.box[3])/2);
-        List<String> l2=new ArrayList<>(l);l2.set(10,"R$15,40");
-        p=Negocia99.planBoxes(l2,b);if(p.kind!=1||p.cents!=1540)throw new AssertionError("chip "+p.kind+" "+p.cents+" "+p.why);
+        List<String> l2=new ArrayList<>(l);l2.set(10,"R$13,40");
+        p=Negocia99.planBoxes(l2,b);if(p.kind!=1||p.cents!=1340)throw new AssertionError("chip "+p.kind+" "+p.cents+" "+p.why);
         List<String> l3=new ArrayList<>(l);l3.set(0,"Dinheiro");
         if(Negocia99.planBoxes(l3,b).kind!=0)throw new AssertionError("not negocia");
         List<String> l4=new ArrayList<>(l);l4.set(8,"Aceitar por R$12,00");l4.set(1,"R$12,00");
-        if(Negocia99.planBoxes(l4,b).kind!=0)throw new AssertionError("already good");
+        if(Negocia99.planBoxes(l4,b).kind!=3)throw new AssertionError("already good -> accept");
         // ordem da leitura trocada e dois valores numa linha só (diagnóstico 15:58)
         List<String> l5=Arrays.asList("Negocia • Dinheiro","R$6,64","7 min (3 km)","3 min (1,9 km)","R$6,97 R$7,17","Aceitar por R$6,64","R$7,30");
         List<int[]> b5=boxes(l5.size());b5.set(4,new int[]{75,1980,570,2100});b5.set(5,new int[]{75,1820,1005,1940});b5.set(6,new int[]{595,1980,830,2100});
         p=Negocia99.planBoxes(l5,b5);
-        if(p.kind!=2||p.cents!=1225)throw new AssertionError("merged "+p.kind+" "+p.cents+" "+p.why);
+        if(p.kind!=2||p.cents!=1078)throw new AssertionError("merged "+p.kind+" "+p.cents+" "+p.why);
         int x=(p.box[0]+p.box[2])/2;if(x<852||x>1005)throw new AssertionError("pencil x "+x);
         List<String> l6=new ArrayList<>(l);l6.set(4,"3 min (800 m)");l6.set(1,"R$8,00");l6.set(8,"Aceitar por R$8,00");
         p=Negocia99.planBoxes(l6,b);if(p.kind!=1||p.cents!=1026)throw new AssertionError("near "+p.cents+" "+p.why);
         // oferta de R$10 ou mais: R$1,85/km
         List<String> l7=new ArrayList<>(l);l7.set(1,"R$10,20");l7.set(8,"Aceitar por R$10,20");
         p=Negocia99.planBoxes(l7,b);if(p.kind!=2||p.cents!=1110)throw new AssertionError("big "+p.kind+" "+p.cents+" "+p.why);
+        // R$7,90 a R$3/km: abaixo de R$9 -> pede R$9
+        List<String> l8=new ArrayList<>(l);l8.set(1,"R$7,90");l8.set(8,"Aceitar por R$7,90");l8.set(4,"4 min (1,5 km)");l8.set(6,"3 min (1,1 km)");
+        p=Negocia99.planBoxes(l8,b);if(p.kind!=2||p.cents!=900)throw new AssertionError("min9 "+p.kind+" "+p.cents+" "+p.why);
         System.out.println("ok");
     }
 }

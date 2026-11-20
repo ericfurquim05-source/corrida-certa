@@ -22,9 +22,12 @@ import java.util.regex.Pattern;
 public final class Negocia99 {
     private Negocia99() {}
     public static final String PREF = "negocia99";
-    /** 4.65: corrida grande (oferta de R$10 ou mais) pede R$1,85/km; pequena (abaixo de R$10) ou com busca de até 1 km pede R$2,50/km. */
-    public static long rateCents = 185, smallRateCents = 250, nearRateCents = 250, smallBelowCents = 1000;
-    public static double nearKm = 1.0;
+    /**
+     * 4.66 (regras do motorista): oferta de R$10 ou mais pede R$1,85/km; abaixo de R$10 pede R$2,20/km;
+     * busca de até 1,2 km pede R$2,50/km. Nunca pede nem aceita menos de R$9. Oferta que já paga a regra é aceita sozinha.
+     */
+    public static long rateCents = 185, smallRateCents = 220, nearRateCents = 250, smallBelowCents = 1000, minCents = 900;
+    public static double nearKm = 1.2;
     public static long rateFor(double pickupKm) { return rateFor(pickupKm, Long.MAX_VALUE); }
     public static long rateFor(double pickupKm, long offerCents) {
         long r = rateCents;
@@ -44,6 +47,7 @@ public final class Negocia99 {
     /** Diálogo do lápis aberto por nós: valor alvo e até quando vale. */
     private static long dialogTarget = -1, dialogUntil;
     private static int plusTaps;
+    private static long settleUntil, lastValue = -1;
     private static boolean confirmed, dialogLogged, fieldLogged;
     static synchronized boolean dialogActive() { return dialogTarget > 0 && System.currentTimeMillis() < dialogUntil && !confirmed; }
 
@@ -57,7 +61,7 @@ public final class Negocia99 {
 
     /** Plano para a tela da oferta. Função pura (testada). */
     public static final class Plan {
-        public final int kind; // 0 nada, 1 tocar botão de valor, 2 tocar lápis
+        public final int kind; // 0 nada, 1 tocar botão de valor, 2 tocar lápis, 3 aceitar
         public final int line; public final long cents; public final int[] box; public final String why;
         Plan(int kind, int line, long cents, int[] box, String why) { this.kind = kind; this.line = line; this.cents = cents; this.box = box; this.why = why; }
     }
@@ -71,7 +75,7 @@ public final class Negocia99 {
     static int cy(int[] b) { return (b[1] + b[3]) / 2; }
     public static Plan planBoxes(List<String> lines, List<int[]> boxes) {
         String all = Receipt99.normalized(String.join(" ", lines));
-        if (!all.contains("negocia")) return new Plan(0, -1, -1, null, "não é Negocia");
+        boolean negocia = all.contains("negocia");
         int accept = -1; long acceptCents = -1;
         for (int i = 0; i < lines.size(); i++) {
             Matcher m = ACCEPT.matcher(Receipt99.normalized(lines.get(i)));
@@ -84,8 +88,10 @@ public final class Negocia99 {
         double km = match.totalKm();
         if (!(km > 0) || km > 200) return new Plan(0, -1, -1, null, "km não lido");
         long rate = rateFor(match.pickupKm, acceptCents);
-        long want = target(km, rate);
-        if (acceptCents >= want) return new Plan(0, -1, -1, null, "oferta já paga " + money(rate) + "/km");
+        long want = Math.max(minCents, target(km, rate));
+        int[] acc = accept < boxes.size() ? boxes.get(accept) : null;
+        if (acceptCents >= want) return acc == null ? new Plan(0, -1, -1, null, "botão de aceitar sem posição") : new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " (paga " + money(rate) + "/km e R$9 ou mais)");
+        if (!negocia) return new Plan(0, -1, -1, null, "abaixo da regra e sem Negocia");
         // 4.62: botões de valor achados pela posição (logo abaixo do "Aceitar por"), não pela ordem da leitura,
         // que às vezes vem antes do botão. Uma linha com dois ou três valores juntos é dividida em partes iguais.
         int[] ab = accept < boxes.size() ? boxes.get(accept) : null;
@@ -127,7 +133,7 @@ public final class Negocia99 {
             long now = System.currentTimeMillis();
             if (now - shotAt > 4000) return;
             String all = Receipt99.normalized(String.join(" ", lines));
-            if (dialogTarget > 0 && now < dialogUntil && (all.contains("sua oferta") || all.contains("confirmar oferta") || !all.contains("aceitar por"))) { dialog(s, lines, boxes, now); return; }
+            if (dialogTarget > 0 && now < dialogUntil && (all.contains("sua oferta") || all.contains("confirmar oferta") || !all.contains("aceitar por"))) { dialog(s, lines, boxes, shotAt); return; }
             if (dialogTarget > 0 && now >= dialogUntil && !confirmed) { log(s, "a tela Sua oferta não foi reconhecida a tempo; deixou para você"); dialogTarget = -1; }
             Plan p = plan(lines, boxes);
             if (p.kind == 0) {
@@ -141,7 +147,8 @@ public final class Negocia99 {
             doneKey = key; doneAt = now;
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); return; }
-            dialogTarget = p.cents; dialogUntil = now + 15000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false;
+            if (p.kind == 3) { log(s, "aceitou sozinho: " + p.why); return; }
+            dialogTarget = p.cents; dialogUntil = now + 15000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1;
             log(s, "tocou no lápis: " + p.why);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 700);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 1600);
@@ -174,12 +181,13 @@ public final class Negocia99 {
     /** Diálogo só pela imagem: usa o botão "+" até chegar ao valor e confirma. */
     private static void dialog(CopilotService s, List<String> lines, List<Rect> boxes, long now) {
         if (confirmed) return;
-        int value = -1, plus = -1, ok = -1; long current = -1; List<Integer> values = new ArrayList<>();
+        int value = -1, plus = -1, minus = -1, ok = -1; long current = -1; List<Integer> values = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             String t = Receipt99.normalized(lines.get(i)).trim();
             Matcher m = VALUE.matcher(t);
             if (m.find() && i < boxes.size() && boxes.get(i) != null) values.add(i);
             if (t.matches("^[+t]\\s?(r[$s]\\s?)?0?[,.]?5(0)?$")) plus = i;
+            if (t.matches("^[-~]\\s?(r[$s]\\s?)?0?[,.]?5(0)?$")) minus = i;
             if (t.contains("confirmar") || t.contains("enviar oferta")) ok = i;
         }
         // O valor do campo fica na mesma linha do "+0,5" (o valor grande da oferta, atrás, fica mais acima).
@@ -190,16 +198,24 @@ public final class Negocia99 {
             if (!dialogLogged) { dialogLogged = true; String raw = Receipt99.normalized(String.join(" ", lines)); log(s, "tela Sua oferta incompleta (valor " + (value >= 0) + ", +0,5 " + (plus >= 0) + ", confirmar " + (ok >= 0) + "): " + (raw.length() > 400 ? raw.substring(0, 400) : raw)); }
             return;
         }
-        if (current >= dialogTarget && current <= dialogTarget + 100) {
+        if (now < settleUntil) return; // toques anteriores ainda chegando
+        if (current >= dialogTarget && current <= dialogTarget + 150) {
             tap(s, boxes.get(ok)); confirmed = true; log(s, "pediu " + money(current) + " (imagem)"); dialogTarget = -1; return;
         }
-        if (current > dialogTarget + 100 || plus < 0 || plus >= boxes.size() || boxes.get(plus) == null || plusTaps >= 16) {
-            log(s, "não conseguiu pôr " + money(dialogTarget) + " (na tela " + money(current) + "); deixou para você"); dialogTarget = -1; return;
+        if (lastValue >= 0 && current == lastValue && plusTaps > 0 && current < dialogTarget) {
+            log(s, "a 99 não deixa pedir mais que " + money(current) + " (precisava " + money(dialogTarget) + "); deixou para você"); dialogTarget = -1; return;
         }
-        int n = (int) Math.min(16 - plusTaps, Math.max(1, (dialogTarget - current + 49) / 50));
-        final Rect p = boxes.get(plus);
-        for (int k = 0; k < n; k++) main().postDelayed(() -> tap(s, p), 180L * k);
-        plusTaps += n;
+        if (plusTaps >= 24) { log(s, "não conseguiu pôr " + money(dialogTarget) + " (na tela " + money(current) + "); deixou para você"); dialogTarget = -1; return; }
+        int btn = current < dialogTarget ? plus : minus;
+        if (btn < 0 || btn >= boxes.size() || boxes.get(btn) == null) {
+            log(s, "não achou o botão " + (current < dialogTarget ? "+0,5" : "-0,5") + " (na tela " + money(current) + "); deixou para você"); dialogTarget = -1; return;
+        }
+        long gap = current < dialogTarget ? dialogTarget - current : current - dialogTarget - 1;
+        int n = (int) Math.min(24 - plusTaps, Math.max(1, (gap + 49) / 50));
+        final Rect p = boxes.get(btn);
+        for (int k = 0; k < n; k++) main().postDelayed(() -> tap(s, p), 220L * k);
+        plusTaps += n; lastValue = current;
+        settleUntil = now + 220L * n + 700;
     }
 
     private static AccessibilityNodeInfo find(AccessibilityNodeInfo n, boolean editable, String[] words) {
