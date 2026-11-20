@@ -624,7 +624,7 @@ public final class Painel extends Activity {
         final boolean on99 = Store.prefs(this).getBoolean("on_99", true);
         n99.addView(action(on99 ? "Leitura da 99: ligada" : "Leitura da 99: desligada", on99 ? "Mostra aceita/analisa/recusa e guarda as corridas feitas. Sem aceite automático. Toque para desligar." : "Toque para ligar o semáforo e o registro das corridas da 99", () -> { Store.prefs(this).edit().putBoolean("on_99", !on99).apply(); render(); }));
         final boolean neg99 = Store.prefs(this).getBoolean(Negocia99.PREF, false);
-        n99.addView(action(neg99 ? "Negociar sozinho na 99: ligado" : "Negociar sozinho na 99: desligado", neg99 ? "Na oferta Negocia abaixo de R$1,85/km, pede R$1,85/km (busca + viagem). Toque para desligar." : "Toque para o app pedir R$1,85/km sozinho nas ofertas Negocia da 99 (risco por sua conta)", () -> { Store.prefs(this).edit().putBoolean(Negocia99.PREF, !neg99).apply(); render(); }));
+        n99.addView(action(neg99 ? "Negociar sozinho na 99: ligado" : "Negociar sozinho na 99: desligado", neg99 ? "Oferta Negocia barata: pede R$1,95/km (busca + viagem), ou R$2,50/km se a busca for de até 1 km. Toque para desligar." : "Toque para o app pedir R$1,95/km (R$2,50/km com busca de até 1 km) sozinho nas ofertas Negocia da 99 (risco por sua conta)", () -> { Store.prefs(this).edit().putBoolean(Negocia99.PREF, !neg99).apply(); render(); }));
         content.addView(n99);
         section("Meu carro e meta");
         LinearLayout car = card();

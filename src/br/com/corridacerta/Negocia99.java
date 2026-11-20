@@ -15,14 +15,17 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 4.60, pedido do motorista (ele assume o risco): na oferta "Negocia" da 99 abaixo de R$1,85/km (busca + viagem),
- * o app pede R$1,85/km. Se um dos 3 botões de valor da 99 já chega lá, toca no menor que chega; senão toca no lápis,
+ * 4.60, pedido do motorista (ele assume o risco): na oferta "Negocia" da 99 abaixo do mínimo (busca + viagem),
+ * o app pede o mínimo (4.64: R$1,95/km; R$2,50/km com busca até 1 km). Se um dos 3 botões de valor da 99 já chega lá, toca no menor que chega; senão toca no lápis,
  * escreve o valor e confirma. Na dúvida não toca. Oferta com alerta de mercado/bairro fica de fora. Liga/desliga em Ajustes.
  */
 public final class Negocia99 {
     private Negocia99() {}
     public static final String PREF = "negocia99";
-    public static long rateCents = 185;
+    /** 4.64: R$1,95/km; busca de até 1 km (passageiro do lado) pede R$2,50/km. */
+    public static long rateCents = 195, nearRateCents = 250;
+    public static double nearKm = 1.0;
+    public static long rateFor(double pickupKm) { return pickupKm >= 0 && pickupKm <= nearKm + 1e-9 ? nearRateCents : rateCents; }
     private static Handler main;
     private static Handler main() { if (main == null) main = new Handler(Looper.getMainLooper()); return main; }
     private static final Pattern ACCEPT = Pattern.compile("aceitar por\\s*r[$s]\\s?([0-9]{1,4},[0-9]{2})");
@@ -43,7 +46,8 @@ public final class Negocia99 {
     }
 
     /** Valor a pedir (centavos): km totais × R$/km, arredondado para cima. */
-    public static long target(double km) { return km > 0 ? (long) Math.ceil(km * rateCents - 1e-6) : -1; }
+    public static long target(double km) { return target(km, rateCents); }
+    public static long target(double km, long rate) { return km > 0 ? (long) Math.ceil(km * rate - 1e-6) : -1; }
 
     /** Plano para a tela da oferta. Função pura (testada). */
     public static final class Plan {
@@ -73,8 +77,9 @@ public final class Negocia99 {
         if (match == null || match.partial) return new Plan(0, -1, -1, null, "oferta não lida inteira");
         double km = match.totalKm();
         if (!(km > 0) || km > 200) return new Plan(0, -1, -1, null, "km não lido");
-        long want = target(km);
-        if (acceptCents >= want) return new Plan(0, -1, -1, null, "oferta já paga " + money(rateCents) + "/km");
+        long rate = rateFor(match.pickupKm);
+        long want = target(km, rate);
+        if (acceptCents >= want) return new Plan(0, -1, -1, null, "oferta já paga " + money(rate) + "/km");
         // 4.62: botões de valor achados pela posição (logo abaixo do "Aceitar por"), não pela ordem da leitura,
         // que às vezes vem antes do botão. Uma linha com dois ou três valores juntos é dividida em partes iguais.
         int[] ab = accept < boxes.size() ? boxes.get(accept) : null;
@@ -107,7 +112,7 @@ public final class Negocia99 {
         int step = cx(b) - cx(a);
         if (step <= 0) return new Plan(0, -1, -1, null, "botões fora de ordem");
         int[] pencil = {cx(b) + step - 10, cy(b) - 10, cx(b) + step + 10, cy(b) + 10};
-        return new Plan(2, -1, want, pencil, "lápis, pedir " + money(want));
+        return new Plan(2, -1, want, pencil, "lápis, pedir " + money(want) + " (" + money(rate) + "/km)");
     }
 
     static synchronized void consider(CopilotService s, List<String> lines, List<Rect> boxes, long shotAt) {
@@ -129,9 +134,9 @@ public final class Negocia99 {
             if (key.equals(doneKey) && now - doneAt < 60000) return;
             doneKey = key; doneAt = now;
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
-            if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents) + " (" + money(rateCents) + "/km)"); return; }
+            if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); return; }
             dialogTarget = p.cents; dialogUntil = now + 15000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false;
-            log(s, "tocou no lápis para pedir " + money(p.cents));
+            log(s, "tocou no lápis: " + p.why);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 700);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 1600);
             // Leituras extras da tela enquanto o diálogo está aberto (a 99 quase não avisa mudanças).
