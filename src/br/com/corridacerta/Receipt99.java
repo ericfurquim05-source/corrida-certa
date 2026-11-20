@@ -114,6 +114,8 @@ public final class Receipt99 {
   log("RECIBO contabilizado: "+money(value)+(active==null?" (início não visto)":"")+" • "+reason);
   save();
  }
+ /** 4.57: valor digitado pelo motorista no aviso "Quanto ganhou?" depois de uma avaliação 99 sem valor. */
+ public String manualValue(long cents,long now){synchronized(Receipt99.class){reload();if(cents<=0)throw new IllegalArgumentException("Valor inválido");JSONObject active=data.optJSONObject("active");data.remove("last_receipt");receipt(cents,now,active,"Valor digitado pelo motorista");JSONObject last=data.optJSONObject("last_receipt");return last==null?"":last.optString("id");}}
  public void correct(String id,long paid){synchronized(Receipt99.class){reload();if(paid<0)throw new IllegalArgumentException("Valor inválido");JSONArray a=data.getJSONArray("offers");for(int i=0;i<a.length();i++)if(id.equals(a.getJSONObject(i).optString("id"))){a.getJSONObject(i).put("paid_cents",paid);save();return;}throw new IllegalArgumentException("Corrida não encontrada");}}
  public static JSONObject merge(File dir,JSONObject rota){JSONObject out=new JSONObject(rota.toString());JSONArray a=out.getJSONArray("offers"),b=completedSnapshot(dir).getJSONArray("offers");for(int i=0;i<b.length();i++)a.put(b.getJSONObject(i));return out;}
  /** Set today's total without closing the day or inventing odometer readings. */

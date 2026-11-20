@@ -151,7 +151,12 @@ public final class Receipt99Reader {
                 Receipt99 book = new Receipt99(dir);
                 book.earningsScreen(text, period, now);
                 java.util.Set<String> before = finished(book.snapshot());
+                org.json.JSONObject prBefore = book.snapshot().optJSONObject("pending_rating");
                 book.observe(text, now);
+                // 4.57: avaliação vista sem valor (corrida não acompanhada): pergunta quanto ganhou.
+                org.json.JSONObject prAfter = book.snapshot().optJSONObject("pending_rating");
+                if (prAfter != null && (prBefore == null || prBefore.optLong("at") != prAfter.optLong("at")) && CopilotService.instance != null)
+                    Confirm99.askValue(CopilotService.instance);
                 org.json.JSONArray all = book.snapshot().optJSONArray("offers");
                 if (all != null) for (int i = 0; i < all.length(); i++) {
                     org.json.JSONObject o = all.optJSONObject(i);
