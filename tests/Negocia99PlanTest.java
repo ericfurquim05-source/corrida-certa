@@ -5,7 +5,7 @@ public class Negocia99PlanTest {
     public static void main(String[] a){
         List<String> l=Arrays.asList("Negocia • Dinheiro","R$9,77","R$1,63/km","4,95 • 45 corridas","8 min (2,9 km)","Stok Center, Res. Res M","6 min (3,1 km)","Merlyn Pousadas, Rua Padre Theodoro","Aceitar por R$9,77","R$10,26","R$10,55","R$10,75");
         List<int[]> b=boxes(l.size());
-        b.set(9,new int[]{75,1980,310,2100});b.set(10,new int[]{335,1980,570,2100});b.set(11,new int[]{595,1980,830,2100});
+        b.set(8,new int[]{75,1820,1005,1940});b.set(9,new int[]{75,1980,310,2100});b.set(10,new int[]{335,1980,570,2100});b.set(11,new int[]{595,1980,830,2100});
         Negocia99.Plan p=Negocia99.planBoxes(l,b);
         if(p.kind!=2||p.cents!=1110)throw new AssertionError(p.kind+" "+p.cents+" "+p.why);
         if(Math.abs((p.box[0]+p.box[2])/2-972)>5||Math.abs((p.box[1]+p.box[3])/2-2040)>5)throw new AssertionError("pencil "+(p.box[0]+p.box[2])/2+","+(p.box[1]+p.box[3])/2);
@@ -15,6 +15,12 @@ public class Negocia99PlanTest {
         if(Negocia99.planBoxes(l3,b).kind!=0)throw new AssertionError("not negocia");
         List<String> l4=new ArrayList<>(l);l4.set(8,"Aceitar por R$12,00");l4.set(1,"R$12,00");
         if(Negocia99.planBoxes(l4,b).kind!=0)throw new AssertionError("already good");
+        // ordem da leitura trocada e dois valores numa linha só (diagnóstico 15:58)
+        List<String> l5=Arrays.asList("Negocia • Dinheiro","R$6,64","7 min (3 km)","3 min (1,9 km)","R$6,97 R$7,17","Aceitar por R$6,64","R$7,30");
+        List<int[]> b5=boxes(l5.size());b5.set(4,new int[]{75,1980,570,2100});b5.set(5,new int[]{75,1820,1005,1940});b5.set(6,new int[]{595,1980,830,2100});
+        p=Negocia99.planBoxes(l5,b5);
+        if(p.kind!=2||p.cents!=907)throw new AssertionError("merged "+p.kind+" "+p.cents+" "+p.why);
+        int x=(p.box[0]+p.box[2])/2;if(x<852||x>1005)throw new AssertionError("pencil x "+x);
         System.out.println("ok");
     }
 }

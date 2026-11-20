@@ -26,6 +26,7 @@ public final class Negocia99 {
     private static Handler main;
     private static Handler main() { if (main == null) main = new Handler(Looper.getMainLooper()); return main; }
     private static final Pattern ACCEPT = Pattern.compile("aceitar por\\s*r[$s]\\s?([0-9]{1,4},[0-9]{2})");
+    private static final Pattern MONEY = Pattern.compile("r[$s]\\s?([0-9]{1,4},[0-9]{2})");
     private static final Pattern CHIP = Pattern.compile("^r[$s]\\s?([0-9]{1,4},[0-9]{2})$");
     private static final Pattern VALUE = Pattern.compile("^r[$s]\\s?([0-9]{1,4}(?:,[0-9]{1,2})?)$");
 
@@ -73,20 +74,34 @@ public final class Negocia99 {
         if (!(km > 0) || km > 200) return new Plan(0, -1, -1, null, "km não lido");
         long want = target(km);
         if (acceptCents >= want) return new Plan(0, -1, -1, null, "oferta já paga " + money(rateCents) + "/km");
-        // Botões de valor: linhas "R$x,xx" depois do botão de aceitar, na mesma altura.
-        List<Integer> chips = new ArrayList<>();
-        for (int i = accept + 1; i < lines.size(); i++) {
+        // 4.62: botões de valor achados pela posição (logo abaixo do "Aceitar por"), não pela ordem da leitura,
+        // que às vezes vem antes do botão. Uma linha com dois ou três valores juntos é dividida em partes iguais.
+        int[] ab = accept < boxes.size() ? boxes.get(accept) : null;
+        if (ab == null) return new Plan(0, -1, -1, null, "botão de aceitar sem posição");
+        int ah = Math.max(ab[3] - ab[1], 20);
+        List<long[]> found = new ArrayList<>(); // {centro x, centro y, centavos, linha}
+        for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
+            int[] bx = boxes.get(i); if (bx == null || i == accept) continue;
+            int dy = cy(bx) - cy(ab);
+            if (dy <= ah / 2 || dy > ah * 4 + 60) continue;
             String t = Receipt99.normalized(lines.get(i)).trim();
-            if (CHIP.matcher(t).find() && i < boxes.size() && boxes.get(i) != null) chips.add(i);
+            Matcher m = MONEY.matcher(t); List<Long> vals = new ArrayList<>();
+            while (m.find()) vals.add(cents(m.group(1)));
+            if (vals.isEmpty() || !MONEY.matcher(t).replaceAll("").replaceAll("[\\s|.,;:]", "").isEmpty()) continue;
+            int w = (bx[2] - bx[0]) / vals.size();
+            for (int k = 0; k < vals.size(); k++) found.add(new long[]{bx[0] + w * k + w / 2, cy(bx), vals.get(k), i});
         }
-        if (chips.size() > 3) chips = chips.subList(0, 3);
-        for (int i : chips) {
-            Matcher m = CHIP.matcher(Receipt99.normalized(lines.get(i)).trim()); m.find();
-            long c = cents(m.group(1));
-            if (c >= want && c <= want + 100) return new Plan(1, i, c, boxes.get(i), "botão " + money(c));
+        found.sort((x, y) -> Long.compare(x[0], y[0]));
+        if (found.size() > 3) found = found.subList(0, 3);
+        for (long[] f : found) {
+            long c = f[2];
+            if (c >= want && c <= want + 100) return new Plan(1, (int) f[3], c, new int[]{(int) f[0] - 10, (int) f[1] - 10, (int) f[0] + 10, (int) f[1] + 10}, "botão " + money(c));
         }
+        List<Integer> chips = new ArrayList<>();
+        for (int k = 0; k < found.size(); k++) chips.add(k);
         if (chips.size() < 2) return new Plan(0, -1, -1, null, "botões de valor não lidos");
-        int[] a = boxes.get(chips.get(chips.size() - 2)), b = boxes.get(chips.get(chips.size() - 1));
+        long[] fa = found.get(found.size() - 2), fb = found.get(found.size() - 1);
+        int[] a = {(int) fa[0] - 10, (int) fa[1] - 10, (int) fa[0] + 10, (int) fa[1] + 10}, b = {(int) fb[0] - 10, (int) fb[1] - 10, (int) fb[0] + 10, (int) fb[1] + 10};
         if (Math.abs(cy(a) - cy(b)) > Math.max(a[3] - a[1], 20)) return new Plan(0, -1, -1, null, "botões fora de linha");
         int step = cx(b) - cx(a);
         if (step <= 0) return new Plan(0, -1, -1, null, "botões fora de ordem");
@@ -98,7 +113,7 @@ public final class Negocia99 {
         try {
             if (s == null || !enabled(s)) return;
             long now = System.currentTimeMillis();
-            if (now - shotAt > 2500) return;
+            if (now - shotAt > 4000) return;
             String all = Receipt99.normalized(String.join(" ", lines));
             if (dialogTarget > 0 && now < dialogUntil && !all.contains("aceitar por")) { dialog(s, lines, boxes, now); return; }
             Plan p = plan(lines, boxes);
