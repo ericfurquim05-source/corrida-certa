@@ -38,6 +38,18 @@ public class Negocia99PlanTest {
         List<Negocia99.Plan> ps=Negocia99.planAll(m,mb);
         if(ps.size()!=2||ps.get(0).kind!=3||ps.get(1).kind!=2)throw new AssertionError("multi "+ps.size()+" "+(ps.size()>0?ps.get(0).kind+" "+ps.get(0).why:"")+" / "+(ps.size()>1?ps.get(1).kind+" "+ps.get(1).why:""));
         if(ps.get(1).cents!=1232)throw new AssertionError("multi cents "+ps.get(1).cents);
+        // dois cartões, o segundo "aceitar nor" ilegível: o primeiro ainda é negociado (17:12)
+        List<String> q=Arrays.asList("Escolha uma","Negocia","R$12,21","(8 min 3 km) Havan","(10 min 4,7 km) Jardim do Cedro","Aceitar por R$12,21","R$12,82","R$13,19","R$13,43",
+                                     "Negocia","R$6,68","(9 min 3 km) Rua C","(5 min 2,6 km) Santo Antonio","aceitar nor r6 68");
+        List<int[]> qb=new ArrayList<>();int[] qy={100,200,300,380,460,560,680,680,680,900,1000,1100,1180,1280};int[] qx={0,0,0,0,0,0,0,260,520,0,0,0,0,0};
+        for(int i=0;i<q.size();i++){boolean wide=q.get(i).startsWith("Aceitar")||q.get(i).startsWith("aceitar")||q.get(i).startsWith("(")||q.get(i).startsWith("Esc");qb.add(new int[]{qx[i]+60,qy[i],wide?860:qx[i]+260,qy[i]+80});}
+        ps=Negocia99.planAll(q,qb);
+        if(ps.size()!=2||ps.get(0).kind!=2)throw new AssertionError("fuzzy "+ps.size()+" "+ps.get(0).kind+" "+ps.get(0).why);
+        // um cartão só lido, mas o texto tem os trechos do outro: usa os dois logo acima do botão
+        List<String> r=Arrays.asList("Negocia","R$12,21","(8 min 3 km)","(10 min 4,7 km)","Aceitar por R$12,21","R$12,82","R$13,19","R$13,43","(9 min 3 km)","(5 min 2,6 km)");
+        List<int[]> rb=new ArrayList<>();int[] ry={200,300,380,460,560,680,680,680,1100,1180};int[] rx={0,0,0,0,0,0,260,520,0,0};
+        for(int i=0;i<r.size();i++){boolean wide=r.get(i).startsWith("Aceitar")||r.get(i).startsWith("(");rb.add(new int[]{rx[i]+60,ry[i],wide?860:rx[i]+260,ry[i]+80});}
+        p=Negocia99.planBoxes(r,rb);if(p.kind!=2||p.cents!=1425)throw new AssertionError("near legs "+p.kind+" "+p.cents+" "+p.why);
         System.out.println("ok");
     }
 }
