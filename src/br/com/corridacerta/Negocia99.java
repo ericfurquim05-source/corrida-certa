@@ -23,17 +23,17 @@ public final class Negocia99 {
     private Negocia99() {}
     public static final String PREF = "negocia99";
     /**
-     * 4.66 (regras do motorista): oferta de R$10 ou mais pede R$1,85/km; abaixo de R$10 pede R$2,20/km;
+     * 4.66 (regras do motorista): oferta de R$10 ou mais pede R$1,85/km; abaixo de R$10 pede R$2,20/km (4.68: padrão R$15 e R$2,10/km);
      * busca de até 1,2 km pede R$2,50/km. Nunca pede nem aceita menos de R$9. Oferta que já paga a regra é aceita sozinha.
      */
-    public static long rateCents = 185, smallRateCents = 220, nearRateCents = 250, smallBelowCents = 1000, minCents = 900;
+    public static long rateCents = 185, smallRateCents = 210, nearRateCents = 250, smallBelowCents = 1500, minCents = 900;
     public static double nearKm = 1.2;
     /** 4.67: regras ajustáveis em Ajustes → Regras da 99. */
     public static void load(android.content.Context c) {
         try {
             android.content.SharedPreferences p = Store.prefs(c);
-            rateCents = p.getInt("n99_rate_big", 185); smallRateCents = p.getInt("n99_rate_small", 220); nearRateCents = p.getInt("n99_rate_near", 250);
-            minCents = p.getInt("n99_min", 900); smallBelowCents = p.getInt("n99_small_below", 1000); nearKm = p.getFloat("n99_near_km", 1.2f);
+            rateCents = p.getInt("n99_rate_big", 185); smallRateCents = p.getInt("n99_rate_small", 210); nearRateCents = p.getInt("n99_rate_near", 250);
+            minCents = p.getInt("n99_min", 900); smallBelowCents = p.getInt("n99_small_below", 1500); nearKm = p.getFloat("n99_near_km", 1.2f);
         } catch (Throwable ignored) { }
     }
     public static long rateFor(double pickupKm) { return rateFor(pickupKm, Long.MAX_VALUE); }
