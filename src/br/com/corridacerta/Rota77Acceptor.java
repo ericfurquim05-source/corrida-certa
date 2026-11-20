@@ -258,9 +258,9 @@ public final class Rota77Acceptor implements Runnable {
         for (AccessibilityNodeInfo button : buttons) {
             long fare=readOfferCents(button);
             double rate=Double.isNaN(screenRate)?readOfferRate(button):screenRate;
-            if(!eligible(fare,rate) || (marketFloor>0 && !(rate>=marketFloor-1e-9))) {
+            if(!eligible(fare,rate) || (marketFloor>0 && (fare<Alertas.MARKET_MIN_CENTS || !(rate>=Alertas.marketRateFor(fare)/100.0-1e-9)))) {
                 missingFare |= fare<0 || Double.isNaN(rate);
-                if(marketFloor>0 && eligible(fare,rate)){ledger.manual(offerId,"mercado: só a partir de R$"+String.format(java.util.Locale.ROOT,"%.2f",marketFloor).replace('.',',')+"/km");lastMessage="Manual • mercado abaixo de R$"+String.format(java.util.Locale.ROOT,"%.2f",marketFloor).replace('.',',')+"/km";continue;}
+                if(marketFloor>0 && eligible(fare,rate)){ledger.manual(offerId,"mercado: só a partir de R$11 e R$2,70/km (R$3/km abaixo de R$10)");lastMessage="Manual • mercado abaixo do mínimo";continue;}
                 ledger.manual(offerId,manualReason(fare,rate));
                 lastMessage="Manual • "+manualReason(fare,rate);
                 continue;
@@ -576,7 +576,7 @@ public final class Rota77Acceptor implements Runnable {
             lastMessage="Manual • "+manualReason(fare,rate);
             return;
         }
-        if(marketFloor>0 && !(rate>=marketFloor-1e-9)){ledger.manual(offerId,"mercado: só a partir de R$"+String.format(java.util.Locale.ROOT,"%.2f",marketFloor).replace('.',',')+"/km");lastMessage="Manual • mercado abaixo do mínimo";return;}
+        if(marketFloor>0 && (fare<Alertas.MARKET_MIN_CENTS || !(rate>=Alertas.marketRateFor(fare)/100.0-1e-9))){ledger.manual(offerId,"mercado: só a partir de R$11 e R$2,70/km");lastMessage="Manual • mercado abaixo do mínimo";return;}
         if(windowChanged){lastMessage="Oferta lida; atualizando imagem antes do aceite";pendingUrgent=true;return;}
         if(gate.allows(offerId,SystemClock.uptimeMillis())) {
             ledger.attempt(offerId,System.currentTimeMillis(),fare,rate,"image");gate.attempted(SystemClock.uptimeMillis());

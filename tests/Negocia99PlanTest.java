@@ -53,6 +53,8 @@ public class Negocia99PlanTest {
         // mercado: refaz a conta a R$2,70/km
         Negocia99.Plan mk=Negocia99.planBoxes(l,b).replan(270);
         if(mk.kind!=2||mk.cents!=1620)throw new AssertionError("market "+mk.kind+" "+mk.cents+" "+mk.why);
+        Negocia99.Plan mk3=Negocia99.planBoxes(l8,b).replan(300,1100);
+        if(mk3.kind!=2||mk3.cents!=1100)throw new AssertionError("market min 11 "+mk3.kind+" "+mk3.cents+" "+mk3.why);
         Negocia99.Plan mk2=Negocia99.planBoxes(l4,b).replan(270);
         if(mk2.kind!=2||mk2.cents!=1620)throw new AssertionError("market accept->negotiate "+mk2.kind+" "+mk2.cents);
         System.out.println("ok");

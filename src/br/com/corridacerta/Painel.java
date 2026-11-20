@@ -686,7 +686,7 @@ public final class Painel extends Activity {
         al.addView(action("Bairros", count(Alertas.BAIRROS), () -> names(Alertas.BAIRROS, "Bairros", "Um nome por linha. Ex.: Conservas, Jardim do Cedro")));
         al.addView(divider());
         final boolean block = Store.prefs(this).getBoolean("alertaBloqueia", true);
-        al.addView(action(block ? "Não aceitar sozinho com alerta: ligado" : "Não aceitar sozinho com alerta: desligado", block ? "Bairro da lista fica para você decidir. Mercado só é aceito ou negociado sozinho a partir de R$2,70/km. Toque para desligar." : "Toque para o app não aceitar nem negociar sozinho essas ofertas", () -> { Store.prefs(this).edit().putBoolean("alertaBloqueia", !block).apply(); render(); }));
+        al.addView(action(block ? "Não aceitar sozinho com alerta: ligado" : "Não aceitar sozinho com alerta: desligado", block ? "Bairro da lista fica para você decidir. Mercado só é aceito ou negociado sozinho com R$11 ou mais e R$2,70/km (R$3/km se a oferta for abaixo de R$10). Toque para desligar." : "Toque para o app não aceitar nem negociar sozinho essas ofertas", () -> { Store.prefs(this).edit().putBoolean("alertaBloqueia", !block).apply(); render(); }));
         al.addView(text("Quando um desses nomes aparece na oferta, o app avisa por voz e na tela, no Rota 77 e na 99.", 13, MUTED, false));
         content.addView(al);
         section("Ferramentas");

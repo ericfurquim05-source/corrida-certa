@@ -73,9 +73,10 @@ public final class Negocia99 {
     public static final class Plan {
         public final int kind; // 0 nada, 1 tocar botão de valor, 2 tocar lápis, 3 aceitar
         public final int line; public final long cents; public final int[] box; public final String why; public String key = "", text = "";
-        long rateNeeded = -1; java.util.function.LongFunction<Plan> again;
-        /** Refaz a conta exigindo pelo menos este R$/km (centavos). */
-        public Plan replan(long floor) { return again == null ? null : again.apply(floor); }
+        long rateNeeded = -1, offerCents = -1; java.util.function.BiFunction<Long, Long, Plan> again;
+        /** Refaz a conta exigindo pelo menos este R$/km e este valor mínimo (centavos). */
+        public Plan replan(long floor) { return replan(floor, minCents); }
+        public Plan replan(long floor, long min) { return again == null ? null : again.apply(floor, min); }
         Plan(int kind, int line, long cents, int[] box, String why) { this.kind = kind; this.line = line; this.cents = cents; this.box = box; this.why = why; }
     }
 
@@ -132,8 +133,9 @@ public final class Negocia99 {
         if (!(km > 0) || km > 200) return new Plan(0, -1, -1, null, "km não lido");
         final String stable = acceptCents + "|" + Math.round(pickupKm * 10) + "|" + Math.round(km * 10);
         final int fa = accept; final long fc = acceptCents; final double fp = pickupKm, fk = km; final boolean fn = negocia;
-        Plan r = planRest(lines, boxes, accept, acceptCents, pickupKm, km, negocia, 0); r.key = stable;
-        r.again = floor -> { Plan x = planRest(lines, boxes, fa, fc, fp, fk, fn, floor); x.key = stable; return x; };
+        Plan r = planRest(lines, boxes, accept, acceptCents, pickupKm, km, negocia, 0, minCents); r.key = stable;
+        r.offerCents = acceptCents;
+        r.again = (floor, min) -> { Plan x = planRest(lines, boxes, fa, fc, fp, fk, fn, floor, min); x.key = stable; x.offerCents = fc; return x; };
         return r;
     }
     /** 4.70: busca e viagem pelos dois "(x km)" logo acima do botão de aceitar (quando a tela tem mais de um cartão lido junto). */
@@ -150,14 +152,14 @@ public final class Negocia99 {
         double[] a = f.get(f.size() - 2), b = f.get(f.size() - 1);
         return a[1] >= 0 && b[1] > 0 ? new double[]{a[1], b[1]} : null;
     }
-    static Plan planRest(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double pickupKm, double km, boolean negocia, long floor) {
+    static Plan planRest(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double pickupKm, double km, boolean negocia, long floor, long min) {
         long rate = Math.max(floor, rateFor(pickupKm, acceptCents));
-        Plan out = planRest2(lines, boxes, accept, acceptCents, km, negocia, rate); out.rateNeeded = rate; return out;
+        Plan out = planRest2(lines, boxes, accept, acceptCents, km, negocia, rate, min); out.rateNeeded = rate; return out;
     }
-    static Plan planRest2(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double km, boolean negocia, long rate) {
-        long want = Math.max(minCents, target(km, rate));
+    static Plan planRest2(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double km, boolean negocia, long rate, long min) {
+        long want = Math.max(min, target(km, rate));
         int[] acc = accept < boxes.size() ? boxes.get(accept) : null;
-        if (acceptCents >= want) return acc == null ? new Plan(0, -1, -1, null, "botão de aceitar sem posição") : new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " (paga " + money(rate) + "/km e R$9 ou mais)");
+        if (acceptCents >= want) return acc == null ? new Plan(0, -1, -1, null, "botão de aceitar sem posição") : new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " (paga " + money(rate) + "/km e " + money(min) + " ou mais)");
         if (!negocia) return new Plan(0, -1, -1, null, "abaixo da regra e sem Negocia");
         // 4.62: botões de valor achados pela posição (logo abaixo do "Aceitar por"), não pela ordem da leitura,
         // que às vezes vem antes do botão. Uma linha com dois ou três valores juntos é dividida em partes iguais.
@@ -211,7 +213,9 @@ public final class Negocia99 {
             for (int i = 0; i < plans.size(); i++) {
                 Plan c = plans.get(i);
                 if (c.kind == 0 || done.containsKey(c.key) || !Alertas.blocksAuto(c.text) || !Alertas.marketOnly(c.text)) continue;
-                Plan m = c.replan(Alertas.marketRateCents());
+                // 4.72: mercado nunca abaixo de R$11; oferta abaixo de R$10 precisa de R$3,00/km.
+                long mRate = c.offerCents >= 0 && c.offerCents < 1000 ? Math.max(Alertas.marketRateCents(), 300) : Alertas.marketRateCents();
+                Plan m = c.replan(mRate, Math.max(minCents, Alertas.MARKET_MIN_CENTS));
                 if (m == null) continue;
                 m.text = c.text; if (m.key.isEmpty()) m.key = c.key;
                 if (m.kind == 0 && !why.containsKey(m.key)) { why.put(m.key, now); log(s, "mercado: " + m.why); }
