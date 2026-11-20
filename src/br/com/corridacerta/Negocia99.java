@@ -22,10 +22,16 @@ import java.util.regex.Pattern;
 public final class Negocia99 {
     private Negocia99() {}
     public static final String PREF = "negocia99";
-    /** 4.64: R$1,95/km; busca de até 1 km (passageiro do lado) pede R$2,50/km. */
-    public static long rateCents = 195, nearRateCents = 250;
+    /** 4.65: corrida grande (oferta de R$10 ou mais) pede R$1,85/km; pequena (abaixo de R$10) ou com busca de até 1 km pede R$2,50/km. */
+    public static long rateCents = 185, smallRateCents = 250, nearRateCents = 250, smallBelowCents = 1000;
     public static double nearKm = 1.0;
-    public static long rateFor(double pickupKm) { return pickupKm >= 0 && pickupKm <= nearKm + 1e-9 ? nearRateCents : rateCents; }
+    public static long rateFor(double pickupKm) { return rateFor(pickupKm, Long.MAX_VALUE); }
+    public static long rateFor(double pickupKm, long offerCents) {
+        long r = rateCents;
+        if (offerCents < smallBelowCents) r = Math.max(r, smallRateCents);
+        if (pickupKm >= 0 && pickupKm <= nearKm + 1e-9) r = Math.max(r, nearRateCents);
+        return r;
+    }
     private static Handler main;
     private static Handler main() { if (main == null) main = new Handler(Looper.getMainLooper()); return main; }
     private static final Pattern ACCEPT = Pattern.compile("aceitar por\\s*r[$s]\\s?([0-9]{1,4},[0-9]{2})");
@@ -77,7 +83,7 @@ public final class Negocia99 {
         if (match == null || match.partial) return new Plan(0, -1, -1, null, "oferta não lida inteira");
         double km = match.totalKm();
         if (!(km > 0) || km > 200) return new Plan(0, -1, -1, null, "km não lido");
-        long rate = rateFor(match.pickupKm);
+        long rate = rateFor(match.pickupKm, acceptCents);
         long want = target(km, rate);
         if (acceptCents >= want) return new Plan(0, -1, -1, null, "oferta já paga " + money(rate) + "/km");
         // 4.62: botões de valor achados pela posição (logo abaixo do "Aceitar por"), não pela ordem da leitura,
