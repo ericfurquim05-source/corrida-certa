@@ -1,0 +1,20 @@
+import br.com.corridacerta.Negocia99;
+import java.util.*;
+public class Negocia99PlanTest {
+    static List<int[]> boxes(int n){ArrayList<int[]> b=new ArrayList<>();for(int i=0;i<n;i++)b.add(new int[]{0,i*50,500,i*50+40});return b;}
+    public static void main(String[] a){
+        List<String> l=Arrays.asList("Negocia • Dinheiro","R$9,77","R$1,63/km","4,95 • 45 corridas","8 min (2,9 km)","Stok Center, Res. Res M","6 min (3,1 km)","Merlyn Pousadas, Rua Padre Theodoro","Aceitar por R$9,77","R$10,26","R$10,55","R$10,75");
+        List<int[]> b=boxes(l.size());
+        b.set(9,new int[]{75,1980,310,2100});b.set(10,new int[]{335,1980,570,2100});b.set(11,new int[]{595,1980,830,2100});
+        Negocia99.Plan p=Negocia99.planBoxes(l,b);
+        if(p.kind!=2||p.cents!=1110)throw new AssertionError(p.kind+" "+p.cents+" "+p.why);
+        if(Math.abs((p.box[0]+p.box[2])/2-972)>5||Math.abs((p.box[1]+p.box[3])/2-2040)>5)throw new AssertionError("pencil "+(p.box[0]+p.box[2])/2+","+(p.box[1]+p.box[3])/2);
+        List<String> l2=new ArrayList<>(l);l2.set(10,"R$11,15");
+        p=Negocia99.planBoxes(l2,b);if(p.kind!=1||p.cents!=1115)throw new AssertionError("chip "+p.kind+" "+p.cents+" "+p.why);
+        List<String> l3=new ArrayList<>(l);l3.set(0,"Dinheiro");
+        if(Negocia99.planBoxes(l3,b).kind!=0)throw new AssertionError("not negocia");
+        List<String> l4=new ArrayList<>(l);l4.set(8,"Aceitar por R$12,00");l4.set(1,"R$12,00");
+        if(Negocia99.planBoxes(l4,b).kind!=0)throw new AssertionError("already good");
+        System.out.println("ok");
+    }
+}
