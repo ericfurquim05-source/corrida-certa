@@ -29,7 +29,7 @@ public final class Negocia99 {
     private static final Pattern CHIP = Pattern.compile("^r[$s]\\s?([0-9]{1,4},[0-9]{2})$");
     private static final Pattern VALUE = Pattern.compile("^r[$s]\\s?([0-9]{1,4}(?:,[0-9]{1,2})?)$");
 
-    private static String doneKey = "";
+    private static String doneKey = "", whyKey = "";
     private static long doneAt;
     /** Diálogo do lápis aberto por nós: valor alvo e até quando vale. */
     private static long dialogTarget = -1, dialogUntil;
@@ -102,7 +102,11 @@ public final class Negocia99 {
             String all = Receipt99.normalized(String.join(" ", lines));
             if (dialogTarget > 0 && now < dialogUntil && !all.contains("aceitar por")) { dialog(s, lines, boxes, now); return; }
             Plan p = plan(lines, boxes);
-            if (p.kind == 0) return;
+            if (p.kind == 0) {
+                // 4.61: oferta Negocia que o app decidiu não negociar: registra o motivo uma vez por oferta.
+                if (all.contains("negocia") && all.contains("aceitar por")) { String k = keyOf(lines); if (!k.equals(whyKey)) { whyKey = k; log(s, "não negociou: " + p.why); } }
+                return;
+            }
             if (Alertas.blocksAuto(String.join(" ", lines))) { log(s, "não negociou: local na lista de alertas"); doneKey = keyOf(lines); doneAt = now; return; }
             String key = keyOf(lines);
             if (key.equals(doneKey) && now - doneAt < 60000) return;
