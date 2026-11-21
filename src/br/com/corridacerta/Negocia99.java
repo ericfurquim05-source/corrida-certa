@@ -58,7 +58,18 @@ public final class Negocia99 {
     private static int plusTaps;
     private static long settleUntil, lastValue = -1;
     private static int stuck, plusNet;
-    private static long dialogStart = -1;
+    private static long dialogStart = -1, dialogSeenAt;
+    /**
+     * 4.77: quando a negociação não termina, fecha a tela "Sua oferta" (voltar) para a oferta não ficar congelada:
+     * você volta a ver o "Aceitar por" e os botões de valor e decide.
+     */
+    static synchronized void giveUp(CopilotService s, String why) {
+        if (dialogTarget <= 0 || confirmed) return;
+        dialogTarget = -1;
+        boolean open = System.currentTimeMillis() - dialogSeenAt < 5000;
+        if (open && s != null) { try { s.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); } catch (Throwable ignored) { } }
+        log(s, why + (open ? "; fechou a tela Sua oferta para você decidir" : "; deixou para você"));
+    }
     private static final Pattern FIELD = Pattern.compile("^r[$s]?\\s?([|)\\]!il1]?)([0-9o]{0,2})[,.]([0-9o]{1,2})$");
     private static boolean confirmed, dialogLogged, fieldLogged;
     static synchronized boolean dialogActive() { return dialogTarget > 0 && System.currentTimeMillis() < dialogUntil && !confirmed; }
@@ -210,7 +221,7 @@ public final class Negocia99 {
             if (now - shotAt > 4000) return;
             String all = Receipt99.normalized(String.join(" ", lines));
             if (dialogTarget > 0 && now < dialogUntil && (all.contains("sua oferta") || all.contains("confirmar oferta") || !all.contains("aceitar por"))) { dialog(s, lines, boxes, shotAt); return; }
-            if (dialogTarget > 0 && now >= dialogUntil && !confirmed) { log(s, "a tela Sua oferta não foi reconhecida a tempo; deixou para você"); dialogTarget = -1; }
+            if (dialogTarget > 0 && now >= dialogUntil && !confirmed) giveUp(s, "a tela Sua oferta não foi reconhecida a tempo");
             load(s);
             List<int[]> bx = new ArrayList<>();
             for (Rect r : boxes) bx.add(r == null ? null : new int[]{r.left, r.top, r.right, r.bottom});
@@ -247,7 +258,9 @@ public final class Negocia99 {
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 700);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 1600);
             // Leituras extras da tela enquanto o diálogo está aberto (a 99 quase não avisa mudanças).
-            for (int k = 1; k <= 18; k++) main().postDelayed(() -> { if (dialogActive()) Receipt99Reader.poke(s); }, 800L * k);
+            for (int k = 1; k <= 24; k++) main().postDelayed(() -> { if (dialogActive()) Receipt99Reader.poke(s); }, 800L * k);
+            final long mineTarget = p.cents, mineUntil = dialogUntil;
+            main().postDelayed(() -> { synchronized (Negocia99.class) { if (dialogTarget == mineTarget && dialogUntil == mineUntil && !confirmed) giveUp(s, "a negociação passou de 20 s"); } }, 20500);
         } catch (Throwable t) { log(s, "erro: " + t); }
     }
 
@@ -295,6 +308,7 @@ public final class Negocia99 {
      */
     private static void dialog(CopilotService s, List<String> lines, List<Rect> boxes, long now) {
         if (confirmed) return;
+        { String all = Receipt99.normalized(String.join(" ", lines)); if (all.contains("sua oferta") || all.contains("confirmar oferta") || all.contains("pedir mais pode")) dialogSeenAt = System.currentTimeMillis(); }
         int plus = -1, minus = -1, ok = -1, keyOk = -1; List<Integer> values = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             String t = Receipt99.normalized(lines.get(i)).trim();
@@ -319,10 +333,10 @@ public final class Negocia99 {
         if (current >= dialogTarget && current <= dialogTarget + 150) {
             tap(s, boxes.get(ok)); confirmed = true; log(s, "pediu " + money(current) + " (" + how + ")"); dialogTarget = -1; return;
         }
-        if (plusTaps >= 40) { log(s, "não conseguiu pôr " + money(dialogTarget) + " (na tela " + money(current) + "); deixou para você"); dialogTarget = -1; return; }
+        if (plusTaps >= 40) { giveUp(s, "não conseguiu pôr " + money(dialogTarget) + " (na tela " + money(current) + ")"); return; }
         boolean up = current < dialogTarget;
         int btn = up ? plus : minus;
-        if (btn < 0 || btn >= boxes.size() || boxes.get(btn) == null) { log(s, "não achou o botão " + (up ? "+0,5" : "-0,5") + "; deixou para você"); dialogTarget = -1; return; }
+        if (btn < 0 || btn >= boxes.size() || boxes.get(btn) == null) { giveUp(s, "não achou o botão " + (up ? "+0,5" : "-0,5")); return; }
         long gap = up ? dialogTarget - current : current - dialogTarget - 1;
         int n = (int) Math.min(40 - plusTaps, Math.max(1, (gap + 49) / 50));
         final Rect p = boxes.get(btn);
