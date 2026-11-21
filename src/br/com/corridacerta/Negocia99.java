@@ -58,6 +58,7 @@ public final class Negocia99 {
     private static int plusTaps;
     private static long settleUntil, lastValue = -1;
     private static int stuck, plusNet, unreadAfterKeypad;
+    private static String acceptKey = ""; private static long acceptAt;
     private static boolean trustRead;
     /** Quantas linhas parecem teclas do teclado numérico (só dígitos separados por espaço, ex.: "1 4 7"). */
     static int keypadDigits(List<String> lines) { int n = 0; for (String l : lines) if (Receipt99.normalized(l).trim().matches("^[0-9](\\s+[0-9]){1,3}$")) n++; return n; }
@@ -263,6 +264,12 @@ public final class Negocia99 {
             // e só toca na oferta com leitura recente (tela velha = toque no lugar errado).
             if (dialogTarget > 0 && now < dialogUntil && !confirmed) return;
             if (now - shotAt > 2500) { log(s, "leitura velha (" + (now - shotAt) + " ms); não tocou"); return; }
+            // 4.83: aceite sozinho só com duas leituras seguidas iguais (mesmo valor e mesmos km) da mesma oferta;
+            // uma leitura errada de km não aceita corrida abaixo da regra.
+            if (p.kind == 3) {
+                if (!p.key.equals(acceptKey) || now - acceptAt > 4000) { acceptKey = p.key; acceptAt = now; return; }
+                acceptKey = "";
+            }
             done.put(p.key, now);
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); return; }
