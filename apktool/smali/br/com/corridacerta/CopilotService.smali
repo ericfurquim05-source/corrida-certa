@@ -2149,6 +2149,9 @@
 .method private speak(Lbr/com/corridacerta/core/Offer;Lbr/com/corridacerta/core/Analyzer$Result;)V
     .locals 0
 
+    # 4.88: sem voz de aceita/analisa/recusa (o app decide sozinho); fica só a voz dos alertas.
+    return-void
+
     invoke-static {p0, p1}, Lbr/com/corridacerta/Fala;->say(Landroid/content/Context;Lbr/com/corridacerta/core/Offer;)V
 
     return-void

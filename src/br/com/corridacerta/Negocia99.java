@@ -62,7 +62,7 @@ public final class Negocia99 {
     private static boolean trustRead;
     /** Quantas linhas parecem teclas do teclado numérico (só dígitos separados por espaço, ex.: "1 4 7"). */
     static int keypadDigits(List<String> lines) { int n = 0; for (String l : lines) if (Receipt99.normalized(l).trim().matches("^[0-9](\\s+[0-9]){1,3}$")) n++; return n; }
-    private static long dialogOffer = -1, dialogGoneAt;
+    private static long dialogOffer = -1, dialogGoneAt, dialogOpenedAt;
     private static boolean abortLogged;
     private static long dialogStart = -1, dialogSeenAt, dialogCap = Long.MAX_VALUE;
     /**
@@ -73,9 +73,8 @@ public final class Negocia99 {
     static synchronized void giveUp(CopilotService s, String why) {
         if (dialogTarget <= 0 || confirmed) return;
         dialogTarget = -1;
-        boolean open = System.currentTimeMillis() - dialogSeenAt < 5000;
-        if (open && s != null) { try { s.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); } catch (Throwable ignored) { } }
-        log(s, why + (open ? "; fechou a tela Sua oferta para você decidir" : "; deixou para você"));
+        // 4.88: não aperta mais "voltar": quando a tela já tinha fechado, o voltar tirava você da 99 (tela inicial).
+        log(s, why + "; deixou para você");
     }
     private static final Pattern FIELD = Pattern.compile("^r[$s]?\\s?([|)\\]!il1]?)([0-9o]{0,2})[,.]([0-9o]{1,2})$");
     private static boolean confirmed, dialogLogged, fieldLogged;
@@ -263,7 +262,10 @@ public final class Negocia99 {
             if (p == null) return;
             // 4.79: nunca começa outra negociação com a tela "Sua oferta" ainda em andamento,
             // e só toca na oferta com leitura recente (tela velha = toque no lugar errado).
-            if (dialogTarget > 0 && now < dialogUntil && !confirmed) return;
+            if (dialogTarget > 0 && now < dialogUntil && !confirmed) {
+                // 4.88: tela "Sua oferta" fechada (ou nunca abriu) há mais de 4 s: encerra para não travar as próximas ofertas.
+                if (now - Math.max(dialogSeenAt, dialogOpenedAt) > 4000) giveUp(s, "a tela Sua oferta fechou"); else return;
+            }
             if (now - shotAt > 2500) { log(s, "leitura velha (" + (now - shotAt) + " ms); não tocou"); return; }
             // 4.83: aceite sozinho só com duas leituras seguidas iguais (mesmo valor e mesmos km) da mesma oferta;
             // uma leitura errada de km não aceita corrida abaixo da regra.
@@ -285,14 +287,14 @@ public final class Negocia99 {
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); noteAsk(s, p.offerCents, p.cents); return; }
             if (p.kind == 3) { log(s, "aceitou sozinho: " + p.why); return; }
-            dialogOffer = p.offerCents; dialogGoneAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 20000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
+            dialogOffer = p.offerCents; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
             log(s, "tocou no lápis: " + p.why);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 700);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 1600);
             // Leituras extras da tela enquanto o diálogo está aberto (a 99 quase não avisa mudanças).
-            for (int k = 1; k <= 24; k++) main().postDelayed(() -> { if (dialogActive()) Receipt99Reader.poke(s); }, 800L * k);
+            for (int k = 1; k <= 56; k++) main().postDelayed(() -> { if (dialogActive()) Receipt99Reader.poke(s); }, 800L * k);
             final long mineTarget = p.cents, mineUntil = dialogUntil;
-            main().postDelayed(() -> { synchronized (Negocia99.class) { if (dialogTarget == mineTarget && dialogUntil == mineUntil && !confirmed) giveUp(s, "a negociação passou de 20 s"); } }, 20500);
+            main().postDelayed(() -> { synchronized (Negocia99.class) { if (dialogTarget == mineTarget && dialogUntil == mineUntil && !confirmed) giveUp(s, "a negociação passou de 45 s"); } }, 45500);
         } catch (Throwable t) { log(s, "erro: " + t); }
     }
 
@@ -340,7 +342,7 @@ public final class Negocia99 {
      */
     private static void dialog(CopilotService s, List<String> lines, List<Rect> boxes, long now) {
         if (confirmed) return;
-        { String all = Receipt99.normalized(String.join(" ", lines)); if (all.contains("sua oferta") || all.contains("confirmar oferta") || all.contains("pedir mais pode")) dialogSeenAt = System.currentTimeMillis(); else { dialogGoneAt = System.currentTimeMillis(); return; } }
+        { String all = Receipt99.normalized(String.join(" ", lines)); if (all.contains("sua oferta") || all.contains("confirmar oferta") || all.contains("pedir mais pode")) dialogSeenAt = System.currentTimeMillis(); else { dialogGoneAt = System.currentTimeMillis(); if (dialogGoneAt - Math.max(dialogSeenAt, dialogOpenedAt) > 4000) giveUp(s, "a tela Sua oferta fechou"); return; } }
         int plus = -1, minus = -1, ok = -1, keyOk = -1; List<Integer> values = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             String t = Receipt99.normalized(lines.get(i)).trim();
@@ -374,14 +376,14 @@ public final class Negocia99 {
         if (current >= dialogTarget && current <= dialogTarget + 150) {
             tap(s, boxes.get(ok)); confirmed = true; log(s, "pediu " + money(current) + " (" + how + ")"); noteAsk(s, dialogOffer, current); dialogTarget = -1; return;
         }
-        if (plusTaps >= 40) { giveUp(s, "não conseguiu pôr " + money(dialogTarget) + " (na tela " + money(current) + ")"); return; }
+        if (plusTaps >= 60) { giveUp(s, "não conseguiu pôr " + money(dialogTarget) + " (na tela " + money(current) + ")"); return; }
         boolean up = current < dialogTarget;
         int btn = up ? plus : minus;
         if (btn < 0 || btn >= boxes.size() || boxes.get(btn) == null) { giveUp(s, "não achou o botão " + (up ? "+0,5" : "-0,5")); return; }
         long gap = up ? dialogTarget - current : current - dialogTarget - 1;
         // 4.85: no máximo 4 toques por vez, e cada toque só sai se a tela "Sua oferta" ainda estiver aberta.
         // Antes, uma rajada de até 23 toques continuava depois que a tela fechava e podia cair no "Aceitar por".
-        int n = (int) Math.min(Math.min(4, 40 - plusTaps), Math.max(1, (gap + 49) / 50));
+        int n = (int) Math.min(Math.min(6, 60 - plusTaps), Math.max(1, (gap + 49) / 50));
         final Rect p = boxes.get(btn);
         final long target = dialogTarget; final int step = up ? 1 : -1;
         log(s, "na tela " + money(current) + " (" + how + "), alvo " + money(dialogTarget) + ": " + n + " toque(s) no " + (up ? "+0,5" : "-0,5") + " em " + p.centerX() + "," + p.centerY());
@@ -391,8 +393,8 @@ public final class Negocia99 {
                 if (dialogTarget != target || confirmed || t - dialogSeenAt > 2500 || dialogGoneAt > dialogSeenAt) { if (!abortLogged) { abortLogged = true; log(s, "a tela Sua oferta sumiu; parou de tocar"); } return; }
                 tap(s, p); plusTaps++; plusNet += step;
             }
-        }, 300L * k);
-        settleUntil = now + 300L * n + 1000;
+        }, 250L * k);
+        settleUntil = now + 250L * n + 900;
     }
 
     private static AccessibilityNodeInfo find(AccessibilityNodeInfo n, boolean editable, String[] words) {

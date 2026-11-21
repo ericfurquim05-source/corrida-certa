@@ -2299,7 +2299,7 @@
 
     move-result-object v0
 
-    const-string v1, "Ajuda \u2022 vers\u00e3o 4.87"
+    const-string v1, "Ajuda \u2022 vers\u00e3o 4.88"
 
     invoke-direct {p0, v0, v1}, Lbr/com/corridacerta/Rota77Dashboard;->title(Landroid/widget/LinearLayout;Ljava/lang/String;)V
 
@@ -4825,7 +4825,7 @@
 
     invoke-direct {v1, p0}, Lbr/com/corridacerta/Rota77Dashboard$$ExternalSyntheticLambda45;-><init>(Lbr/com/corridacerta/Rota77Dashboard;)V
 
-    const-string v2, "Ajuda e diagn\u00f3stico \u2022 4.87"
+    const-string v2, "Ajuda e diagn\u00f3stico \u2022 4.88"
 
     invoke-direct {p0, v0, v2, v1}, Lbr/com/corridacerta/Rota77Dashboard;->action(Landroid/widget/LinearLayout;Ljava/lang/String;Lbr/com/corridacerta/Rota77Dashboard$Action;)V
 
