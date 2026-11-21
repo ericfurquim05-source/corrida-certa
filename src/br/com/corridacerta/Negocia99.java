@@ -292,21 +292,26 @@ public final class Negocia99 {
         if (current >= dialogTarget && current <= dialogTarget + 150) {
             tap(s, boxes.get(ok)); confirmed = true; log(s, "pediu " + money(current) + " (imagem)"); dialogTarget = -1; return;
         }
-        if (lastValue >= 0 && current == lastValue && plusTaps > 0 && current < dialogTarget && ++stuck < 2) { settleUntil = now + 900; return; }
+        if (lastValue >= 0 && current == lastValue && plusTaps > 0 && current < dialogTarget && ++stuck < 3) {
+            // 4.75: valor parado: tenta um toque só, devagar, antes de desistir.
+            if (stuck == 2 && plus >= 0 && plus < boxes.size() && boxes.get(plus) != null) { Rect one = boxes.get(plus); tap(s, one); plusTaps++; log(s, "valor parado em " + money(current) + "; toque único no +0,5 em " + one.centerX() + "," + one.centerY()); }
+            settleUntil = now + 1200; return;
+        }
         if (lastValue >= 0 && current == lastValue && plusTaps > 0 && current < dialogTarget) {
             log(s, "a 99 não deixa pedir mais que " + money(current) + " (precisava " + money(dialogTarget) + "); deixou para você"); dialogTarget = -1; return;
         }
-        if (plusTaps >= 24) { log(s, "não conseguiu pôr " + money(dialogTarget) + " (na tela " + money(current) + "); deixou para você"); dialogTarget = -1; return; }
+        if (plusTaps >= 40) { log(s, "não conseguiu pôr " + money(dialogTarget) + " (na tela " + money(current) + "); deixou para você"); dialogTarget = -1; return; }
         int btn = current < dialogTarget ? plus : minus;
         if (btn < 0 || btn >= boxes.size() || boxes.get(btn) == null) {
             log(s, "não achou o botão " + (current < dialogTarget ? "+0,5" : "-0,5") + " (na tela " + money(current) + "); deixou para você"); dialogTarget = -1; return;
         }
         long gap = current < dialogTarget ? dialogTarget - current : current - dialogTarget - 1;
-        int n = (int) Math.min(24 - plusTaps, Math.max(1, (gap + 49) / 50));
+        int n = (int) Math.min(40 - plusTaps, Math.max(1, (gap + 49) / 50));
         final Rect p = boxes.get(btn);
-        for (int k = 0; k < n; k++) main().postDelayed(() -> tap(s, p), 220L * k);
+        log(s, "na tela " + money(current) + ", alvo " + money(dialogTarget) + ": " + n + " toque(s) no " + (btn == plus ? "+0,5" : "-0,5") + " em " + p.centerX() + "," + p.centerY() + " (\"" + Receipt99.normalized(lines.get(btn)).trim() + "\")");
+        for (int k = 0; k < n; k++) main().postDelayed(() -> tap(s, p), 260L * k);
         plusTaps += n; lastValue = current; stuck = 0;
-        settleUntil = now + 220L * n + 1200;
+        settleUntil = now + 260L * n + 1200;
     }
 
     private static AccessibilityNodeInfo find(AccessibilityNodeInfo n, boolean editable, String[] words) {
