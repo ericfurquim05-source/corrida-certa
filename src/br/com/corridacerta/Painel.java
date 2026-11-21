@@ -459,13 +459,27 @@ public final class Painel extends Activity {
         periodChips();
         String[] w = window();
         JSONObject s = summary(w[0], w[1]);
-        JSONArray chart = DashboardData.chart(s, 0);
-        if (chart.length() > 1) {
+        // 4.80: barras por dia com o valor de cada dia; tocar numa barra mostra ganho, km e média do dia.
+        JSONArray rowsAll = s.optJSONArray("rows");
+        final List<JSONObject> dayRows = new ArrayList<>();
+        if (rowsAll != null) for (int i = 0; i < rowsAll.length(); i++) { JSONObject r = rowsAll.getJSONObject(i); if (r.has("day")) dayRows.add(r); }
+        if (!dayRows.isEmpty()) {
             LinearLayout c = card();
-            c.addView(text("Ganhos por dia (Rota 77 + 99)", 13, MUTED, true));
-            long[] values = new long[chart.length()]; String[] labels = new String[chart.length()];
-            for (int i = 0; i < chart.length(); i++) { JSONObject o = chart.getJSONObject(i); values[i] = o.optLong("cents"); String l = o.optString("label"); labels[i] = l.length() >= 10 ? l.substring(8, 10) : l; }
-            c.addView(new Bars(this, values, labels), new LinearLayout.LayoutParams(-1, dp(150)));
+            c.addView(text("Ganhos por dia (Rota 77 + 99) • toque numa barra", 13, MUTED, true));
+            long[] values = new long[dayRows.size()]; String[] labels = new String[dayRows.size()];
+            int sel = dayRows.size() - 1;
+            for (int i = 0; i < dayRows.size(); i++) {
+                JSONObject r = dayRows.get(i); values[i] = r.optLong("income_cents"); String d = r.optString("day");
+                labels[i] = dayRows.size() <= 8 ? weekday(d) + " " + d.substring(8, 10) : d.substring(8, 10);
+                if (d.equals(selectedDay)) sel = i;
+            }
+            final LinearLayout detail = new LinearLayout(this); detail.setOrientation(LinearLayout.VERTICAL);
+            final Bars bars = new Bars(this, values, labels);
+            bars.selected = sel;
+            bars.onPick = i -> { selectedDay = dayRows.get(i).optString("day"); dayDetail(detail, dayRows.get(i)); };
+            c.addView(bars, new LinearLayout.LayoutParams(-1, dp(dayRows.size() <= 8 ? 190 : 160)));
+            c.addView(detail);
+            dayDetail(detail, dayRows.get(sel));
             content.addView(c);
         }
         LinearLayout tabs = row();
@@ -718,10 +732,35 @@ public final class Painel extends Activity {
             .setNegativeButton("Cancelar", null).show();
     }
 
-    /** Gráfico de barras simples (um valor por dia). */
+    private static String selectedDay = "";
+    private static String weekday(String day) {
+        try { String[] n = {"dom", "seg", "ter", "qua", "qui", "sex", "sáb"}; java.util.Calendar k = java.util.Calendar.getInstance(); k.clear(); k.set(Integer.parseInt(day.substring(0, 4)), Integer.parseInt(day.substring(5, 7)) - 1, Integer.parseInt(day.substring(8, 10))); return n[k.get(java.util.Calendar.DAY_OF_WEEK) - 1]; } catch (Exception e) { return ""; }
+    }
+    /** Detalhe do dia tocado: ganho, km rodados, média R$/km, custos e lucro. */
+    private void dayDetail(LinearLayout box, JSONObject r) {
+        box.removeAllViews();
+        String d = r.optString("day");
+        long income = r.optLong("income_cents"), rota = r.optLong("rota_cents"), n99 = r.optLong("other99_cents"), cost = r.optLong("cost_cents"), bal = r.optLong("balance_cents");
+        double km = r.optDouble("km", 0); boolean known = r.optBoolean("km_known") && km > 0;
+        TextView t = text(weekday(d) + " " + shortDay(d) + (d.equals(today()) ? " (hoje)" : ""), 16, INK, true); t.setPadding(0, dp(10), 0, dp(2)); box.addView(t);
+        box.addView(text("Ganhou " + money(income) + "   (Rota " + money(rota) + " • 99 " + money(n99) + ")", 14, INK, false));
+        box.addView(text(known ? "Rodou " + num(km, 0) + " km • média " + money(Math.round(income / km)) + "/km" : "Rodou: km não informado (Finanças → informar km)", 14, known ? INK : MUTED, false));
+        box.addView(text("Custos " + money(cost) + " • lucro " + money(bal), 14, bal >= 0 ? 0xff15803d : 0xffb91c1c, true));
+    }
+
+    /** Gráfico de barras (um valor por dia); 4.80: valor em cima de cada barra e toque para ver o dia. */
     static final class Bars extends View {
         private final long[] values; private final String[] labels; private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        Bars(Context c, long[] values, String[] labels) { super(c); this.values = values; this.labels = labels; }
+        int selected = -1; java.util.function.IntConsumer onPick;
+        Bars(Context c, long[] values, String[] labels) { super(c); this.values = values; this.labels = labels; setClickable(true); }
+        @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+            if (e.getAction() == android.view.MotionEvent.ACTION_UP && values.length > 0) {
+                int i = (int) Math.max(0, Math.min(values.length - 1, Math.floor(e.getX() / (getWidth() / (float) values.length))));
+                selected = i; invalidate(); if (onPick != null) onPick.accept(i); performClick();
+            }
+            return true;
+        }
+        @Override public boolean performClick() { return super.performClick(); }
         @Override protected void onDraw(Canvas canvas) {
             float d = getResources().getDisplayMetrics().density, w = getWidth(), h = getHeight(), base = h - 20 * d, top = 18 * d;
             long max = 1; int bestIndex = 0;
@@ -730,11 +769,11 @@ public final class Painel extends Activity {
             paint.setTextAlign(Paint.Align.CENTER);
             for (int i = 0; i < values.length; i++) {
                 float cx = slot * i + slot / 2, height = Math.max(3 * d, (base - top) * values[i] / (float) max);
-                paint.setColor(i == bestIndex && values[i] > 0 ? ACCENT : 0xffc7d2fe);
+                paint.setColor(i == selected ? 0xff16a34a : i == bestIndex && values[i] > 0 ? ACCENT : 0xffc7d2fe);
                 canvas.drawRoundRect(new RectF(cx - bar / 2, base - height, cx + bar / 2, base), 6 * d, 6 * d, paint);
                 paint.setColor(MUTED); paint.setTextSize(11 * d);
                 canvas.drawText(labels[i], cx, h - 4 * d, paint);
-                if (values.length <= 8 && values[i] > 0) { paint.setColor(INK); paint.setTextSize(10 * d); canvas.drawText(String.valueOf(Math.round(values[i] / 100.0)), cx, base - height - 4 * d, paint); }
+                if (values.length <= 8 && values[i] > 0) { paint.setColor(INK); paint.setTextSize(12 * d); paint.setFakeBoldText(true); canvas.drawText(String.valueOf(Math.round(values[i] / 100.0)), cx, base - height - 4 * d, paint); paint.setFakeBoldText(false); }
             }
         }
     }
