@@ -57,7 +57,10 @@ public final class Negocia99 {
     private static long dialogTarget = -1, dialogUntil;
     private static int plusTaps;
     private static long settleUntil, lastValue = -1;
-    private static int stuck, plusNet;
+    private static int stuck, plusNet, unreadAfterKeypad;
+    private static boolean trustRead;
+    /** Quantas linhas parecem teclas do teclado numérico (só dígitos separados por espaço, ex.: "1 4 7"). */
+    static int keypadDigits(List<String> lines) { int n = 0; for (String l : lines) if (Receipt99.normalized(l).trim().matches("^[0-9](\\s+[0-9]){1,3}$")) n++; return n; }
     private static long dialogStart = -1, dialogSeenAt, dialogCap = Long.MAX_VALUE;
     /**
      * 4.77: quando a negociação não termina, fecha a tela "Sua oferta" (voltar) para a oferta não ficar congelada:
@@ -264,7 +267,7 @@ public final class Negocia99 {
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); return; }
             if (p.kind == 3) { log(s, "aceitou sozinho: " + p.why); return; }
-            dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 20000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0;
+            dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 20000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
             log(s, "tocou no lápis: " + p.why);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 700);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 1600);
@@ -330,7 +333,12 @@ public final class Negocia99 {
             if (t.equals("ok")) keyOk = i;
         }
         // 4.70: às vezes a 99 abre um teclado numérico por cima do "Confirmar oferta"; o "ok" fecha o teclado.
-        if (ok < 0 && keyOk >= 0 && keyOk < boxes.size() && boxes.get(keyOk) != null && now >= settleUntil) { tap(s, boxes.get(keyOk)); settleUntil = now + 900; return; }
+        // 4.82: teclado numérico da 99 aberto (linhas "1 4 7", "2 5 8 0"... e "ok"): ele empurra o "+0,5" de lugar e os
+        // toques caem nas teclas. Fecha o teclado no "ok" antes de qualquer toque e volta a confiar só no valor lido.
+        boolean keypad = keyOk >= 0 && keyOk < boxes.size() && boxes.get(keyOk) != null && (keypadDigits(lines) >= 1 || plus < 0);
+        if ((keypad || ok < 0) && keyOk >= 0 && keyOk < boxes.size() && boxes.get(keyOk) != null && now >= settleUntil) {
+            tap(s, boxes.get(keyOk)); settleUntil = now + 900; trustRead = true; log(s, "fechou o teclado da 99 (ok)"); return;
+        }
         if (ok < 0 || ok >= boxes.size() || boxes.get(ok) == null || plus < 0 || plus >= boxes.size() || boxes.get(plus) == null || dialogStart <= 0) {
             if (!dialogLogged) { dialogLogged = true; String raw = Receipt99.normalized(String.join(" ", lines)); log(s, "tela Sua oferta incompleta (+0,5 " + (plus >= 0) + ", confirmar " + (ok >= 0) + "): " + (raw.length() > 400 ? raw.substring(0, 400) : raw)); }
             return;
@@ -340,7 +348,11 @@ public final class Negocia99 {
         int best = Integer.MAX_VALUE; long read = -1;
         for (int i : values) { int dy = Math.abs(boxes.get(i).centerY() - boxes.get(plus).centerY()); if (dy < best) { best = dy; read = fieldValue(Receipt99.normalized(lines.get(i))); } }
         long pr = plausible(read, dialogStart, dialogTarget);
-        if (pr > 0 && Math.abs(pr - expected) <= 200) { current = pr; how = "lido"; plusNet = (int) ((pr - dialogStart) / 50); }
+        if (trustRead) {
+            // depois do teclado a conta dos toques não vale: espera o valor ser lido.
+            if (pr <= 0) { if (++unreadAfterKeypad < 4) { settleUntil = now + 700; return; } giveUp(s, "valor ilegível depois do teclado"); return; }
+            trustRead = false; unreadAfterKeypad = 0; current = pr; how = "lido"; plusNet = (int) ((pr - dialogStart) / 50);
+        } else if (pr > 0 && Math.abs(pr - expected) <= 200) { current = pr; how = "lido"; plusNet = (int) ((pr - dialogStart) / 50); }
         if (current >= dialogTarget && current <= dialogTarget + 150) {
             tap(s, boxes.get(ok)); confirmed = true; log(s, "pediu " + money(current) + " (" + how + ")"); dialogTarget = -1; return;
         }
