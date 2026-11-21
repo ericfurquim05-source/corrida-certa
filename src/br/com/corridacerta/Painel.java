@@ -459,29 +459,7 @@ public final class Painel extends Activity {
         periodChips();
         String[] w = window();
         JSONObject s = summary(w[0], w[1]);
-        // 4.80: barras por dia com o valor de cada dia; tocar numa barra mostra ganho, km e média do dia.
-        JSONArray rowsAll = s.optJSONArray("rows");
-        final List<JSONObject> dayRows = new ArrayList<>();
-        if (rowsAll != null) for (int i = 0; i < rowsAll.length(); i++) { JSONObject r = rowsAll.getJSONObject(i); if (r.has("day")) dayRows.add(r); }
-        if (!dayRows.isEmpty()) {
-            LinearLayout c = card();
-            c.addView(text("Ganhos por dia (Rota 77 + 99) • toque numa barra", 13, MUTED, true));
-            long[] values = new long[dayRows.size()]; String[] labels = new String[dayRows.size()];
-            int sel = dayRows.size() - 1;
-            for (int i = 0; i < dayRows.size(); i++) {
-                JSONObject r = dayRows.get(i); values[i] = r.optLong("income_cents"); String d = r.optString("day");
-                labels[i] = dayRows.size() <= 8 ? weekday(d) + " " + d.substring(8, 10) : d.substring(8, 10);
-                if (d.equals(selectedDay)) sel = i;
-            }
-            final LinearLayout detail = new LinearLayout(this); detail.setOrientation(LinearLayout.VERTICAL);
-            final Bars bars = new Bars(this, values, labels);
-            bars.selected = sel;
-            bars.onPick = i -> { selectedDay = dayRows.get(i).optString("day"); dayDetail(detail, dayRows.get(i)); };
-            c.addView(bars, new LinearLayout.LayoutParams(-1, dp(dayRows.size() <= 8 ? 190 : 160)));
-            c.addView(detail);
-            dayDetail(detail, dayRows.get(sel));
-            content.addView(c);
-        }
+        dayChart(s);
         LinearLayout tabs = row();
         tabs.setPadding(dp(10), dp(8), dp(10), dp(4));
         String[] names = {"Concluídas", "Aceitas", "Propostas"};
@@ -612,6 +590,7 @@ public final class Painel extends Activity {
         m.addView(metric("R$/dia", num(PerformanceMetrics.perDay(k), 0), INK));
         hero.addView(m);
         content.addView(hero);
+        dayChart(s);
 
         section("Receitas");
         LinearLayout in = card();
@@ -730,6 +709,32 @@ public final class Painel extends Activity {
         new AlertDialog.Builder(this).setTitle(title).setView(box)
             .setPositiveButton("Salvar", (d, w) -> { Store.prefs(this).edit().putString(key, e.getText().toString().trim()).apply(); render(); })
             .setNegativeButton("Cancelar", null).show();
+    }
+
+    /** 4.80/4.81: barras por dia com o valor de cada dia; tocar numa barra mostra ganho, km e média do dia (Histórico e Finanças). */
+    private void dayChart(JSONObject s) throws Exception {
+        JSONArray rowsAll = s.optJSONArray("rows");
+        final List<JSONObject> dayRows = new ArrayList<>();
+        if (rowsAll != null) for (int i = 0; i < rowsAll.length(); i++) { JSONObject r = rowsAll.getJSONObject(i); if (r.has("day")) dayRows.add(r); }
+        if (!dayRows.isEmpty()) {
+            LinearLayout c = card();
+            c.addView(text("Ganhos por dia (Rota 77 + 99) • toque numa barra", 13, MUTED, true));
+            long[] values = new long[dayRows.size()]; String[] labels = new String[dayRows.size()];
+            int sel = dayRows.size() - 1;
+            for (int i = 0; i < dayRows.size(); i++) {
+                JSONObject r = dayRows.get(i); values[i] = r.optLong("income_cents"); String d = r.optString("day");
+                labels[i] = dayRows.size() <= 8 ? weekday(d) + " " + d.substring(8, 10) : d.substring(8, 10);
+                if (d.equals(selectedDay)) sel = i;
+            }
+            final LinearLayout detail = new LinearLayout(this); detail.setOrientation(LinearLayout.VERTICAL);
+            final Bars bars = new Bars(this, values, labels);
+            bars.selected = sel;
+            bars.onPick = i -> { selectedDay = dayRows.get(i).optString("day"); dayDetail(detail, dayRows.get(i)); };
+            c.addView(bars, new LinearLayout.LayoutParams(-1, dp(dayRows.size() <= 8 ? 190 : 160)));
+            c.addView(detail);
+            dayDetail(detail, dayRows.get(sel));
+            content.addView(c);
+        }
     }
 
     private static String selectedDay = "";
