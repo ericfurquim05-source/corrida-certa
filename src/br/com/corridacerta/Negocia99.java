@@ -57,7 +57,9 @@ public final class Negocia99 {
     private static long dialogTarget = -1, dialogUntil;
     private static int plusTaps;
     private static long settleUntil, lastValue = -1;
-    private static int stuck;
+    private static int stuck, plusNet;
+    private static long dialogStart = -1;
+    private static final Pattern FIELD = Pattern.compile("^r[$s]?\\s?([|)\\]!il1]?)([0-9o]{0,2})[,.]([0-9o]{1,2})$");
     private static boolean confirmed, dialogLogged, fieldLogged;
     static synchronized boolean dialogActive() { return dialogTarget > 0 && System.currentTimeMillis() < dialogUntil && !confirmed; }
 
@@ -131,6 +133,7 @@ public final class Negocia99 {
             pickupKm = match.pickupKm; km = match.totalKm();
         }
         if (!(km > 0) || km > 200) return new Plan(0, -1, -1, null, "km não lido");
+        if (acceptCents < km * 60) return new Plan(0, -1, -1, null, "km lido parece errado (" + String.format(Locale.ROOT, "%.1f", km) + " km)");
         final String stable = acceptCents + "|" + Math.round(pickupKm * 10) + "|" + Math.round(km * 10);
         final int fa = accept; final long fc = acceptCents; final double fp = pickupKm, fk = km; final boolean fn = negocia;
         Plan r = planRest(lines, boxes, accept, acceptCents, pickupKm, km, negocia, 0, minCents); r.key = stable;
@@ -186,7 +189,11 @@ public final class Negocia99 {
         }
         List<Integer> chips = new ArrayList<>();
         for (int k = 0; k < found.size(); k++) chips.add(k);
-        if (chips.size() < 2) return new Plan(0, -1, -1, null, "botões de valor não lidos");
+        if (chips.size() < 2) {
+            // 4.76: botões de valor não lidos: o lápis fica no canto direito, logo abaixo do "Aceitar por".
+            int px = ab[2] - Math.round((ab[2] - ab[0]) * 0.085f), py = cy(ab) + Math.round(ah * 1.1f);
+            return new Plan(2, -1, want, new int[]{px - 10, py - 10, px + 10, py + 10}, "lápis (posição estimada), pedir " + money(want) + " (" + money(rate) + "/km)");
+        }
         long[] fa = found.get(found.size() - 2), fb = found.get(found.size() - 1);
         int[] a = {(int) fa[0] - 10, (int) fa[1] - 10, (int) fa[0] + 10, (int) fa[1] + 10}, b = {(int) fb[0] - 10, (int) fb[1] - 10, (int) fb[0] + 10, (int) fb[1] + 10};
         if (Math.abs(cy(a) - cy(b)) > Math.max(a[3] - a[1], 20)) return new Plan(0, -1, -1, null, "botões fora de linha");
@@ -235,7 +242,7 @@ public final class Negocia99 {
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); return; }
             if (p.kind == 3) { log(s, "aceitou sozinho: " + p.why); return; }
-            dialogTarget = p.cents; dialogUntil = now + 15000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0;
+            dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; plusNet = 0; dialogUntil = now + 20000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0;
             log(s, "tocou no lápis: " + p.why);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 700);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 1600);
@@ -266,13 +273,32 @@ public final class Negocia99 {
     }
 
     /** Diálogo só pela imagem: usa o botão "+" até chegar ao valor e confirma. */
+    /** 4.76: lê o valor do campo mesmo quando a leitura troca o "1" por "|" ou ")" (ex.: "rs)o,2" = R$10,2). */
+    public static long fieldValue(String t) {
+        Matcher m = FIELD.matcher(t.trim());
+        if (!m.find()) return -1;
+        String lead = m.group(1).isEmpty() ? "" : "1", ints = m.group(2).replace('o', '0'), dec = m.group(3).replace('o', '0');
+        if (lead.isEmpty() && ints.isEmpty()) return -1;
+        try { return Math.round(Double.parseDouble(lead + ints + "." + dec) * 100); } catch (Exception e) { return -1; }
+    }
+    /** Valor lido que bate com "início + n × 0,50" (n ≥ 0); senão -1. */
+    public static long plausible(long read, long start, long target) {
+        if (read <= 0 || start <= 0 || read > target + 1000) return -1;
+        long k = Math.round((read - start) / 50.0);
+        return k >= 0 && Math.abs(read - (start + 50 * k)) <= 5 ? start + 50 * k : -1;
+    }
+
+    /**
+     * Diálogo só pela imagem. 4.76: o valor do campo quase sempre sai mal lido, então o app conta os toques:
+     * o campo começa no valor do passageiro arredondado (R$10,18 → R$10,2) e cada "+0,5" soma 50 centavos.
+     * Quando o valor é lido e bate com a conta, usa o lido (pega toque perdido).
+     */
     private static void dialog(CopilotService s, List<String> lines, List<Rect> boxes, long now) {
         if (confirmed) return;
-        int value = -1, plus = -1, minus = -1, ok = -1, keyOk = -1; long current = -1; List<Integer> values = new ArrayList<>();
+        int plus = -1, minus = -1, ok = -1, keyOk = -1; List<Integer> values = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             String t = Receipt99.normalized(lines.get(i)).trim();
-            Matcher m = VALUE.matcher(t);
-            if (m.find() && i < boxes.size() && boxes.get(i) != null) values.add(i);
+            if (i < boxes.size() && boxes.get(i) != null && fieldValue(t) > 0) values.add(i);
             if (t.matches("^[+t]\\s?(r[$s]\\s?)?0?[,.]?5(0)?$")) plus = i;
             if (t.matches("^[-~]\\s?(r[$s]\\s?)?0?[,.]?5(0)?$")) minus = i;
             if (t.contains("confirmar") || t.contains("enviar oferta")) ok = i;
@@ -280,38 +306,30 @@ public final class Negocia99 {
         }
         // 4.70: às vezes a 99 abre um teclado numérico por cima do "Confirmar oferta"; o "ok" fecha o teclado.
         if (ok < 0 && keyOk >= 0 && keyOk < boxes.size() && boxes.get(keyOk) != null && now >= settleUntil) { tap(s, boxes.get(keyOk)); settleUntil = now + 900; return; }
-        // O valor do campo fica na mesma linha do "+0,5" (o valor grande da oferta, atrás, fica mais acima).
-        int best = Integer.MAX_VALUE;
-        for (int i : values) { int dy = plus >= 0 && plus < boxes.size() && boxes.get(plus) != null ? Math.abs(boxes.get(i).centerY() - boxes.get(plus).centerY()) : -boxes.get(i).centerY(); if (dy < best) { best = dy; value = i; } }
-        if (value >= 0) { Matcher m = VALUE.matcher(Receipt99.normalized(lines.get(value)).trim()); if (m.find()) current = cents(m.group(1)); }
-        if (value < 0 || ok < 0 || ok >= boxes.size() || boxes.get(ok) == null) {
-            if (!dialogLogged) { dialogLogged = true; String raw = Receipt99.normalized(String.join(" ", lines)); log(s, "tela Sua oferta incompleta (valor " + (value >= 0) + ", +0,5 " + (plus >= 0) + ", confirmar " + (ok >= 0) + "): " + (raw.length() > 400 ? raw.substring(0, 400) : raw)); }
+        if (ok < 0 || ok >= boxes.size() || boxes.get(ok) == null || plus < 0 || plus >= boxes.size() || boxes.get(plus) == null || dialogStart <= 0) {
+            if (!dialogLogged) { dialogLogged = true; String raw = Receipt99.normalized(String.join(" ", lines)); log(s, "tela Sua oferta incompleta (+0,5 " + (plus >= 0) + ", confirmar " + (ok >= 0) + "): " + (raw.length() > 400 ? raw.substring(0, 400) : raw)); }
             return;
         }
         if (now < settleUntil) return; // toques anteriores ainda chegando
+        long expected = dialogStart + 50L * plusNet, current = expected; String how = "contado";
+        int best = Integer.MAX_VALUE; long read = -1;
+        for (int i : values) { int dy = Math.abs(boxes.get(i).centerY() - boxes.get(plus).centerY()); if (dy < best) { best = dy; read = fieldValue(Receipt99.normalized(lines.get(i))); } }
+        long pr = plausible(read, dialogStart, dialogTarget);
+        if (pr > 0 && Math.abs(pr - expected) <= 200) { current = pr; how = "lido"; plusNet = (int) ((pr - dialogStart) / 50); }
         if (current >= dialogTarget && current <= dialogTarget + 150) {
-            tap(s, boxes.get(ok)); confirmed = true; log(s, "pediu " + money(current) + " (imagem)"); dialogTarget = -1; return;
-        }
-        if (lastValue >= 0 && current == lastValue && plusTaps > 0 && current < dialogTarget && ++stuck < 3) {
-            // 4.75: valor parado: tenta um toque só, devagar, antes de desistir.
-            if (stuck == 2 && plus >= 0 && plus < boxes.size() && boxes.get(plus) != null) { Rect one = boxes.get(plus); tap(s, one); plusTaps++; log(s, "valor parado em " + money(current) + "; toque único no +0,5 em " + one.centerX() + "," + one.centerY()); }
-            settleUntil = now + 1200; return;
-        }
-        if (lastValue >= 0 && current == lastValue && plusTaps > 0 && current < dialogTarget) {
-            log(s, "a 99 não deixa pedir mais que " + money(current) + " (precisava " + money(dialogTarget) + "); deixou para você"); dialogTarget = -1; return;
+            tap(s, boxes.get(ok)); confirmed = true; log(s, "pediu " + money(current) + " (" + how + ")"); dialogTarget = -1; return;
         }
         if (plusTaps >= 40) { log(s, "não conseguiu pôr " + money(dialogTarget) + " (na tela " + money(current) + "); deixou para você"); dialogTarget = -1; return; }
-        int btn = current < dialogTarget ? plus : minus;
-        if (btn < 0 || btn >= boxes.size() || boxes.get(btn) == null) {
-            log(s, "não achou o botão " + (current < dialogTarget ? "+0,5" : "-0,5") + " (na tela " + money(current) + "); deixou para você"); dialogTarget = -1; return;
-        }
-        long gap = current < dialogTarget ? dialogTarget - current : current - dialogTarget - 1;
+        boolean up = current < dialogTarget;
+        int btn = up ? plus : minus;
+        if (btn < 0 || btn >= boxes.size() || boxes.get(btn) == null) { log(s, "não achou o botão " + (up ? "+0,5" : "-0,5") + "; deixou para você"); dialogTarget = -1; return; }
+        long gap = up ? dialogTarget - current : current - dialogTarget - 1;
         int n = (int) Math.min(40 - plusTaps, Math.max(1, (gap + 49) / 50));
         final Rect p = boxes.get(btn);
-        log(s, "na tela " + money(current) + ", alvo " + money(dialogTarget) + ": " + n + " toque(s) no " + (btn == plus ? "+0,5" : "-0,5") + " em " + p.centerX() + "," + p.centerY() + " (\"" + Receipt99.normalized(lines.get(btn)).trim() + "\")");
-        for (int k = 0; k < n; k++) main().postDelayed(() -> tap(s, p), 260L * k);
-        plusTaps += n; lastValue = current; stuck = 0;
-        settleUntil = now + 260L * n + 1200;
+        log(s, "na tela " + money(current) + " (" + how + "), alvo " + money(dialogTarget) + ": " + n + " toque(s) no " + (up ? "+0,5" : "-0,5") + " em " + p.centerX() + "," + p.centerY());
+        for (int k = 0; k < n; k++) main().postDelayed(() -> tap(s, p), 300L * k);
+        plusTaps += n; plusNet += up ? n : -n;
+        settleUntil = now + 300L * n + 1000;
     }
 
     private static AccessibilityNodeInfo find(AccessibilityNodeInfo n, boolean editable, String[] words) {

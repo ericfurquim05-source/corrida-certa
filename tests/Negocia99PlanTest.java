@@ -57,6 +57,16 @@ public class Negocia99PlanTest {
         if(mk3.kind!=2||mk3.cents!=1100)throw new AssertionError("market min 11 "+mk3.kind+" "+mk3.cents+" "+mk3.why);
         Negocia99.Plan mk2=Negocia99.planBoxes(l4,b).replan(270);
         if(mk2.kind!=2||mk2.cents!=1620)throw new AssertionError("market accept->negotiate "+mk2.kind+" "+mk2.cents);
+        // campo mal lido (diagnóstico 22:10–22:52)
+        long[][] fv={{Negocia99.fieldValue("rs)o,2"),1020},{Negocia99.fieldValue("rs|1,0"),1100},{Negocia99.fieldValue("rs|0,6"),1060},{Negocia99.fieldValue("rs|2,5"),1250},{Negocia99.fieldValue("r$9,8"),980},{Negocia99.fieldValue("r$,3"),-1},{Negocia99.fieldValue("r$p,8"),-1}};
+        for(long[] f:fv)if(f[0]!=f[1])throw new AssertionError("field "+f[0]+" != "+f[1]);
+        if(Negocia99.plausible(1110,1020,1925)!=-1)throw new AssertionError("plaus 1110");
+        if(Negocia99.plausible(1120,1020,1925)!=1120)throw new AssertionError("plaus 1120");
+        // botões de valor não lidos: lápis pela posição do "Aceitar por"
+        List<String> nb=Arrays.asList("Negocia","R$9,77","(8 min 2,9 km)","(6 min 3,1 km)","Aceitar por R$9,77");
+        List<int[]> nbb=Arrays.asList(new int[]{60,800,300,860},new int[]{60,900,400,1000},new int[]{60,1400,600,1460},new int[]{60,1540,600,1600},new int[]{73,1818,1005,1943});
+        p=Negocia99.planBoxes(nb,nbb);int px=(p.box[0]+p.box[2])/2,py=(p.box[1]+p.box[3])/2;
+        if(p.kind!=2||px<852||px>1005||py<1978||py>2102)throw new AssertionError("pencil fallback "+p.kind+" "+px+","+py+" "+p.why);
         System.out.println("ok");
     }
 }
