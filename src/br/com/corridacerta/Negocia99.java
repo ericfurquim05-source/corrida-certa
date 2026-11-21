@@ -58,7 +58,7 @@ public final class Negocia99 {
     private static int plusTaps;
     private static long settleUntil, lastValue = -1;
     private static int stuck, plusNet;
-    private static long dialogStart = -1, dialogSeenAt;
+    private static long dialogStart = -1, dialogSeenAt, dialogCap = Long.MAX_VALUE;
     /**
      * 4.77: quando a negociação não termina, fecha a tela "Sua oferta" (voltar) para a oferta não ficar congelada:
      * você volta a ver o "Aceitar por" e os botões de valor e decide.
@@ -121,6 +121,8 @@ public final class Negocia99 {
         for (String l : lines) { String t = Receipt99.normalized(l); if (t.contains("aceitar por") || t.contains("km)") || t.contains("m)")) b.append(t).append('|'); }
         return b.toString();
     }
+    /** Máximo que a 99 deixa pedir: o dobro da oferta, para baixo em 10 centavos. */
+    public static long maxAsk(long offerCents) { return offerCents <= 0 ? Long.MAX_VALUE : (offerCents * 2) / 10 * 10; }
     static int cx(int[] b) { return (b[0] + b[2]) / 2; }
     static int cy(int[] b) { return (b[1] + b[3]) / 2; }
     public static Plan planBoxes(List<String> lines, List<int[]> boxes) {
@@ -175,6 +177,11 @@ public final class Negocia99 {
         int[] acc = accept < boxes.size() ? boxes.get(accept) : null;
         if (acceptCents >= want) return acc == null ? new Plan(0, -1, -1, null, "botão de aceitar sem posição") : new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " (paga " + money(rate) + "/km e " + money(min) + " ou mais)");
         if (!negocia) return new Plan(0, -1, -1, null, "abaixo da regra e sem Negocia");
+        // 4.78: a 99 só deixa pedir até o dobro da oferta do passageiro (R$9,77 → no máximo R$19,5).
+        long cap = maxAsk(acceptCents);
+        if (cap < min) return new Plan(0, -1, -1, null, "nem o dobro (" + money(cap) + ") chega no mínimo de " + money(min));
+        final boolean capped = want > cap;
+        if (capped) want = cap;
         // 4.62: botões de valor achados pela posição (logo abaixo do "Aceitar por"), não pela ordem da leitura,
         // que às vezes vem antes do botão. Uma linha com dois ou três valores juntos é dividida em partes iguais.
         int[] ab = accept < boxes.size() ? boxes.get(accept) : null;
@@ -203,7 +210,7 @@ public final class Negocia99 {
         if (chips.size() < 2) {
             // 4.76: botões de valor não lidos: o lápis fica no canto direito, logo abaixo do "Aceitar por".
             int px = ab[2] - Math.round((ab[2] - ab[0]) * 0.085f), py = cy(ab) + Math.round(ah * 1.1f);
-            return new Plan(2, -1, want, new int[]{px - 10, py - 10, px + 10, py + 10}, "lápis (posição estimada), pedir " + money(want) + " (" + money(rate) + "/km)");
+            return new Plan(2, -1, want, new int[]{px - 10, py - 10, px + 10, py + 10}, "lápis (posição estimada), pedir " + money(want) + (capped ? " (máximo da 99: o dobro)" : " (" + money(rate) + "/km)"));
         }
         long[] fa = found.get(found.size() - 2), fb = found.get(found.size() - 1);
         int[] a = {(int) fa[0] - 10, (int) fa[1] - 10, (int) fa[0] + 10, (int) fa[1] + 10}, b = {(int) fb[0] - 10, (int) fb[1] - 10, (int) fb[0] + 10, (int) fb[1] + 10};
@@ -211,7 +218,7 @@ public final class Negocia99 {
         int step = cx(b) - cx(a);
         if (step <= 0) return new Plan(0, -1, -1, null, "botões fora de ordem");
         int[] pencil = {cx(b) + step - 10, cy(b) - 10, cx(b) + step + 10, cy(b) + 10};
-        return new Plan(2, -1, want, pencil, "lápis, pedir " + money(want) + " (" + money(rate) + "/km)");
+        return new Plan(2, -1, want, pencil, "lápis, pedir " + money(want) + (capped ? " (máximo da 99: o dobro)" : " (" + money(rate) + "/km)"));
     }
 
     static synchronized void consider(CopilotService s, List<String> lines, List<Rect> boxes, long shotAt) {
@@ -253,7 +260,7 @@ public final class Negocia99 {
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); return; }
             if (p.kind == 3) { log(s, "aceitou sozinho: " + p.why); return; }
-            dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; plusNet = 0; dialogUntil = now + 20000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0;
+            dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 20000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0;
             log(s, "tocou no lápis: " + p.why);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 700);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 1600);
@@ -325,7 +332,7 @@ public final class Negocia99 {
             return;
         }
         if (now < settleUntil) return; // toques anteriores ainda chegando
-        long expected = dialogStart + 50L * plusNet, current = expected; String how = "contado";
+        long expected = Math.min(dialogStart + 50L * plusNet, dialogCap), current = expected; String how = "contado";
         int best = Integer.MAX_VALUE; long read = -1;
         for (int i : values) { int dy = Math.abs(boxes.get(i).centerY() - boxes.get(plus).centerY()); if (dy < best) { best = dy; read = fieldValue(Receipt99.normalized(lines.get(i))); } }
         long pr = plausible(read, dialogStart, dialogTarget);

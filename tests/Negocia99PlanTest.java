@@ -67,6 +67,10 @@ public class Negocia99PlanTest {
         List<int[]> nbb=Arrays.asList(new int[]{60,800,300,860},new int[]{60,900,400,1000},new int[]{60,1400,600,1460},new int[]{60,1540,600,1600},new int[]{73,1818,1005,1943});
         p=Negocia99.planBoxes(nb,nbb);int px=(p.box[0]+p.box[2])/2,py=(p.box[1]+p.box[3])/2;
         if(p.kind!=2||px<852||px>1005||py<1978||py>2102)throw new AssertionError("pencil fallback "+p.kind+" "+px+","+py+" "+p.why);
+        // máximo da 99: o dobro da oferta
+        if(Negocia99.maxAsk(977)!=1950)throw new AssertionError("cap 977");
+        List<String> c2=new ArrayList<>(l);c2.set(1,"R$6,00");c2.set(8,"Aceitar por R$6,00");
+        p=Negocia99.planBoxes(c2,b);if(p.kind!=2||p.cents!=1200)throw new AssertionError("capped "+p.kind+" "+p.cents+" "+p.why);
         System.out.println("ok");
     }
 }
