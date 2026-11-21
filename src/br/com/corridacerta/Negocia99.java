@@ -256,6 +256,10 @@ public final class Negocia99 {
                 }
             for (Plan c : plans) if (c.kind == 0 && !why.containsKey(c.key) && all.contains("aceitar por")) { why.put(c.key, now); log(s, "não negociou: " + c.why); }
             if (p == null) return;
+            // 4.79: nunca começa outra negociação com a tela "Sua oferta" ainda em andamento,
+            // e só toca na oferta com leitura recente (tela velha = toque no lugar errado).
+            if (dialogTarget > 0 && now < dialogUntil && !confirmed) return;
+            if (now - shotAt > 2500) { log(s, "leitura velha (" + (now - shotAt) + " ms); não tocou"); return; }
             done.put(p.key, now);
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); return; }

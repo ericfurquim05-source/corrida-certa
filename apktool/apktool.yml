@@ -9,8 +9,8 @@ sdkInfo:
 packageInfo:
   forcedPackageId: 127
 versionInfo:
-  versionCode: '107'
-  versionName: 4.78
+  versionCode: '108'
+  versionName: 4.79
 doNotCompress:
 - arsc
 - png
