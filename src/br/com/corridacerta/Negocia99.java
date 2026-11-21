@@ -271,6 +271,16 @@ public final class Negocia99 {
                 if (!p.key.equals(acceptKey) || now - acceptAt > 4000) { acceptKey = p.key; acceptAt = now; return; }
                 acceptKey = "";
             }
+            // 4.87: trava de segurança: um toque que não é "aceitar" nunca pode cair perto de um botão "Aceitar por".
+            if (p.kind != 3) {
+                int ty = (p.box[1] + p.box[3]) / 2;
+                for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
+                    Rect r = boxes.get(i);
+                    if (r != null && ACCEPT_ANY.matcher(Receipt99.normalized(lines.get(i))).find() && Math.abs(r.centerY() - ty) < Math.max(80, r.height() * 2)) {
+                        done.put(p.key, now); log(s, "toque cancelado: cairia no botão Aceitar (" + p.why + ")"); return;
+                    }
+                }
+            }
             done.put(p.key, now);
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); noteAsk(s, p.offerCents, p.cents); return; }
