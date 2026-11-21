@@ -214,11 +214,9 @@ public final class Negocia99 {
         }
         List<Integer> chips = new ArrayList<>();
         for (int k = 0; k < found.size(); k++) chips.add(k);
-        if (chips.size() < 2) {
-            // 4.76: botões de valor não lidos: o lápis fica no canto direito, logo abaixo do "Aceitar por".
-            int px = ab[2] - Math.round((ab[2] - ab[0]) * 0.085f), py = cy(ab) + Math.round(ah * 1.1f);
-            return new Plan(2, -1, want, new int[]{px - 10, py - 10, px + 10, py + 10}, "lápis (posição estimada), pedir " + money(want) + (capped ? " (máximo da 99: o dobro)" : " (" + money(rate) + "/km)"));
-        }
+        // 4.86: sem os botões de valor lidos não toca: a posição "estimada" do lápis usava a caixa do texto
+        // "Aceitar por" (não do botão) e caía nos botões de valor ou fora da tela.
+        if (chips.size() < 2) return new Plan(0, -1, -1, null, "botões de valor não lidos");
         long[] fa = found.get(found.size() - 2), fb = found.get(found.size() - 1);
         int[] a = {(int) fa[0] - 10, (int) fa[1] - 10, (int) fa[0] + 10, (int) fa[1] + 10}, b = {(int) fb[0] - 10, (int) fb[1] - 10, (int) fb[0] + 10, (int) fb[1] + 10};
         if (Math.abs(cy(a) - cy(b)) > Math.max(a[3] - a[1], 20)) return new Plan(0, -1, -1, null, "botões fora de linha");
@@ -380,7 +378,7 @@ public final class Negocia99 {
         for (int k = 0; k < n; k++) main().postDelayed(() -> {
             synchronized (Negocia99.class) {
                 long t = System.currentTimeMillis();
-                if (dialogTarget != target || confirmed || t - dialogSeenAt > 1500 || dialogGoneAt > dialogSeenAt) { if (!abortLogged) { abortLogged = true; log(s, "a tela Sua oferta sumiu; parou de tocar"); } return; }
+                if (dialogTarget != target || confirmed || t - dialogSeenAt > 2500 || dialogGoneAt > dialogSeenAt) { if (!abortLogged) { abortLogged = true; log(s, "a tela Sua oferta sumiu; parou de tocar"); } return; }
                 tap(s, p); plusTaps++; plusNet += step;
             }
         }, 300L * k);
