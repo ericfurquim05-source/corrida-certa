@@ -62,11 +62,13 @@ public final class Negocia99 {
     private static boolean trustRead;
     /** Quantas linhas parecem teclas do teclado numérico (só dígitos separados por espaço, ex.: "1 4 7"). */
     static int keypadDigits(List<String> lines) { int n = 0; for (String l : lines) if (Receipt99.normalized(l).trim().matches("^[0-9](\\s+[0-9]){1,3}$")) n++; return n; }
+    private static long dialogOffer = -1;
     private static long dialogStart = -1, dialogSeenAt, dialogCap = Long.MAX_VALUE;
     /**
      * 4.77: quando a negociação não termina, fecha a tela "Sua oferta" (voltar) para a oferta não ficar congelada:
      * você volta a ver o "Aceitar por" e os botões de valor e decide.
      */
+    private static void noteAsk(CopilotService s, long offer, long asked) { try { if (s != null && offer > 0 && asked > offer) new Receipt99(s.getFilesDir()).noteAsk(offer, asked, System.currentTimeMillis()); } catch (Throwable ignored) { } }
     static synchronized void giveUp(CopilotService s, String why) {
         if (dialogTarget <= 0 || confirmed) return;
         dialogTarget = -1;
@@ -272,9 +274,9 @@ public final class Negocia99 {
             }
             done.put(p.key, now);
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
-            if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); return; }
+            if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); noteAsk(s, p.offerCents, p.cents); return; }
             if (p.kind == 3) { log(s, "aceitou sozinho: " + p.why); return; }
-            dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 20000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
+            dialogOffer = p.offerCents; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 20000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
             log(s, "tocou no lápis: " + p.why);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 700);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 1600);
@@ -361,7 +363,7 @@ public final class Negocia99 {
             trustRead = false; unreadAfterKeypad = 0; current = pr; how = "lido"; plusNet = (int) ((pr - dialogStart) / 50);
         } else if (pr > 0 && Math.abs(pr - expected) <= 200) { current = pr; how = "lido"; plusNet = (int) ((pr - dialogStart) / 50); }
         if (current >= dialogTarget && current <= dialogTarget + 150) {
-            tap(s, boxes.get(ok)); confirmed = true; log(s, "pediu " + money(current) + " (" + how + ")"); dialogTarget = -1; return;
+            tap(s, boxes.get(ok)); confirmed = true; log(s, "pediu " + money(current) + " (" + how + ")"); noteAsk(s, dialogOffer, current); dialogTarget = -1; return;
         }
         if (plusTaps >= 40) { giveUp(s, "não conseguiu pôr " + money(dialogTarget) + " (na tela " + money(current) + ")"); return; }
         boolean up = current < dialogTarget;
