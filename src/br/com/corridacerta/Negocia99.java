@@ -198,14 +198,21 @@ public final class Negocia99 {
         return a[1] >= 0 && b[1] > 0 ? new double[]{a[1], b[1]} : null;
     }
     static Plan planRest(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double pickupKm, double km, boolean negocia, long floor, long min) {
-        long base = rateFor(pickupKm, acceptCents);
+        long base = Math.max(floor, rateFor(pickupKm, acceptCents));
+        final boolean near = pickupKm >= 0 && pickupKm <= nearKm + 1e-9;
+        // 4.93: o encaixe só deixa ACEITAR mais barato. Para negociar vale sempre a regra normal
+        // (antes o encaixe baixava o pedido: passageiro a 470 m, ia pedir R$2,80/km e pediu R$1,80/km).
         boolean enc = floor <= 0 && encaixe(pickupKm) && encaixeRateCents < base;
-        long rate = Math.max(floor, enc ? encaixeRateCents : base);
-        Plan out = planRest2(lines, boxes, accept, acceptCents, km, negocia, rate, min); out.rateNeeded = rate;
-        if (enc && out.kind != 0) { Plan t = new Plan(out.kind, out.line, out.cents, out.box, out.why + " [encaixe: " + (idleNow ? "parado " + encaixeIdleMin + "+ min" : "busca curta na corrida") + "]"); t.rateNeeded = rate; t.offerCents = out.offerCents; return t; }
+        if (enc) {
+            long wantEnc = Math.max(min, target(km, encaixeRateCents));
+            int[] acc = accept < boxes.size() ? boxes.get(accept) : null;
+            if (acceptCents >= wantEnc && acc != null) { Plan t = new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " [encaixe: " + (idleNow ? "parado " + encaixeIdleMin + "+ min" : "busca curta na corrida") + ", a partir de " + money(encaixeRateCents) + "/km]"); t.rateNeeded = encaixeRateCents; return t; }
+        }
+        Plan out = planRest2(lines, boxes, accept, acceptCents, km, negocia, base, min, near); out.rateNeeded = base;
         return out;
     }
-    static Plan planRest2(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double km, boolean negocia, long rate, long min) {
+    static Plan planRest2(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double km, boolean negocia, long rate, long min) { return planRest2(lines, boxes, accept, acceptCents, km, negocia, rate, min, false); }
+    static Plan planRest2(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double km, boolean negocia, long rate, long min, boolean near) {
         long want = Math.max(min, target(km, rate));
         int[] acc = accept < boxes.size() ? boxes.get(accept) : null;
         if (acceptCents >= want) return acc == null ? new Plan(0, -1, -1, null, "botão de aceitar sem posição") : new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " (paga " + money(rate) + "/km e " + money(min) + " ou mais)");
@@ -215,8 +222,9 @@ public final class Negocia99 {
         if (cap < min) return new Plan(0, -1, -1, null, "nem o dobro (" + money(cap) + ") chega no mínimo de " + money(min));
         // 4.90 (dados de 21/11: pedidos de +50% ou mais nunca foram aceitos; até +25% foram): pede no máximo
         // +maxRaise% sobre a oferta (ou o valor mínimo, nas pequenas). Se isso não chega em negFloor/km, não vale negociar.
+        // 4.93: passageiro perto (busca curta) aceita pagar mais: aí o teto é só o dobro da 99, sem o limite de %.
         long raise = Math.max(min, (long) Math.ceil(acceptCents * (100 + maxRaisePct) / 100.0 / 10.0) * 10);
-        if (raise < cap) cap = raise;
+        if (!near && raise < cap) cap = raise;
         if (Math.min(want, cap) < km * negFloorCents - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: com +" + maxRaisePct + "% (" + money(cap) + ") fica abaixo de " + money(negFloorCents) + "/km");
         final boolean capped = want > cap;
         if (capped) want = cap;
@@ -254,7 +262,7 @@ public final class Negocia99 {
         int step = cx(b) - cx(a);
         if (step <= 0) return new Plan(0, -1, -1, null, "botões fora de ordem");
         int[] pencil = {cx(b) + step - 10, cy(b) - 10, cx(b) + step + 10, cy(b) + 10};
-        return new Plan(2, -1, want, pencil, "lápis, pedir " + money(want) + (capped ? " (teto: +" + maxRaisePct + "% ou o dobro)" : " (" + money(rate) + "/km)"));
+        return new Plan(2, -1, want, pencil, "lápis, pedir " + money(want) + (capped ? (near ? " (perto: teto é o dobro)" : " (teto: +" + maxRaisePct + "% ou o dobro)") : " (" + money(rate) + "/km" + (near ? ", perto" : "") + ")"));
     }
 
     static synchronized void consider(CopilotService s, List<String> lines, List<Rect> boxes, long shotAt) {
