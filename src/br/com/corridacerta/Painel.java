@@ -790,6 +790,36 @@ public final class Painel extends Activity {
         box.addView(text("Ganhou " + money(income) + "   (Rota " + money(rota) + " • 99 " + money(n99) + ")", 14, INK, false));
         box.addView(text(known ? "Rodou " + num(km, 0) + " km • média " + money(Math.round(income / km)) + "/km" : "Rodou: km não informado (Finanças → informar km)", 14, known ? INK : MUTED, false));
         box.addView(text("Custos " + money(cost) + " • lucro " + money(bal), 14, bal >= 0 ? 0xff15803d : 0xffb91c1c, true));
+        // 4.91: corrigir um dia que já passou (total do Rota, total da 99 e km) — vale para hoje também.
+        TextView fix = text("✎ Corrigir este dia (Rota, 99 e km)", 14, ACCENT, true); fix.setPadding(0, dp(8), 0, dp(4));
+        fix.setOnClickListener(v -> fixDay(d, r)); box.addView(fix);
+    }
+
+    private void fixDay(final String day, JSONObject r) {
+        LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
+        box.addView(text("Coloque os valores certos de " + shortDay(day) + ". Eles substituem o que o app contou nesse dia.", 13, MUTED, false));
+        final EditText rota = field(box, "Total do Rota 77 (R$)", RotaTotal.money(r.optLong("rota_cents")));
+        final EditText n99 = field(box, "Total da 99 (R$) — o de \"Seus ganhos\"", RotaTotal.money(r.optLong("other99_cents")));
+        double km0 = r.optDouble("km", 0);
+        final EditText km = field(box, "Km rodados no dia (odômetro fim − início)", r.optBoolean("km_known") && km0 > 0 ? num(km0, 0) : "");
+        new AlertDialog.Builder(this).setTitle("Corrigir " + weekday(day) + " " + shortDay(day)).setView(box)
+            .setPositiveButton("Salvar", (dd, w) -> {
+                try {
+                    long ro = RotaTotal.cents(rota.getText().toString()), nn = RotaTotal.cents(n99.getText().toString());
+                    String kt = km.getText().toString().trim().replace(',', '.');
+                    if (ro < 0 || nn < 0) throw new IllegalArgumentException("Valor inválido");
+                    if (kt.isEmpty()) throw new IllegalArgumentException("Coloque os km rodados no dia");
+                    double k = Double.parseDouble(kt);
+                    JSONObject e = book().entry(day);
+                    long now = System.currentTimeMillis();
+                    new Receipt99(getFilesDir()).dailyTotal(day, nn, now);
+                    try { Rota77App.ledger(this).dailyTotal(day, ro, now, "corrigido pelo motorista"); } catch (Throwable ignored) { }
+                    book().record(day, ro, nn, e.optLong("other_income_cents"), k, e.optLong("extra_cents"));
+                    Toast.makeText(this, "Dia " + shortDay(day) + " corrigido", Toast.LENGTH_SHORT).show();
+                    render();
+                } catch (Throwable t) { fail(t); }
+            })
+            .setNegativeButton("Cancelar", null).show();
     }
 
     /** Gráfico de barras (um valor por dia); 4.80: valor em cima de cada barra e toque para ver o dia. */
