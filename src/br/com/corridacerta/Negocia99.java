@@ -34,6 +34,7 @@ public final class Negocia99 {
             android.content.SharedPreferences p = Store.prefs(c);
             rateCents = p.getInt("n99_rate_big", 185); smallRateCents = p.getInt("n99_rate_small", 210); nearRateCents = p.getInt("n99_rate_near", 250);
             minCents = p.getInt("n99_min", 900); smallBelowCents = p.getInt("n99_small_below", 1500); nearKm = p.getFloat("n99_near_km", 1.2f);
+            dismissOn = p.getBoolean("n99_dismiss", true); maxRaisePct = p.getInt("n99_max_raise", 30); negFloorCents = p.getInt("n99_neg_floor", 180);
             encaixeOn = p.getBoolean("n99_encaixe_on", true); encaixeRateCents = p.getInt("n99_encaixe_rate", 180);
             encaixeIdleMin = p.getInt("n99_encaixe_min", 15); encaixeBuscaKm = p.getFloat("n99_encaixe_busca", 1.5f);
             long now = System.currentTimeMillis();
@@ -53,6 +54,8 @@ public final class Negocia99 {
      * aceita/pede a partir de {@link #encaixeRateCents}/km (o valor mínimo da corrida e os alertas continuam valendo).
      */
     public static boolean encaixeOn = true, inTrip, idleNow;
+    /** 4.90: teto do pedido (+% sobre a oferta) e o R$/km mínimo para valer a pena negociar. */
+    public static int maxRaisePct = 30; public static long negFloorCents = 180; public static boolean dismissOn = true;
     public static long encaixeRateCents = 180, lastRideEnd; public static int encaixeIdleMin = 15; public static double encaixeBuscaKm = 1.5;
     private static long encaixeCheckedAt;
     public static boolean encaixe(double pickupKm) { return encaixeOn && (idleNow || (inTrip && pickupKm >= 0 && pickupKm <= encaixeBuscaKm + 1e-9)); }
@@ -210,6 +213,11 @@ public final class Negocia99 {
         // 4.78: a 99 só deixa pedir até o dobro da oferta do passageiro (R$9,77 → no máximo R$19,5).
         long cap = maxAsk(acceptCents);
         if (cap < min) return new Plan(0, -1, -1, null, "nem o dobro (" + money(cap) + ") chega no mínimo de " + money(min));
+        // 4.90 (dados de 21/11: pedidos de +50% ou mais nunca foram aceitos; até +25% foram): pede no máximo
+        // +maxRaise% sobre a oferta (ou o valor mínimo, nas pequenas). Se isso não chega em negFloor/km, não vale negociar.
+        long raise = Math.max(min, (long) Math.ceil(acceptCents * (100 + maxRaisePct) / 100.0 / 10.0) * 10);
+        if (raise < cap) cap = raise;
+        if (Math.min(want, cap) < km * negFloorCents - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: com +" + maxRaisePct + "% (" + money(cap) + ") fica abaixo de " + money(negFloorCents) + "/km");
         final boolean capped = want > cap;
         if (capped) want = cap;
         // 4.62: botões de valor achados pela posição (logo abaixo do "Aceitar por"), não pela ordem da leitura,
@@ -246,7 +254,7 @@ public final class Negocia99 {
         int step = cx(b) - cx(a);
         if (step <= 0) return new Plan(0, -1, -1, null, "botões fora de ordem");
         int[] pencil = {cx(b) + step - 10, cy(b) - 10, cx(b) + step + 10, cy(b) + 10};
-        return new Plan(2, -1, want, pencil, "lápis, pedir " + money(want) + (capped ? " (máximo da 99: o dobro)" : " (" + money(rate) + "/km)"));
+        return new Plan(2, -1, want, pencil, "lápis, pedir " + money(want) + (capped ? " (teto: +" + maxRaisePct + "% ou o dobro)" : " (" + money(rate) + "/km)"));
     }
 
     static synchronized void consider(CopilotService s, List<String> lines, List<Rect> boxes, long shotAt) {
@@ -283,7 +291,20 @@ public final class Negocia99 {
                     p = c; break;
                 }
             for (Plan c : plans) if (c.kind == 0 && !why.containsKey(c.key) && all.contains("aceitar por")) { why.put(c.key, now); log(s, "não negociou: " + c.why); }
-            if (p == null) return;
+            if (p == null) {
+                // 4.90: oferta que não vale negociar (nem com +30%) é recusada no "X Não afeta a TA" para vir a próxima.
+                if (dismissOn && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= 2500 && plans.size() == 1 && plans.get(0).kind == 0
+                        && (plans.get(0).why.startsWith("não vale negociar") || plans.get(0).why.startsWith("nem o dobro")) && !Alertas.blocksAuto(plans.get(0).text)
+                        && !done.containsKey("x|" + plans.get(0).key)) {
+                    for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
+                        Rect r = boxes.get(i);
+                        if (r != null && Receipt99.normalized(lines.get(i)).contains("nao afeta a ta") && r.centerY() < s.getResources().getDisplayMetrics().heightPixels / 3) {
+                            done.put("x|" + plans.get(0).key, now); tap(s, r); log(s, "recusou no X (não afeta a TA): " + plans.get(0).why); break;
+                        }
+                    }
+                }
+                return;
+            }
             // 4.79: nunca começa outra negociação com a tela "Sua oferta" ainda em andamento,
             // e só toca na oferta com leitura recente (tela velha = toque no lugar errado).
             if (dialogTarget > 0 && now < dialogUntil && !confirmed) {

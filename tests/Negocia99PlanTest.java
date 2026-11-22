@@ -3,7 +3,7 @@ import java.util.*;
 public class Negocia99PlanTest {
     static List<int[]> boxes(int n){ArrayList<int[]> b=new ArrayList<>();for(int i=0;i<n;i++)b.add(new int[]{0,i*50,500,i*50+40});return b;}
     public static void main(String[] a){
-        Negocia99.smallBelowCents=1000;Negocia99.smallRateCents=220;
+        Negocia99.smallBelowCents=1000;Negocia99.smallRateCents=220;Negocia99.maxRaisePct=200;Negocia99.negFloorCents=0;
         List<String> l=Arrays.asList("Negocia • Dinheiro","R$9,77","R$1,63/km","4,95 • 45 corridas","8 min (2,9 km)","Stok Center, Res. Res M","6 min (3,1 km)","Merlyn Pousadas, Rua Padre Theodoro","Aceitar por R$9,77","R$10,26","R$10,55","R$10,75");
         List<int[]> b=boxes(l.size());
         b.set(8,new int[]{75,1820,1005,1940});b.set(9,new int[]{75,1980,310,2100});b.set(10,new int[]{335,1980,570,2100});b.set(11,new int[]{595,1980,830,2100});
@@ -71,6 +71,12 @@ public class Negocia99PlanTest {
         if(Negocia99.maxAsk(977)!=1950)throw new AssertionError("cap 977");
         List<String> c2=new ArrayList<>(l);c2.set(1,"R$6,00");c2.set(8,"Aceitar por R$6,00");
         p=Negocia99.planBoxes(c2,b);if(p.kind!=2||p.cents!=1200)throw new AssertionError("capped "+p.kind+" "+p.cents+" "+p.why);
+        // 4.90: teto +30% e piso R$1,80/km para negociar
+        Negocia99.maxRaisePct=30;Negocia99.negFloorCents=180;Negocia99.minCents=900;
+        List<String> r1=new ArrayList<>(l);r1.set(1,"R$9,77");r1.set(8,"Aceitar por R$9,77"); // 6 km, 1,63/km -> +30% = 12,70 (2,12/km)
+        p=Negocia99.planBoxes(r1,b);if(p.kind!=2||p.cents!=1280)throw new AssertionError("raise30 "+p.kind+" "+p.cents+" "+p.why);
+        List<String> r2=new ArrayList<>(l);r2.set(1,"R$7,00");r2.set(8,"Aceitar por R$7,00"); // 6 km, 1,17/km -> +30% = 9,10 (1,52/km) < 1,80
+        p=Negocia99.planBoxes(r2,b);if(p.kind!=0)throw new AssertionError("skip low "+p.kind+" "+p.why);
         System.out.println("ok");
     }
 }

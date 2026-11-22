@@ -349,6 +349,8 @@ public final class Painel extends Activity {
         final EditText small = field(box, "R$/km nas corridas menores", cents(Negocia99.smallRateCents));
         final EditText near = field(box, "R$/km com passageiro perto", cents(Negocia99.nearRateCents));
         final EditText nearKm = field(box, "Perto é busca de até (km)", num(Negocia99.nearKm, 1));
+        final EditText raise = field(box, "Negociar: pedir no máximo +% sobre a oferta", String.valueOf(Negocia99.maxRaisePct));
+        final EditText floor = field(box, "Negociar só se der pelo menos (R$/km)", cents(Negocia99.negFloorCents));
         final EditText encRate = field(box, "Modo encaixe: R$/km (0 = desligado)", Negocia99.encaixeOn ? cents(Negocia99.encaixeRateCents) : "0");
         final EditText encMin = field(box, "Modo encaixe: depois de quantos min parado", String.valueOf(Negocia99.encaixeIdleMin));
         new AlertDialog.Builder(this).setTitle("Regras da 99").setView(box)
@@ -359,13 +361,15 @@ public final class Painel extends Activity {
                     if (m < 0 || b < 50 || sm < 50 || ne < 50 || be < 0 || b > 2000 || sm > 2000 || ne > 2000 || nk < 0 || nk > 20) throw new IllegalArgumentException("Confere os valores");
                     long er = RotaTotal.cents(encRate.getText().toString().trim().isEmpty() ? "0" : encRate.getText().toString()); int em = Integer.parseInt(encMin.getText().toString().trim());
                     if (er < 0 || er > 2000 || em < 1 || em > 240) throw new IllegalArgumentException("Confere o modo encaixe");
-                    Store.prefs(this).edit().putBoolean("n99_encaixe_on", er > 0).putInt("n99_encaixe_rate", er > 0 ? (int) er : 180).putInt("n99_encaixe_min", em).putInt("n99_min", (int) m).putInt("n99_rate_big", (int) b).putInt("n99_small_below", (int) be).putInt("n99_rate_small", (int) sm).putInt("n99_rate_near", (int) ne).putFloat("n99_near_km", (float) nk).apply();
+                    int rp = Integer.parseInt(raise.getText().toString().trim()); long fl = RotaTotal.cents(floor.getText().toString());
+                    if (rp < 5 || rp > 100 || fl < 0 || fl > 2000) throw new IllegalArgumentException("Confere o máximo % e o mínimo para negociar");
+                    Store.prefs(this).edit().putInt("n99_max_raise", rp).putInt("n99_neg_floor", (int) fl).putBoolean("n99_encaixe_on", er > 0).putInt("n99_encaixe_rate", er > 0 ? (int) er : 180).putInt("n99_encaixe_min", em).putInt("n99_min", (int) m).putInt("n99_rate_big", (int) b).putInt("n99_small_below", (int) be).putInt("n99_rate_small", (int) sm).putInt("n99_rate_near", (int) ne).putFloat("n99_near_km", (float) nk).apply();
                     Negocia99.load(this);
                     Toast.makeText(this, "Regras da 99 salvas", Toast.LENGTH_SHORT).show();
                     render();
                 } catch (Throwable t) { fail(t); }
             })
-            .setNeutralButton("Padrão", (d, w) -> { Store.prefs(this).edit().remove("n99_min").remove("n99_rate_big").remove("n99_small_below").remove("n99_rate_small").remove("n99_rate_near").remove("n99_near_km").remove("n99_encaixe_on").remove("n99_encaixe_rate").remove("n99_encaixe_min").apply(); Negocia99.load(this); render(); })
+            .setNeutralButton("Padrão", (d, w) -> { Store.prefs(this).edit().remove("n99_min").remove("n99_rate_big").remove("n99_small_below").remove("n99_rate_small").remove("n99_rate_near").remove("n99_near_km").remove("n99_encaixe_on").remove("n99_encaixe_rate").remove("n99_encaixe_min").remove("n99_max_raise").remove("n99_neg_floor").apply(); Negocia99.load(this); render(); })
             .setNegativeButton("Cancelar", null).show();
     }
 
