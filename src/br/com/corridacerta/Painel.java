@@ -310,6 +310,7 @@ public final class Painel extends Activity {
         hero.addView(line("Uber", money(s.optLong("uber_cents")), INK, false));
         if (s.optInt("missing_km") > 0) { TextView warn = text("Informe o km de hoje para ver lucro e R$/km. Toque aqui ›", 13, WARN, false); warn.setOnClickListener(v -> odometer(day)); hero.addView(warn); }
         content.addView(hero);
+        dayTimelineCard(day);
 
         section("Lançar hoje");
         LinearLayout launch = card();
@@ -348,19 +349,23 @@ public final class Painel extends Activity {
         final EditText small = field(box, "R$/km nas corridas menores", cents(Negocia99.smallRateCents));
         final EditText near = field(box, "R$/km com passageiro perto", cents(Negocia99.nearRateCents));
         final EditText nearKm = field(box, "Perto é busca de até (km)", num(Negocia99.nearKm, 1));
+        final EditText encRate = field(box, "Modo encaixe: R$/km (0 = desligado)", Negocia99.encaixeOn ? cents(Negocia99.encaixeRateCents) : "0");
+        final EditText encMin = field(box, "Modo encaixe: depois de quantos min parado", String.valueOf(Negocia99.encaixeIdleMin));
         new AlertDialog.Builder(this).setTitle("Regras da 99").setView(box)
             .setPositiveButton("Salvar", (d, w) -> {
                 try {
                     long m = RotaTotal.cents(min.getText().toString()), b = RotaTotal.cents(big.getText().toString()), be = RotaTotal.cents(below.getText().toString()), sm = RotaTotal.cents(small.getText().toString()), ne = RotaTotal.cents(near.getText().toString());
                     double nk = Double.parseDouble(nearKm.getText().toString().trim().replace(',', '.'));
                     if (m < 0 || b < 50 || sm < 50 || ne < 50 || be < 0 || b > 2000 || sm > 2000 || ne > 2000 || nk < 0 || nk > 20) throw new IllegalArgumentException("Confere os valores");
-                    Store.prefs(this).edit().putInt("n99_min", (int) m).putInt("n99_rate_big", (int) b).putInt("n99_small_below", (int) be).putInt("n99_rate_small", (int) sm).putInt("n99_rate_near", (int) ne).putFloat("n99_near_km", (float) nk).apply();
+                    long er = RotaTotal.cents(encRate.getText().toString().trim().isEmpty() ? "0" : encRate.getText().toString()); int em = Integer.parseInt(encMin.getText().toString().trim());
+                    if (er < 0 || er > 2000 || em < 1 || em > 240) throw new IllegalArgumentException("Confere o modo encaixe");
+                    Store.prefs(this).edit().putBoolean("n99_encaixe_on", er > 0).putInt("n99_encaixe_rate", er > 0 ? (int) er : 180).putInt("n99_encaixe_min", em).putInt("n99_min", (int) m).putInt("n99_rate_big", (int) b).putInt("n99_small_below", (int) be).putInt("n99_rate_small", (int) sm).putInt("n99_rate_near", (int) ne).putFloat("n99_near_km", (float) nk).apply();
                     Negocia99.load(this);
                     Toast.makeText(this, "Regras da 99 salvas", Toast.LENGTH_SHORT).show();
                     render();
                 } catch (Throwable t) { fail(t); }
             })
-            .setNeutralButton("Padrão", (d, w) -> { Store.prefs(this).edit().remove("n99_min").remove("n99_rate_big").remove("n99_small_below").remove("n99_rate_small").remove("n99_rate_near").remove("n99_near_km").apply(); Negocia99.load(this); render(); })
+            .setNeutralButton("Padrão", (d, w) -> { Store.prefs(this).edit().remove("n99_min").remove("n99_rate_big").remove("n99_small_below").remove("n99_rate_small").remove("n99_rate_near").remove("n99_near_km").remove("n99_encaixe_on").remove("n99_encaixe_rate").remove("n99_encaixe_min").apply(); Negocia99.load(this); render(); })
             .setNegativeButton("Cancelar", null).show();
     }
 
@@ -736,6 +741,36 @@ public final class Painel extends Activity {
             content.addView(c);
         }
     }
+
+    /** 4.89: tempo com passageiro, tempo parado entre corridas, pausas (carregar/almoço) e R$/hora real do dia. */
+    private void dayTimelineCard(String day) {
+        try {
+            java.util.Calendar k = java.util.Calendar.getInstance();
+            k.set(Integer.parseInt(day.substring(0, 4)), Integer.parseInt(day.substring(5, 7)) - 1, Integer.parseInt(day.substring(8, 10)), 0, 0, 0); k.set(java.util.Calendar.MILLISECOND, 0);
+            DayTimeline.Day d = DayTimeline.build(Receipt99.merge(getFilesDir(), Rota77App.ledger(this).snapshot()), k.getTimeInMillis());
+            if (d.rides.isEmpty()) return;
+            section("Seu tempo hoje");
+            LinearLayout c = card();
+            c.addView(line("Com passageiro", hm(d.busyMs), INK, true));
+            c.addView(line("Parado esperando corrida", hm(d.idleMs), d.idleMs > d.busyMs ? BAD : INK, true));
+            c.addView(line("Pausas (+45 min: carregar, almoço)", hm(d.pauseMs), MUTED, false));
+            double ph = d.perHour();
+            c.addView(line("R$/hora real (sem as pausas)", Double.isNaN(ph) ? "—" : money(Math.round(ph * 100)), Double.isNaN(ph) ? MUTED : ph >= 35 ? GOOD : ph >= 25 ? WARN : BAD, true));
+            Negocia99.load(this);
+            if (Negocia99.encaixeOn) c.addView(text(Negocia99.idleNow ? "Modo encaixe LIGADO: parado há " + Negocia99.encaixeIdleMin + "+ min, aceitando a partir de " + money(Negocia99.encaixeRateCents) + "/km" : "Modo encaixe: entra depois de " + Negocia99.encaixeIdleMin + " min parado (ou busca curta durante uma corrida)", 13, Negocia99.idleNow ? GOOD : MUTED, false));
+            c.addView(divider());
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("HH:mm", BR);
+            int shown = 0;
+            for (int i = d.rides.size() - 1; i >= 0 && shown < 8; i--, shown++) {
+                DayTimeline.Ride r = d.rides.get(i);
+                String gap = "";
+                for (long[] g : d.gaps) if (Math.abs(g[1] - Math.max(r.start, g[0])) < 1000 || g[1] == r.start) gap = " • parado antes " + hm(g[1] - g[0]);
+                c.addView(text(f.format(new java.util.Date(r.start)) + "–" + f.format(new java.util.Date(r.end)) + "  " + ("99".equals(r.platform) ? "99" : "Rota") + " " + money(r.cents) + gap, 13, INK, false));
+            }
+            content.addView(c);
+        } catch (Throwable ignored) { }
+    }
+    private static String hm(long ms) { long m = Math.round(ms / 60000.0); return m >= 60 ? (m / 60) + "h" + String.format(BR, "%02d", m % 60) : m + " min"; }
 
     private static String selectedDay = "";
     private static String weekday(String day) {

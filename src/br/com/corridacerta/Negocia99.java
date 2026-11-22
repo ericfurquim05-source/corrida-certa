@@ -34,8 +34,28 @@ public final class Negocia99 {
             android.content.SharedPreferences p = Store.prefs(c);
             rateCents = p.getInt("n99_rate_big", 185); smallRateCents = p.getInt("n99_rate_small", 210); nearRateCents = p.getInt("n99_rate_near", 250);
             minCents = p.getInt("n99_min", 900); smallBelowCents = p.getInt("n99_small_below", 1500); nearKm = p.getFloat("n99_near_km", 1.2f);
+            encaixeOn = p.getBoolean("n99_encaixe_on", true); encaixeRateCents = p.getInt("n99_encaixe_rate", 180);
+            encaixeIdleMin = p.getInt("n99_encaixe_min", 15); encaixeBuscaKm = p.getFloat("n99_encaixe_busca", 1.5f);
+            long now = System.currentTimeMillis();
+            if (now - encaixeCheckedAt > 15000) {
+                encaixeCheckedAt = now;
+                java.util.Calendar k = java.util.Calendar.getInstance(); k.setTimeInMillis(now);
+                k.set(java.util.Calendar.HOUR_OF_DAY, 0); k.set(java.util.Calendar.MINUTE, 0); k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0);
+                DayTimeline.Day d = DayTimeline.build(Receipt99.merge(c.getFilesDir(), Rota77App.ledger(c).snapshot()), k.getTimeInMillis());
+                lastRideEnd = d.lastEnd;
+                inTrip = new Receipt99(c.getFilesDir()).snapshot().optJSONObject("active") != null;
+            }
+            idleNow = lastRideEnd > 0 && !inTrip && now - lastRideEnd >= encaixeIdleMin * 60_000L;
         } catch (Throwable ignored) { }
     }
+    /**
+     * 4.89 modo encaixe: parado há {@link #encaixeIdleMin} min sem corrida, ou já em corrida e a próxima busca é curta,
+     * aceita/pede a partir de {@link #encaixeRateCents}/km (o valor mínimo da corrida e os alertas continuam valendo).
+     */
+    public static boolean encaixeOn = true, inTrip, idleNow;
+    public static long encaixeRateCents = 180, lastRideEnd; public static int encaixeIdleMin = 15; public static double encaixeBuscaKm = 1.5;
+    private static long encaixeCheckedAt;
+    public static boolean encaixe(double pickupKm) { return encaixeOn && (idleNow || (inTrip && pickupKm >= 0 && pickupKm <= encaixeBuscaKm + 1e-9)); }
     public static long rateFor(double pickupKm) { return rateFor(pickupKm, Long.MAX_VALUE); }
     public static long rateFor(double pickupKm, long offerCents) {
         long r = rateCents;
@@ -175,8 +195,12 @@ public final class Negocia99 {
         return a[1] >= 0 && b[1] > 0 ? new double[]{a[1], b[1]} : null;
     }
     static Plan planRest(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double pickupKm, double km, boolean negocia, long floor, long min) {
-        long rate = Math.max(floor, rateFor(pickupKm, acceptCents));
-        Plan out = planRest2(lines, boxes, accept, acceptCents, km, negocia, rate, min); out.rateNeeded = rate; return out;
+        long base = rateFor(pickupKm, acceptCents);
+        boolean enc = floor <= 0 && encaixe(pickupKm) && encaixeRateCents < base;
+        long rate = Math.max(floor, enc ? encaixeRateCents : base);
+        Plan out = planRest2(lines, boxes, accept, acceptCents, km, negocia, rate, min); out.rateNeeded = rate;
+        if (enc && out.kind != 0) { Plan t = new Plan(out.kind, out.line, out.cents, out.box, out.why + " [encaixe: " + (idleNow ? "parado " + encaixeIdleMin + "+ min" : "busca curta na corrida") + "]"); t.rateNeeded = rate; t.offerCents = out.offerCents; return t; }
+        return out;
     }
     static Plan planRest2(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double km, boolean negocia, long rate, long min) {
         long want = Math.max(min, target(km, rate));
