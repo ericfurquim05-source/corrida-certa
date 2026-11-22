@@ -3,7 +3,7 @@ import java.util.*;
 public class Negocia99PlanTest {
     static List<int[]> boxes(int n){ArrayList<int[]> b=new ArrayList<>();for(int i=0;i<n;i++)b.add(new int[]{0,i*50,500,i*50+40});return b;}
     public static void main(String[] a){
-        Negocia99.smallBelowCents=1000;Negocia99.smallRateCents=220;Negocia99.maxRaisePct=200;Negocia99.negFloorCents=0;
+        Negocia99.smallBelowCents=1000;Negocia99.smallRateCents=220;Negocia99.maxRaisePct=200;Negocia99.negFloorCents=0;Negocia99.rateCents=185;Negocia99.nearKm=1.2;Negocia99.minCents=900;Negocia99.nearRateCents=250;
         List<String> l=Arrays.asList("Negocia • Dinheiro","R$9,77","R$1,63/km","4,95 • 45 corridas","8 min (2,9 km)","Stok Center, Res. Res M","6 min (3,1 km)","Merlyn Pousadas, Rua Padre Theodoro","Aceitar por R$9,77","R$10,26","R$10,55","R$10,75");
         List<int[]> b=boxes(l.size());
         b.set(8,new int[]{75,1820,1005,1940});b.set(9,new int[]{75,1980,310,2100});b.set(10,new int[]{335,1980,570,2100});b.set(11,new int[]{595,1980,830,2100});

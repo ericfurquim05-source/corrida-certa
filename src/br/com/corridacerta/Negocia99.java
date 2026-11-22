@@ -26,17 +26,17 @@ public final class Negocia99 {
      * 4.66 (regras do motorista): oferta de R$10 ou mais pede R$1,85/km; abaixo de R$10 pede R$2,20/km (4.68: padrão R$15 e R$2,10/km);
      * busca de até 1,2 km pede R$2,50/km. Nunca pede nem aceita menos de R$9. Oferta que já paga a regra é aceita sozinha.
      */
-    public static long rateCents = 185, smallRateCents = 210, nearRateCents = 250, smallBelowCents = 1500, minCents = 900;
-    public static double nearKm = 1.2;
+    public static long rateCents = 190, smallRateCents = 220, nearRateCents = 250, smallBelowCents = 2000, minCents = 1000; // 4.92: padrão do dia
+    public static double nearKm = 1.5;
     /** 4.67: regras ajustáveis em Ajustes → Regras da 99. */
     public static void load(android.content.Context c) {
         try {
             android.content.SharedPreferences p = Store.prefs(c);
-            rateCents = p.getInt("n99_rate_big", 185); smallRateCents = p.getInt("n99_rate_small", 210); nearRateCents = p.getInt("n99_rate_near", 250);
-            minCents = p.getInt("n99_min", 900); smallBelowCents = p.getInt("n99_small_below", 1500); nearKm = p.getFloat("n99_near_km", 1.2f);
+            rateCents = p.getInt("n99_rate_big", 190); smallRateCents = p.getInt("n99_rate_small", 220); nearRateCents = p.getInt("n99_rate_near", 250);
+            minCents = p.getInt("n99_min", 1000); smallBelowCents = p.getInt("n99_small_below", 2000); nearKm = p.getFloat("n99_near_km", 1.5f);
             dismissOn = p.getBoolean("n99_dismiss", true); maxRaisePct = p.getInt("n99_max_raise", 30); negFloorCents = p.getInt("n99_neg_floor", 180);
-            encaixeOn = p.getBoolean("n99_encaixe_on", true); encaixeRateCents = p.getInt("n99_encaixe_rate", 180);
-            encaixeIdleMin = p.getInt("n99_encaixe_min", 15); encaixeBuscaKm = p.getFloat("n99_encaixe_busca", 1.5f);
+            encaixeOn = p.getBoolean("n99_encaixe_on", true); encaixeRateCents = p.getInt("n99_encaixe_rate", 170);
+            encaixeIdleMin = p.getInt("n99_encaixe_min", 12); encaixeBuscaKm = p.getFloat("n99_encaixe_busca", 1.5f);
             long now = System.currentTimeMillis();
             if (now - encaixeCheckedAt > 15000) {
                 encaixeCheckedAt = now;
@@ -56,7 +56,7 @@ public final class Negocia99 {
     public static boolean encaixeOn = true, inTrip, idleNow;
     /** 4.90: teto do pedido (+% sobre a oferta) e o R$/km mínimo para valer a pena negociar. */
     public static int maxRaisePct = 30; public static long negFloorCents = 180; public static boolean dismissOn = true;
-    public static long encaixeRateCents = 180, lastRideEnd; public static int encaixeIdleMin = 15; public static double encaixeBuscaKm = 1.5;
+    public static long encaixeRateCents = 170, lastRideEnd; public static int encaixeIdleMin = 12; public static double encaixeBuscaKm = 1.5;
     private static long encaixeCheckedAt;
     public static boolean encaixe(double pickupKm) { return encaixeOn && (idleNow || (inTrip && pickupKm >= 0 && pickupKm <= encaixeBuscaKm + 1e-9)); }
     public static long rateFor(double pickupKm) { return rateFor(pickupKm, Long.MAX_VALUE); }
