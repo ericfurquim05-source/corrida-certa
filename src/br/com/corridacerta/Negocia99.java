@@ -80,19 +80,20 @@ public final class Negocia99 {
     private static long dialogTarget = -1, dialogUntil;
     private static int plusTaps;
     private static long settleUntil, lastValue = -1;
-    private static int stuck, plusNet, unreadAfterKeypad;
+    private static int stuck, plusNet, unreadAfterKeypad, unreadConfirm;
     private static String acceptKey = ""; private static long acceptAt;
     private static boolean trustRead;
     /** Quantas linhas parecem teclas do teclado numérico (só dígitos separados por espaço, ex.: "1 4 7"). */
     static int keypadDigits(List<String> lines) { int n = 0; for (String l : lines) if (Receipt99.normalized(l).trim().matches("^[0-9](\\s+[0-9]){1,3}$")) n++; return n; }
     private static long dialogOffer = -1, dialogGoneAt, dialogOpenedAt;
+    private static double dialogKm = -1, dialogPickup = -1;
     private static boolean abortLogged;
     private static long dialogStart = -1, dialogSeenAt, dialogCap = Long.MAX_VALUE;
     /**
      * 4.77: quando a negociação não termina, fecha a tela "Sua oferta" (voltar) para a oferta não ficar congelada:
      * você volta a ver o "Aceitar por" e os botões de valor e decide.
      */
-    private static void noteAsk(CopilotService s, long offer, long asked) { try { if (s != null && offer > 0 && asked > offer) new Receipt99(s.getFilesDir()).noteAsk(offer, asked, System.currentTimeMillis()); } catch (Throwable ignored) { } }
+    private static void noteAsk(CopilotService s, long offer, long asked, double pickup, double km, String how) { try { if (s != null && offer > 0 && asked > offer) new Receipt99(s.getFilesDir()).noteNeg(offer, asked, pickup, km, how, System.currentTimeMillis()); } catch (Throwable ignored) { } }
     static synchronized void giveUp(CopilotService s, String why) {
         if (dialogTarget <= 0 || confirmed) return;
         dialogTarget = -1;
@@ -114,7 +115,7 @@ public final class Negocia99 {
     /** Plano para a tela da oferta. Função pura (testada). */
     public static final class Plan {
         public final int kind; // 0 nada, 1 tocar botão de valor, 2 tocar lápis, 3 aceitar
-        public final int line; public final long cents; public final int[] box; public final String why; public String key = "", text = "";
+        public final int line; public final long cents; public final int[] box; public final String why; public String key = "", text = ""; public double km = -1, pickupKm = -1;
         long rateNeeded = -1, offerCents = -1; java.util.function.BiFunction<Long, Long, Plan> again;
         /** Refaz a conta exigindo pelo menos este R$/km e este valor mínimo (centavos). */
         public Plan replan(long floor) { return replan(floor, minCents); }
@@ -178,9 +179,9 @@ public final class Negocia99 {
         if (acceptCents < km * 60) return new Plan(0, -1, -1, null, "km lido parece errado (" + String.format(Locale.ROOT, "%.1f", km) + " km)");
         final String stable = acceptCents + "|" + Math.round(pickupKm * 10) + "|" + Math.round(km * 10);
         final int fa = accept; final long fc = acceptCents; final double fp = pickupKm, fk = km; final boolean fn = negocia;
-        Plan r = planRest(lines, boxes, accept, acceptCents, pickupKm, km, negocia, 0, minCents); r.key = stable;
+        Plan r = planRest(lines, boxes, accept, acceptCents, pickupKm, km, negocia, 0, minCents); r.key = stable; r.km = km; r.pickupKm = pickupKm;
         r.offerCents = acceptCents;
-        r.again = (floor, min) -> { Plan x = planRest(lines, boxes, fa, fc, fp, fk, fn, floor, min); x.key = stable; x.offerCents = fc; return x; };
+        r.again = (floor, min) -> { Plan x = planRest(lines, boxes, fa, fc, fp, fk, fn, floor, min); x.key = stable; x.offerCents = fc; x.km = fk; x.pickupKm = fp; return x; };
         return r;
     }
     /** 4.70: busca e viagem pelos dois "(x km)" logo acima do botão de aceitar (quando a tela tem mais de um cartão lido junto). */
@@ -338,9 +339,9 @@ public final class Negocia99 {
             }
             done.put(p.key, now);
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
-            if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); noteAsk(s, p.offerCents, p.cents); return; }
+            if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
             if (p.kind == 3) { log(s, "aceitou sozinho: " + p.why); return; }
-            dialogOffer = p.offerCents; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
+            unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
             log(s, "tocou no lápis: " + p.why);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 700);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 1600);
@@ -425,9 +426,12 @@ public final class Negocia99 {
             // depois do teclado a conta dos toques não vale: espera o valor ser lido.
             if (pr <= 0) { if (++unreadAfterKeypad < 4) { settleUntil = now + 700; return; } giveUp(s, "valor ilegível depois do teclado"); return; }
             trustRead = false; unreadAfterKeypad = 0; current = pr; how = "lido"; plusNet = (int) ((pr - dialogStart) / 50);
-        } else if (pr > 0 && Math.abs(pr - expected) <= 200) { current = pr; how = "lido"; plusNet = (int) ((pr - dialogStart) / 50); }
+        } else if (pr > 0) { current = pr; how = "lido"; plusNet = (int) ((pr - dialogStart) / 50); unreadConfirm = 0; }
         if (current >= dialogTarget && current <= dialogTarget + 150) {
-            tap(s, boxes.get(ok)); confirmed = true; log(s, "pediu " + money(current) + " (" + how + ")"); noteAsk(s, dialogOffer, current); dialogTarget = -1; return;
+            // 4.94: só confirma com o valor LIDO na tela. Contando toques ele achou que estava em R$14,10 e a 99 mandou
+            // R$11,62 (toques perdidos). Sem leitura, espera a próxima; se não conseguir ler, deixa para você.
+            if (!"lido".equals(how)) { if (++unreadConfirm <= 5) { settleUntil = now + 600; return; } giveUp(s, "não conseguiu ler o valor antes de confirmar (contou " + money(current) + ")"); return; }
+            long real = dialogOffer > 0 ? dialogOffer + 50L * plusNet : current; tap(s, boxes.get(ok)); confirmed = true; log(s, "pediu " + money(real) + " (" + how + ")"); noteAsk(s, dialogOffer, real, dialogPickup, dialogKm, how); dialogTarget = -1; return;
         }
         if (plusTaps >= 60) { giveUp(s, "não conseguiu pôr " + money(dialogTarget) + " (na tela " + money(current) + ")"); return; }
         boolean up = current < dialogTarget;
@@ -436,7 +440,7 @@ public final class Negocia99 {
         long gap = up ? dialogTarget - current : current - dialogTarget - 1;
         // 4.85: no máximo 4 toques por vez, e cada toque só sai se a tela "Sua oferta" ainda estiver aberta.
         // Antes, uma rajada de até 23 toques continuava depois que a tela fechava e podia cair no "Aceitar por".
-        int n = (int) Math.min(Math.min(6, 60 - plusTaps), Math.max(1, (gap + 49) / 50));
+        int n = (int) Math.min(Math.min(4, 60 - plusTaps), Math.max(1, (gap + 49) / 50));
         final Rect p = boxes.get(btn);
         final long target = dialogTarget; final int step = up ? 1 : -1;
         log(s, "na tela " + money(current) + " (" + how + "), alvo " + money(dialogTarget) + ": " + n + " toque(s) no " + (up ? "+0,5" : "-0,5") + " em " + p.centerX() + "," + p.centerY());
@@ -446,8 +450,8 @@ public final class Negocia99 {
                 if (dialogTarget != target || confirmed || t - dialogSeenAt > 2500 || dialogGoneAt > dialogSeenAt) { if (!abortLogged) { abortLogged = true; log(s, "a tela Sua oferta sumiu; parou de tocar"); } return; }
                 tap(s, p); plusTaps++; plusNet += step;
             }
-        }, 250L * k);
-        settleUntil = now + 250L * n + 900;
+        }, 400L * k);
+        settleUntil = now + 400L * n + 900;
     }
 
     private static AccessibilityNodeInfo find(AccessibilityNodeInfo n, boolean editable, String[] words) {

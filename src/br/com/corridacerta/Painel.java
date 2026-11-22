@@ -469,6 +469,7 @@ public final class Painel extends Activity {
         String[] w = window();
         JSONObject s = summary(w[0], w[1]);
         dayChart(s);
+        negCard(Rota77Finance.time(w[0]), Rota77Finance.time(w[1]) + 86_400_000L);
         LinearLayout tabs = row();
         tabs.setPadding(dp(10), dp(8), dp(10), dp(4));
         String[] names = {"Concluídas", "Aceitas", "Propostas"};
@@ -775,6 +776,46 @@ public final class Painel extends Activity {
         } catch (Throwable ignored) { }
     }
     private static String hm(long ms) { long m = Math.round(ms / 60000.0); return m >= 60 ? (m / 60) + "h" + String.format(BR, "%02d", m % 60) : m + " min"; }
+
+    /** 4.94: todas as negociações da 99 no período: oferta, km, quanto pediu (+%), se o passageiro aceitou e quanto pagou. */
+    private void negCard(long from, long to) {
+        try {
+            JSONArray a = Receipt99.negs(getFilesDir());
+            if (a == null || a.length() == 0) return;
+            List<JSONObject> list = new ArrayList<>();
+            for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); long at = o.optLong("at"); if (at >= from && at < to) list.add(o); }
+            if (list.isEmpty()) return;
+            long now = System.currentTimeMillis();
+            int acc = 0, done = 0; double raiseAcc = 0;
+            for (JSONObject o : list) {
+                boolean waiting = "aguardando".equals(o.optString("result")) && now - o.optLong("at") < 900000;
+                if (waiting) continue; done++;
+                if ("aceita".equals(o.optString("result"))) { acc++; raiseAcc += o.optLong("asked") / (double) Math.max(1, o.optLong("offer")) - 1; }
+            }
+            section("Negociações da 99");
+            LinearLayout c = card();
+            c.addView(text(acc + " de " + done + " aceitas" + (done > 0 ? " (" + Math.round(100.0 * acc / done) + "%)" : "") + (acc > 0 ? " • aumento médio aceito +" + Math.round(100 * raiseAcc / acc) + "%" : ""), 15, INK, true));
+            c.addView(text("✔ aceita • ✘ sem resposta • valor recebido quando a corrida terminou", 12, MUTED, false));
+            c.addView(divider());
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("dd/MM HH:mm", BR);
+            int shown = 0;
+            for (int i = list.size() - 1; i >= 0 && shown < 25; i--, shown++) {
+                JSONObject o = list.get(i);
+                long off = o.optLong("offer"), ask = o.optLong("asked"); double km = o.optDouble("km", -1), pk = o.optDouble("pickup", -1);
+                String res = o.optString("result");
+                boolean waiting = "aguardando".equals(res) && now - o.optLong("at") < 900000;
+                String mark = "aceita".equals(res) ? "✔" : waiting ? "…" : "✘";
+                String perKm = km > 0 ? " (" + num(off / 100.0 / km, 2) + "/km)" : "";
+                String askKm = km > 0 ? " (" + num(ask / 100.0 / km, 2) + "/km)" : "";
+                String line1 = mark + " " + f.format(new java.util.Date(o.optLong("at"))) + (km > 0 ? " • " + num(km, 1) + " km" + (pk >= 0 ? " (busca " + num(pk, 1) + ")" : "") : "");
+                String line2 = "Oferta " + money(off) + perKm + " → pediu " + money(ask) + askKm + " +" + Math.round(100.0 * ask / Math.max(1, off) - 100) + "%"
+                        + (o.has("paid_cents") ? " • recebeu " + money(o.optLong("paid_cents")) : "");
+                TextView t1 = text(line1, 13, "aceita".equals(res) ? GOOD : waiting ? MUTED : INK, true); t1.setPadding(0, dp(6), 0, 0);
+                c.addView(t1); c.addView(text(line2, 13, INK, false));
+            }
+            content.addView(c);
+        } catch (Throwable ignored) { }
+    }
 
     private static String selectedDay = "";
     private static String weekday(String day) {
