@@ -363,7 +363,7 @@ public final class Painel extends Activity {
                     if (er < 0 || er > 2000 || em < 1 || em > 240) throw new IllegalArgumentException("Confere o modo encaixe");
                     int rp = Integer.parseInt(raise.getText().toString().trim()); long fl = RotaTotal.cents(floor.getText().toString());
                     if (rp < 5 || rp > 100 || fl < 0 || fl > 2000) throw new IllegalArgumentException("Confere o máximo % e o mínimo para negociar");
-                    Store.prefs(this).edit().putInt("n99_max_raise", rp).putInt("n99_neg_floor", (int) fl).putBoolean("n99_encaixe_on", er > 0).putInt("n99_encaixe_rate", er > 0 ? (int) er : 170).putInt("n99_encaixe_min", em).putInt("n99_min", (int) m).putInt("n99_rate_big", (int) b).putInt("n99_small_below", (int) be).putInt("n99_rate_small", (int) sm).putInt("n99_rate_near", (int) ne).putFloat("n99_near_km", (float) nk).apply();
+                    Store.prefs(this).edit().putInt("n99_max_raise", rp).putInt("n99_neg_floor", (int) fl).putBoolean("n99_encaixe_on", er > 0).putInt("n99_encaixe_rate", er > 0 ? (int) er : 160).putInt("n99_encaixe_min", em).putInt("n99_min", (int) m).putInt("n99_rate_big", (int) b).putInt("n99_small_below", (int) be).putInt("n99_rate_small", (int) sm).putInt("n99_rate_near", (int) ne).putFloat("n99_near_km", (float) nk).apply();
                     Negocia99.load(this);
                     Toast.makeText(this, "Regras da 99 salvas", Toast.LENGTH_SHORT).show();
                     render();
