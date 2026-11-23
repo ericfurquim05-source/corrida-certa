@@ -278,6 +278,12 @@
     .locals 1
 
     .line 11
+    invoke-static {p0}, Lbr/com/corridacerta/Busy;->rotaAllowed(Landroid/content/Context;)Z
+
+    move-result v0
+
+    if-eqz v0, :cond_0
+
     invoke-static {p0}, Lbr/com/corridacerta/Rota77App;->automatic(Landroid/content/Context;)Z
 
     move-result v0

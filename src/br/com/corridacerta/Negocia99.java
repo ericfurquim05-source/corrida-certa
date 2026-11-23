@@ -380,8 +380,11 @@ public final class Negocia99 {
                 }
                 plans.set(i, m);
             }
+            // 5.08: corrida do Rota 77 em andamento: não aceita nem negocia na 99 (o X das ruins continua); volta sozinho quando ela termina
+            boolean rotaBusy = Busy.enabled(s) && Busy.inRota(s, now);
+            if (rotaBusy) for (Plan c : plans) if (c.kind != 0 && !why.containsKey("rota|" + c.key)) { why.put("rota|" + c.key, now); log(s, "pausado: corrida do Rota 77 em andamento (" + c.why + ")"); }
             Plan p = null;
-            for (int pass = 0; pass < 2 && p == null; pass++)
+            for (int pass = 0; pass < 2 && p == null && !rotaBusy; pass++)
                 for (Plan c : plans) {
                     if (c.kind == 0 || done.containsKey(c.key)) continue;
                     if ((pass == 0) != (c.kind == 3)) continue; // primeiro aceita o que já paga, depois negocia os outros

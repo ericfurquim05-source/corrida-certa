@@ -108,8 +108,10 @@ public final class Rota77Acceptor implements Runnable {
     }
     private boolean enabled() {
         SharedPreferences p = Store.prefs(service);
-        return !stopped && Store.platformEnabled(service, "rota77") && p.getBoolean("autoAcceptRota77", false);
+        return !stopped && Store.platformEnabled(service, "rota77") && p.getBoolean("autoAcceptRota77", false) && !busy99();
     }
+    /** 5.08: corrida da 99 em andamento pausa o aceite automático do Rota 77; volta sozinho quando ela termina. */
+    private boolean busy99() { return Busy.enabled(service) && Busy.in99(service.getFilesDir(), System.currentTimeMillis()); }
     public static boolean isForegroundPlatform(CopilotService service,String expected) {
         AccessibilityNodeInfo active=visibleRoot(service);
         return active!=null && Rota77Policy.livePlatform(Store.platformFor(service,active.getPackageName()),expected);
@@ -249,6 +251,7 @@ public final class Rota77Acceptor implements Runnable {
         record(key, texts, "accessibility", readOfferCents(buttons.get(0)));
         if(areaGuard(raw))return;
         // Financial flags remain in the normal offer renderer and history.
+        if(busy99()){ledger.manual(offerId,"corrida da 99 em andamento");lastMessage="Manual • corrida da 99 em andamento";return;}
         if (!enabled()) {ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
         String alert=Alertas.blockReason(raw);
         final boolean listed=alert!=null; // 4.99: bairro/mercado da lista só com R$14 e R$2,80/km (Ajustes > Bairros e mercados)
@@ -561,6 +564,7 @@ public final class Rota77Acceptor implements Runnable {
         if(areaGuard(imageRaw) || areaGuard(currentRaw))return;
         String alert=Alertas.blockReason(imageRaw+"\n"+currentRaw);
         final boolean listed=alert!=null;
+        if(busy99()){ledger.manual(offerId,"corrida da 99 em andamento");lastMessage="Manual • corrida da 99 em andamento";return;}
         if(!enabled()){ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
         if(!ledger.canAttempt(offerId))return;
         Rect rateScreen=new Rect();active.getBoundsInScreen(rateScreen);
