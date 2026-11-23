@@ -246,8 +246,11 @@ public final class Painel extends Activity {
 
     @Override protected void onResume() { super.onResume(); try { RotaNegociaPolicy.floor(this); FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); Alertas.defaults(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
 
+    /** 5.06: quem quer saber do dia tocado no gráfico (negociações, horários). Limpo a cada tela. */
+    private final List<java.util.function.Consumer<String>> dayListeners = new ArrayList<>();
     private void render() {
         content.removeAllViews();
+        dayListeners.clear(); negHolder = null; hoursHolder = null;
         try {
             if (tab == 0) home(); else if (tab == 1) history(); else if (tab == 2) finance(); else settings();
         } catch (Throwable t) {
@@ -315,6 +318,7 @@ public final class Painel extends Activity {
         content.addView(status);
 
         content.addView(autoCard());
+        shiftCard();
 
         String day = today();
         JSONObject s = summary(day, day);
@@ -338,6 +342,7 @@ public final class Painel extends Activity {
         if (s.optInt("missing_km") > 0) { TextView warn = text("Informe o km de hoje para ver lucro e R$/km. Toque aqui ›", 13, WARN, false); warn.setOnClickListener(v -> odometer(day)); hero.addView(warn); }
         content.addView(hero);
         dayTimelineCard(day);
+        homeWeekCard();
 
         section("Lançar hoje");
         LinearLayout launch = card();
@@ -547,6 +552,7 @@ public final class Painel extends Activity {
         String[] w = window();
         JSONObject s = summary(w[0], w[1]);
         negHolder = column(); negWindow = w;
+        dayListeners.add(this::fillNeg);
         dayChart(s);
         content.addView(negHolder);
         fillNeg(null);
@@ -709,20 +715,11 @@ public final class Painel extends Activity {
         out.addView(action("Corrigir custos de dias passados", "Consumo real e aluguel de um carro antigo em dias que já passaram", this::recostFuel));
         content.addView(out);
 
-        JSONArray bands = EarningsSummary.timeBands(Rota77App.ledger(this).snapshot(), w[0], w[1]);
-        long best = 0;
-        for (int i = 0; i < bands.length(); i++) best = Math.max(best, bands.getJSONObject(i).optLong("income_cents"));
-        if (best > 0) {
-            section("Melhores horários no Rota 77");
-            LinearLayout c = card();
-            for (int i = 0; i < bands.length(); i++) {
-                JSONObject b = bands.getJSONObject(i);
-                if (b.optInt("rides") == 0) continue;
-                int h = b.optInt("hour");
-                c.addView(line(String.format(BR, "%02dh–%02dh", h, (h + 3) % 24) + " • " + b.optInt("rides") + " corrida(s)", money(b.optLong("income_cents")), b.optLong("income_cents") == best ? GOOD : INK, b.optLong("income_cents") == best));
-            }
-            content.addView(c);
-        }
+        if ("week".equals(mode)) weekCompare(w[0], w[1], "Esta semana x semana anterior");
+        hoursHolder = column(); hoursWindow = w;
+        dayListeners.add(this::fillHours);
+        content.addView(hoursHolder);
+        fillHours(null);
     }
 
     // ---------- Ajustes ----------
@@ -789,6 +786,10 @@ public final class Painel extends Activity {
         c.addView(action("Custos do carro, horas e outros dias", "Aluguel, consumo, jornada e lançamentos antigos", () -> startActivity(new Intent(this, Rota77Dashboard.class))));
         c.addView(divider());
         c.addView(action("Acessibilidade", CopilotService.instance != null ? "Leitura de tela ligada" : "Leitura de tela desligada", this::openAccessibility));
+        c.addView(divider());
+        c.addView(action("Salvar cópia dos dados", "Corridas, negociações, ganhos, carro e ajustes num arquivo. Guarde no Drive ou mande pro seu e-mail.", this::backupSave));
+        c.addView(divider());
+        c.addView(action("Restaurar cópia", "Num celular novo (ou depois de reinstalar): traz de volta tudo de uma cópia salva", this::backupRestore));
         content.addView(c);
         LinearLayout info = card();
         info.addView(text("O app lê só o Rota 77. Ganhos da 99 e do Uber são lançados à mão em Início → Lançar hoje.", 13, MUTED, false));
@@ -829,7 +830,7 @@ public final class Painel extends Activity {
             final LinearLayout detail = new LinearLayout(this); detail.setOrientation(LinearLayout.VERTICAL);
             final Bars bars = new Bars(this, values, labels);
             bars.selected = sel;
-            bars.onPick = i -> { selectedDay = dayRows.get(i).optString("day"); dayDetail(detail, dayRows.get(i)); fillNeg(selectedDay); };
+            bars.onPick = i -> { selectedDay = dayRows.get(i).optString("day"); dayDetail(detail, dayRows.get(i)); for (java.util.function.Consumer<String> l : new ArrayList<>(dayListeners)) l.accept(selectedDay); };
             c.addView(bars, new LinearLayout.LayoutParams(-1, dp(dayRows.size() <= 8 ? 190 : 160)));
             c.addView(detail);
             dayDetail(detail, dayRows.get(sel));
@@ -866,6 +867,229 @@ public final class Painel extends Activity {
             content.addView(c);
         } catch (Throwable ignored) { }
     }
+    // ---------- 5.06: turno ----------
+    private void shiftCard() {
+        try {
+            WorkTime wt = new WorkTime(getFilesDir());
+            long now = System.currentTimeMillis(); String day = today();
+            boolean on = wt.running(now); long worked = wt.elapsed(day, now);
+            JSONObject od = book().odometer(day);
+            double st = od.optDouble("start", 0), en = od.optDouble("end", Double.NaN);
+            LinearLayout c = card();
+            LinearLayout r = row();
+            LinearLayout col = column();
+            col.addView(text(on ? "Em turno • " + WorkTime.duration(worked) : worked > 0 ? "Turno parado • hoje " + WorkTime.duration(worked) : "Turno ainda não começou", 16, on ? GOOD : INK, true));
+            String sub = st > 0 ? "Saiu com " + num(st, 0) + " km no painel" + (!Double.isNaN(en) && en > st ? " • rodou " + num(en - st, 0) + " km" : "") : on ? "Sem o km do início" : "Toque em Começar quando sair: o app marca a hora e o km";
+            col.addView(text(sub, 12, MUTED, false));
+            r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView b = text(on ? "■ Terminar" : "▶ Começar", 14, 0xffffffff, true);
+            b.setBackground(round(on ? BAD : GOOD, 18)); b.setPadding(dp(14), dp(9), dp(14), dp(9));
+            b.setOnClickListener(v -> shiftDialog(!on));
+            r.addView(b);
+            c.addView(r);
+            content.addView(c);
+        } catch (Throwable ignored) { }
+    }
+    /** Último km de painel conhecido (hoje ou dias anteriores), para já vir preenchido. */
+    private double lastOdometer() {
+        try {
+            java.util.Calendar k = java.util.Calendar.getInstance(); Rota77Finance fb = book();
+            for (int i = 0; i < 15; i++) {
+                JSONObject od = fb.odometer(Rota77Ledger.day(k.getTimeInMillis()));
+                double e = od.optDouble("end", Double.NaN), st = od.optDouble("start", 0);
+                if (!Double.isNaN(e) && st > 0) return e;
+                if (st > 0) return st;
+                k.add(java.util.Calendar.DATE, -1);
+            }
+        } catch (Throwable ignored) { }
+        return Double.NaN;
+    }
+    private void shiftDialog(final boolean starting) {
+        final String day = today();
+        LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
+        box.addView(text(starting ? "O app marca a hora agora. Coloque o km que está no painel para ele calcular o R$ por km rodado de verdade (com os km vazios)." : "O app para o relógio. Coloque o km do painel agora para fechar os km rodados do dia.", 13, MUTED, false));
+        double last = lastOdometer();
+        final EditText km = field(box, "Km no painel agora (pode deixar em branco)", Double.isNaN(last) ? "" : num(last, 0).replace(".", ""));
+        new AlertDialog.Builder(this).setTitle(starting ? "Começar turno" : "Terminar turno").setView(box)
+            .setPositiveButton(starting ? "Começar" : "Terminar", (d, w) -> {
+                try {
+                    long now = System.currentTimeMillis();
+                    String t = km.getText().toString().trim();
+                    String msg;
+                    JSONObject od = book().odometer(day);
+                    double st = od.optDouble("start", 0), en = od.optDouble("end", Double.NaN);
+                    if (!t.isEmpty()) {
+                        double k = km(t);
+                        if (starting) {
+                            if (st > 0) { if (k < st) throw new IllegalArgumentException("Esse km é menor que o do início do dia (" + num(st, 0) + ")"); book().odometer(day, st, Double.isNaN(en) ? Double.NaN : Math.max(en, k)); }
+                            else book().odometer(day, k, Double.NaN);
+                        } else {
+                            if (st > 0) { if (k < st) throw new IllegalArgumentException("Esse km é menor que o do início do dia (" + num(st, 0) + ")"); book().odometer(day, st, k); }
+                            else throw new IllegalArgumentException("Hoje não tem o km do início. Coloque em Finanças → km rodados.");
+                        }
+                    }
+                    WorkTime wt = new WorkTime(getFilesDir());
+                    if (starting) { wt.start(now); msg = "Turno começou"; }
+                    else { wt.pause(now); JSONObject o2 = book().odometer(day); double a0 = o2.optDouble("start", 0), b0 = o2.optDouble("end", Double.NaN); msg = "Turno terminado" + (a0 > 0 && !Double.isNaN(b0) ? " • " + num(b0 - a0, 0) + " km hoje" : ""); }
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+                    render();
+                } catch (Throwable e) { fail(e); }
+            })
+            .setNegativeButton("Cancelar", null).show();
+    }
+
+    // ---------- 5.06: melhores horários (Rota 77 + 99) ----------
+    private LinearLayout hoursHolder; private String[] hoursWindow;
+    private void fillHours(String day) {
+        if (hoursHolder == null || hoursWindow == null) return;
+        hoursHolder.removeAllViews();
+        try {
+            boolean single = hoursWindow[0].equals(hoursWindow[1]);
+            if (day != null && (single || day.compareTo(hoursWindow[0]) < 0 || day.compareTo(hoursWindow[1]) > 0)) day = null;
+            String from = day != null ? day : hoursWindow[0], to = day != null ? day : hoursWindow[1];
+            JSONObject merged = Receipt99.merge(getFilesDir(), Rota77App.ledger(this).snapshot());
+            List<DayTimeline.Day> days = new ArrayList<>();
+            for (String d = from; d.compareTo(to) <= 0; d = Rota77Finance.next(d)) days.add(DayTimeline.build(merged, dayStart(d)));
+            long[][] h = Insights.hours(days);
+            double best = 0; long total = 0;
+            for (long[] b : h) { total += b[1]; if (b[1] >= 20 * 60_000L) best = Math.max(best, b[0] / 100.0 / (b[1] / 3_600_000.0)); }
+            if (total == 0) return;
+            sectionInto(hoursHolder, "Melhores horários (Rota 77 + 99)");
+            LinearLayout c = card();
+            String scope = day != null || single ? weekday(from) + " " + shortDay(from) : periodName().substring(0, 1).toUpperCase(BR) + periodName().substring(1) + " " + shortDay(hoursWindow[0]) + " a " + shortDay(hoursWindow[1]);
+            LinearLayout sr = row();
+            sr.addView(text(scope, 14, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
+            if (day != null) { TextView back = text("ver " + ("month".equals(mode) ? "o mês" : "week".equals(mode) ? "a semana" : "o período") + " ›", 13, ACCENT, true); back.setOnClickListener(v -> fillHours(null)); sr.addView(back); }
+            c.addView(sr);
+            c.addView(text("Quanto você fez por hora em cada faixa (com passageiro + parado esperando; pausas de mais de 45 min não contam).", 12, MUTED, false));
+            for (int i = 0; i < h.length; i++) {
+                if (h[i][1] < 60_000L) continue;
+                double ph = h[i][0] / 100.0 / (h[i][1] / 3_600_000.0);
+                boolean top = h[i][1] >= 20 * 60_000L && Math.abs(ph - best) < 0.005;
+                LinearLayout r = row(); r.setPadding(0, dp(10), 0, 0);
+                LinearLayout col = column();
+                col.addView(text(Insights.bandLabel(i), 15, INK, true));
+                col.addView(text(h[i][2] + (h[i][2] == 1 ? " corrida" : " corridas") + " • " + money(h[i][0]) + " em " + hm(h[i][1]), 12, MUTED, false));
+                r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+                TextView v = text(money(Math.round(ph * 100)) + "/h", 15, top ? 0xffffffff : ph >= 35 ? GOOD : ph >= 25 ? WARN : BAD, true);
+                if (top) { v.setBackground(round(GOOD, 12)); v.setPadding(dp(10), dp(4), dp(10), dp(4)); }
+                r.addView(v);
+                c.addView(r);
+                LinearLayout bar = row();
+                float f = best > 0 ? (float) Math.max(0, Math.min(1, ph / best)) : 0f;
+                View fill = new View(this); fill.setBackground(round(top ? GOOD : ACCENT, 3));
+                View rest = new View(this);
+                bar.addView(fill, new LinearLayout.LayoutParams(0, dp(5), f)); bar.addView(rest, new LinearLayout.LayoutParams(0, dp(5), 1f - f));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(5)); lp.setMargins(0, dp(6), 0, 0);
+                c.addView(bar, lp);
+            }
+            hoursHolder.addView(c);
+        } catch (Throwable ignored) { }
+    }
+
+    // ---------- 5.06: resumo da semana ----------
+    private void homeWeekCard() {
+        try {
+            java.util.Calendar k = java.util.Calendar.getInstance();
+            int dow = k.get(java.util.Calendar.DAY_OF_WEEK);
+            if (dow != java.util.Calendar.SUNDAY && dow != java.util.Calendar.MONDAY) return;
+            String[] w = EarningsSummary.window("week", dow == java.util.Calendar.MONDAY ? Rota77Ledger.day(System.currentTimeMillis() - 86_400_000L) : today(), today());
+            weekCompare(w[0], w[1], dow == java.util.Calendar.MONDAY ? "Sua semana passada" : "Sua semana");
+        } catch (Throwable ignored) { }
+    }
+    /** Números de um período para comparar: {ganho, km (ou -1), R$/km*100 (ou -1), R$/h*100 (ou -1), corridas, ofertas, aceitas+negociadas aceitas, negociações, negociações aceitas}. */
+    private long[] periodNumbers(String from, String to) throws Exception {
+        JSONObject s = summary(from, to);
+        long income = s.optLong("income_cents");
+        boolean kmOk = s.optInt("missing_km") == 0 && s.optDouble("km", 0) > 0;
+        double km = s.optDouble("km", 0);
+        JSONObject merged = Receipt99.merge(getFilesDir(), Rota77App.ledger(this).snapshot());
+        long work = 0, rideIncome = 0; int rides = 0;
+        for (String d = from; d.compareTo(to) <= 0; d = Rota77Finance.next(d)) { DayTimeline.Day dd = DayTimeline.build(merged, dayStart(d)); work += dd.busyMs + dd.idleMs; rideIncome += dd.incomeCents; rides += dd.rides.size(); }
+        long t0 = dayStart(from), t1 = dayEnd(to);
+        List<OfferLog99.Entry> seen = OfferLog99.read(getFilesDir(), t0, t1);
+        int acc = 0; for (OfferLog99.Entry e : seen) if (OfferLog99.ACEITOU.equals(e.out)) acc++;
+        int nd = 0, nok = 0; JSONArray a = Receipt99.negs(getFilesDir());
+        if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); long at = o.optLong("at"); if (at < t0 || at >= t1) continue; if ("aguardando".equals(o.optString("result"))) continue; nd++; if ("aceita".equals(o.optString("result"))) nok++; }
+        return new long[]{income, kmOk ? Math.round(km) : -1, kmOk ? Math.round(income / km) : -1, work > 0 ? Math.round(rideIncome / (work / 3_600_000.0)) : -1, rides, seen.size(), acc, nd, nok};
+    }
+    private void weekCompare(String from, String to, String title) {
+        try {
+            java.util.Calendar k = java.util.Calendar.getInstance(); k.setTimeInMillis(dayStart(from)); k.add(java.util.Calendar.DATE, -7);
+            String pf = Rota77Ledger.day(k.getTimeInMillis()); k.add(java.util.Calendar.DATE, 6); String pt = Rota77Ledger.day(k.getTimeInMillis());
+            long[] a = periodNumbers(from, to), b = periodNumbers(pf, pt);
+            if (a[0] == 0 && b[0] == 0) return;
+            section(title);
+            LinearLayout c = card();
+            boolean partial = to.equals(today()) && java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) != java.util.Calendar.SUNDAY;
+            c.addView(text(shortDay(from) + " a " + shortDay(to) + (partial ? " (até hoje)" : "") + "  x  " + shortDay(pf) + " a " + shortDay(pt), 13, MUTED, false));
+            View gap = new View(this); c.addView(gap, new LinearLayout.LayoutParams(-1, dp(6)));
+            c.addView(compareRow("Ganhos", money(a[0]), a[0], b[0], true));
+            c.addView(compareRow("Corridas", String.valueOf(a[4]), a[4], b[4], true));
+            c.addView(compareRow("Km rodados", a[1] >= 0 ? a[1] + " km" : "faltam km", a[1], b[1], false));
+            c.addView(compareRow("R$ por km rodado", a[2] >= 0 ? money(a[2]) : "—", a[2], b[2], true));
+            c.addView(compareRow("R$ por hora", a[3] >= 0 ? money(a[3]) : "—", a[3], b[3], true));
+            if (a[5] > 0 || b[5] > 0) c.addView(compareRow("Aceite sozinho (99)", a[5] > 0 ? pct((int) a[6], (int) a[5]) + " de " + a[5] : "—", a[5] > 0 ? 1000 * a[6] / a[5] : -1, b[5] > 0 ? 1000 * b[6] / b[5] : -1, true));
+            if (a[7] > 0 || b[7] > 0) c.addView(compareRow("Negociação aceita", a[7] > 0 ? a[8] + " de " + a[7] + " (" + pct((int) a[8], (int) a[7]) + ")" : "—", a[7] > 0 ? 1000 * a[8] / a[7] : -1, b[7] > 0 ? 1000 * b[8] / b[7] : -1, true));
+            if (partial) { TextView t = text("A semana ainda não acabou: compare com cuidado.", 12, MUTED, false); t.setPadding(0, dp(6), 0, 0); c.addView(t); }
+            content.addView(c);
+        } catch (Throwable ignored) { }
+    }
+    private LinearLayout compareRow(String label, String value, long now, long before, boolean higherIsBetter) {
+        LinearLayout r = row(); r.setPadding(0, dp(6), 0, dp(2));
+        r.addView(text(label, 14, MUTED, false), new LinearLayout.LayoutParams(0, -2, 1));
+        r.addView(text(value, 15, INK, true));
+        String delta = ""; int color = MUTED;
+        if (now >= 0 && before > 0) {
+            long d = Math.round(100.0 * (now - before) / before);
+            delta = d == 0 ? "  =" : (d > 0 ? "  ▲ +" : "  ▼ ") + d + "%";
+            color = d == 0 || !higherIsBetter ? MUTED : (d > 0 ? GOOD : BAD);
+        }
+        TextView t = text(delta, 13, color, true); t.setMinWidth(dp(72)); t.setGravity(Gravity.END);
+        r.addView(t);
+        return r;
+    }
+
+    // ---------- 5.06: cópia de segurança ----------
+    private static final int REQ_BACKUP = 7701, REQ_RESTORE = 7702;
+    private void backupSave() {
+        try {
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("application/zip");
+            i.putExtra(Intent.EXTRA_TITLE, "corrida-certa-" + today() + ".zip");
+            startActivityForResult(i, REQ_BACKUP);
+        } catch (Throwable t) { fail(t); }
+    }
+    private void backupRestore() {
+        new AlertDialog.Builder(this).setTitle("Restaurar cópia")
+            .setMessage("Os dados da cópia vão substituir os deste celular (corridas, negociações, ganhos, carro e ajustes). Depois feche e abra o app.")
+            .setPositiveButton("Escolher arquivo", (d, w) -> {
+                try { Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("*/*"); startActivityForResult(i, REQ_RESTORE); } catch (Throwable t) { fail(t); }
+            })
+            .setNegativeButton("Cancelar", null).show();
+    }
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (res != RESULT_OK || data == null || data.getData() == null || (req != REQ_BACKUP && req != REQ_RESTORE)) return;
+        final android.net.Uri uri = data.getData();
+        final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+        new Thread(() -> {
+            String msg; boolean restored = false;
+            try {
+                if (req == REQ_BACKUP) { try (java.io.OutputStream o = getContentResolver().openOutputStream(uri, "w")) { int n = Backup.export(this, o); msg = "Cópia salva (" + n + " arquivos)"; } }
+                else { try (java.io.InputStream in = getContentResolver().openInputStream(uri)) { int n = Backup.restore(this, in); msg = "Cópia restaurada (" + n + " arquivos)."; restored = true; } }
+            } catch (Throwable t) { msg = (req == REQ_BACKUP ? "Não consegui salvar a cópia: " : "Não consegui restaurar: ") + t.getMessage(); }
+            final String m = msg; final boolean done = restored;
+            ui.post(() -> {
+                try {
+                    if (!done) { Toast.makeText(this, m, Toast.LENGTH_LONG).show(); render(); return; }
+                    // o serviço da leitura guarda dados na memória: o app fecha para carregar a cópia e não gravar por cima dela
+                    new AlertDialog.Builder(this).setTitle("Cópia restaurada").setMessage(m + " O app vai fechar para carregar os dados. Abra de novo em seguida (a leitura de tela volta sozinha).")
+                        .setCancelable(false).setPositiveButton("OK", (d, w) -> { finishAffinity(); android.os.Process.killProcess(android.os.Process.myPid()); }).show();
+                } catch (Throwable ignored) { }
+            });
+        }).start();
+    }
+
     /** 4.99: quanto do carro do dia já foi pago com as corridas (diária do carro em uso) e a que horas fechou. */
     private void carPaidCard(DayTimeline.Day d, long dayStart) {
         try {
@@ -874,20 +1098,33 @@ public final class Painel extends Activity {
             if (car == null || car.costCents <= 0) return;
             long rent = "dia".equals(car.period) ? car.costCents : "semana".equals(car.period) ? Math.round(car.costCents / 7.0) : Math.round(car.costCents / 30.0);
             if (rent <= 0) return;
-            long sum = 0, paidAt = 0;
-            for (DayTimeline.Ride r : d.rides) { sum += r.cents; if (paidAt == 0 && sum >= rent) paidAt = r.end; }
+            // 5.06: duas etapas: carro pago e depois a meta do dia (carro, energia, comida e o lucro do mês ÷ dias de "Meu carro")
+            double dg = car.dailyGoal();
+            long goal = Double.isNaN(dg) ? -1 : Math.round(dg * 100);
+            if (goal <= rent) goal = -1;
+            long sum = 0, paidAt = 0, goalAt = 0;
+            for (DayTimeline.Ride r : d.rides) { sum += r.cents; if (paidAt == 0 && sum >= rent) paidAt = r.end; if (goal > 0 && goalAt == 0 && sum >= goal) goalAt = r.end; }
+            java.text.SimpleDateFormat hf = new java.text.SimpleDateFormat("HH:mm", BR);
             LinearLayout c = card();
-            boolean paid = paidAt > 0;
-            c.addView(line(paid ? "Carro pago às " + new java.text.SimpleDateFormat("HH:mm", BR).format(new java.util.Date(paidAt)) : "Carro de hoje", money(Math.min(sum, rent)) + " de " + money(rent), paid ? GOOD : INK, true));
-            LinearLayout bar = new LinearLayout(this); bar.setOrientation(LinearLayout.HORIZONTAL);
-            float f = Math.max(0f, Math.min(1f, sum / (float) rent));
-            View done = new View(this); done.setBackgroundColor(paid ? GOOD : WARN);
-            View rest = new View(this); rest.setBackgroundColor(0x22888888);
-            bar.addView(done, new LinearLayout.LayoutParams(0, dp(10), f));
-            bar.addView(rest, new LinearLayout.LayoutParams(0, dp(10), 1f - f));
+            boolean paid = paidAt > 0, hit = goalAt > 0;
+            c.addView(line(hit ? "Meta batida às " + hf.format(new java.util.Date(goalAt)) : paid ? "Carro pago às " + hf.format(new java.util.Date(paidAt)) : "Carro de hoje",
+                    hit || paid && goal > 0 ? money(sum) + " de " + money(goal) : money(Math.min(sum, rent)) + " de " + money(rent), hit ? GOOD : paid ? GOOD : INK, true));
+            // barra: até o carro (amarelo/verde) e depois até a meta (azul)
+            long full = goal > 0 ? goal : rent;
+            LinearLayout bar = row(); bar.setBackground(round(0x22888888, 5)); bar.setClipToOutline(true);
+            float fCar = Math.min(sum, rent) / (float) full, fGoal = goal > 0 ? Math.max(0, Math.min(sum, goal) - rent) / (float) full : 0f;
+            View vCar = new View(this); vCar.setBackgroundColor(paid ? GOOD : WARN);
+            View vGoal = new View(this); vGoal.setBackgroundColor(hit ? GOOD : ACCENT);
+            View rest = new View(this);
+            bar.addView(vCar, new LinearLayout.LayoutParams(0, dp(10), fCar));
+            if (fGoal > 0) bar.addView(vGoal, new LinearLayout.LayoutParams(0, dp(10), fGoal));
+            bar.addView(rest, new LinearLayout.LayoutParams(0, dp(10), Math.max(0f, 1f - fCar - fGoal)));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(10)); lp.setMargins(0, dp(6), 0, dp(6));
             c.addView(bar, lp);
-            c.addView(text(paid ? "Daqui pra frente é lucro: " + money(sum - rent) + " (sem contar energia)." : "Faltam " + money(rent - sum) + " para pagar o carro.", 13, MUTED, false));
+            String note = !paid ? "Faltam " + money(rent - sum) + " para pagar o carro." + (goal > 0 ? " Meta do dia: " + money(goal) + "." : "")
+                    : goal > 0 && !hit ? "Carro pago. Faltam " + money(goal - sum) + " para a meta do dia." : hit ? "Meta do dia batida: daqui pra frente é extra (" + money(sum - goal) + " a mais)." : "Daqui pra frente é lucro: " + money(sum - rent) + " (sem contar energia).";
+            c.addView(text(note, 13, MUTED, false));
+            if (goal > 0) c.addView(text("Meta do dia = aluguel, energia, comida e o lucro do mês de \"Meu carro\" dividido pelos dias.", 11, MUTED, false));
             Negocia99.load(this);
             if (Negocia99.turnosOn) c.addView(text(Negocia99.morningNow ? "Turno da manhã (das 5h às " + Negocia99.turnoHora + "h): aceitando a partir de " + money(Negocia99.manhaRateCents) + "/km" : "Turno da tarde/noite: só a partir de " + money(Negocia99.tardeRateCents) + "/km", 13, MUTED, false));
             content.addView(c);
@@ -985,6 +1222,51 @@ public final class Painel extends Activity {
     private void sectionInto(LinearLayout into, String title) { TextView sec = text(title.toUpperCase(BR), 12, MUTED, true); sec.setLetterSpacing(0.06f); sec.setPadding(dp(20), dp(16), dp(20), dp(4)); into.addView(sec); }
     private static String pct(int part, int all) { return all > 0 ? Math.round(100.0 * part / all) + "%" : "—"; }
 
+    /** 5.06: sugestões tiradas dos últimos 30 dias (limite de % da negociação e valor mínimo), com botão para aplicar. */
+    private void suggestions(LinearLayout c) {
+        try {
+            long now = System.currentTimeMillis(), from = now - 30L * 86_400_000L;
+            Negocia99.load(this);
+            JSONArray a = Receipt99.negs(getFilesDir());
+            List<Integer> raises = new ArrayList<>(); List<Boolean> oks = new ArrayList<>();
+            int justNeg = 0, justOk = 0; long min = Negocia99.minCents;
+            if (a != null) for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i); long at = o.optLong("at");
+                if (at < from || ("aguardando".equals(o.optString("result")) && now - at < 900000)) continue;
+                long off = o.optLong("offer"), ask = o.optLong("asked"); if (off <= 0 || ask <= off) continue;
+                boolean ok = "aceita".equals(o.optString("result"));
+                raises.add((int) Math.round(100.0 * ask / off - 100)); oks.add(ok);
+                if (off >= min - 100 && off < min) { justNeg++; if (ok) justOk++; }
+            }
+            int justArrived = 0;
+            for (OfferLog99.Entry e : OfferLog99.read(getFilesDir(), from, now + 1)) if (e.offer >= min - 100 && e.offer < min) justArrived++;
+            int[] r = new int[raises.size()]; boolean[] k = new boolean[raises.size()];
+            for (int i = 0; i < r.length; i++) { r[i] = raises.get(i); k[i] = oks.get(i); }
+            int[] sr = Insights.suggestRaise(r, k);
+            long sm = Insights.suggestMin(min, justArrived, justNeg, justOk);
+            boolean raiseTip = sr != null && sr[0] != Negocia99.maxRaisePct;
+            if (!raiseTip && sm < 0) return;
+            LinearLayout box = column(); box.setBackground(round(ACCENT_SOFT, 14)); box.setPadding(dp(14), dp(12), dp(14), dp(12));
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2); bp.setMargins(0, dp(12), 0, 0);
+            box.addView(text("💡 Sugestão (últimos 30 dias)", 14, ACCENT, true));
+            if (raiseTip) {
+                final int pctTo = sr[0];
+                box.addView(text("Pedindo até +" + pctTo + "% o passageiro aceitou " + sr[1] + " de " + sr[2] + ". É o limite que mais deu dinheiro a mais por negociação. Hoje está em +" + Negocia99.maxRaisePct + "%.", 13, INK, false));
+                TextView ap = text("Mudar para +" + pctTo + "%", 13, 0xffffffff, true); ap.setBackground(round(ACCENT, 14)); ap.setPadding(dp(12), dp(6), dp(12), dp(6));
+                ap.setOnClickListener(v -> { Store.prefs(this).edit().putInt("n99_max_raise", Math.max(5, pctTo)).apply(); Negocia99.load(this); Toast.makeText(this, "Negociação: no máximo +" + pctTo + "%", Toast.LENGTH_SHORT).show(); render(); });
+                LinearLayout.LayoutParams ab = new LinearLayout.LayoutParams(-2, -2); ab.setMargins(0, dp(8), 0, dp(4)); box.addView(ap, ab);
+            }
+            if (sm > 0) {
+                final long to = sm;
+                box.addView(text("Chegaram " + justArrived + " ofertas de " + money(min - 100) + " a " + money(min - 1) + " e só " + justOk + " de " + justNeg + " aceitaram pagar " + money(min) + ". Com o mínimo em " + money(to) + " o app aceitaria essas direto (se pagarem o R$/km).", 13, INK, false));
+                TextView ap = text("Baixar o mínimo para " + money(to), 13, 0xffffffff, true); ap.setBackground(round(ACCENT, 14)); ap.setPadding(dp(12), dp(6), dp(12), dp(6));
+                ap.setOnClickListener(v -> { Store.prefs(this).edit().putInt("n99_min", (int) to).apply(); Negocia99.load(this); Toast.makeText(this, "Valor mínimo: " + money(to), Toast.LENGTH_SHORT).show(); render(); });
+                LinearLayout.LayoutParams ab = new LinearLayout.LayoutParams(-2, -2); ab.setMargins(0, dp(8), 0, 0); box.addView(ap, ab);
+            }
+            c.addView(box, bp);
+        } catch (Throwable ignored) { }
+    }
+
     /** 5.05: de todas as ofertas da 99 que chegaram, quantas o app aceitou, negociou (e quantas o passageiro aceitou), quantas foram pro X e quantas ficaram para você. */
     private void funnelCard(LinearLayout into, List<OfferLog99.Entry> seen, List<JSONObject> negs, long from, long to, String scope, boolean dayPicked) {
         try {
@@ -1070,6 +1352,7 @@ public final class Painel extends Activity {
             m.addView(metric("aceitas", acc + (done > 0 ? " • " + Math.round(100.0 * acc / done) + "%" : ""), acc > 0 ? GOOD : INK));
             m.addView(metric("aumento aceito", acc > 0 ? "+" + Math.round(100 * raiseAcc / acc) + "%" : "—", INK));
             c.addView(m);
+            if (!dayPicked) suggestions(c);
             TextView hint = text("Por quanto você pediu a mais. Toque numa faixa para ver as corridas.", 12, MUTED, false); hint.setPadding(0, dp(12), 0, dp(4));
             c.addView(hint);
             java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("dd/MM HH:mm", BR);
