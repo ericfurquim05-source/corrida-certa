@@ -67,6 +67,8 @@ public final class Negocia99 {
      * depois disso (tarde e noite) só aceita a partir de {@link #tardeRateCents}/km; o encaixe e a negociação (até o mínimo de negociação) valem nos dois turnos.
      */
     public static final int MORNING_FROM = 5;
+    private static final java.util.Map<String, Long> smallSeen = new java.util.HashMap<>();
+    private static final java.util.concurrent.ExecutorService SMALL_LOG = java.util.concurrent.Executors.newSingleThreadExecutor();
     public static boolean turnosOn = false, morningNow = true; public static int turnoHora = 13; public static long manhaRateCents = 150, tardeRateCents = 200;
     /** R$/km mínimo do turno da tarde agora (0 = sem turno ou manhã). */
     static long shiftFloor() { return turnosOn && !morningNow ? tardeRateCents : 0; }
@@ -341,6 +343,12 @@ public final class Negocia99 {
             for (Rect r : boxes) bx.add(r == null ? null : new int[]{r.left, r.top, r.right, r.bottom});
             List<Plan> plans = planAll(lines, bx);
             done.values().removeIf(t -> now - t > 120000); why.values().removeIf(t -> now - t > 120000);
+            // 5.04: conta as ofertas abaixo do valor mínimo (gravado fora da hora do toque, para não atrasar o X)
+            smallSeen.values().removeIf(t -> now - t > 600000);
+            for (Plan c : plans) if (c.offerCents > 0 && c.offerCents < minCents && c.km > 0 && !c.key.isEmpty() && smallSeen.put(c.key, now) == null) {
+                final long off = c.offerCents, mn = minCents; final double pk = c.pickupKm, km = c.km; final java.io.File dir = s.getFilesDir();
+                SMALL_LOG.execute(() -> new Receipt99(dir).noteSmall(off, mn, pk, km, now));
+            }
             // 4.99: bairro ou mercado da lista: aceita sozinho só com R$14 e R$2,80/km (ajustável); senão não negocia, vai pro X.
             for (int i = 0; i < plans.size(); i++) {
                 Plan c = plans.get(i);

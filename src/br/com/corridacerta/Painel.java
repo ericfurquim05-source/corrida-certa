@@ -876,14 +876,56 @@ public final class Painel extends Activity {
     }
     private static final java.util.Set<Integer> negOpen = new java.util.HashSet<>();
 
+    /** 5.04: ofertas abaixo do valor mínimo: quantas chegaram, quantas o app negociou e quantas o passageiro aceitou, por faixa de valor. */
+    private void smallBlock(LinearLayout c, List<JSONObject> negs, List<JSONObject> smalls, long now) {
+        Negocia99.load(this);
+        long min = Negocia99.minCents;
+        long[][] bands = {{min - 100, min}, {min - 200, min - 100}, {min - 300, min - 200}, {0, min - 300}};
+        int[] got = new int[bands.length], neg = new int[bands.length], ok = new int[bands.length];
+        int gotAll = 0, negAll = 0, okAll = 0;
+        for (JSONObject o : smalls) { long off = o.optLong("offer"); if (off >= min) continue; gotAll++; for (int i = 0; i < bands.length; i++) if (off >= bands[i][0] && off < bands[i][1]) { got[i]++; break; } }
+        for (JSONObject o : negs) {
+            long off = o.optLong("offer"); if (off <= 0 || off >= min) continue;
+            if ("aguardando".equals(o.optString("result")) && now - o.optLong("at") < 900000) continue;
+            boolean yes = "aceita".equals(o.optString("result"));
+            negAll++; if (yes) okAll++;
+            for (int i = 0; i < bands.length; i++) if (off >= bands[i][0] && off < bands[i][1]) { neg[i]++; if (yes) ok[i]++; break; }
+        }
+        if (gotAll == 0 && negAll == 0) return;
+        c.addView(divider());
+        c.addView(text("Ofertas abaixo do mínimo (" + money(min) + ")", 15, INK, true));
+        TextView sub = text("O app pede pelo menos " + money(min) + ". Aqui você vê se compensa baixar o mínimo.", 12, MUTED, false); sub.setPadding(0, dp(2), 0, dp(10));
+        c.addView(sub);
+        LinearLayout m = row();
+        m.addView(metric("chegaram", gotAll > 0 ? String.valueOf(gotAll) : "—", INK));
+        m.addView(metric("negociadas", String.valueOf(negAll), INK));
+        m.addView(metric("aceitas", okAll + (negAll > 0 ? " • " + Math.round(100.0 * okAll / negAll) + "%" : ""), okAll > 0 ? GOOD : INK));
+        c.addView(m);
+        for (int i = 0; i < bands.length; i++) {
+            if (got[i] == 0 && neg[i] == 0) continue;
+            String label = i == bands.length - 1 ? "Abaixo de " + money(bands[i][1]) : money(bands[i][0]) + " a " + money(bands[i][1] - 1);
+            LinearLayout r = row(); r.setPadding(0, dp(10), 0, 0);
+            LinearLayout col = column();
+            col.addView(text(label, 14, INK, true));
+            col.addView(text((got[i] > 0 ? got[i] + " chegaram • " : "") + neg[i] + " negociadas • " + ok[i] + (ok[i] == 1 ? " aceita" : " aceitas"), 12, MUTED, false));
+            r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+            int pct = neg[i] > 0 ? (int) Math.round(100.0 * ok[i] / neg[i]) : -1;
+            TextView badge = text(pct >= 0 ? pct + "%" : "—", 13, pct < 0 ? MUTED : 0xffffffff, true);
+            badge.setBackground(round(pct < 0 ? LINE : pct >= 30 ? GOOD : pct >= 10 ? WARN : BAD, 12)); badge.setPadding(dp(10), dp(4), dp(10), dp(4));
+            r.addView(badge);
+            c.addView(r);
+        }
+        if (gotAll == 0) { TextView t = text("A contagem das ofertas que chegaram começa a partir da versão 5.04.", 12, MUTED, false); t.setPadding(0, dp(8), 0, 0); c.addView(t); }
+    }
+
     /** 4.94/5.03: negociações da 99 no período, separadas por faixa de aumento; cada faixa abre a lista das corridas. */
     private void negCard(long from, long to) {
         try {
-            JSONArray a = Receipt99.negs(getFilesDir());
-            if (a == null || a.length() == 0) return;
-            List<JSONObject> list = new ArrayList<>();
-            for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); long at = o.optLong("at"); if (at >= from && at < to) list.add(o); }
-            if (list.isEmpty()) return;
+            JSONArray a = Receipt99.negs(getFilesDir()), sa = Receipt99.smalls(getFilesDir());
+            List<JSONObject> list = new ArrayList<>(), smalls = new ArrayList<>();
+            if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); long at = o.optLong("at"); if (at >= from && at < to) list.add(o); }
+            if (sa != null) for (int i = 0; i < sa.length(); i++) { JSONObject o = sa.getJSONObject(i); long at = o.optLong("at"); if (at >= from && at < to) smalls.add(o); }
+            if (list.isEmpty() && smalls.isEmpty()) return;
             long now = System.currentTimeMillis();
             int acc = 0, done = 0; double raiseAcc = 0;
             int[] bandDone = new int[NEG_BANDS.length], bandAcc = new int[NEG_BANDS.length];
@@ -966,6 +1008,7 @@ public final class Painel extends Activity {
                 });
                 c.addView(block, bp);
             }
+            smallBlock(c, list, smalls, now);
             content.addView(c);
         } catch (Throwable ignored) { }
     }
