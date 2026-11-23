@@ -76,6 +76,10 @@ public final class Negocia99 {
     private static final Pattern VALUE = Pattern.compile("^r[$s]\\s?([0-9]{1,4}(?:,[0-9]{1,2})?)$");
 
     private static final java.util.HashMap<String, Long> done = new java.util.HashMap<>(), why = new java.util.HashMap<>();
+    private static final java.util.HashMap<String, Integer> xTries = new java.util.HashMap<>();
+    /** X: até 3 tentativas na mesma oferta, com 1,2 s entre elas (se a oferta continua na tela, o toque não pegou). */
+    private static boolean xAllowed(String k, long now) { Long t = done.get(k); int n = xTries.getOrDefault(k, 0); return n < 3 && (t == null || now - t >= 1200); }
+    private static void xMark(String k, long now) { done.put(k, now); xTries.put(k, xTries.getOrDefault(k, 0) + 1); if (xTries.size() > 200) xTries.clear(); }
     /** Diálogo do lápis aberto por nós: valor alvo e até quando vale. */
     private static long dialogTarget = -1, dialogUntil;
     private static int plusTaps;
@@ -320,8 +324,8 @@ public final class Negocia99 {
             if (p == null) {
                 // 4.90/4.96: oferta que não vale negociar, ou de valor fixo (sem Negocia) abaixo da regra, é recusada no "X Não afeta a TA" na primeira leitura, para a próxima vir logo.
                 if (dismissOn && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= 2500 && plans.size() == 1 && plans.get(0).kind == 0
-                        && (plans.get(0).why.startsWith("não vale negociar") || plans.get(0).why.startsWith("nem o dobro") || plans.get(0).why.startsWith("abaixo da regra e sem Negocia")) && !Alertas.blocksAuto(plans.get(0).text)
-                        && !done.containsKey("x|" + plans.get(0).key)) {
+                        && (plans.get(0).why.startsWith("não vale negociar") || plans.get(0).why.startsWith("nem o dobro") || plans.get(0).why.startsWith("abaixo da regra e sem Negocia"))
+                        && xAllowed("x|" + plans.get(0).key, now)) { // 4.98: abaixo da regra vai pro X mesmo com alerta de bairro/mercado
                     android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
                     Rect xr = null;
                     for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
@@ -333,14 +337,16 @@ public final class Negocia99 {
                     //  • em corrida: logo acima do cartão da oferta (o topo do cartão é a etiqueta "Pgto. no app"/"Dinheiro"/"Negocia").
                     if (xr == null) {
                         int x = Math.round(dm.widthPixels * 0.91f), y = Math.round(dm.heightPixels * 0.074f);
-                        if (inTrip) {
+                        int tries = xTries.getOrDefault("x|" + plans.get(0).key, 0);
+                        // 4.98: se o primeiro toque não fechou a oferta, a 2ª tentativa usa a outra posição (topo ⇄ acima do cartão).
+                        if (inTrip ^ (tries % 2 == 1)) {
                             int top = Integer.MAX_VALUE;
                             for (int i = 0; i < lines.size() && i < boxes.size(); i++) { Rect r = boxes.get(i); String t = Receipt99.normalized(lines.get(i)); if (r != null && (t.startsWith("pgto") || t.startsWith("dinheiro") || t.startsWith("negocia")) && r.top < top) top = r.top; }
                             if (top != Integer.MAX_VALUE) y = Math.max(Math.round(dm.heightPixels * 0.05f), top - Math.round(dm.heightPixels * 0.06f));
                         }
                         xr = new Rect(x - 5, y - 5, x + 5, y + 5);
                     }
-                    done.put("x|" + plans.get(0).key, now); tap(s, xr); log(s, "recusou no X em " + xr.centerX() + "," + xr.centerY() + ": " + plans.get(0).why);
+                    xMark("x|" + plans.get(0).key, now); tap(s, xr); log(s, "recusou no X em " + xr.centerX() + "," + xr.centerY() + ": " + plans.get(0).why);
                 }
                 return;
             }
