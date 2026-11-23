@@ -43,7 +43,8 @@ public final class DayTimeline {
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.optJSONObject(i); if (o == null) continue;
             String st = o.optString("state");
-            if (!st.startsWith("conclu")) continue;
+            // 5.12: corrida do Rota 77 que terminou com a avaliação vista fica "finalizada" (antes ficava de fora e o tempo trabalhado saía minúsculo)
+            if (!st.startsWith("conclu") && !"finalizada".equals(st)) continue;
             long e = end(o); if (e < dayStart || e >= dayStart + 86_400_000L) continue;
             long cents = o.has("paid_cents") ? o.optLong("paid_cents") : o.optLong("price_cents");
             if (cents <= 0) continue;
