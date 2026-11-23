@@ -8,6 +8,10 @@ public class Pop496Test {
         List<Negocia99.Plan> ps=Negocia99.planAll(l,b);
         Negocia99.Plan p=ps.get(0);
         if(p.kind!=0||!p.why.startsWith("abaixo da regra e sem Negocia"))throw new AssertionError(p.why);
+        List<String> l2=Arrays.asList("Dinheiro","R$8,30","R$1,49/km","R$2,23 por espera longa incl.","4,98 • 532 corridas","6 min (1,7 km)","Rua Cristiano Grün","6 min (3,9 km)","R. Felippe Schneider");
+        List<int[]> b2=new ArrayList<>();for(int i=0;i<l2.size();i++)b2.add(new int[]{0,i*100,800,i*100+60});
+        p=Negocia99.planAll(l2,b2).get(0);
+        if(p.kind!=0||!p.why.startsWith("abaixo da regra e sem Negocia"))throw new AssertionError("x-only "+p.why);
         System.out.println("ok "+p.why);
     }
 }

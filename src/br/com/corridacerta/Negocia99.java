@@ -166,7 +166,7 @@ public final class Negocia99 {
         if (accept < 0) {
             // 4.96: oferta de valor fixo ("Pgto. no app", sem Negocia) sem o botão lido: valor = o R$ grande do cartão.
             // Se ficar abaixo da regra, é recusada no X (ver consider); se paga a regra, fica para você aceitar.
-            if (!negocia && all.contains("nao afeta a ta")) {
+            if (!negocia && (all.contains("nao afeta a ta") || all.contains("pgto") || all.contains("dinheiro") || all.contains("embarque distante") || all.contains("espera longa"))) {
                 long price = -1;
                 for (String l : lines) { String t = Receipt99.normalized(l).trim(); Matcher m = CHIP.matcher(t); if (m.find()) { price = cents(m.group(1)); break; } }
                 double[] lg = Receipt99.distances(all);
@@ -322,12 +322,25 @@ public final class Negocia99 {
                 if (dismissOn && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= 2500 && plans.size() == 1 && plans.get(0).kind == 0
                         && (plans.get(0).why.startsWith("não vale negociar") || plans.get(0).why.startsWith("nem o dobro") || plans.get(0).why.startsWith("abaixo da regra e sem Negocia")) && !Alertas.blocksAuto(plans.get(0).text)
                         && !done.containsKey("x|" + plans.get(0).key)) {
+                    android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
+                    Rect xr = null;
                     for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
-                        Rect r = boxes.get(i);
-                        if (r != null && Receipt99.normalized(lines.get(i)).contains("nao afeta a ta") && r.centerY() < s.getResources().getDisplayMetrics().heightPixels / 3) {
-                            done.put("x|" + plans.get(0).key, now); tap(s, r); log(s, "recusou no X (não afeta a TA): " + plans.get(0).why); break;
-                        }
+                        Rect r = boxes.get(i); String t = Receipt99.normalized(lines.get(i)).trim();
+                        if (r != null && (t.contains("nao afeta a ta") || ((t.equals("x") || t.equals("×")) && r.centerX() > dm.widthPixels * 0.7))) { xr = r; break; }
                     }
+                    // 4.97: às vezes o botão é só um "X" redondo, sem texto, sempre do lado direito:
+                    //  • sem corrida: no canto de cima (~91% da largura, ~7,4% da altura);
+                    //  • em corrida: logo acima do cartão da oferta (o topo do cartão é a etiqueta "Pgto. no app"/"Dinheiro"/"Negocia").
+                    if (xr == null) {
+                        int x = Math.round(dm.widthPixels * 0.91f), y = Math.round(dm.heightPixels * 0.074f);
+                        if (inTrip) {
+                            int top = Integer.MAX_VALUE;
+                            for (int i = 0; i < lines.size() && i < boxes.size(); i++) { Rect r = boxes.get(i); String t = Receipt99.normalized(lines.get(i)); if (r != null && (t.startsWith("pgto") || t.startsWith("dinheiro") || t.startsWith("negocia")) && r.top < top) top = r.top; }
+                            if (top != Integer.MAX_VALUE) y = Math.max(Math.round(dm.heightPixels * 0.05f), top - Math.round(dm.heightPixels * 0.06f));
+                        }
+                        xr = new Rect(x - 5, y - 5, x + 5, y + 5);
+                    }
+                    done.put("x|" + plans.get(0).key, now); tap(s, xr); log(s, "recusou no X em " + xr.centerX() + "," + xr.centerY() + ": " + plans.get(0).why);
                 }
                 return;
             }
