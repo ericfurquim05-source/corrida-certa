@@ -401,7 +401,7 @@ public final class Painel extends Activity {
 
     private void rulesShifts() {
         Negocia99.load(this);
-        LinearLayout box = ruleBox("Manhã (das 5h até a hora abaixo): aceita quase tudo para pagar o carro. Tarde, noite e madrugada: só corrida boa (aceita e negocia a partir desse R$/km, sem encaixe). O valor mínimo da corrida e os bairros e mercados continuam valendo.");
+        LinearLayout box = ruleBox("Manhã (das 5h até a hora abaixo): aceita quase tudo para pagar o carro. Tarde, noite e madrugada: só aceita sozinho a partir desse R$/km. Nos dois turnos a negociação vai até o mínimo da Negociação e o encaixe continua valendo quando você está parado. O valor mínimo da corrida e os bairros e mercados continuam valendo.");
         final EditText hour = field(box, "A manhã vai até que hora (0 = sem turnos)", Negocia99.turnosOn ? String.valueOf(Negocia99.turnoHora) : "0");
         final EditText morning = field(box, "Manhã: aceitar a partir de (R$/km)", cents(Negocia99.manhaRateCents));
         final EditText afternoon = field(box, "Tarde e noite: só a partir de (R$/km)", cents(Negocia99.tardeRateCents));

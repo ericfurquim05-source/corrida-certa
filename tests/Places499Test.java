@@ -38,7 +38,11 @@ public class Places499Test {
         p = plan("R$21,00", "R$2,10/km", "2,0", "8,0");
         if (p.kind != 3) throw new AssertionError("tarde aceita 2,10: " + p.why);
         p = plan("R$15,00", "R$1,50/km", "2,0", "8,0");
-        if (p.kind != 0 || !p.why.startsWith("não vale negociar")) throw new AssertionError("tarde não pede menos de 2,00: " + p.why);
+        if (p.why.startsWith("não vale negociar")) throw new AssertionError("tarde negocia até 1,80: " + p.why);
+        Negocia99.idleNow = true; Negocia99.encaixeOn = true; Negocia99.encaixeRateCents = 160;
+        p = plan("R$17,00", "R$1,70/km", "2,0", "8,0");
+        if (p.kind != 3 || !p.why.contains("encaixe")) throw new AssertionError("encaixe de tarde: " + p.why);
+        Negocia99.idleNow = false;
         Negocia99.turnosOn = false;
         p = plan("R$20,50", "R$1,95/km", "2,5", "8,0");
         if (p.kind != 3) throw new AssertionError("sem turnos aceita 1,95: " + p.why);

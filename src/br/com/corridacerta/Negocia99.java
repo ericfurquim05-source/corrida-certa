@@ -64,7 +64,7 @@ public final class Negocia99 {
     private static long encaixeCheckedAt;
     /**
      * 4.99 turnos: até {@link #turnoHora}h (manhã) aceita a partir de {@link #manhaRateCents}/km para pagar o carro;
-     * depois disso (tarde e noite) só a partir de {@link #tardeRateCents}/km, aceitando e negociando, sem encaixe.
+     * depois disso (tarde e noite) só aceita a partir de {@link #tardeRateCents}/km; o encaixe e a negociação (até o mínimo de negociação) valem nos dois turnos.
      */
     public static final int MORNING_FROM = 5;
     public static boolean turnosOn = false, morningNow = true; public static int turnoHora = 13; public static long manhaRateCents = 150, tardeRateCents = 200;
@@ -264,7 +264,7 @@ public final class Negocia99 {
         }
         // 4.93: o encaixe só deixa ACEITAR mais barato. Para negociar vale sempre a regra normal
         // (antes o encaixe baixava o pedido: passageiro a 470 m, ia pedir R$2,80/km e pediu R$1,80/km).
-        boolean enc = floor <= 0 && shift <= 0 && encaixe(pickupKm) && encaixeRateCents < base; // 4.99: no turno da tarde não tem encaixe
+        boolean enc = floor <= 0 && encaixe(pickupKm) && encaixeRateCents < base; // 5.02: o encaixe vale também no turno da tarde
         if (enc) {
             long wantEnc = Math.max(min, target(km, encaixeRateCents));
             int[] acc = accept < boxes.size() ? boxes.get(accept) : null;
@@ -287,7 +287,7 @@ public final class Negocia99 {
         // 4.93: passageiro perto (busca curta) aceita pagar mais: aí o teto é só o dobro da 99, sem o limite de %.
         long raise = Math.max(min, (long) Math.ceil(acceptCents * (100 + maxRaisePct) / 100.0 / 10.0) * 10);
         if (!near && raise < cap) cap = raise;
-        long nf = Math.max(negFloorCents, shiftFloor()); // 5.01: no turno da tarde nunca pede menos que o R$/km da tarde
+        long nf = negFloorCents; // 5.02: de tarde também pode negociar até o mínimo de negociação (R$1,80/km), como de manhã
         if (Math.min(want, cap) < km * nf - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: com +" + maxRaisePct + "% (" + money(cap) + ") fica abaixo de " + money(nf) + "/km");
         final boolean capped = want > cap;
         if (capped) want = cap;
