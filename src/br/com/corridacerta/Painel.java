@@ -377,6 +377,7 @@ public final class Painel extends Activity {
         content.addView(status);
 
         content.addView(autoCard());
+        pauseCard();
         shiftCard();
 
         String day = today();
@@ -788,6 +789,8 @@ public final class Painel extends Activity {
                 ? "Fazendo corrida do Rota 77, a 99 não aceita nem negocia sozinha (e o contrário também). Volta sozinho quando a corrida termina. Toque para desligar."
                 : "Toque para pausar o automático de uma plataforma enquanto você faz corrida da outra",
                 () -> { Store.prefs(this).edit().putBoolean("pausa_cruzada", !cross).apply(); render(); }));
+        final String paused = Busy.status(this);
+        if (paused != null) { n99.addView(divider()); n99.addView(action("Liberar agora", paused + ". Toque para o automático voltar já (a próxima corrida pausa de novo).", () -> { Busy.release(this); Toast.makeText(this, "Automático liberado", Toast.LENGTH_SHORT).show(); render(); })); }
         content.addView(n99);
         section("Regras da 99");
         LinearLayout r99 = card();
@@ -922,6 +925,25 @@ public final class Painel extends Activity {
             content.addView(c);
         } catch (Throwable ignored) { }
     }
+    /** 5.09: mostra quando uma plataforma está pausada pela corrida da outra, com o botão para liberar na hora. */
+    private void pauseCard() {
+        try {
+            String st = Busy.status(this);
+            if (st == null) return;
+            LinearLayout c = card(); c.setBackground(round(0xfffff7ed, 20));
+            LinearLayout r = row();
+            LinearLayout col = column();
+            col.addView(text("⏸ " + st, 15, WARN, true));
+            col.addView(text("Volta sozinho quando a corrida terminar.", 12, MUTED, false));
+            r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView b = text("Liberar agora", 13, 0xffffffff, true); b.setBackground(round(WARN, 16)); b.setPadding(dp(12), dp(8), dp(12), dp(8));
+            b.setOnClickListener(v -> { Busy.release(this); Toast.makeText(this, "Automático liberado nas duas plataformas", Toast.LENGTH_SHORT).show(); render(); });
+            r.addView(b);
+            c.addView(r);
+            content.addView(c);
+        } catch (Throwable ignored) { }
+    }
+
     // ---------- 5.06: turno ----------
     private void shiftCard() {
         try {

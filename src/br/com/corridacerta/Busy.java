@@ -11,9 +11,29 @@ import org.json.JSONObject;
 public final class Busy {
     private Busy() {}
     static final long MAX_RIDE_MS = 90 * 60_000L;
-    private static volatile long ride99Since; private static volatile boolean init99;
+    private static volatile long ride99Since, releasedAt = -1; private static volatile boolean init99;
 
-    public static boolean enabled(Context c) { try { return Store.prefs(c).getBoolean("pausa_cruzada", true); } catch (Throwable t) { return true; } }
+    public static boolean enabled(Context c) {
+        try {
+            if (releasedAt < 0) releasedAt = Store.prefs(c).getLong("pausa_liberada", 0);
+            return Store.prefs(c).getBoolean("pausa_cruzada", true);
+        } catch (Throwable t) { return true; }
+    }
+
+    /** 5.09: botão "Liberar agora": ignora a corrida em andamento; a próxima corrida que começar pausa de novo. */
+    public static void release(Context c) {
+        releasedAt = System.currentTimeMillis();
+        try { Store.prefs(c).edit().putLong("pausa_liberada", releasedAt).apply(); } catch (Throwable ignored) { }
+    }
+
+    /** Texto do que está pausado agora, ou null. */
+    public static String status(Context c) {
+        if (!enabled(c)) return null;
+        long now = System.currentTimeMillis();
+        if (inRota(c, now)) return "99 pausada: corrida do Rota 77 em andamento";
+        if (in99(c.getFilesDir(), now)) return "Rota 77 pausado: corrida da 99 em andamento";
+        return null;
+    }
 
     /** Receipt99 avisa a cada gravação se tem corrida da 99 em andamento. */
     static void note99(JSONObject active) { init99 = true; ride99Since = active == null ? 0 : Math.max(1, active.optLong("confirmed_at")); }
@@ -21,13 +41,13 @@ public final class Busy {
     public static boolean in99(File dir, long now) {
         if (!init99) { try { note99(new Receipt99(dir).snapshot().optJSONObject("active")); } catch (Throwable t) { init99 = true; } }
         long s = ride99Since;
-        return s > 0 && now - s < MAX_RIDE_MS;
+        return s > 0 && now - s < MAX_RIDE_MS && s > releasedAt;
     }
 
     /** Para o código antigo (negociação do Rota 77): pode agir? Não, se tiver corrida da 99 em andamento. */
     public static boolean rotaAllowed(Context c) { try { return !(enabled(c) && in99(c.getFilesDir(), System.currentTimeMillis())); } catch (Throwable t) { return true; } }
 
     public static boolean inRota(Context c, long now) {
-        try { return Rota77App.ledger(c).activeRideSince(now) > 0; } catch (Throwable t) { return false; }
+        try { long s = Rota77App.ledger(c).activeRideSince(now); return s > 0 && s > releasedAt; } catch (Throwable t) { return false; }
     }
 }
