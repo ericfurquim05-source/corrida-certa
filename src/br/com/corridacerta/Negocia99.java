@@ -39,7 +39,8 @@ public final class Negocia99 {
             encaixeIdleMin = p.getInt("n99_encaixe_min", 10); encaixeBuscaKm = p.getFloat("n99_encaixe_busca", 1.5f);
             turnosOn = p.getBoolean("n99_turnos_on", true); turnoHora = p.getInt("n99_turno_hora", 13);
             manhaRateCents = p.getInt("n99_manha_rate", 150); tardeRateCents = p.getInt("n99_tarde_rate", 200);
-            morningNow = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) < turnoHora;
+            int hh = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+            morningNow = hh >= MORNING_FROM && hh < turnoHora; // 5.01: madrugada (0h–5h) não é manhã: vale a regra da tarde/noite
             long now = System.currentTimeMillis();
             if (now - encaixeCheckedAt > 15000) {
                 encaixeCheckedAt = now;
@@ -65,6 +66,7 @@ public final class Negocia99 {
      * 4.99 turnos: até {@link #turnoHora}h (manhã) aceita a partir de {@link #manhaRateCents}/km para pagar o carro;
      * depois disso (tarde e noite) só a partir de {@link #tardeRateCents}/km, aceitando e negociando, sem encaixe.
      */
+    public static final int MORNING_FROM = 5;
     public static boolean turnosOn = false, morningNow = true; public static int turnoHora = 13; public static long manhaRateCents = 150, tardeRateCents = 200;
     /** R$/km mínimo do turno da tarde agora (0 = sem turno ou manhã). */
     static long shiftFloor() { return turnosOn && !morningNow ? tardeRateCents : 0; }
@@ -151,7 +153,7 @@ public final class Negocia99 {
         List<Integer> accepts = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) if (ACCEPT_ANY.matcher(Receipt99.normalized(lines.get(i))).find()) accepts.add(i);
         List<Plan> out = new ArrayList<>();
-        if (accepts.size() <= 1) { Plan p = planBoxes(lines, boxes); if (p.key.isEmpty()) p.key = cardKey(lines); p.text = String.join(" ", lines); out.add(p); return out; }
+        if (accepts.size() <= 1) { Plan p = planBoxes(lines, boxes); if (p.key.isEmpty()) p.key = cardKey(lines); p.text = cardText(lines, boxes); out.add(p); return out; }
         for (int i : accepts) if (i >= boxes.size() || boxes.get(i) == null) { out.add(new Plan(0, -1, -1, null, "cartões sem posição")); return out; }
         accepts.sort((x, y) -> Integer.compare(cy(boxes.get(x)), cy(boxes.get(y))));
         for (int k = 0; k < accepts.size(); k++) {
@@ -163,6 +165,22 @@ public final class Negocia99 {
             Plan p = planBoxes(cl, cb); if (p.key.isEmpty()) p.key = cardKey(cl); p.text = String.join(" ", cl); out.add(p);
         }
         return out;
+    }
+    /**
+     * 5.01: texto só do cartão da oferta (da etiqueta "Pgto. no app"/"Dinheiro"/"Negocia" para baixo), para a lista de
+     * bairros e mercados não pegar o endereço da corrida em andamento que aparece em cima, no mapa.
+     */
+    static String cardText(List<String> lines, List<int[]> boxes) {
+        int top = Integer.MAX_VALUE;
+        for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
+            int[] b = boxes.get(i); if (b == null) continue;
+            String t = Receipt99.normalized(lines.get(i)).trim();
+            if ((t.startsWith("pgto") || t.startsWith("dinheiro") || t.startsWith("negocia")) && b[1] < top) top = b[1];
+        }
+        if (top == Integer.MAX_VALUE) return String.join(" ", lines);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < lines.size(); i++) { int[] b = i < boxes.size() ? boxes.get(i) : null; if (b == null || b[3] >= top) sb.append(lines.get(i)).append(' '); }
+        return sb.toString().trim();
     }
     static String cardKey(List<String> lines) {
         StringBuilder b = new StringBuilder();
@@ -269,7 +287,8 @@ public final class Negocia99 {
         // 4.93: passageiro perto (busca curta) aceita pagar mais: aí o teto é só o dobro da 99, sem o limite de %.
         long raise = Math.max(min, (long) Math.ceil(acceptCents * (100 + maxRaisePct) / 100.0 / 10.0) * 10);
         if (!near && raise < cap) cap = raise;
-        if (Math.min(want, cap) < km * negFloorCents - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: com +" + maxRaisePct + "% (" + money(cap) + ") fica abaixo de " + money(negFloorCents) + "/km");
+        long nf = Math.max(negFloorCents, shiftFloor()); // 5.01: no turno da tarde nunca pede menos que o R$/km da tarde
+        if (Math.min(want, cap) < km * nf - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: com +" + maxRaisePct + "% (" + money(cap) + ") fica abaixo de " + money(nf) + "/km");
         final boolean capped = want > cap;
         if (capped) want = cap;
         // 4.62: botões de valor achados pela posição (logo abaixo do "Aceitar por"), não pela ordem da leitura,
@@ -327,7 +346,10 @@ public final class Negocia99 {
                 Plan c = plans.get(i);
                 if (done.containsKey(c.key) || !Alertas.blocksAuto(c.text)) continue;
                 Plan m = c.replan(Alertas.rateCents(), Math.max(minCents, Alertas.minCents()));
-                if (m == null) continue;
+                if (m == null) { // 5.01: sem como refazer a conta, local da lista nunca é aceito nem negociado com a regra normal
+                    if (c.kind != 0) { done.put(c.key, now); log(s, "não negociou: local da lista sem leitura completa"); }
+                    continue;
+                }
                 m.text = c.text; if (m.key.isEmpty()) m.key = c.key;
                 if (m.kind != 3 && (m.kind != 0 || XREASON.matcher(m.why).lookingAt())) {
                     Plan x = new Plan(0, m.line, -1, m.box, LIST_WHY + " (" + money(Alertas.minCents()) + " e " + money(Alertas.rateCents()) + "/km)");

@@ -37,9 +37,16 @@ public class Places499Test {
         if (p.kind == 3) throw new AssertionError("tarde não aceita 1,95: " + p.why);
         p = plan("R$21,00", "R$2,10/km", "2,0", "8,0");
         if (p.kind != 3) throw new AssertionError("tarde aceita 2,10: " + p.why);
+        p = plan("R$15,00", "R$1,50/km", "2,0", "8,0");
+        if (p.kind != 0 || !p.why.startsWith("não vale negociar")) throw new AssertionError("tarde não pede menos de 2,00: " + p.why);
         Negocia99.turnosOn = false;
         p = plan("R$20,50", "R$1,95/km", "2,5", "8,0");
         if (p.kind != 3) throw new AssertionError("sem turnos aceita 1,95: " + p.why);
-        System.out.println("ok places+turnos 4.99");
+        // 5.01: endereço da corrida em andamento (em cima, no mapa) não conta como local da lista
+        List<String> l = Arrays.asList("Indo para Rua Santo Antônio 300", "X Não afeta a TA", "Negocia", "R$16,00", "R$3,20/km", "3 min (1,0 km)", "Rua A", "9 min (4,0 km)", "Rua B", "Aceitar por R$16,00");
+        List<int[]> b = new ArrayList<>(); for (int i = 0; i < l.size(); i++) b.add(new int[]{0, i * 100, 800, i * 100 + 60});
+        String t = Negocia99.planAll(l, b).get(0).text;
+        if (t.contains("Santo") || !t.contains("Rua B")) throw new AssertionError("texto do cartão: " + t);
+        System.out.println("ok places+turnos 5.01");
     }
 }

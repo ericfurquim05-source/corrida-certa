@@ -360,7 +360,7 @@ public final class Painel extends Activity {
 
     private void rulesAccept() {
         Negocia99.load(this);
-        LinearLayout box = ruleBox("Quanto a corrida precisa pagar para o app aceitar sozinho. Abaixo disso ele negocia (se tiver Negocia) ou aperta o X.");
+        LinearLayout box = ruleBox("Quanto a corrida precisa pagar para o app aceitar sozinho. Abaixo disso ele negocia (se tiver Negocia) ou aperta o X. Com Turnos ligado: de manhã aceita a partir do R$/km da manhã; de tarde e de noite vale o maior entre estes e o R$/km da tarde.");
         final EditText min = field(box, "Valor mínimo da corrida (R$)", cents(Negocia99.minCents));
         final EditText big = field(box, "R$/km nas corridas grandes", cents(Negocia99.rateCents));
         final EditText below = field(box, "Corrida grande é a partir de (R$)", cents(Negocia99.smallBelowCents));
@@ -401,7 +401,7 @@ public final class Painel extends Activity {
 
     private void rulesShifts() {
         Negocia99.load(this);
-        LinearLayout box = ruleBox("Manhã: aceita quase tudo para pagar o carro. Tarde e noite: só corrida boa (aceita e negocia a partir desse R$/km, sem encaixe). O valor mínimo da corrida e os bairros e mercados continuam valendo.");
+        LinearLayout box = ruleBox("Manhã (das 5h até a hora abaixo): aceita quase tudo para pagar o carro. Tarde, noite e madrugada: só corrida boa (aceita e negocia a partir desse R$/km, sem encaixe). O valor mínimo da corrida e os bairros e mercados continuam valendo.");
         final EditText hour = field(box, "A manhã vai até que hora (0 = sem turnos)", Negocia99.turnosOn ? String.valueOf(Negocia99.turnoHora) : "0");
         final EditText morning = field(box, "Manhã: aceitar a partir de (R$/km)", cents(Negocia99.manhaRateCents));
         final EditText afternoon = field(box, "Tarde e noite: só a partir de (R$/km)", cents(Negocia99.tardeRateCents));
@@ -710,7 +710,7 @@ public final class Painel extends Activity {
         content.addView(n99);
         section("Regras da 99");
         LinearLayout r99 = card();
-        r99.addView(action("Turnos", Negocia99.turnosOn ? "Até as " + Negocia99.turnoHora + "h aceita a partir de R$" + cents(Negocia99.manhaRateCents) + "/km • depois só a partir de R$" + cents(Negocia99.tardeRateCents) + "/km" + (Negocia99.morningNow ? " (agora: manhã)" : " (agora: tarde)") : "Desligado", this::rulesShifts));
+        r99.addView(action("Turnos", Negocia99.turnosOn ? "Das " + Negocia99.MORNING_FROM + "h às " + Negocia99.turnoHora + "h aceita a partir de R$" + cents(Negocia99.manhaRateCents) + "/km • depois só a partir de R$" + cents(Negocia99.tardeRateCents) + "/km" + (Negocia99.morningNow ? " (agora: manhã)" : " (agora: tarde)") : "Desligado", this::rulesShifts));
         r99.addView(divider());
         r99.addView(action("Aceite automático", "Mínimo R$" + cents(Negocia99.minCents) + " • R$" + cents(Negocia99.rateCents) + "/km (R$" + cents(Negocia99.smallBelowCents) + "+) • R$" + cents(Negocia99.smallRateCents) + "/km (menores) • R$" + cents(Negocia99.nearRateCents) + "/km (busca até " + num(Negocia99.nearKm, 1) + " km)", this::rulesAccept));
         r99.addView(divider());
@@ -860,7 +860,7 @@ public final class Painel extends Activity {
             c.addView(bar, lp);
             c.addView(text(paid ? "Daqui pra frente é lucro: " + money(sum - rent) + " (sem contar energia)." : "Faltam " + money(rent - sum) + " para pagar o carro.", 13, MUTED, false));
             Negocia99.load(this);
-            if (Negocia99.turnosOn) c.addView(text(Negocia99.morningNow ? "Turno da manhã (até " + Negocia99.turnoHora + "h): aceitando a partir de " + money(Negocia99.manhaRateCents) + "/km" : "Turno da tarde: só a partir de " + money(Negocia99.tardeRateCents) + "/km", 13, MUTED, false));
+            if (Negocia99.turnosOn) c.addView(text(Negocia99.morningNow ? "Turno da manhã (das 5h às " + Negocia99.turnoHora + "h): aceitando a partir de " + money(Negocia99.manhaRateCents) + "/km" : "Turno da tarde/noite: só a partir de " + money(Negocia99.tardeRateCents) + "/km", 13, MUTED, false));
             content.addView(c);
         } catch (Throwable ignored) { }
     }
