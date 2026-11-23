@@ -340,37 +340,75 @@ public final class Painel extends Activity {
 
     private static String cents(long c) { return String.format(BR, "%.2f", c / 100.0); }
     /** 4.67: regras do aceite e da negociação na 99, ajustáveis pelo motorista (ex.: à noite só corrida que dá dinheiro). */
-    private void rules99() {
-        Negocia99.load(this);
+    // 4.99: as regras da 99 ficam separadas por assunto, cada uma com seu Salvar e seu Padrão.
+    private interface Save { void run() throws Exception; }
+    private LinearLayout ruleBox(String note) {
         LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(22), dp(8), dp(22), 0);
+        if (note != null) { box.addView(text(note, 13, MUTED, false)); }
+        return box;
+    }
+    private void ruleDialog(String title, LinearLayout box, Save save, String... defaults) {
+        android.widget.ScrollView sv = new android.widget.ScrollView(this); sv.addView(box);
+        new AlertDialog.Builder(this).setTitle(title).setView(sv)
+            .setPositiveButton("Salvar", (d, w) -> {
+                try { save.run(); Negocia99.load(this); Toast.makeText(this, title + ": salvo", Toast.LENGTH_SHORT).show(); render(); } catch (Throwable t) { fail(t); }
+            })
+            .setNeutralButton("Padrão", (d, w) -> { android.content.SharedPreferences.Editor e = Store.prefs(this).edit(); for (String k : defaults) e.remove(k); e.apply(); Negocia99.load(this); render(); })
+            .setNegativeButton("Cancelar", null).show();
+    }
+    private static long centsOf(EditText e) { String t = e.getText().toString().trim(); return RotaTotal.cents(t.isEmpty() ? "0" : t); }
+
+    private void rulesAccept() {
+        Negocia99.load(this);
+        LinearLayout box = ruleBox("Quanto a corrida precisa pagar para o app aceitar sozinho. Abaixo disso ele negocia (se tiver Negocia) ou aperta o X.");
         final EditText min = field(box, "Valor mínimo da corrida (R$)", cents(Negocia99.minCents));
         final EditText big = field(box, "R$/km nas corridas grandes", cents(Negocia99.rateCents));
         final EditText below = field(box, "Corrida grande é a partir de (R$)", cents(Negocia99.smallBelowCents));
         final EditText small = field(box, "R$/km nas corridas menores", cents(Negocia99.smallRateCents));
         final EditText near = field(box, "R$/km com passageiro perto", cents(Negocia99.nearRateCents));
         final EditText nearKm = field(box, "Perto é busca de até (km)", num(Negocia99.nearKm, 1));
-        final EditText raise = field(box, "Negociar: pedir no máximo +% sobre a oferta", String.valueOf(Negocia99.maxRaisePct));
-        final EditText floor = field(box, "Negociar só se der pelo menos (R$/km)", cents(Negocia99.negFloorCents));
-        final EditText encRate = field(box, "Modo encaixe: R$/km (0 = desligado)", Negocia99.encaixeOn ? cents(Negocia99.encaixeRateCents) : "0");
-        final EditText encMin = field(box, "Modo encaixe: depois de quantos min parado", String.valueOf(Negocia99.encaixeIdleMin));
-        new AlertDialog.Builder(this).setTitle("Regras da 99").setView(box)
-            .setPositiveButton("Salvar", (d, w) -> {
-                try {
-                    long m = RotaTotal.cents(min.getText().toString()), b = RotaTotal.cents(big.getText().toString()), be = RotaTotal.cents(below.getText().toString()), sm = RotaTotal.cents(small.getText().toString()), ne = RotaTotal.cents(near.getText().toString());
-                    double nk = Double.parseDouble(nearKm.getText().toString().trim().replace(',', '.'));
-                    if (m < 0 || b < 50 || sm < 50 || ne < 50 || be < 0 || b > 2000 || sm > 2000 || ne > 2000 || nk < 0 || nk > 20) throw new IllegalArgumentException("Confere os valores");
-                    long er = RotaTotal.cents(encRate.getText().toString().trim().isEmpty() ? "0" : encRate.getText().toString()); int em = Integer.parseInt(encMin.getText().toString().trim());
-                    if (er < 0 || er > 2000 || em < 1 || em > 240) throw new IllegalArgumentException("Confere o modo encaixe");
-                    int rp = Integer.parseInt(raise.getText().toString().trim()); long fl = RotaTotal.cents(floor.getText().toString());
-                    if (rp < 5 || rp > 100 || fl < 0 || fl > 2000) throw new IllegalArgumentException("Confere o máximo % e o mínimo para negociar");
-                    Store.prefs(this).edit().putInt("n99_max_raise", rp).putInt("n99_neg_floor", (int) fl).putBoolean("n99_encaixe_on", er > 0).putInt("n99_encaixe_rate", er > 0 ? (int) er : 160).putInt("n99_encaixe_min", em).putInt("n99_min", (int) m).putInt("n99_rate_big", (int) b).putInt("n99_small_below", (int) be).putInt("n99_rate_small", (int) sm).putInt("n99_rate_near", (int) ne).putFloat("n99_near_km", (float) nk).apply();
-                    Negocia99.load(this);
-                    Toast.makeText(this, "Regras da 99 salvas", Toast.LENGTH_SHORT).show();
-                    render();
-                } catch (Throwable t) { fail(t); }
-            })
-            .setNeutralButton("Padrão", (d, w) -> { Store.prefs(this).edit().remove("n99_min").remove("n99_rate_big").remove("n99_small_below").remove("n99_rate_small").remove("n99_rate_near").remove("n99_near_km").remove("n99_encaixe_on").remove("n99_encaixe_rate").remove("n99_encaixe_min").remove("n99_max_raise").remove("n99_neg_floor").apply(); Negocia99.load(this); render(); })
-            .setNegativeButton("Cancelar", null).show();
+        ruleDialog("Aceite automático", box, () -> {
+            long m = centsOf(min), b = centsOf(big), be = centsOf(below), sm = centsOf(small), ne = centsOf(near);
+            double nk = Double.parseDouble(nearKm.getText().toString().trim().replace(',', '.'));
+            if (m < 0 || b < 50 || sm < 50 || ne < 50 || be < 0 || b > 2000 || sm > 2000 || ne > 2000 || nk < 0 || nk > 20) throw new IllegalArgumentException("Confere os valores");
+            Store.prefs(this).edit().putInt("n99_min", (int) m).putInt("n99_rate_big", (int) b).putInt("n99_small_below", (int) be).putInt("n99_rate_small", (int) sm).putInt("n99_rate_near", (int) ne).putFloat("n99_near_km", (float) nk).apply();
+        }, "n99_min", "n99_rate_big", "n99_small_below", "n99_rate_small", "n99_rate_near", "n99_near_km");
+    }
+
+    private void rulesNegotiate() {
+        Negocia99.load(this);
+        LinearLayout box = ruleBox("Na Negocia o app pede o valor do Aceite automático, mas nunca mais que este % acima da oferta (busca perto não tem limite de %).");
+        final EditText raise = field(box, "Pedir no máximo +% sobre a oferta", String.valueOf(Negocia99.maxRaisePct));
+        final EditText floor = field(box, "Negociar só se der pelo menos (R$/km); abaixo vai pro X", cents(Negocia99.negFloorCents));
+        ruleDialog("Negociação", box, () -> {
+            int rp = Integer.parseInt(raise.getText().toString().trim()); long fl = centsOf(floor);
+            if (rp < 5 || rp > 100 || fl < 0 || fl > 2000) throw new IllegalArgumentException("Confere o máximo % e o mínimo para negociar");
+            Store.prefs(this).edit().putInt("n99_max_raise", rp).putInt("n99_neg_floor", (int) fl).apply();
+        }, "n99_max_raise", "n99_neg_floor");
+    }
+
+    private void rulesIdle() {
+        Negocia99.load(this);
+        LinearLayout box = ruleBox("Quando você está parado há um tempo (ou a busca é curta durante uma corrida), o app aceita mais barato. Só vale para aceitar, não baixa a negociação.");
+        final EditText encRate = field(box, "Aceitar a partir de (R$/km); 0 = desligado", Negocia99.encaixeOn ? cents(Negocia99.encaixeRateCents) : "0");
+        final EditText encMin = field(box, "Depois de quantos minutos parado", String.valueOf(Negocia99.encaixeIdleMin));
+        ruleDialog("Tempo parado (encaixe)", box, () -> {
+            long er = centsOf(encRate); int em = Integer.parseInt(encMin.getText().toString().trim());
+            if (er < 0 || er > 2000 || em < 1 || em > 240) throw new IllegalArgumentException("Confere o modo encaixe");
+            Store.prefs(this).edit().putBoolean("n99_encaixe_on", er > 0).putInt("n99_encaixe_rate", er > 0 ? (int) er : 160).putInt("n99_encaixe_min", em).apply();
+        }, "n99_encaixe_on", "n99_encaixe_rate", "n99_encaixe_min");
+    }
+
+    private void rulesPlaces() {
+        android.content.SharedPreferences p = Store.prefs(this);
+        LinearLayout box = ruleBox("Bairro ou mercado da lista: o app aceita sozinho só se pagar os dois abaixo. Se não pagar, não negocia: aperta o X. Vale no Rota 77 e na 99.");
+        final EditText min = field(box, "Valor mínimo (R$)", cents(p.getInt("alertaMin", Alertas.DEFAULT_MIN_CENTS)));
+        final EditText rate = field(box, "R$/km mínimo", cents(p.getInt("alertaRate", Alertas.DEFAULT_RATE_CENTS)));
+        ruleDialog("Bairros e mercados", box, () -> {
+            long m = centsOf(min), r = centsOf(rate);
+            if (m < 0 || m > 20000 || r < 50 || r > 2000) throw new IllegalArgumentException("Confere os valores");
+            Store.prefs(this).edit().putInt("alertaMin", (int) m).putInt("alertaRate", (int) r).apply();
+        }, "alertaMin", "alertaRate");
     }
 
     private EditText field(LinearLayout box, String hint, String value) {
@@ -654,10 +692,17 @@ public final class Painel extends Activity {
         final boolean on99 = Store.prefs(this).getBoolean("on_99", true);
         n99.addView(action(on99 ? "Leitura da 99: ligada" : "Leitura da 99: desligada", on99 ? "Mostra aceita/analisa/recusa e guarda as corridas feitas. Sem aceite automático. Toque para desligar." : "Toque para ligar o semáforo e o registro das corridas da 99", () -> { Store.prefs(this).edit().putBoolean("on_99", !on99).apply(); render(); }));
         final boolean neg99 = Store.prefs(this).getBoolean(Negocia99.PREF, false);
-        n99.addView(action(neg99 ? "99 automático (aceita e negocia): ligado" : "99 automático (aceita e negocia): desligado", neg99 ? "Aceita sozinho o que paga as Regras da 99; na Negocia (tela da oferta ou Solicitações) pede o valor das regras. Alertas ficam de fora. Toque para desligar." : "Toque para o app aceitar e negociar sozinho na 99 seguindo as Regras da 99 (risco por sua conta)", () -> { Store.prefs(this).edit().putBoolean(Negocia99.PREF, !neg99).apply(); render(); }));
+        n99.addView(action(neg99 ? "99 automático (aceita e negocia): ligado" : "99 automático (aceita e negocia): desligado", neg99 ? "Aceita sozinho o que paga as Regras da 99; na Negocia (tela da oferta ou Solicitações) pede o valor das regras. Bairros e mercados seguem o critério deles. Toque para desligar." : "Toque para o app aceitar e negociar sozinho na 99 seguindo as Regras da 99 (risco por sua conta)", () -> { Store.prefs(this).edit().putBoolean(Negocia99.PREF, !neg99).apply(); render(); }));
         Negocia99.load(this);
-        n99.addView(action("Regras da 99", "Mínimo R$" + cents(Negocia99.minCents) + " • R$" + cents(Negocia99.rateCents) + "/km (R$" + cents(Negocia99.smallBelowCents) + "+) • R$" + cents(Negocia99.smallRateCents) + "/km (menores) • R$" + cents(Negocia99.nearRateCents) + "/km (busca até " + num(Negocia99.nearKm, 1) + " km). Toque para mudar.", this::rules99));
         content.addView(n99);
+        section("Regras da 99");
+        LinearLayout r99 = card();
+        r99.addView(action("Aceite automático", "Mínimo R$" + cents(Negocia99.minCents) + " • R$" + cents(Negocia99.rateCents) + "/km (R$" + cents(Negocia99.smallBelowCents) + "+) • R$" + cents(Negocia99.smallRateCents) + "/km (menores) • R$" + cents(Negocia99.nearRateCents) + "/km (busca até " + num(Negocia99.nearKm, 1) + " km)", this::rulesAccept));
+        r99.addView(divider());
+        r99.addView(action("Negociação", "Pede no máximo +" + Negocia99.maxRaisePct + "% • abaixo de R$" + cents(Negocia99.negFloorCents) + "/km vai pro X", this::rulesNegotiate));
+        r99.addView(divider());
+        r99.addView(action("Tempo parado (encaixe)", Negocia99.encaixeOn ? "Parado " + Negocia99.encaixeIdleMin + "+ min: aceita a partir de R$" + cents(Negocia99.encaixeRateCents) + "/km" : "Desligado", this::rulesIdle));
+        content.addView(r99);
         section("Meu carro e meta");
         LinearLayout car = card();
         // 4.47: vários carros; o que está "Em uso" manda no semáforo, no aceite, na negociação e no lucro.
@@ -682,15 +727,16 @@ public final class Painel extends Activity {
             car.addView(action("+ Adicionar outro carro", "Ex.: o carro de hoje e o elétrico que você pega depois", () -> openCar(-1)));
         }
         content.addView(car);
-        section("Alertas na oferta (Rota 77 e 99)");
+        section("Bairros e mercados (Rota 77 e 99)");
         LinearLayout al = card();
+        al.addView(action("Critério", "Aceita sozinho com R$" + cents(Store.prefs(this).getInt("alertaMin", Alertas.DEFAULT_MIN_CENTS)) + " ou mais e R$" + cents(Store.prefs(this).getInt("alertaRate", Alertas.DEFAULT_RATE_CENTS)) + "/km; abaixo disso aperta o X", this::rulesPlaces));
+        al.addView(divider());
         al.addView(action("Mercados", count(Alertas.MERCADOS), () -> names(Alertas.MERCADOS, "Mercados", "Um nome por linha. Ex.: Imec, STR, Desco")));
         al.addView(divider());
         al.addView(action("Bairros", count(Alertas.BAIRROS), () -> names(Alertas.BAIRROS, "Bairros", "Um nome por linha. Ex.: Conservas, Jardim do Cedro")));
         al.addView(divider());
         final boolean block = Store.prefs(this).getBoolean("alertaBloqueia", true);
-        al.addView(action(block ? "Não aceitar sozinho com alerta: ligado" : "Não aceitar sozinho com alerta: desligado", block ? "Bairro da lista fica para você decidir. Mercado só é aceito ou negociado sozinho com R$11 ou mais e R$2,70/km (R$3/km se a oferta for abaixo de R$10). Toque para desligar." : "Toque para o app não aceitar nem negociar sozinho essas ofertas", () -> { Store.prefs(this).edit().putBoolean("alertaBloqueia", !block).apply(); render(); }));
-        al.addView(text("Quando um desses nomes aparece na oferta, o app avisa por voz e na tela, no Rota 77 e na 99.", 13, MUTED, false));
+        al.addView(action(block ? "Usar o critério para a lista: ligado" : "Usar o critério para a lista: desligado", block ? "Bairro ou mercado da lista segue o Critério acima. Toque para desligar (aí eles seguem as regras normais)." : "Toque para bairros e mercados da lista seguirem o Critério acima", () -> { Store.prefs(this).edit().putBoolean("alertaBloqueia", !block).apply(); render(); }));
         content.addView(al);
         section("Ferramentas");
         LinearLayout c = card();

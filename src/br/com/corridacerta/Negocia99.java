@@ -117,6 +117,10 @@ public final class Negocia99 {
     public static long target(double km, long rate) { return km > 0 ? (long) Math.ceil(km * rate - 1e-6) : -1; }
 
     /** Plano para a tela da oferta. Função pura (testada). */
+    /** Motivos que mandam a oferta pro "X Não afeta a TA". */
+    static final java.util.regex.Pattern XREASON = java.util.regex.Pattern.compile("não vale negociar|nem o dobro|abaixo da regra e sem Negocia");
+    static final String LIST_WHY = "local da lista abaixo do mínimo";
+    public static boolean xReason(String why) { return why != null && (XREASON.matcher(why).lookingAt() || why.startsWith(LIST_WHY)); }
     public static final class Plan {
         public final int kind; // 0 nada, 1 tocar botão de valor, 2 tocar lápis, 3 aceitar
         public final int line; public final long cents; public final int[] box; public final String why; public String key = "", text = ""; public double km = -1, pickupKm = -1;
@@ -300,16 +304,17 @@ public final class Negocia99 {
             for (Rect r : boxes) bx.add(r == null ? null : new int[]{r.left, r.top, r.right, r.bottom});
             List<Plan> plans = planAll(lines, bx);
             done.values().removeIf(t -> now - t > 120000); why.values().removeIf(t -> now - t > 120000);
-            // 4.71: oferta para mercado (sem bairro da lista) vale, mas só a partir de R$2,70/km.
+            // 4.99: bairro ou mercado da lista: aceita sozinho só com R$14 e R$2,80/km (ajustável); senão não negocia, vai pro X.
             for (int i = 0; i < plans.size(); i++) {
                 Plan c = plans.get(i);
-                if (c.kind == 0 || done.containsKey(c.key) || !Alertas.blocksAuto(c.text) || !Alertas.marketOnly(c.text)) continue;
-                // 4.72: mercado nunca abaixo de R$11; oferta abaixo de R$10 precisa de R$3,00/km.
-                long mRate = c.offerCents >= 0 && c.offerCents < 1000 ? Math.max(Alertas.marketRateCents(), 300) : Alertas.marketRateCents();
-                Plan m = c.replan(mRate, Math.max(minCents, Alertas.MARKET_MIN_CENTS));
+                if (done.containsKey(c.key) || !Alertas.blocksAuto(c.text)) continue;
+                Plan m = c.replan(Alertas.rateCents(), Math.max(minCents, Alertas.minCents()));
                 if (m == null) continue;
                 m.text = c.text; if (m.key.isEmpty()) m.key = c.key;
-                if (m.kind == 0 && !why.containsKey(m.key)) { why.put(m.key, now); log(s, "mercado: " + m.why); }
+                if (m.kind != 3 && (m.kind != 0 || XREASON.matcher(m.why).lookingAt())) {
+                    Plan x = new Plan(0, m.line, -1, m.box, LIST_WHY + " (" + money(Alertas.minCents()) + " e " + money(Alertas.rateCents()) + "/km)");
+                    x.key = m.key; x.text = m.text; x.km = m.km; x.pickupKm = m.pickupKm; x.offerCents = m.offerCents; m = x;
+                }
                 plans.set(i, m);
             }
             Plan p = null;
@@ -317,14 +322,13 @@ public final class Negocia99 {
                 for (Plan c : plans) {
                     if (c.kind == 0 || done.containsKey(c.key)) continue;
                     if ((pass == 0) != (c.kind == 3)) continue; // primeiro aceita o que já paga, depois negocia os outros
-                    if (Alertas.blocksAuto(c.text) && !Alertas.marketOnly(c.text)) { done.put(c.key, now); log(s, "não negociou: local na lista de alertas"); continue; }
                     p = c; break;
                 }
             for (Plan c : plans) if (c.kind == 0 && !why.containsKey(c.key) && all.contains("aceitar por")) { why.put(c.key, now); log(s, "não negociou: " + c.why); }
             if (p == null) {
                 // 4.90/4.96: oferta que não vale negociar, ou de valor fixo (sem Negocia) abaixo da regra, é recusada no "X Não afeta a TA" na primeira leitura, para a próxima vir logo.
                 if (dismissOn && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= 2500 && plans.size() == 1 && plans.get(0).kind == 0
-                        && (plans.get(0).why.startsWith("não vale negociar") || plans.get(0).why.startsWith("nem o dobro") || plans.get(0).why.startsWith("abaixo da regra e sem Negocia"))
+                        && xReason(plans.get(0).why)
                         && xAllowed("x|" + plans.get(0).key, now)) { // 4.98: abaixo da regra vai pro X mesmo com alerta de bairro/mercado
                     android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
                     Rect xr = null;

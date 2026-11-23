@@ -243,6 +243,7 @@ public final class Rota77Acceptor implements Runnable {
             lastMessage = "Rota77: " + e.getClass().getSimpleName();
         } finally { scanning = false; }
     }
+    private static String listedReason(String alert){return alert+": só a partir de R$"+String.format(java.util.Locale.ROOT,"%.2f",Alertas.minCents()/100.0).replace('.',',')+" e R$"+String.format(java.util.Locale.ROOT,"%.2f",Alertas.rateCents()/100.0).replace('.',',')+"/km";}
     /** 4.35: decisão e toque com os textos já lidos neste ciclo; o cartão da oferta é montado depois do toque. */
     private void decide(String key,List<String> texts,List<AccessibilityNodeInfo> buttons,String raw,AccessibilityNodeInfo root){
         record(key, texts, "accessibility", readOfferCents(buttons.get(0)));
@@ -250,17 +251,16 @@ public final class Rota77Acceptor implements Runnable {
         // Financial flags remain in the normal offer renderer and history.
         if (!enabled()) {ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
         String alert=Alertas.blockReason(raw);
-        final double marketFloor=alert!=null&&Alertas.marketOnly(raw)?Alertas.marketRateCents()/100.0:0;
-        if(alert!=null&&marketFloor==0){ledger.manual(offerId,"alerta ("+alert+"): aceite manual");lastMessage="Manual • "+alert;return;}
+        final boolean listed=alert!=null; // 4.99: bairro/mercado da lista só com R$14 e R$2,80/km (Ajustes > Bairros e mercados)
         if(!ledger.canAttempt(offerId) || !gate.allows(offerId,SystemClock.uptimeMillis()))return;
         double screenRate=Rota77Policy.hasRate(texts)?Rota77Policy.uniqueRate(texts):Double.NaN;
         boolean missingFare=false,eligibleSeen=false,clickSent=false;
         for (AccessibilityNodeInfo button : buttons) {
             long fare=readOfferCents(button);
             double rate=Double.isNaN(screenRate)?readOfferRate(button):screenRate;
-            if(!eligible(fare,rate) || (marketFloor>0 && (fare<Alertas.MARKET_MIN_CENTS || !(rate>=Alertas.marketRateFor(fare)/100.0-1e-9)))) {
+            if(!eligible(fare,rate) || (listed && !Alertas.passes(fare,rate,Alertas.minCents(),Alertas.rateCents()))) {
                 missingFare |= fare<0 || Double.isNaN(rate);
-                if(marketFloor>0 && eligible(fare,rate)){ledger.manual(offerId,"mercado: só a partir de R$11 e R$2,70/km (R$3/km abaixo de R$10)");lastMessage="Manual • mercado abaixo do mínimo";continue;}
+                if(listed && eligible(fare,rate)){ledger.manual(offerId,listedReason(alert));lastMessage="Manual • "+listedReason(alert);continue;}
                 ledger.manual(offerId,manualReason(fare,rate));
                 lastMessage="Manual • "+manualReason(fare,rate);
                 continue;
@@ -560,8 +560,7 @@ public final class Rota77Acceptor implements Runnable {
     private void decideImage(String key,List<String> texts,String imageRaw,String currentRaw,long fare,Rect button,List<Text.Line> imageLines,float sx,float sy,AccessibilityNodeInfo active,boolean windowChanged,int windowId){
         if(areaGuard(imageRaw) || areaGuard(currentRaw))return;
         String alert=Alertas.blockReason(imageRaw+"\n"+currentRaw);
-        final double marketFloor=alert!=null&&Alertas.marketOnly(imageRaw+"\n"+currentRaw)?Alertas.marketRateCents()/100.0:0;
-        if(alert!=null&&marketFloor==0){ledger.manual(offerId,"alerta ("+alert+"): aceite manual");lastMessage="Manual • "+alert;return;}
+        final boolean listed=alert!=null;
         if(!enabled()){ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
         if(!ledger.canAttempt(offerId))return;
         Rect rateScreen=new Rect();active.getBoundsInScreen(rateScreen);
@@ -576,7 +575,7 @@ public final class Rota77Acceptor implements Runnable {
             lastMessage="Manual • "+manualReason(fare,rate);
             return;
         }
-        if(marketFloor>0 && (fare<Alertas.MARKET_MIN_CENTS || !(rate>=Alertas.marketRateFor(fare)/100.0-1e-9))){ledger.manual(offerId,"mercado: só a partir de R$11 e R$2,70/km");lastMessage="Manual • mercado abaixo do mínimo";return;}
+        if(listed && !Alertas.passes(fare,rate,Alertas.minCents(),Alertas.rateCents())){ledger.manual(offerId,listedReason(alert));lastMessage="Manual • "+listedReason(alert);return;}
         if(windowChanged){lastMessage="Oferta lida; atualizando imagem antes do aceite";pendingUrgent=true;return;}
         if(gate.allows(offerId,SystemClock.uptimeMillis())) {
             ledger.attempt(offerId,System.currentTimeMillis(),fare,rate,"image");gate.attempted(SystemClock.uptimeMillis());

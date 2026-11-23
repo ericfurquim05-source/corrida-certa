@@ -1,8 +1,8 @@
 package br.com.corridacerta;
-import android.content.Context;import android.os.Handler;import android.os.Looper;import android.widget.Toast;import java.util.*;import br.com.corridacerta.core.Offer;
+import android.content.Context;import java.util.*;import br.com.corridacerta.core.Offer;
 /**
  * 4.32: alertas do motorista para ofertas do Rota 77. Ele cadastra nomes de bairros e de mercados; quando um deles
- * aparece no texto da oferta, o app avisa por voz e por um aviso na tela. Só avisa: não muda aceite nem negociação.
+ * aparece no texto da oferta, o aceite automático exige o valor e o R$/km da seção "Bairros e mercados" (4.99: sem aviso falado).
  */
 public final class Alertas {
  public static final String BAIRROS="alertaBairros",MERCADOS="alertaMercados";
@@ -20,15 +20,16 @@ public final class Alertas {
  /** 4.51: oferta com bairro ou mercado da lista não é aceita nem negociada sozinha (Ajustes > Alertas). Devolve o motivo ou null. */
  public static String blockReason(String raw){try{Context c=CopilotService.instance;if(c==null||raw==null)return null;android.content.SharedPreferences p=Store.prefs(c);if(!p.getBoolean("alertaBloqueia",true))return null;return message(Collections.singletonList(raw),p.getString(BAIRROS,""),p.getString(MERCADOS,""));}catch(Throwable t){return null;}}
  public static boolean blocksAuto(String raw){return blockReason(raw)!=null;}
- /** 4.71: oferta para mercado (sem bairro da lista) pode ser aceita/negociada, mas só a partir deste R$/km (centavos). */
- public static final long MARKET_MIN_CENTS=1100;
- /** 4.72: R$/km mínimo para mercado conforme o valor: abaixo de R$10 precisa de R$3,00/km. */
- public static long marketRateFor(long fareCents){return fareCents>=0&&fareCents<1000?Math.max(300,marketRateCents()):marketRateCents();}
- public static long marketRateCents(){try{Context c=CopilotService.instance;return c==null?270:Store.prefs(c).getLong("alertaMercadoRate",270);}catch(Throwable t){return 270;}}
- public static boolean marketOnly(String raw){try{Context c=CopilotService.instance;if(c==null||raw==null)return false;android.content.SharedPreferences p=Store.prefs(c);if(!p.getBoolean("alertaBloqueia",true))return false;java.util.List<String> one=Collections.singletonList(raw);String j=String.join(" \n ",one);return match(j,names(p.getString(MERCADOS,"")))!=null&&match(j,names(p.getString(BAIRROS,"")))==null;}catch(Throwable t){return false;}}
+ /** 4.99: bairro ou mercado da lista é aceito sozinho só com valor e R$/km mínimos (Ajustes > Bairros e mercados); abaixo disso vai pro X. */
+ public static final int DEFAULT_RATE_CENTS=280,DEFAULT_MIN_CENTS=1400;
+ public static long rateCents(){try{Context c=CopilotService.instance;return c==null?DEFAULT_RATE_CENTS:Store.prefs(c).getInt("alertaRate",DEFAULT_RATE_CENTS);}catch(Throwable t){return DEFAULT_RATE_CENTS;}}
+ public static long minCents(){try{Context c=CopilotService.instance;return c==null?DEFAULT_MIN_CENTS:Store.prefs(c).getInt("alertaMin",DEFAULT_MIN_CENTS);}catch(Throwable t){return DEFAULT_MIN_CENTS;}}
+ /** Valor e R$/km pedidos para local da lista. Função pura (testada). */
+ public static boolean passes(long fareCents,double ratePerKm,long minCents,long rateCents){return fareCents>=minCents&&ratePerKm>=rateCents/100.0-1e-9;}
  static void check(Offer offer,List<String> texts){try{final Context c=CopilotService.instance;if(c==null||offer==null)return;android.content.SharedPreferences p=Store.prefs(c);String mercados=p.getString(MERCADOS,""),bairros=p.getString(BAIRROS,"");if(mercados.isEmpty()&&bairros.isEmpty())return;
    final String msg=message(texts,bairros,mercados);if(msg==null)return;if(msg.startsWith("Mercado"))offer.marketPickup=true;
    String key=msg+"|"+Math.round(offer.price*100);long now=System.currentTimeMillis();synchronized(Alertas.class){if(key.equals(lastKey)&&now-lastAt<60000)return;lastKey=key;lastAt=now;}
-   Fala.alert(c,"Atenção. "+msg.replace(" • ",". "));new Handler(Looper.getMainLooper()).post(()->{try{Toast.makeText(c,"⚠ "+msg,Toast.LENGTH_LONG).show();}catch(Throwable ignored){}});Trail.log(c.getFilesDir(),"alerta",msg);
+   Trail.log(c.getFilesDir(),"alerta",msg); // 4.99: sem voz e sem aviso na tela
+
   }catch(Throwable ignored){}}
 }
