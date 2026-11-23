@@ -416,6 +416,11 @@ public final class Painel extends Activity {
         s.setOnCheckedChangeListener((v, on) -> { try { Rota77App.setAutomatic(this, on); } catch (Throwable t) { Store.prefs(this).edit().putBoolean("autoAcceptRota77", on).apply(); } });
         c.addView(s);
         c.addView(text("Aceita a partir de " + moneyOr(Rota77App.rateMinimum(this) / 100.0) + "/km, corrida mínima de " + money(Rota77App.minimum(this)) + ". Abaixo disso manda proposta pedindo " + moneyOr(RotaNegociaPolicy.askRate(false, 0) / 100.0) + "/km.", 13, MUTED, false));
+        // 5.11: regras do Rota 77 aqui mesmo, e aviso quando ele está pausado por corrida da 99
+        String why = !Rota77App.automatic(this) ? "Automático desligado: não aceita nem manda proposta" : Busy.status(this) != null && Busy.status(this).startsWith("Rota") ? "⏸ " + Busy.status(this) + " (toque em Liberar no cartão abaixo)" : null;
+        if (why != null) { TextView w = text(why, 13, WARN, true); w.setPadding(0, dp(6), 0, 0); c.addView(w); }
+        c.addView(divider());
+        c.addView(action("Regras do Rota 77", "Valor mínimo, R$/km para aceitar e quanto a proposta pede", this::rulesRota));
         return c;
     }
 
@@ -480,6 +485,20 @@ public final class Painel extends Activity {
             if (er < 0 || er > 2000 || em < 1 || em > 240) throw new IllegalArgumentException("Confere o modo encaixe");
             Store.prefs(this).edit().putBoolean("n99_encaixe_on", er > 0).putInt("n99_encaixe_rate", er > 0 ? (int) er : 160).putInt("n99_encaixe_min", em).apply();
         }, "n99_encaixe_on", "n99_encaixe_rate", "n99_encaixe_min");
+    }
+
+    private void rulesRota() {
+        android.content.SharedPreferences p = Store.prefs(this);
+        LinearLayout box = ruleBox("Rota 77: aceita sozinho a partir do R$/km abaixo (nunca menos de R$2,00). Abaixo disso, se tiver como, manda proposta pedindo pelo menos o valor da proposta.");
+        final EditText min = field(box, "Valor mínimo da corrida (R$)", cents(Rota77App.minimum(this)));
+        final EditText rate = field(box, "Aceitar a partir de (R$/km)", cents(Rota77App.rateMinimum(this)));
+        final EditText ask = field(box, "Proposta pede pelo menos (R$/km)", cents(RotaNegociaPolicy.askRate(false, 0)));
+        ruleDialog("Regras do Rota 77", box, () -> {
+            long m = centsOf(min), r = centsOf(rate), a = centsOf(ask);
+            if (m < 0 || m > 20000 || r < 200 || r > 2000 || a < 50 || a > 2000) throw new IllegalArgumentException("Confere os valores (aceite a partir de R$2,00/km)");
+            Store.prefs(this).edit().putLong("rota77MinFareCents", m).putLong("rota77RateMinCents", r).putLong("rota77NegociaMinCents", a).apply();
+            RotaNegociaPolicy.floor(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this);
+        }, "rota77NegociaMinCents");
     }
 
     private void rulesShifts() {

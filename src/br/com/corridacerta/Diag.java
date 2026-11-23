@@ -34,7 +34,7 @@ import org.json.JSONObject;
  * Cada seção é montada separadamente: falha em uma não impede as outras. Nada é enviado sozinho.
  */
 public final class Diag {
-    static final String VERSION = "5.10";
+    static final String VERSION = "5.11";
     private static final String AUTHORITY = "br.com.corridacerta.rota77.financefiles";
 
     private Diag() {}
@@ -174,6 +174,7 @@ public final class Diag {
         put(out, "aparelho", () -> new JSONObject().put("modelo", Build.MANUFACTURER + " " + Build.MODEL).put("android", Build.VERSION.RELEASE).put("sdk", Build.VERSION.SDK_INT));
         put(out, "acessibilidade", () -> new JSONObject().put("ligada_nas_configuracoes", accessibilityOn(c)).put("servico_conectado", CopilotService.instance != null).put("app_na_frente", foreground()));
         put(out, "rota77", () -> new JSONObject().put("status", Rota77Acceptor.status()).put("captura", Rota77Acceptor.captureDiagnostic()).put("automatico", Rota77App.automatic(c)).put("minimo_centavos", Rota77App.minimum(c)).put("taxa_minima_centavos_km", Rota77App.rateMinimum(c)).put("total_automatico_da_tela", Store.prefs(c).getBoolean("rota77AutoOfficialTotal", false)).put("tela_inicial_valor_centavos", Watch77.lastCents).put("tela_inicial_lida_em", Watch77.lastSeenAt).put("tela_inicial_amostra", Watch77.sample));
+        put(out, "uma_corrida_por_vez", () -> new JSONObject().put("ligado", Busy.enabled(c)).put("agora", String.valueOf(Busy.status(c))).put("rota_em_corrida_desde", Rota77App.ledger(c).activeRideSince(now)).put("corrida_99", Busy.in99(dir, now)));
         put(out, "rota77_hoje", () -> Rota77App.ledger(c).production(now, null));
         put(out, "leitura_99", () -> Receipt99Reader.diagnostic());
         put(out, "negocia_99", () -> Negocia99.enabled(c) ? "ligado" : "desligado");
