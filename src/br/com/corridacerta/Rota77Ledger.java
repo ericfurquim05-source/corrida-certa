@@ -165,7 +165,7 @@ public final class Rota77Ledger {
             log("aceite recuperado pela tela de viagem ("+o.optString("recovered_link")+"): "+brief(o));
         }
         if(observedOrder!=null && !observedOrder.isEmpty() && o.optString("order").isEmpty() && !knownOrder(observedOrder))o.put("order",observedOrder);
-        if(!"aceita".equals(o.optString("state"))){o.put("state","aceita").put("confirmed_at",now).put("reason",o.optBoolean("manual_accept")?"aceite manual identificado pela tela de viagem":"estado de viagem identificado na tela");save();log("viagem confirmada: "+brief(o));}
+        if(!"aceita".equals(o.optString("state"))){o.put("state","aceita").put("confirmed_at",now).put("reason",o.optBoolean("manual_accept")?"aceite manual identificado pela tela de viagem":"estado de viagem identificado na tela");save();log("viagem confirmada: "+brief(o));Online.rideStarted(file.getParentFile(),now);}
         return o.getString("id");
     }
     private static String money(long cents){return String.format(Locale.ROOT,"R$%.2f",cents/100.0).replace('.',',');}

@@ -878,8 +878,11 @@ public final class Painel extends Activity {
             LinearLayout c = card();
             LinearLayout r = row();
             LinearLayout col = column();
-            col.addView(text(on ? "Em turno • " + WorkTime.duration(worked) : worked > 0 ? "Turno parado • hoje " + WorkTime.duration(worked) : "Turno ainda não começou", 16, on ? GOOD : INK, true));
-            String sub = st > 0 ? "Saiu com " + num(st, 0) + " km no painel" + (!Double.isNaN(en) && en > st ? " • rodou " + num(en - st, 0) + " km" : "") : on ? "Sem o km do início" : "Toque em Começar quando sair: o app marca a hora e o km";
+            long first = Online.firstRide(getFilesDir(), day);
+            col.addView(text(on ? "Online • " + WorkTime.duration(worked) : worked > 0 ? "Turno parado • hoje " + WorkTime.duration(worked) : "Turno ainda não começou", 16, on ? GOOD : INK, true));
+            String sub = st > 0 ? "Saiu com " + num(st, 0) + " km no painel" + (!Double.isNaN(en) && en > st ? " • rodou " + num(en - st, 0) + " km" : "")
+                    : on && first > 0 ? "Ligou sozinho na corrida das " + new java.text.SimpleDateFormat("HH:mm", BR).format(new java.util.Date(first)) + " • toque em Terminar para pôr o km"
+                    : on ? "Sem o km do início" : "Liga sozinho na primeira corrida aceita, ou toque em Começar";
             col.addView(text(sub, 12, MUTED, false));
             r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
             TextView b = text(on ? "■ Terminar" : "▶ Começar", 14, 0xffffffff, true);
@@ -887,6 +890,21 @@ public final class Painel extends Activity {
             b.setOnClickListener(v -> shiftDialog(!on));
             r.addView(b);
             c.addView(r);
+            // 5.07: online x trabalhando (corridas + 2,5 min por corrida para embarque e desembarque)
+            DayTimeline.Day d = DayTimeline.build(Receipt99.merge(getFilesDir(), Rota77App.ledger(this).snapshot()), dayStart(day));
+            if (worked > 0 && !d.rides.isEmpty()) {
+                long work = Math.min(worked, Online.working(d)), wait = Math.max(0, worked - work);
+                c.addView(divider());
+                LinearLayout m = row();
+                m.addView(metric("online", hm(worked), INK));
+                m.addView(metric("trabalhando", hm(work) + " • " + Math.round(100.0 * work / worked) + "%", GOOD));
+                m.addView(metric("esperando", hm(wait), wait > work ? BAD : INK));
+                c.addView(m);
+                double onH = d.incomeCents / 100.0 / (worked / 3_600_000.0), wkH = work > 0 ? d.incomeCents / 100.0 / (work / 3_600_000.0) : Double.NaN;
+                TextView t = text("R$/hora online " + money(Math.round(onH * 100)) + " • trabalhando " + (Double.isNaN(wkH) ? "—" : money(Math.round(wkH * 100))) + "  (" + d.rides.size() + " corridas, +2,5 min cada para embarque e desembarque)", 12, MUTED, false);
+                t.setPadding(0, dp(8), 0, 0); c.addView(t);
+            }
+            if (on && d.lastEnd > 0 && now - d.lastEnd > 2 * 3_600_000L) { TextView t = text("Sem corrida há " + hm(now - d.lastEnd) + ". Já terminou? Toque em Terminar para o online não contar à toa.", 12, WARN, true); t.setPadding(0, dp(8), 0, 0); c.addView(t); }
             content.addView(c);
         } catch (Throwable ignored) { }
     }
@@ -1434,6 +1452,16 @@ public final class Painel extends Activity {
         box.addView(text("Ganhou " + money(income) + "   (Rota " + money(rota) + " • 99 " + money(n99) + ")", 14, INK, false));
         box.addView(text(known ? "Rodou " + num(km, 0) + " km • média " + money(Math.round(income / km)) + "/km" : "Rodou: km não informado (Finanças → informar km)", 14, known ? INK : MUTED, false));
         box.addView(text("Custos " + money(cost) + " • lucro " + money(bal), 14, bal >= 0 ? 0xff15803d : 0xffb91c1c, true));
+        // 5.07: online x trabalhando neste dia
+        try {
+            DayTimeline.Day dd = DayTimeline.build(Receipt99.merge(getFilesDir(), Rota77App.ledger(this).snapshot()), dayStart(d));
+            if (!dd.rides.isEmpty()) {
+                long on = new WorkTime(getFilesDir()).elapsed(d, System.currentTimeMillis()); boolean est = on <= 0;
+                if (est) on = Math.max(0, dd.lastEnd - dd.firstStart);
+                long work = Math.min(on > 0 ? on : Long.MAX_VALUE, Online.working(dd));
+                if (on > 0) box.addView(text("Online " + hm(on) + (est ? " (da 1ª à última corrida)" : "") + " • trabalhando " + hm(work) + " (" + Math.round(100.0 * work / on) + "%) • " + dd.rides.size() + " corridas", 14, INK, false));
+            }
+        } catch (Throwable ignored) { }
         // 4.91: corrigir um dia que já passou (total do Rota, total da 99 e km) — vale para hoje também.
         TextView fix = text("✎ Corrigir este dia (Rota, 99 e km)", 14, ACCENT, true); fix.setPadding(0, dp(8), 0, dp(4));
         fix.setOnClickListener(v -> fixDay(d, r)); box.addView(fix);
