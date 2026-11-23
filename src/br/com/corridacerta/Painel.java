@@ -779,7 +779,8 @@ public final class Painel extends Activity {
         section("99");
         LinearLayout n99 = card();
         final boolean on99 = Store.prefs(this).getBoolean("on_99", true);
-        n99.addView(action(on99 ? "Leitura da 99: ligada" : "Leitura da 99: desligada", on99 ? "Mostra aceita/analisa/recusa e guarda as corridas feitas. Sem aceite automático. Toque para desligar." : "Toque para ligar o semáforo e o registro das corridas da 99", () -> { Store.prefs(this).edit().putBoolean("on_99", !on99).apply(); render(); }));
+        n99.addView(action(on99 ? "Leitura da 99: ligada" : "Leitura da 99: desligada", on99 ? "Lê as ofertas da 99 e guarda as corridas feitas (ganhos, km e negociações). Toque para desligar." : "Toque para ligar o semáforo e o registro das corridas da 99", () -> { Store.prefs(this).edit().putBoolean("on_99", !on99).apply(); render(); }));
+        n99.addView(divider());
         final boolean neg99 = Store.prefs(this).getBoolean(Negocia99.PREF, false);
         n99.addView(action(neg99 ? "99 automático (aceita e negocia): ligado" : "99 automático (aceita e negocia): desligado", neg99 ? "Aceita sozinho o que paga as Regras da 99; na Negocia (tela da oferta ou Solicitações) pede o valor das regras. Bairros e mercados seguem o critério deles. Toque para desligar." : "Toque para o app aceitar e negociar sozinho na 99 seguindo as Regras da 99 (risco por sua conta)", () -> { Store.prefs(this).edit().putBoolean(Negocia99.PREF, !neg99).apply(); render(); }));
         Negocia99.load(this);
