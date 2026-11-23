@@ -867,6 +867,16 @@ public final class Painel extends Activity {
     private static String hm(long ms) { long m = Math.round(ms / 60000.0); return m >= 60 ? (m / 60) + "h" + String.format(BR, "%02d", m % 60) : m + " min"; }
 
     /** 4.94: todas as negociações da 99 no período: oferta, km, quanto pediu (+%), se o passageiro aceitou e quanto pagou. */
+    /** 5.03: faixas de aumento pedido na negociação (em %). */
+    static final int[][] NEG_BANDS = {{0, 20}, {21, 30}, {31, 40}, {41, 10000}};
+    static int negBand(long offer, long asked) {
+        long pct = Math.round(100.0 * asked / Math.max(1, offer) - 100);
+        for (int i = 0; i < NEG_BANDS.length; i++) if (pct <= NEG_BANDS[i][1]) return i;
+        return NEG_BANDS.length - 1;
+    }
+    private static final java.util.Set<Integer> negOpen = new java.util.HashSet<>();
+
+    /** 4.94/5.03: negociações da 99 no período, separadas por faixa de aumento; cada faixa abre a lista das corridas. */
     private void negCard(long from, long to) {
         try {
             JSONArray a = Receipt99.negs(getFilesDir());
@@ -876,31 +886,85 @@ public final class Painel extends Activity {
             if (list.isEmpty()) return;
             long now = System.currentTimeMillis();
             int acc = 0, done = 0; double raiseAcc = 0;
-            for (JSONObject o : list) {
+            int[] bandDone = new int[NEG_BANDS.length], bandAcc = new int[NEG_BANDS.length];
+            List<List<JSONObject>> bandList = new ArrayList<>();
+            for (int i = 0; i < NEG_BANDS.length; i++) bandList.add(new ArrayList<>());
+            for (int i = list.size() - 1; i >= 0; i--) {
+                JSONObject o = list.get(i);
+                int band = negBand(o.optLong("offer"), o.optLong("asked"));
+                bandList.get(band).add(o);
                 boolean waiting = "aguardando".equals(o.optString("result")) && now - o.optLong("at") < 900000;
-                if (waiting) continue; done++;
-                if ("aceita".equals(o.optString("result"))) { acc++; raiseAcc += o.optLong("asked") / (double) Math.max(1, o.optLong("offer")) - 1; }
+                if (waiting) continue; done++; bandDone[band]++;
+                if ("aceita".equals(o.optString("result"))) { acc++; bandAcc[band]++; raiseAcc += o.optLong("asked") / (double) Math.max(1, o.optLong("offer")) - 1; }
             }
             section("Negociações da 99");
             LinearLayout c = card();
-            c.addView(text(acc + " de " + done + " aceitas" + (done > 0 ? " (" + Math.round(100.0 * acc / done) + "%)" : "") + (acc > 0 ? " • aumento médio aceito +" + Math.round(100 * raiseAcc / acc) + "%" : ""), 15, INK, true));
-            c.addView(text("✔ aceita • ✘ sem resposta • valor recebido quando a corrida terminou", 12, MUTED, false));
-            c.addView(divider());
+            LinearLayout m = row();
+            m.addView(metric("pedidos", String.valueOf(done), INK));
+            m.addView(metric("aceitas", acc + (done > 0 ? " • " + Math.round(100.0 * acc / done) + "%" : ""), acc > 0 ? GOOD : INK));
+            m.addView(metric("aumento aceito", acc > 0 ? "+" + Math.round(100 * raiseAcc / acc) + "%" : "—", INK));
+            c.addView(m);
+            TextView hint = text("Por quanto você pediu a mais. Toque numa faixa para ver as corridas.", 12, MUTED, false); hint.setPadding(0, dp(12), 0, dp(4));
+            c.addView(hint);
             java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("dd/MM HH:mm", BR);
-            int shown = 0;
-            for (int i = list.size() - 1; i >= 0 && shown < 25; i--, shown++) {
-                JSONObject o = list.get(i);
-                long off = o.optLong("offer"), ask = o.optLong("asked"); double km = o.optDouble("km", -1), pk = o.optDouble("pickup", -1);
-                String res = o.optString("result");
-                boolean waiting = "aguardando".equals(res) && now - o.optLong("at") < 900000;
-                String mark = "aceita".equals(res) ? "✔" : waiting ? "…" : "✘";
-                String perKm = km > 0 ? " (" + num(off / 100.0 / km, 2) + "/km)" : "";
-                String askKm = km > 0 ? " (" + num(ask / 100.0 / km, 2) + "/km)" : "";
-                String line1 = mark + " " + f.format(new java.util.Date(o.optLong("at"))) + (km > 0 ? " • " + num(km, 1) + " km" + (pk >= 0 ? " (busca " + num(pk, 1) + ")" : "") : "");
-                String line2 = "Oferta " + money(off) + perKm + " → pediu " + money(ask) + askKm + " +" + Math.round(100.0 * ask / Math.max(1, off) - 100) + "%"
-                        + (o.has("paid_cents") ? " • recebeu " + money(o.optLong("paid_cents")) : "");
-                TextView t1 = text(line1, 13, "aceita".equals(res) ? GOOD : waiting ? MUTED : INK, true); t1.setPadding(0, dp(6), 0, 0);
-                c.addView(t1); c.addView(text(line2, 13, INK, false));
+            for (int i = 0; i < NEG_BANDS.length; i++) {
+                final int band = i;
+                List<JSONObject> items = bandList.get(i);
+                int n = bandDone[i], ok = bandAcc[i];
+                int pct = n > 0 ? (int) Math.round(100.0 * ok / n) : 0;
+                int color = n == 0 ? MUTED : pct >= 30 ? GOOD : pct >= 10 ? WARN : BAD;
+                String label = i == 0 ? "Até +20%" : i == NEG_BANDS.length - 1 ? "+" + NEG_BANDS[i][0] + "% ou mais" : "+" + NEG_BANDS[i][0] + " a " + NEG_BANDS[i][1] + "%";
+
+                LinearLayout block = column();
+                block.setBackground(round(BG, 14));
+                block.setPadding(dp(14), dp(12), dp(14), dp(12));
+                LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2); bp.setMargins(0, dp(6), 0, 0);
+                LinearLayout head = row();
+                LinearLayout left = column();
+                left.addView(text(label, 15, INK, true));
+                left.addView(text(items.isEmpty() ? "nenhum pedido" : items.size() + (items.size() == 1 ? " corrida" : " corridas") + " • " + ok + (ok == 1 ? " aceita" : " aceitas"), 12, MUTED, false));
+                head.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
+                TextView badge = text(n > 0 ? pct + "%" : "—", 14, n == 0 ? MUTED : 0xffffffff, true);
+                badge.setBackground(round(n == 0 ? LINE : color, 12)); badge.setPadding(dp(10), dp(4), dp(10), dp(4));
+                head.addView(badge);
+                final TextView arrow = text(negOpen.contains(band) ? "  ▾" : "  ›", 16, MUTED, true);
+                if (!items.isEmpty()) head.addView(arrow);
+                block.addView(head);
+                // barra da taxa de aceite
+                LinearLayout bar = row();
+                float fr = n > 0 ? ok / (float) n : 0f;
+                View fill = new View(this); fill.setBackground(round(color, 3));
+                View rest = new View(this); rest.setBackground(round(LINE, 3));
+                bar.addView(fill, new LinearLayout.LayoutParams(0, dp(6), fr));
+                bar.addView(rest, new LinearLayout.LayoutParams(0, dp(6), 1f - fr));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(6)); lp.setMargins(0, dp(8), 0, 0);
+                block.addView(bar, lp);
+                // corridas da faixa (abre e fecha)
+                final LinearLayout rides = column();
+                rides.setVisibility(negOpen.contains(band) ? View.VISIBLE : View.GONE);
+                for (JSONObject o : items) {
+                    long off = o.optLong("offer"), ask = o.optLong("asked"); double km = o.optDouble("km", -1), pk = o.optDouble("pickup", -1);
+                    String res = o.optString("result");
+                    boolean waiting = "aguardando".equals(res) && now - o.optLong("at") < 900000;
+                    boolean yes = "aceita".equals(res);
+                    LinearLayout r = row(); r.setPadding(0, dp(10), 0, 0); r.setGravity(Gravity.TOP);
+                    TextView mk = text(yes ? "✔" : waiting ? "…" : "✘", 14, yes ? GOOD : waiting ? MUTED : BAD, true); mk.setPadding(0, 0, dp(10), 0);
+                    r.addView(mk);
+                    LinearLayout col = column();
+                    col.addView(text(f.format(new java.util.Date(o.optLong("at"))) + (km > 0 ? " • " + num(km, 1) + " km" + (pk >= 0 ? " (busca " + num(pk, 1) + ")" : "") : ""), 12, MUTED, false));
+                    col.addView(text(money(off) + (km > 0 ? " (" + num(off / 100.0 / km, 2) + "/km)" : "") + "  →  " + money(ask) + (km > 0 ? " (" + num(ask / 100.0 / km, 2) + "/km)" : "") + "  +" + Math.round(100.0 * ask / Math.max(1, off) - 100) + "%", 13, INK, yes));
+                    if (o.has("paid_cents")) col.addView(text("recebeu " + money(o.optLong("paid_cents")), 12, GOOD, true));
+                    r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+                    rides.addView(r);
+                }
+                block.addView(rides);
+                if (!items.isEmpty()) block.setOnClickListener(v -> {
+                    boolean open = rides.getVisibility() != View.VISIBLE;
+                    rides.setVisibility(open ? View.VISIBLE : View.GONE);
+                    arrow.setText(open ? "  ▾" : "  ›");
+                    if (open) negOpen.add(band); else negOpen.remove(band);
+                });
+                c.addView(block, bp);
             }
             content.addView(c);
         } catch (Throwable ignored) { }
