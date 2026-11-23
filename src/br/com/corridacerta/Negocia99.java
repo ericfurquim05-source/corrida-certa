@@ -163,7 +163,24 @@ public final class Negocia99 {
             Matcher m = ACCEPT.matcher(Receipt99.normalized(lines.get(i)));
             if (m.find()) { if (accept >= 0) return new Plan(0, -1, -1, null, "dois botões de aceitar"); accept = i; acceptCents = cents(m.group(1)); }
         }
-        if (accept < 0) return new Plan(0, -1, -1, null, all.contains("aceitar") ? "valor do botão de aceitar ilegível" : "sem botão de aceitar");
+        if (accept < 0) {
+            // 4.96: oferta de valor fixo ("Pgto. no app", sem Negocia) sem o botão lido: valor = o R$ grande do cartão.
+            // Se ficar abaixo da regra, é recusada no X (ver consider); se paga a regra, fica para você aceitar.
+            if (!negocia && all.contains("nao afeta a ta")) {
+                long price = -1;
+                for (String l : lines) { String t = Receipt99.normalized(l).trim(); Matcher m = CHIP.matcher(t); if (m.find()) { price = cents(m.group(1)); break; } }
+                double[] lg = Receipt99.distances(all);
+                if (price > 0 && lg != null && lg[0] + lg[1] > 0 && lg[0] + lg[1] < 200) {
+                    double km = lg[0] + lg[1];
+                    if (price < km * 60) return new Plan(0, -1, -1, null, "km lido parece errado (" + String.format(Locale.ROOT, "%.1f", km) + " km)");
+                    long want = Math.max(minCents, target(km, rateFor(lg[0], price)));
+                    Plan r = new Plan(0, -1, -1, null, price >= want ? "valor fixo dentro da regra (aceite você)" : "abaixo da regra e sem Negocia (valor fixo " + money(price) + ", " + String.format(new Locale("pt", "BR"), "%.2f", price / 100.0 / km) + "/km)");
+                    r.key = price + "|" + Math.round(lg[0] * 10) + "|" + Math.round(km * 10); r.offerCents = price; r.km = km; r.pickupKm = lg[0];
+                    return r;
+                }
+            }
+            return new Plan(0, -1, -1, null, all.contains("aceitar") ? "valor do botão de aceitar ilegível" : "sem botão de aceitar");
+        }
         // 4.67: busca e viagem pelos dois "(x min y km)" da oferta; o leitor antigo fica de reserva.
         double pickupKm = -1, km = -1;
         double[] legs = Receipt99.distances(all);
@@ -301,9 +318,9 @@ public final class Negocia99 {
                 }
             for (Plan c : plans) if (c.kind == 0 && !why.containsKey(c.key) && all.contains("aceitar por")) { why.put(c.key, now); log(s, "não negociou: " + c.why); }
             if (p == null) {
-                // 4.90: oferta que não vale negociar (nem com +30%) é recusada no "X Não afeta a TA" para vir a próxima.
+                // 4.90/4.96: oferta que não vale negociar, ou de valor fixo (sem Negocia) abaixo da regra, é recusada no "X Não afeta a TA" na primeira leitura, para a próxima vir logo.
                 if (dismissOn && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= 2500 && plans.size() == 1 && plans.get(0).kind == 0
-                        && (plans.get(0).why.startsWith("não vale negociar") || plans.get(0).why.startsWith("nem o dobro")) && !Alertas.blocksAuto(plans.get(0).text)
+                        && (plans.get(0).why.startsWith("não vale negociar") || plans.get(0).why.startsWith("nem o dobro") || plans.get(0).why.startsWith("abaixo da regra e sem Negocia")) && !Alertas.blocksAuto(plans.get(0).text)
                         && !done.containsKey("x|" + plans.get(0).key)) {
                     for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
                         Rect r = boxes.get(i);
