@@ -399,6 +399,19 @@ public final class Painel extends Activity {
         }, "n99_encaixe_on", "n99_encaixe_rate", "n99_encaixe_min");
     }
 
+    private void rulesShifts() {
+        Negocia99.load(this);
+        LinearLayout box = ruleBox("Manhã: aceita quase tudo para pagar o carro. Tarde e noite: só corrida boa (aceita e negocia a partir desse R$/km, sem encaixe). O valor mínimo da corrida e os bairros e mercados continuam valendo.");
+        final EditText hour = field(box, "A manhã vai até que hora (0 = sem turnos)", Negocia99.turnosOn ? String.valueOf(Negocia99.turnoHora) : "0");
+        final EditText morning = field(box, "Manhã: aceitar a partir de (R$/km)", cents(Negocia99.manhaRateCents));
+        final EditText afternoon = field(box, "Tarde e noite: só a partir de (R$/km)", cents(Negocia99.tardeRateCents));
+        ruleDialog("Turnos", box, () -> {
+            int h = Integer.parseInt(hour.getText().toString().trim()); long m = centsOf(morning), a = centsOf(afternoon);
+            if (h < 0 || h > 23 || m < 50 || m > 2000 || a < 50 || a > 2000) throw new IllegalArgumentException("Confere a hora e os valores");
+            Store.prefs(this).edit().putBoolean("n99_turnos_on", h > 0).putInt("n99_turno_hora", h > 0 ? h : 13).putInt("n99_manha_rate", (int) m).putInt("n99_tarde_rate", (int) a).apply();
+        }, "n99_turnos_on", "n99_turno_hora", "n99_manha_rate", "n99_tarde_rate");
+    }
+
     private void rulesPlaces() {
         android.content.SharedPreferences p = Store.prefs(this);
         LinearLayout box = ruleBox("Bairro ou mercado da lista: o app aceita sozinho só se pagar os dois abaixo. Se não pagar, não negocia: aperta o X. Vale no Rota 77 e na 99.");
@@ -697,6 +710,8 @@ public final class Painel extends Activity {
         content.addView(n99);
         section("Regras da 99");
         LinearLayout r99 = card();
+        r99.addView(action("Turnos", Negocia99.turnosOn ? "Até as " + Negocia99.turnoHora + "h aceita a partir de R$" + cents(Negocia99.manhaRateCents) + "/km • depois só a partir de R$" + cents(Negocia99.tardeRateCents) + "/km" + (Negocia99.morningNow ? " (agora: manhã)" : " (agora: tarde)") : "Desligado", this::rulesShifts));
+        r99.addView(divider());
         r99.addView(action("Aceite automático", "Mínimo R$" + cents(Negocia99.minCents) + " • R$" + cents(Negocia99.rateCents) + "/km (R$" + cents(Negocia99.smallBelowCents) + "+) • R$" + cents(Negocia99.smallRateCents) + "/km (menores) • R$" + cents(Negocia99.nearRateCents) + "/km (busca até " + num(Negocia99.nearKm, 1) + " km)", this::rulesAccept));
         r99.addView(divider());
         r99.addView(action("Negociação", "Pede no máximo +" + Negocia99.maxRaisePct + "% • abaixo de R$" + cents(Negocia99.negFloorCents) + "/km vai pro X", this::rulesNegotiate));
@@ -799,6 +814,7 @@ public final class Painel extends Activity {
             java.util.Calendar k = java.util.Calendar.getInstance();
             k.set(Integer.parseInt(day.substring(0, 4)), Integer.parseInt(day.substring(5, 7)) - 1, Integer.parseInt(day.substring(8, 10)), 0, 0, 0); k.set(java.util.Calendar.MILLISECOND, 0);
             DayTimeline.Day d = DayTimeline.build(Receipt99.merge(getFilesDir(), Rota77App.ledger(this).snapshot()), k.getTimeInMillis());
+            carPaidCard(d, k.getTimeInMillis());
             if (d.rides.isEmpty()) return;
             section("Seu tempo hoje");
             LinearLayout c = card();
@@ -818,6 +834,33 @@ public final class Painel extends Activity {
                 for (long[] g : d.gaps) if (Math.abs(g[1] - Math.max(r.start, g[0])) < 1000 || g[1] == r.start) gap = " • parado antes " + hm(g[1] - g[0]);
                 c.addView(text(f.format(new java.util.Date(r.start)) + "–" + f.format(new java.util.Date(r.end)) + "  " + ("99".equals(r.platform) ? "99" : "Rota") + " " + money(r.cents) + gap, 13, INK, false));
             }
+            content.addView(c);
+        } catch (Throwable ignored) { }
+    }
+    /** 4.99: quanto do carro do dia já foi pago com as corridas (diária do carro em uso) e a que horas fechou. */
+    private void carPaidCard(DayTimeline.Day d, long dayStart) {
+        try {
+            if (System.currentTimeMillis() - dayStart >= 86_400_000L || System.currentTimeMillis() < dayStart) return; // só hoje
+            CarPlan car = CarPlan.load(this);
+            if (car == null || car.costCents <= 0) return;
+            long rent = "dia".equals(car.period) ? car.costCents : "semana".equals(car.period) ? Math.round(car.costCents / 7.0) : Math.round(car.costCents / 30.0);
+            if (rent <= 0) return;
+            long sum = 0, paidAt = 0;
+            for (DayTimeline.Ride r : d.rides) { sum += r.cents; if (paidAt == 0 && sum >= rent) paidAt = r.end; }
+            LinearLayout c = card();
+            boolean paid = paidAt > 0;
+            c.addView(line(paid ? "Carro pago às " + new java.text.SimpleDateFormat("HH:mm", BR).format(new java.util.Date(paidAt)) : "Carro de hoje", money(Math.min(sum, rent)) + " de " + money(rent), paid ? GOOD : INK, true));
+            LinearLayout bar = new LinearLayout(this); bar.setOrientation(LinearLayout.HORIZONTAL);
+            float f = Math.max(0f, Math.min(1f, sum / (float) rent));
+            View done = new View(this); done.setBackgroundColor(paid ? GOOD : WARN);
+            View rest = new View(this); rest.setBackgroundColor(0x22888888);
+            bar.addView(done, new LinearLayout.LayoutParams(0, dp(10), f));
+            bar.addView(rest, new LinearLayout.LayoutParams(0, dp(10), 1f - f));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(10)); lp.setMargins(0, dp(6), 0, dp(6));
+            c.addView(bar, lp);
+            c.addView(text(paid ? "Daqui pra frente é lucro: " + money(sum - rent) + " (sem contar energia)." : "Faltam " + money(rent - sum) + " para pagar o carro.", 13, MUTED, false));
+            Negocia99.load(this);
+            if (Negocia99.turnosOn) c.addView(text(Negocia99.morningNow ? "Turno da manhã (até " + Negocia99.turnoHora + "h): aceitando a partir de " + money(Negocia99.manhaRateCents) + "/km" : "Turno da tarde: só a partir de " + money(Negocia99.tardeRateCents) + "/km", 13, MUTED, false));
             content.addView(c);
         } catch (Throwable ignored) { }
     }

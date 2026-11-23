@@ -25,6 +25,21 @@ public class Places499Test {
         p = plan("R$12,00", "R$4,00/km", "1,0", "2,0").replan(280, 1400);
         if (p.kind == 3) throw new AssertionError("lista não aceita abaixo de R$14");
         if (!Negocia99.xReason("não vale negociar (x)") || !Negocia99.xReason("abaixo da regra e sem Negocia") || Negocia99.xReason("km lido parece errado")) throw new AssertionError("motivos do X");
-        System.out.println("ok places 4.99");
+        // turnos: manhã aceita a partir de R$1,50/km; tarde só a partir de R$2,00/km
+        Negocia99.turnosOn = true; Negocia99.manhaRateCents = 150; Negocia99.tardeRateCents = 200;
+        Negocia99.morningNow = true;
+        p = plan("R$16,00", "R$1,60/km", "2,0", "8,0");
+        if (p.kind != 3 || !p.why.contains("turno da manhã")) throw new AssertionError("manhã aceita 1,60: " + p.why);
+        p = plan("R$14,00", "R$1,40/km", "2,0", "8,0");
+        if (p.kind == 3) throw new AssertionError("manhã não aceita 1,40");
+        Negocia99.morningNow = false;
+        p = plan("R$20,50", "R$1,95/km", "2,5", "8,0");
+        if (p.kind == 3) throw new AssertionError("tarde não aceita 1,95: " + p.why);
+        p = plan("R$21,00", "R$2,10/km", "2,0", "8,0");
+        if (p.kind != 3) throw new AssertionError("tarde aceita 2,10: " + p.why);
+        Negocia99.turnosOn = false;
+        p = plan("R$20,50", "R$1,95/km", "2,5", "8,0");
+        if (p.kind != 3) throw new AssertionError("sem turnos aceita 1,95: " + p.why);
+        System.out.println("ok places+turnos 4.99");
     }
 }
