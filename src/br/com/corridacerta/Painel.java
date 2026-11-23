@@ -895,11 +895,22 @@ public final class Painel extends Activity {
         JSONArray rowsAll = s.optJSONArray("rows");
         final List<JSONObject> dayRows = new ArrayList<>();
         if (rowsAll != null) for (int i = 0; i < rowsAll.length(); i++) { JSONObject r = rowsAll.getJSONObject(i); if (r.has("day")) dayRows.add(r); }
+        // 5.12: na semana o gráfico mostra sempre os 7 dias (segunda a domingo), mesmo os que ainda não tiveram corrida
+        if ("week".equals(mode) && !dayRows.isEmpty()) {
+            java.util.Map<String, JSONObject> byDay = new java.util.HashMap<>();
+            for (JSONObject r : dayRows) byDay.put(r.optString("day"), r);
+            String first = window()[0]; List<JSONObject> full = new ArrayList<>();
+            String dd = first;
+            for (int i = 0; i < 7; i++) { JSONObject r = byDay.get(dd); full.add(r != null ? r : new JSONObject().put("day", dd).put("income_cents", 0).put("empty", true)); dd = Rota77Finance.next(dd); }
+            dayRows.clear(); dayRows.addAll(full);
+        }
         if (!dayRows.isEmpty()) {
             LinearLayout c = card();
-            c.addView(text("Ganhos por dia (Rota 77 + 99) • toque numa barra", 13, MUTED, true));
+            c.addView(text("Ganhos por dia", 15, INK, true));
+            c.addView(text("Rota 77 + 99 • toque numa barra para ver o dia", 12, MUTED, false));
             long[] values = new long[dayRows.size()]; String[] labels = new String[dayRows.size()];
             int sel = dayRows.size() - 1;
+            for (int i = dayRows.size() - 1; i >= 0; i--) if (dayRows.get(i).optString("day").compareTo(today()) <= 0) { sel = i; break; }
             for (int i = 0; i < dayRows.size(); i++) {
                 JSONObject r = dayRows.get(i); values[i] = r.optLong("income_cents"); String d = r.optString("day");
                 labels[i] = dayRows.size() <= 8 ? weekday(d) + " " + d.substring(8, 10) : d.substring(8, 10);
@@ -1392,7 +1403,7 @@ public final class Painel extends Activity {
             for (OfferLog99.Entry e : seen) { if (OfferLog99.ACEITOU.equals(e.out)) acc++; else if (OfferLog99.NEGOCIOU.equals(e.out)) neg++; else if (OfferLog99.X.equals(e.out)) x++; else none++; }
             long now = System.currentTimeMillis(); int negDone = 0, negOk = 0;
             for (JSONObject o : negs) { if ("aguardando".equals(o.optString("result")) && now - o.optLong("at") < 900000) continue; negDone++; if ("aceita".equals(o.optString("result"))) negOk++; }
-            TextView big = text(all > 0 ? all + (all == 1 ? " oferta da 99" : " ofertas da 99") : "Nenhuma oferta da 99 contada", 20, INK, true);
+            TextView big = all > 0 ? text(all + (all == 1 ? " oferta da 99" : " ofertas da 99"), 20, INK, true) : text("Nenhuma oferta da 99 contada", 15, MUTED, true);
             c.addView(big);
             if (all > 0) {
                 // barra com a divisão das ofertas
@@ -1540,28 +1551,63 @@ public final class Painel extends Activity {
         try { String[] n = {"dom", "seg", "ter", "qua", "qui", "sex", "sáb"}; java.util.Calendar k = java.util.Calendar.getInstance(); k.clear(); k.set(Integer.parseInt(day.substring(0, 4)), Integer.parseInt(day.substring(5, 7)) - 1, Integer.parseInt(day.substring(8, 10))); return n[k.get(java.util.Calendar.DAY_OF_WEEK) - 1]; } catch (Exception e) { return ""; }
     }
     /** Detalhe do dia tocado: ganho, km rodados, média R$/km, custos e lucro. */
+    /** 5.12: detalhe do dia tocado no gráfico, organizado em blocos (ganhos, km e lucro, tempo). */
     private void dayDetail(LinearLayout box, JSONObject r) {
         box.removeAllViews();
         String d = r.optString("day");
-        long income = r.optLong("income_cents"), rota = r.optLong("rota_cents"), n99 = r.optLong("other99_cents"), cost = r.optLong("cost_cents"), bal = r.optLong("balance_cents");
+        box.addView(divider());
+        // título + corrigir
+        LinearLayout head = row();
+        head.addView(text(weekday(d).substring(0, 1).toUpperCase(BR) + weekday(d).substring(1) + " " + shortDay(d) + (d.equals(today()) ? " • hoje" : ""), 16, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
+        boolean future = d.compareTo(today()) > 0;
+        if (!future) {
+            TextView fix = text("✎ Corrigir", 13, ACCENT, true); fix.setBackground(round(ACCENT_SOFT, 14)); fix.setPadding(dp(12), dp(6), dp(12), dp(6));
+            fix.setOnClickListener(v -> fixDay(d, r)); head.addView(fix);
+        }
+        box.addView(head);
+        if (future || r.optBoolean("empty")) {
+            TextView t = text(future ? "Esse dia ainda não chegou." : "Sem corridas neste dia.", 14, MUTED, false); t.setPadding(0, dp(8), 0, dp(4)); box.addView(t);
+            return;
+        }
+        long income = r.optLong("income_cents"), rota = r.optLong("rota_cents"), n99 = r.optLong("other99_cents"), uber = r.optLong("uber_cents"), cost = r.optLong("cost_cents"), bal = r.optLong("balance_cents");
         double km = r.optDouble("km", 0); boolean known = r.optBoolean("km_known") && km > 0;
-        TextView t = text(weekday(d) + " " + shortDay(d) + (d.equals(today()) ? " (hoje)" : ""), 16, INK, true); t.setPadding(0, dp(10), 0, dp(2)); box.addView(t);
-        box.addView(text("Ganhou " + money(income) + "   (Rota " + money(rota) + " • 99 " + money(n99) + ")", 14, INK, false));
-        box.addView(text(known ? "Rodou " + num(km, 0) + " km • média " + money(Math.round(income / km)) + "/km" : "Rodou: km não informado (Finanças → informar km)", 14, known ? INK : MUTED, false));
-        box.addView(text("Custos " + money(cost) + " • lucro " + money(bal), 14, bal >= 0 ? 0xff15803d : 0xffb91c1c, true));
-        // 5.07: online x trabalhando neste dia
+        // ganhos
+        TextView lab = text("Ganhou", 12, MUTED, false); lab.setPadding(0, dp(10), 0, 0); box.addView(lab);
+        box.addView(text(money(income), 26, INK, true));
+        LinearLayout pills = row(); pills.setPadding(0, dp(6), 0, 0);
+        if (rota > 0 || n99 == 0) pills.addView(pill("Rota 77  " + money(rota)));
+        if (n99 > 0) pills.addView(pill("99  " + money(n99)));
+        if (uber > 0) pills.addView(pill("Uber  " + money(uber)));
+        box.addView(pills);
+        // km, R$/km e lucro
+        LinearLayout m1 = row(); m1.setPadding(0, dp(12), 0, 0);
+        m1.addView(metric("km rodados", known ? num(km, 0) : "—", INK));
+        m1.addView(metric("R$ por km", known ? num(income / 100.0 / km, 2) : "—", INK));
+        m1.addView(metric("lucro", known ? money(bal) : "—", !known ? MUTED : bal >= 0 ? GOOD : BAD));
+        box.addView(m1);
+        TextView sub = text(known ? "Custos do dia " + money(cost) + " (carro, energia, comida e outros)" : "Sem os km do dia: toque em Corrigir para pôr os km e ver o lucro.", 12, MUTED, false);
+        sub.setPadding(dp(4), dp(6), 0, 0); box.addView(sub);
+        // tempo
         try {
             DayTimeline.Day dd = DayTimeline.build(Receipt99.merge(getFilesDir(), Rota77App.ledger(this).snapshot()), dayStart(d));
             if (!dd.rides.isEmpty()) {
                 long on = new WorkTime(getFilesDir()).elapsed(d, System.currentTimeMillis()); boolean est = on <= 0;
                 if (est) on = Math.max(0, dd.lastEnd - dd.firstStart);
-                long work = Math.min(on > 0 ? on : Long.MAX_VALUE, Online.working(dd));
-                if (on > 0) box.addView(text("Online " + hm(on) + (est ? " (da 1ª à última corrida)" : "") + " • trabalhando " + hm(work) + " (" + Math.round(100.0 * work / on) + "%) • " + dd.rides.size() + " corridas", 14, INK, false));
+                long work = on > 0 ? Math.min(on, Online.working(dd)) : Online.working(dd);
+                LinearLayout m2 = row(); m2.setPadding(0, dp(10), 0, 0);
+                m2.addView(metric(est ? "online (estimado)" : "online", on > 0 ? hm(on) : "—", INK));
+                m2.addView(metric("trabalhando", hm(work) + (on > 0 ? " • " + Math.round(100.0 * work / on) + "%" : ""), GOOD));
+                m2.addView(metric(dd.rides.size() == 1 ? "corrida" : "corridas", String.valueOf(dd.rides.size()), INK));
+                box.addView(m2);
+                if (est) { TextView e = text("Online estimado da 1ª à última corrida (sem turno marcado nesse dia).", 11, MUTED, false); e.setPadding(dp(4), dp(6), 0, 0); box.addView(e); }
             }
         } catch (Throwable ignored) { }
-        // 4.91: corrigir um dia que já passou (total do Rota, total da 99 e km) — vale para hoje também.
-        TextView fix = text("✎ Corrigir este dia (Rota, 99 e km)", 14, ACCENT, true); fix.setPadding(0, dp(8), 0, dp(4));
-        fix.setOnClickListener(v -> fixDay(d, r)); box.addView(fix);
+    }
+    private TextView pill(String label) {
+        TextView t = text(label, 13, INK, true);
+        t.setBackground(round(SOFT, 12)); t.setPadding(dp(10), dp(5), dp(10), dp(5));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2); p.setMargins(0, 0, dp(6), 0); t.setLayoutParams(p);
+        return t;
     }
 
     private void fixDay(final String day, JSONObject r) {
