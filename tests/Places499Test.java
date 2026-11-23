@@ -51,6 +51,11 @@ public class Places499Test {
         List<int[]> b = new ArrayList<>(); for (int i = 0; i < l.size(); i++) b.add(new int[]{0, i * 100, 800, i * 100 + 60});
         String t = Negocia99.planAll(l, b).get(0).text;
         if (t.contains("Santo") || !t.contains("Rua B")) throw new AssertionError("texto do cartão: " + t);
-        System.out.println("ok places+turnos 5.01");
+        // 5.05: cartão escondido só para oferta que vai mesmo pro X
+        Negocia99.turnosOn = false; Negocia99.idleNow = false; Negocia99.inTrip = false; Negocia99.minCents = 1000; Negocia99.negFloorCents = 180; Negocia99.maxRaisePct = 20;
+        if (Negocia99.willDismiss(1600, 2.5, 10)) throw new AssertionError("1,60/km é negociada (+20% = 1,92)");
+        if (!Negocia99.willDismiss(1400, 2.5, 10)) throw new AssertionError("1,40/km vai pro X");
+        if (Negocia99.willDismiss(2000, 2.5, 10)) throw new AssertionError("2,00/km é aceita");
+        System.out.println("ok places+turnos 5.05");
     }
 }

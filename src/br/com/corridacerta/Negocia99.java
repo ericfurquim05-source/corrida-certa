@@ -67,11 +67,28 @@ public final class Negocia99 {
      * depois disso (tarde e noite) só aceita a partir de {@link #tardeRateCents}/km; o encaixe e a negociação (até o mínimo de negociação) valem nos dois turnos.
      */
     public static final int MORNING_FROM = 5;
-    private static final java.util.Map<String, Long> smallSeen = new java.util.HashMap<>();
-    private static final java.util.concurrent.ExecutorService SMALL_LOG = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final java.util.Map<String, Long> seenKeys = new java.util.HashMap<>();
     public static boolean turnosOn = false, morningNow = true; public static int turnoHora = 13; public static long manhaRateCents = 150, tardeRateCents = 200;
     /** R$/km mínimo do turno da tarde agora (0 = sem turno ou manhã). */
     static long shiftFloor() { return turnosOn && !morningNow ? tardeRateCents : 0; }
+    /**
+     * 5.05: o app com certeza vai mandar essa oferta pro X (não aceita e nem negocia)? Mesma conta do plano, sem a tela.
+     * Usado para não mostrar o cartão de oferta que vai ser recusada (antes escondia de R$1,50 a 1,79/km, que ainda são negociadas).
+     */
+    public static boolean willDismiss(long offerCents, double pickupKm, double km) {
+        if (offerCents <= 0 || !(km > 0)) return false;
+        long want = Math.max(minCents, target(km, Math.max(shiftFloor(), rateFor(pickupKm, offerCents))));
+        long low = want;
+        if (turnosOn && morningNow) low = Math.min(low, Math.max(minCents, target(km, manhaRateCents)));
+        if (encaixe(pickupKm)) low = Math.min(low, Math.max(minCents, target(km, encaixeRateCents)));
+        if (offerCents >= low) return false;
+        long cap = maxAsk(offerCents);
+        if (cap < minCents) return true;
+        boolean near = pickupKm >= 0 && pickupKm <= nearKm + 1e-9;
+        long raise = Math.max(minCents, (long) Math.ceil(offerCents * (100 + maxRaisePct) / 100.0 / 10.0) * 10);
+        if (!near && raise < cap) cap = raise;
+        return Math.min(want, cap) < km * negFloorCents - 1e-6;
+    }
     public static boolean encaixe(double pickupKm) { return encaixeOn && (idleNow || (inTrip && pickupKm >= 0 && pickupKm <= encaixeBuscaKm + 1e-9)); }
     public static long rateFor(double pickupKm) { return rateFor(pickupKm, Long.MAX_VALUE); }
     public static long rateFor(double pickupKm, long offerCents) {
@@ -343,12 +360,10 @@ public final class Negocia99 {
             for (Rect r : boxes) bx.add(r == null ? null : new int[]{r.left, r.top, r.right, r.bottom});
             List<Plan> plans = planAll(lines, bx);
             done.values().removeIf(t -> now - t > 120000); why.values().removeIf(t -> now - t > 120000);
-            // 5.04: conta as ofertas abaixo do valor mínimo (gravado fora da hora do toque, para não atrasar o X)
-            smallSeen.values().removeIf(t -> now - t > 600000);
-            for (Plan c : plans) if (c.offerCents > 0 && c.offerCents < minCents && c.km > 0 && !c.key.isEmpty() && smallSeen.put(c.key, now) == null) {
-                final long off = c.offerCents, mn = minCents; final double pk = c.pickupKm, km = c.km; final java.io.File dir = s.getFilesDir();
-                SMALL_LOG.execute(() -> new Receipt99(dir).noteSmall(off, mn, pk, km, now));
-            }
+            // 5.05: conta toda oferta que apareceu (uma vez cada), para o resumo "chegaram / aceitou / X / negociou" (gravado fora da hora do toque)
+            seenKeys.values().removeIf(t -> now - t > 600000);
+            for (Plan c : plans) if (c.offerCents > 0 && c.km > 0 && !c.key.isEmpty() && seenKeys.put(c.key, now) == null)
+                OfferLog99.seen(s.getFilesDir(), c.key, c.offerCents, minCents, c.pickupKm, c.km, now);
             // 4.99: bairro ou mercado da lista: aceita sozinho só com R$14 e R$2,80/km (ajustável); senão não negocia, vai pro X.
             for (int i = 0; i < plans.size(); i++) {
                 Plan c = plans.get(i);
@@ -398,7 +413,7 @@ public final class Negocia99 {
                         }
                         xr = new Rect(x - 5, y - 5, x + 5, y + 5);
                     }
-                    xMark("x|" + plans.get(0).key, now); tap(s, xr); log(s, "recusou no X em " + xr.centerX() + "," + xr.centerY() + ": " + plans.get(0).why);
+                    xMark("x|" + plans.get(0).key, now); tap(s, xr); OfferLog99.mark(s.getFilesDir(), plans.get(0).key, OfferLog99.X, now); log(s, "recusou no X em " + xr.centerX() + "," + xr.centerY() + ": " + plans.get(0).why);
                 }
                 return;
             }
@@ -427,6 +442,7 @@ public final class Negocia99 {
             }
             done.put(p.key, now);
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
+            OfferLog99.mark(s.getFilesDir(), p.key, p.kind == 3 ? OfferLog99.ACEITOU : OfferLog99.NEGOCIOU, now);
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
             if (p.kind == 3) { log(s, "aceitou sozinho: " + p.why); return; }
             unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;

@@ -196,7 +196,29 @@ public final class Painel extends Activity {
 
     private JSONObject summary(String from, String to) throws Exception { return EarningsSummary.range(book(), Rota77App.ledger(this), from, to, today()); }
 
-    private String[] window() { return EarningsSummary.window(mode, today(), today()); }
+    /** 5.05: período escolhido pelo motorista (do dia tal até o dia tal). */
+    private static String customFrom, customTo;
+    private String[] window() {
+        if ("custom".equals(mode) && customFrom != null && customTo != null) return new String[]{customFrom, customTo};
+        return EarningsSummary.window("custom".equals(mode) ? "week" : mode, today(), today());
+    }
+    private String periodName() { return "today".equals(mode) ? "dia" : "week".equals(mode) ? "semana" : "month".equals(mode) ? "mês" : "período"; }
+    private void pickRange() {
+        final java.util.Calendar k = java.util.Calendar.getInstance();
+        String[] w = window(); k.setTimeInMillis(dayStart(w[0]));
+        android.app.DatePickerDialog d1 = new android.app.DatePickerDialog(this, (v, y, m, dd) -> {
+            final String from = String.format(Locale.ROOT, "%04d-%02d-%02d", y, m + 1, dd);
+            java.util.Calendar k2 = java.util.Calendar.getInstance();
+            android.app.DatePickerDialog d2 = new android.app.DatePickerDialog(this, (v2, y2, m2, d2d) -> {
+                String to = String.format(Locale.ROOT, "%04d-%02d-%02d", y2, m2 + 1, d2d);
+                if (to.compareTo(today()) > 0) to = today();
+                if (to.compareTo(from) < 0) { Toast.makeText(this, "O dia final tem que ser depois do inicial", Toast.LENGTH_LONG).show(); return; }
+                customFrom = from; customTo = to; mode = "custom"; selectedDay = ""; render();
+            }, k2.get(java.util.Calendar.YEAR), k2.get(java.util.Calendar.MONTH), k2.get(java.util.Calendar.DAY_OF_MONTH));
+            d2.setTitle("Até o dia"); d2.getDatePicker().setMinDate(dayStart(from)); d2.getDatePicker().setMaxDate(System.currentTimeMillis()); d2.show();
+        }, k.get(java.util.Calendar.YEAR), k.get(java.util.Calendar.MONTH), k.get(java.util.Calendar.DAY_OF_MONTH));
+        d1.setTitle("Do dia"); d1.getDatePicker().setMaxDate(System.currentTimeMillis()); d1.show();
+    }
 
     private static String shortDay(String day) { return day.length() >= 10 ? day.substring(8, 10) + "/" + day.substring(5, 7) : day; }
 
@@ -217,10 +239,10 @@ public final class Painel extends Activity {
         nav.setPadding(dp(6), dp(6), dp(6), dp(8));
         root.addView(nav, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
-        if (b != null) { tab = b.getInt("tab", 0); mode = b.getString("mode", "week"); }
+        if (b != null) { tab = b.getInt("tab", 0); mode = b.getString("mode", "week"); customFrom = b.getString("from", customFrom); customTo = b.getString("to", customTo); if ("custom".equals(mode) && (customFrom == null || customTo == null)) mode = "week"; }
     }
 
-    @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putInt("tab", tab); out.putString("mode", mode); }
+    @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putInt("tab", tab); out.putString("mode", mode); if (customFrom != null) { out.putString("from", customFrom); out.putString("to", customTo); } }
 
     @Override protected void onResume() { super.onResume(); try { RotaNegociaPolicy.floor(this); FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); Alertas.defaults(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
 
@@ -265,10 +287,15 @@ public final class Painel extends Activity {
         LinearLayout r = row();
         r.setPadding(dp(10), dp(12), dp(10), dp(4));
         String[] modes = {"today", "week", "month"}, names = {"Hoje", "Semana", "Mês"};
-        for (int i = 0; i < 3; i++) { final String m = modes[i]; r.addView(chip(names[i], m.equals(mode), () -> { mode = m; render(); })); }
+        for (int i = 0; i < 4; i++) {
+            final String m = i < 3 ? modes[i] : "custom";
+            TextView t = chip(i < 3 ? names[i] : "Período", m.equals(mode), i < 3 ? () -> { mode = m; selectedDay = ""; render(); } : this::pickRange);
+            t.setPadding(dp(4), dp(9), dp(4), dp(9)); t.setSingleLine(true); t.setTextSize(13);
+            r.addView(t);
+        }
         content.addView(r);
         String[] w = window();
-        TextView range = text(w[0].equals(w[1]) ? shortDay(w[0]) : shortDay(w[0]) + " a " + shortDay(w[1]), 13, MUTED, false);
+        TextView range = text((w[0].equals(w[1]) ? shortDay(w[0]) : shortDay(w[0]) + " a " + shortDay(w[1])) + ("custom".equals(mode) ? "  •  toque em Período para trocar as datas" : ""), 13, MUTED, false);
         range.setPadding(dp(20), dp(2), dp(20), dp(2));
         content.addView(range);
     }
@@ -519,8 +546,10 @@ public final class Painel extends Activity {
         periodChips();
         String[] w = window();
         JSONObject s = summary(w[0], w[1]);
+        negHolder = column(); negWindow = w;
         dayChart(s);
-        negCard(Rota77Finance.time(w[0]), Rota77Finance.time(w[1]) + 86_400_000L);
+        content.addView(negHolder);
+        fillNeg(null);
         LinearLayout tabs = row();
         tabs.setPadding(dp(10), dp(8), dp(10), dp(4));
         String[] names = {"Concluídas", "Aceitas", "Propostas"};
@@ -800,7 +829,7 @@ public final class Painel extends Activity {
             final LinearLayout detail = new LinearLayout(this); detail.setOrientation(LinearLayout.VERTICAL);
             final Bars bars = new Bars(this, values, labels);
             bars.selected = sel;
-            bars.onPick = i -> { selectedDay = dayRows.get(i).optString("day"); dayDetail(detail, dayRows.get(i)); };
+            bars.onPick = i -> { selectedDay = dayRows.get(i).optString("day"); dayDetail(detail, dayRows.get(i)); fillNeg(selectedDay); };
             c.addView(bars, new LinearLayout.LayoutParams(-1, dp(dayRows.size() <= 8 ? 190 : 160)));
             c.addView(detail);
             dayDetail(detail, dayRows.get(sel));
@@ -877,13 +906,13 @@ public final class Painel extends Activity {
     private static final java.util.Set<Integer> negOpen = new java.util.HashSet<>();
 
     /** 5.04: ofertas abaixo do valor mínimo: quantas chegaram, quantas o app negociou e quantas o passageiro aceitou, por faixa de valor. */
-    private void smallBlock(LinearLayout c, List<JSONObject> negs, List<JSONObject> smalls, long now) {
+    private void smallBlock(LinearLayout c, List<JSONObject> negs, List<OfferLog99.Entry> seen, long now) {
         Negocia99.load(this);
         long min = Negocia99.minCents;
         long[][] bands = {{min - 100, min}, {min - 200, min - 100}, {min - 300, min - 200}, {0, min - 300}};
-        int[] got = new int[bands.length], neg = new int[bands.length], ok = new int[bands.length];
-        int gotAll = 0, negAll = 0, okAll = 0;
-        for (JSONObject o : smalls) { long off = o.optLong("offer"); if (off >= min) continue; gotAll++; for (int i = 0; i < bands.length; i++) if (off >= bands[i][0] && off < bands[i][1]) { got[i]++; break; } }
+        int[] got = new int[bands.length], neg = new int[bands.length], ok = new int[bands.length], xs = new int[bands.length];
+        int gotAll = 0, negAll = 0, okAll = 0, xAll = 0;
+        for (OfferLog99.Entry e : seen) { long off = e.offer; if (off >= min) continue; gotAll++; boolean isX = OfferLog99.X.equals(e.out); if (isX) xAll++; for (int i = 0; i < bands.length; i++) if (off >= bands[i][0] && off < bands[i][1]) { got[i]++; if (isX) xs[i]++; break; } }
         for (JSONObject o : negs) {
             long off = o.optLong("offer"); if (off <= 0 || off >= min) continue;
             if ("aguardando".equals(o.optString("result")) && now - o.optLong("at") < 900000) continue;
@@ -898,6 +927,7 @@ public final class Painel extends Activity {
         c.addView(sub);
         LinearLayout m = row();
         m.addView(metric("chegaram", gotAll > 0 ? String.valueOf(gotAll) : "—", INK));
+        m.addView(metric("X direto", gotAll > 0 ? String.valueOf(xAll) : "—", INK));
         m.addView(metric("negociadas", String.valueOf(negAll), INK));
         m.addView(metric("aceitas", okAll + (negAll > 0 ? " • " + Math.round(100.0 * okAll / negAll) + "%" : ""), okAll > 0 ? GOOD : INK));
         c.addView(m);
@@ -907,7 +937,7 @@ public final class Painel extends Activity {
             LinearLayout r = row(); r.setPadding(0, dp(10), 0, 0);
             LinearLayout col = column();
             col.addView(text(label, 14, INK, true));
-            col.addView(text((got[i] > 0 ? got[i] + " chegaram • " : "") + neg[i] + " negociadas • " + ok[i] + (ok[i] == 1 ? " aceita" : " aceitas"), 12, MUTED, false));
+            col.addView(text((got[i] > 0 ? got[i] + " chegaram • " + xs[i] + " X • " : "") + neg[i] + " negociadas • " + ok[i] + (ok[i] == 1 ? " aceita" : " aceitas"), 12, MUTED, false));
             r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
             int pct = neg[i] > 0 ? (int) Math.round(100.0 * ok[i] / neg[i]) : -1;
             TextView badge = text(pct >= 0 ? pct + "%" : "—", 13, pct < 0 ? MUTED : 0xffffffff, true);
@@ -915,17 +945,113 @@ public final class Painel extends Activity {
             r.addView(badge);
             c.addView(r);
         }
-        if (gotAll == 0) { TextView t = text("A contagem das ofertas que chegaram começa a partir da versão 5.04.", 12, MUTED, false); t.setPadding(0, dp(8), 0, 0); c.addView(t); }
+        if (gotAll == 0) { TextView t = text("A contagem das ofertas que chegaram começa a partir da versão 5.05.", 12, MUTED, false); t.setPadding(0, dp(8), 0, 0); c.addView(t); }
     }
 
     /** 4.94/5.03: negociações da 99 no período, separadas por faixa de aumento; cada faixa abre a lista das corridas. */
-    private void negCard(long from, long to) {
+    /** 5.05: o cartão de negociações segue o período escolhido (Hoje/Semana/Mês) e o dia tocado no gráfico. */
+    private LinearLayout negHolder; private String[] negWindow;
+    private static long dayStart(String day) {
+        java.util.Calendar k = java.util.Calendar.getInstance(); k.clear();
+        k.set(Integer.parseInt(day.substring(0, 4)), Integer.parseInt(day.substring(5, 7)) - 1, Integer.parseInt(day.substring(8, 10)), 0, 0, 0);
+        return k.getTimeInMillis();
+    }
+    private static long dayEnd(String day) { return dayStart(Rota77Finance.next(day)); }
+    private void fillNeg(String day) {
+        if (negHolder == null || negWindow == null) return;
+        negHolder.removeAllViews();
+        boolean single = negWindow[0].equals(negWindow[1]);
+        if (day != null && (single || day.compareTo(negWindow[0]) < 0 || day.compareTo(negWindow[1]) > 0)) day = null;
+        String name = periodName();
+        String scope = day != null || single ? weekday(day != null ? day : negWindow[0]) + " " + shortDay(day != null ? day : negWindow[0]) + ((day != null ? day : negWindow[0]).equals(today()) ? " (hoje)" : "")
+                : name.substring(0, 1).toUpperCase(BR) + name.substring(1) + " " + shortDay(negWindow[0]) + " a " + shortDay(negWindow[1]);
+        long from = dayStart(day != null ? day : negWindow[0]), to = dayEnd(day != null ? day : negWindow[1]);
+        List<OfferLog99.Entry> seen = OfferLog99.read(getFilesDir(), from, to);
+        List<JSONObject> negs = new ArrayList<>();
+        try { JSONArray a = Receipt99.negs(getFilesDir()); if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); long at = o.optLong("at"); if (at >= from && at < to) negs.add(o); } } catch (Throwable ignored) { }
+        funnelCard(negHolder, seen, negs, from, to, scope, day != null);
+        negCard(negHolder, negs, seen, scope, day != null);
+    }
+
+    /** Cabeçalho comum: o período (ou o dia tocado) e o atalho para voltar ao período todo. */
+    private void scopeHeader(LinearLayout c, String scope, boolean dayPicked) {
+        LinearLayout sr = row();
+        sr.addView(text(scope, 14, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
+        if (dayPicked) { TextView back = text("ver " + ("month".equals(mode) ? "o mês" : "week".equals(mode) ? "a semana" : "o período") + " ›", 13, ACCENT, true); back.setPadding(dp(8), dp(4), 0, dp(4)); back.setOnClickListener(v -> fillNeg(null)); sr.addView(back); }
+        c.addView(sr);
+        if (!dayPicked && !negWindow[0].equals(negWindow[1])) { TextView tip = text("Toque numa barra do gráfico para ver só aquele dia.", 12, MUTED, false); tip.setPadding(0, dp(2), 0, 0); c.addView(tip); }
+        View gap = new View(this); c.addView(gap, new LinearLayout.LayoutParams(-1, dp(10)));
+    }
+    private void sectionInto(LinearLayout into, String title) { TextView sec = text(title.toUpperCase(BR), 12, MUTED, true); sec.setLetterSpacing(0.06f); sec.setPadding(dp(20), dp(16), dp(20), dp(4)); into.addView(sec); }
+    private static String pct(int part, int all) { return all > 0 ? Math.round(100.0 * part / all) + "%" : "—"; }
+
+    /** 5.05: de todas as ofertas da 99 que chegaram, quantas o app aceitou, negociou (e quantas o passageiro aceitou), quantas foram pro X e quantas ficaram para você. */
+    private void funnelCard(LinearLayout into, List<OfferLog99.Entry> seen, List<JSONObject> negs, long from, long to, String scope, boolean dayPicked) {
         try {
-            JSONArray a = Receipt99.negs(getFilesDir()), sa = Receipt99.smalls(getFilesDir());
-            List<JSONObject> list = new ArrayList<>(), smalls = new ArrayList<>();
-            if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); long at = o.optLong("at"); if (at >= from && at < to) list.add(o); }
-            if (sa != null) for (int i = 0; i < sa.length(); i++) { JSONObject o = sa.getJSONObject(i); long at = o.optLong("at"); if (at >= from && at < to) smalls.add(o); }
-            if (list.isEmpty() && smalls.isEmpty()) return;
+            sectionInto(into, "Ofertas que chegaram");
+            LinearLayout c = card();
+            scopeHeader(c, scope, dayPicked);
+            int all = seen.size(), acc = 0, neg = 0, x = 0, none = 0;
+            for (OfferLog99.Entry e : seen) { if (OfferLog99.ACEITOU.equals(e.out)) acc++; else if (OfferLog99.NEGOCIOU.equals(e.out)) neg++; else if (OfferLog99.X.equals(e.out)) x++; else none++; }
+            long now = System.currentTimeMillis(); int negDone = 0, negOk = 0;
+            for (JSONObject o : negs) { if ("aguardando".equals(o.optString("result")) && now - o.optLong("at") < 900000) continue; negDone++; if ("aceita".equals(o.optString("result"))) negOk++; }
+            TextView big = text(all > 0 ? all + (all == 1 ? " oferta da 99" : " ofertas da 99") : "Nenhuma oferta da 99 contada", 20, INK, true);
+            c.addView(big);
+            if (all > 0) {
+                // barra com a divisão das ofertas
+                LinearLayout bar = row();
+                int[] parts = {acc, neg, x, none}; int[] colors = {GOOD, ACCENT, BAD, 0xffd1d5db};
+                for (int i = 0; i < parts.length; i++) if (parts[i] > 0) { View v = new View(this); v.setBackgroundColor(colors[i]); bar.addView(v, new LinearLayout.LayoutParams(0, dp(12), parts[i])); }
+                bar.setBackground(round(LINE, 6)); bar.setClipToOutline(true);
+                LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(12)); bp.setMargins(0, dp(10), 0, dp(8));
+                c.addView(bar, bp);
+                c.addView(funnelRow(GOOD, "Aceitou sozinho", acc, all, null));
+                c.addView(funnelRow(ACCENT, "Negociou", neg, all, negDone > 0 ? "passageiro aceitou " + negOk + " de " + negDone + " (" + pct(negOk, negDone) + ")" : null));
+                c.addView(funnelRow(BAD, "Apertou o X direto", x, all, "sem negociar"));
+                c.addView(funnelRow(0xffd1d5db, "Ficou para você / sumiu", none, all, "fora das regras sem X, ou saiu da tela antes"));
+            } else {
+                TextView t = text("A contagem de todas as ofertas começa na versão 5.05, com o 99 automático ligado." + (negDone > 0 ? " Negociações deste período: " + negDone + ", aceitas " + negOk + "." : ""), 13, MUTED, false); t.setPadding(0, dp(4), 0, 0);
+                c.addView(t);
+            }
+            rotaLine(c, from, to);
+            into.addView(c);
+        } catch (Throwable ignored) { }
+    }
+    private LinearLayout funnelRow(int color, String label, int n, int all, String sub) {
+        LinearLayout r = row(); r.setPadding(0, dp(6), 0, dp(2)); r.setGravity(Gravity.TOP);
+        TextView dot = text("●", 14, color, true); dot.setPadding(0, 0, dp(10), 0); r.addView(dot);
+        LinearLayout col = column();
+        col.addView(text(label, 15, INK, true));
+        if (sub != null) col.addView(text(sub, 12, MUTED, false));
+        r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+        r.addView(text(n + "  •  " + pct(n, all), 15, INK, true));
+        return r;
+    }
+    /** Rota 77 no mesmo período: ofertas lidas, aceitas e as que ficaram para você. */
+    private void rotaLine(LinearLayout c, long from, long to) {
+        try {
+            JSONArray a = Rota77App.ledger(this).snapshot().optJSONArray("offers"); if (a == null) return;
+            int n = 0, acc = 0, man = 0;
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i); long at = o.optLong("first_seen");
+                if (at < from || at >= to || o.has("manual_import_source")) continue;
+                n++;
+                String st = o.optString("state");
+                if (o.has("confirmed_at") || st.startsWith("conclu") || "finalizada".equals(st) || "aceita".equals(st)) acc++; else if ("manual".equals(st)) man++;
+            }
+            if (n == 0) return;
+            c.addView(divider());
+            c.addView(line("Rota 77", n + (n == 1 ? " oferta" : " ofertas") + " • " + acc + " aceitas (" + pct(acc, n) + ")", INK, false));
+            if (man > 0) c.addView(text(man + " ficaram para você (abaixo da regra ou com alerta)", 12, MUTED, false));
+        } catch (Throwable ignored) { }
+    }
+
+    private void negCard(LinearLayout into, List<JSONObject> list, List<OfferLog99.Entry> seen, String scope, boolean dayPicked) {
+        try {
+            sectionInto(into, "Negociações da 99");
+            LinearLayout c = card();
+            scopeHeader(c, scope, dayPicked);
+            if (list.isEmpty() && seen.isEmpty()) { c.addView(text("Nenhuma negociação neste " + (dayPicked || negWindow[0].equals(negWindow[1]) ? "dia." : periodName() + "."), 14, MUTED, false)); into.addView(c); return; }
             long now = System.currentTimeMillis();
             int acc = 0, done = 0; double raiseAcc = 0;
             int[] bandDone = new int[NEG_BANDS.length], bandAcc = new int[NEG_BANDS.length];
@@ -939,8 +1065,6 @@ public final class Painel extends Activity {
                 if (waiting) continue; done++; bandDone[band]++;
                 if ("aceita".equals(o.optString("result"))) { acc++; bandAcc[band]++; raiseAcc += o.optLong("asked") / (double) Math.max(1, o.optLong("offer")) - 1; }
             }
-            section("Negociações da 99");
-            LinearLayout c = card();
             LinearLayout m = row();
             m.addView(metric("pedidos", String.valueOf(done), INK));
             m.addView(metric("aceitas", acc + (done > 0 ? " • " + Math.round(100.0 * acc / done) + "%" : ""), acc > 0 ? GOOD : INK));
@@ -1008,8 +1132,8 @@ public final class Painel extends Activity {
                 });
                 c.addView(block, bp);
             }
-            smallBlock(c, list, smalls, now);
-            content.addView(c);
+            smallBlock(c, list, seen, now);
+            into.addView(c);
         } catch (Throwable ignored) { }
     }
 
