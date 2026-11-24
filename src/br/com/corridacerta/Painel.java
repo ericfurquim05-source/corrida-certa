@@ -506,12 +506,13 @@ public final class Painel extends Activity {
         LinearLayout box = ruleBox("Manhã (das 5h até a hora abaixo): aceita quase tudo para pagar o carro. Tarde, noite e madrugada: só aceita sozinho a partir desse R$/km. Nos dois turnos a negociação vai até o mínimo da Negociação e o encaixe continua valendo quando você está parado. O valor mínimo da corrida e os bairros e mercados continuam valendo.");
         final EditText hour = field(box, "A manhã vai até que hora (0 = sem turnos)", Negocia99.turnosOn ? String.valueOf(Negocia99.turnoHora) : "0");
         final EditText morning = field(box, "Manhã: aceitar a partir de (R$/km)", cents(Negocia99.manhaRateCents));
+        final EditText morningMin = field(box, "Manhã: corrida mínima (R$)", cents(Negocia99.manhaMinCents));
         final EditText afternoon = field(box, "Tarde e noite: só a partir de (R$/km)", cents(Negocia99.tardeRateCents));
         ruleDialog("Turnos", box, () -> {
-            int h = Integer.parseInt(hour.getText().toString().trim()); long m = centsOf(morning), a = centsOf(afternoon);
-            if (h < 0 || h > 23 || m < 50 || m > 2000 || a < 50 || a > 2000) throw new IllegalArgumentException("Confere a hora e os valores");
-            Store.prefs(this).edit().putBoolean("n99_turnos_on", h > 0).putInt("n99_turno_hora", h > 0 ? h : 13).putInt("n99_manha_rate", (int) m).putInt("n99_tarde_rate", (int) a).apply();
-        }, "n99_turnos_on", "n99_turno_hora", "n99_manha_rate", "n99_tarde_rate");
+            int h = Integer.parseInt(hour.getText().toString().trim()); long m = centsOf(morning), a = centsOf(afternoon), mm = centsOf(morningMin);
+            if (h < 0 || h > 23 || m < 50 || m > 2000 || a < 50 || a > 2000 || mm < 500 || mm > 5000) throw new IllegalArgumentException("Confere a hora e os valores");
+            Store.prefs(this).edit().putBoolean("n99_turnos_on", h > 0).putInt("n99_turno_hora", h > 0 ? h : 13).putInt("n99_manha_rate", (int) m).putInt("n99_tarde_rate", (int) a).putInt("n99_manha_min", (int) mm).apply();
+        }, "n99_turnos_on", "n99_turno_hora", "n99_manha_rate", "n99_tarde_rate", "n99_manha_min");
     }
 
     private void rulesPlaces() {
@@ -826,7 +827,7 @@ public final class Painel extends Activity {
         content.addView(n99);
         section("Regras da 99");
         LinearLayout r99 = card();
-        r99.addView(action("Turnos", Negocia99.turnosOn ? "Das " + Negocia99.MORNING_FROM + "h às " + Negocia99.turnoHora + "h aceita a partir de R$" + cents(Negocia99.manhaRateCents) + "/km • depois só a partir de R$" + cents(Negocia99.tardeRateCents) + "/km" + (Negocia99.morningNow ? " (agora: manhã)" : " (agora: tarde)") : "Desligado", this::rulesShifts));
+        r99.addView(action("Turnos", Negocia99.turnosOn ? "Das " + Negocia99.MORNING_FROM + "h às " + Negocia99.turnoHora + "h aceita a partir de R$" + cents(Negocia99.manhaRateCents) + "/km e R$" + cents(Negocia99.manhaMinCents) + " • depois só a partir de R$" + cents(Negocia99.tardeRateCents) + "/km" + (Negocia99.morningNow ? " (agora: manhã)" : " (agora: tarde)") : "Desligado", this::rulesShifts));
         r99.addView(divider());
         r99.addView(action("Aceite automático", "Mínimo R$" + cents(Negocia99.minCents) + " • R$" + cents(Negocia99.rateCents) + "/km (R$" + cents(Negocia99.smallBelowCents) + "+) • R$" + cents(Negocia99.smallRateCents) + "/km (menores) • R$" + cents(Negocia99.nearRateCents) + "/km (busca até " + num(Negocia99.nearKm, 1) + " km)", this::rulesAccept));
         r99.addView(divider());

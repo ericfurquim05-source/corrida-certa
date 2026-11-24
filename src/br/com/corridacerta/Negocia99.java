@@ -40,7 +40,7 @@ public final class Negocia99 {
             turnosOn = p.getBoolean("n99_turnos_on", true); turnoHora = p.getInt("n99_turno_hora", 13);
             // 5.16: tarde e noite a partir de R$1,90/km (antes 2,00); troca uma vez quem ainda estava no 2,00
             if (p.getInt("n99_tarde_version", 0) < 1) { if (p.getInt("n99_tarde_rate", 200) == 200) p.edit().putInt("n99_tarde_rate", 190).apply(); p.edit().putInt("n99_tarde_version", 1).apply(); }
-            manhaRateCents = p.getInt("n99_manha_rate", 150); tardeRateCents = p.getInt("n99_tarde_rate", 190);
+            manhaRateCents = p.getInt("n99_manha_rate", 150); tardeRateCents = p.getInt("n99_tarde_rate", 190); manhaMinCents = p.getInt("n99_manha_min", 960);
             int hh = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
             morningNow = hh >= MORNING_FROM && hh < turnoHora; // 5.01: madrugada (0h–5h) não é manhã: vale a regra da tarde/noite
             long now = System.currentTimeMillis();
@@ -70,9 +70,11 @@ public final class Negocia99 {
      */
     public static final int MORNING_FROM = 5;
     private static final java.util.Map<String, Long> seenKeys = new java.util.HashMap<>();
-    public static boolean turnosOn = false, morningNow = true; public static int turnoHora = 13; public static long manhaRateCents = 150, tardeRateCents = 190;
+    public static boolean turnosOn = false, morningNow = true; public static int turnoHora = 13; public static long manhaRateCents = 150, tardeRateCents = 190, manhaMinCents = 960;
     /** R$/km mínimo do turno da tarde agora (0 = sem turno ou manhã). */
     static long shiftFloor() { return turnosOn && !morningNow ? tardeRateCents : 0; }
+    /** 5.17: valor mínimo da corrida agora (de manhã pode ser menor, R$9,60 por padrão). */
+    static long minNow() { return turnosOn && morningNow ? Math.min(minCents, manhaMinCents) : minCents; }
     /**
      * 5.05: o app com certeza vai mandar essa oferta pro X (não aceita e nem negocia)? Mesma conta do plano, sem a tela.
      * Usado para não mostrar o cartão de oferta que vai ser recusada (antes escondia de R$1,50 a 1,79/km, que ainda são negociadas).
@@ -81,7 +83,7 @@ public final class Negocia99 {
         if (offerCents <= 0 || !(km > 0)) return false;
         long want = Math.max(minCents, target(km, Math.max(shiftFloor(), rateFor(pickupKm, offerCents))));
         long low = want;
-        if (turnosOn && morningNow) low = Math.min(low, Math.max(minCents, target(km, manhaRateCents)));
+        if (turnosOn && morningNow) low = Math.min(low, Math.max(minNow(), target(km, manhaRateCents)));
         if (encaixe(pickupKm)) low = Math.min(low, Math.max(minCents, target(km, encaixeRateCents)));
         if (offerCents >= low) return false;
         long cap = maxAsk(offerCents);
@@ -153,6 +155,8 @@ public final class Negocia99 {
     /** Motivos que mandam a oferta pro "X Não afeta a TA". */
     static final java.util.regex.Pattern XREASON = java.util.regex.Pattern.compile("não vale negociar|nem o dobro|abaixo da regra e sem Negocia");
     static final String LIST_WHY = "local da lista abaixo do mínimo";
+    /** 5.17: botão de aceitar da oferta de valor fixo: "Aceitar", "Aceitar corrida" ou "Aceitar R$ 9,50". */
+    static final java.util.regex.Pattern FIXED_ACCEPT = java.util.regex.Pattern.compile("aceitar(?: corrida| viagem)?(?: r\\$ ?\\d{1,3}(?:[.,]\\d{2})?)?");
     public static boolean xReason(String why) { return why != null && (XREASON.matcher(why).lookingAt() || why.startsWith(LIST_WHY)); }
     public static final class Plan {
         public final int kind; // 0 nada, 1 tocar botão de valor, 2 tocar lápis, 3 aceitar
@@ -231,8 +235,19 @@ public final class Negocia99 {
                     double km = lg[0] + lg[1];
                     if (price < km * 60) return new Plan(0, -1, -1, null, "km lido parece errado (" + String.format(Locale.ROOT, "%.1f", km) + " km)");
                     long fr = Math.max(shiftFloor(), rateFor(lg[0], price)); if (turnosOn && morningNow) fr = Math.min(fr, manhaRateCents); // 4.99: turnos
-                    long want = Math.max(minCents, target(km, fr));
-                    Plan r = new Plan(0, -1, -1, null, price >= want ? "valor fixo dentro da regra (aceite você)" : "abaixo da regra e sem Negocia (valor fixo " + money(price) + ", " + String.format(new Locale("pt", "BR"), "%.2f", price / 100.0 / km) + "/km)");
+                    long want = Math.max(minNow(), target(km, fr));
+                    // 5.17: valor fixo que paga a regra: aceita sozinho tocando no botão "Aceitar" (sem "por R$")
+                    if (price >= want) {
+                        for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
+                            String t = Receipt99.normalized(lines.get(i)).trim();
+                            if (boxes.get(i) != null && FIXED_ACCEPT.matcher(t).matches()) {
+                                Plan a = new Plan(3, i, price, boxes.get(i), "aceitar valor fixo " + money(price) + " (" + String.format(new Locale("pt", "BR"), "%.2f", price / 100.0 / km) + "/km)");
+                                a.key = price + "|" + Math.round(lg[0] * 10) + "|" + Math.round(km * 10); a.offerCents = price; a.km = km; a.pickupKm = lg[0]; a.rateNeeded = fr;
+                                return a;
+                            }
+                        }
+                    }
+                    Plan r = new Plan(0, -1, -1, null, price >= want ? "valor fixo dentro da regra, botão Aceitar não achado (aceite você)" : "abaixo da regra e sem Negocia (valor fixo " + money(price) + ", " + String.format(new Locale("pt", "BR"), "%.2f", price / 100.0 / km) + "/km)");
                     r.key = price + "|" + Math.round(lg[0] * 10) + "|" + Math.round(km * 10); r.offerCents = price; r.km = km; r.pickupKm = lg[0];
                     return r;
                 }
@@ -279,9 +294,9 @@ public final class Negocia99 {
         final boolean near = pickupKm >= 0 && pickupKm <= nearKm + 1e-9;
         // 4.99: turno da manhã: aceita a partir de manhaRateCents/km (como o encaixe, só para aceitar; a negociação segue a regra normal).
         if (floor <= 0 && turnosOn && morningNow && manhaRateCents < base && !(encaixe(pickupKm) && encaixeRateCents <= manhaRateCents)) {
-            long wantM = Math.max(min, target(km, manhaRateCents));
+            long wantM = Math.max(Math.min(min, manhaMinCents), target(km, manhaRateCents));
             int[] acc = accept < boxes.size() ? boxes.get(accept) : null;
-            if (acceptCents >= wantM && acc != null) { Plan t = new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " [turno da manhã: a partir de " + money(manhaRateCents) + "/km]"); t.rateNeeded = manhaRateCents; return t; }
+            if (acceptCents >= wantM && acc != null) { Plan t = new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " [turno da manhã: a partir de " + money(manhaRateCents) + "/km e " + money(Math.min(min, manhaMinCents)) + "]"); t.rateNeeded = manhaRateCents; return t; }
         }
         // 4.93: o encaixe só deixa ACEITAR mais barato. Para negociar vale sempre a regra normal
         // (antes o encaixe baixava o pedido: passageiro a 470 m, ia pedir R$2,80/km e pediu R$1,80/km).
