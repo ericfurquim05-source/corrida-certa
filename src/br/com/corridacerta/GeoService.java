@@ -36,11 +36,12 @@ public final class GeoService extends Service implements LocationListener {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         try {
+            Geo.app = getApplicationContext();
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (nm != null && nm.getNotificationChannel(CHANNEL) == null) nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Localização", NotificationManager.IMPORTANCE_LOW));
             Intent open = new Intent(this, Painel.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             PendingIntent pi = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE);
-            Notification n = new Notification.Builder(this, CHANNEL).setSmallIcon(getApplicationInfo().icon)
+            Notification n = new Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_menu_mylocation)
                     .setContentTitle("Corrida Certa usando a localização").setContentText("Encaixe entre apps e km pelo GPS").setContentIntent(pi).setOngoing(true).build();
             if (Build.VERSION.SDK_INT >= 29) startForeground(77, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION); else startForeground(77, n);
             LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);

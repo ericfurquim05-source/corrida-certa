@@ -1016,13 +1016,14 @@ public final class Painel extends Activity {
             DayTimeline.Day d = DayTimeline.build(Receipt99.merge(getFilesDir(), Rota77App.ledger(this).snapshot()), dayStart(day));
             if (worked > 0 && !d.rides.isEmpty()) {
                 long work = Math.min(worked, Online.working(d)), wait = Math.max(0, worked - work);
+                long income = d.incomeCents; try { income = Math.max(income, summary(day, day).optLong("income_cents")); } catch (Throwable ignored) { }
                 c.addView(divider());
                 LinearLayout m = row();
                 m.addView(metric("online", hm(worked), INK));
                 m.addView(metric("trabalhando", hm(work) + " • " + Math.round(100.0 * work / worked) + "%", GOOD));
                 m.addView(metric("esperando", hm(wait), wait > work ? BAD : INK));
                 c.addView(m);
-                double onH = d.incomeCents / 100.0 / (worked / 3_600_000.0), wkH = work > 0 ? d.incomeCents / 100.0 / (work / 3_600_000.0) : Double.NaN;
+                double onH = income / 100.0 / (worked / 3_600_000.0), wkH = work > 0 ? income / 100.0 / (work / 3_600_000.0) : Double.NaN;
                 TextView t = text("R$/hora online " + money(Math.round(onH * 100)) + " • trabalhando " + (Double.isNaN(wkH) ? "—" : money(Math.round(wkH * 100))) + "  (" + d.rides.size() + " corridas, +2,5 min cada para embarque e desembarque)", 12, MUTED, false);
                 t.setPadding(0, dp(8), 0, 0); c.addView(t);
             }
@@ -1252,10 +1253,13 @@ public final class Painel extends Activity {
             if (goal <= rent) goal = -1;
             long sum = 0, paidAt = 0, goalAt = 0;
             for (DayTimeline.Ride r : d.rides) { sum += r.cents; if (paidAt == 0 && sum >= rent) paidAt = r.end; if (goal > 0 && goalAt == 0 && sum >= goal) goalAt = r.end; }
+            // 5.14: o total do dia vem do mesmo lugar que "Ganhos de hoje" (inclui totais corrigidos à mão); as horas vêm das corridas
+            try { long total = summary(today(), today()).optLong("income_cents"); if (total > sum) sum = total; } catch (Throwable ignored) { }
+            if (paidAt == 0 && sum >= rent) paidAt = -1; if (goal > 0 && goalAt == 0 && sum >= goal) goalAt = -1;
             java.text.SimpleDateFormat hf = new java.text.SimpleDateFormat("HH:mm", BR);
             LinearLayout c = card();
-            boolean paid = paidAt > 0, hit = goalAt > 0;
-            c.addView(line(hit ? "Meta batida às " + hf.format(new java.util.Date(goalAt)) : paid ? "Carro pago às " + hf.format(new java.util.Date(paidAt)) : "Carro de hoje",
+            boolean paid = paidAt != 0, hit = goalAt != 0;
+            c.addView(line(hit ? (goalAt > 0 ? "Meta batida às " + hf.format(new java.util.Date(goalAt)) : "Meta batida") : paid ? (paidAt > 0 ? "Carro pago às " + hf.format(new java.util.Date(paidAt)) : "Carro pago") : "Carro de hoje",
                     hit || paid && goal > 0 ? money(sum) + " de " + money(goal) : money(Math.min(sum, rent)) + " de " + money(rent), hit ? GOOD : paid ? GOOD : INK, true));
             // barra: até o carro (amarelo/verde) e depois até a meta (azul)
             long full = goal > 0 ? goal : rent;

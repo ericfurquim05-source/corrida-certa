@@ -92,6 +92,10 @@ public final class Geo {
     // ---------- endereço -> ponto no mapa ----------
     private static final Map<String, double[]> CACHE = new LinkedHashMap<String, double[]>(64, 0.75f, true) { @Override protected boolean removeEldestEntry(Map.Entry<String, double[]> e) { return size() > 300; } };
     private static final double[] NOT_FOUND = new double[0];
+    private static final Map<String, Long> FAILED_AT = new java.util.concurrent.ConcurrentHashMap<>();
+    static volatile Context app;
+    /** Já procura o destino da corrida que começou, para a próxima oferta não esperar o mapa. */
+    public static void prefetch(String rideText) { try { Context c = app; if (c == null || !enabled(c)) return; Trip t = parse(rideText); if (!t.dest.isEmpty()) point(c, t.dest); } catch (Throwable ignored) { } }
     private static final java.util.Set<String> PENDING = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
 
@@ -101,7 +105,13 @@ public final class Geo {
     public static double[] point(Context c, String address) {
         if (address == null || address.trim().length() < 5) return NOT_FOUND;
         final String k = key(address);
-        synchronized (CACHE) { double[] v = CACHE.get(k); if (v != null) return v; }
+        if (app == null) app = c.getApplicationContext();
+        synchronized (CACHE) {
+            double[] v = CACHE.get(k);
+            // 5.14: endereço não achado (sem internet, por exemplo) tenta de novo depois de 2 min
+            if (v != null && v.length == 0) { Long f = FAILED_AT.get(k); if (f != null && System.currentTimeMillis() - f > 120_000L) { CACHE.remove(k); v = null; } }
+            if (v != null) return v;
+        }
         if (PENDING.add(k)) {
             final Context app = c.getApplicationContext();
             IO.execute(() -> {
@@ -117,6 +127,7 @@ public final class Geo {
                     }
                 } catch (Throwable ignored) { }
                 synchronized (CACHE) { CACHE.put(k, r); }
+                if (r.length == 0) FAILED_AT.put(k, System.currentTimeMillis()); else FAILED_AT.remove(k);
                 PENDING.remove(k);
             });
         }

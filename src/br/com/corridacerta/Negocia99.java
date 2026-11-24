@@ -155,7 +155,7 @@ public final class Negocia99 {
     public static final class Plan {
         public final int kind; // 0 nada, 1 tocar botão de valor, 2 tocar lápis, 3 aceitar
         public final int line; public final long cents; public final int[] box; public final String why; public String key = "", text = ""; public double km = -1, pickupKm = -1;
-        long rateNeeded = -1, offerCents = -1; java.util.function.BiFunction<Long, Long, Plan> again;
+        long rateNeeded = -1; public long offerCents = -1; java.util.function.BiFunction<Long, Long, Plan> again;
         /** Refaz a conta exigindo pelo menos este R$/km e este valor mínimo (centavos). */
         public Plan replan(long floor) { return replan(floor, minCents); }
         public Plan replan(long floor, long min) { return again == null ? null : again.apply(floor, min); }

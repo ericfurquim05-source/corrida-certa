@@ -50,6 +50,7 @@ public final class Busy {
         if (since != ride99Since) {
             long now = System.currentTimeMillis();
             ride99Text = since == 0 ? "" : now - accepted99At < 5 * 60_000L ? accepted99Text : now - last99At < 3 * 60_000L ? last99Text : "";
+            if (!ride99Text.isEmpty()) Geo.prefetch(ride99Text);
         }
         ride99Since = since;
         ride99Seen = active == null ? 0 : Math.max(ride99Since, active.optLong("trip_seen_at"));
