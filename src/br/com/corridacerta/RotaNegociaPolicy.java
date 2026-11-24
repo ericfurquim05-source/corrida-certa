@@ -4,16 +4,18 @@ public final class RotaNegociaPolicy {
  private static final Pattern LEG=Pattern.compile("\\(\\s*(\\d{1,3}(?:[.,]\\d{1,3})?)\\s*(km|m)\\s*\\)",Pattern.CASE_INSENSITIVE);
  public static BigDecimal distance(String raw){Matcher m=LEG.matcher(raw);BigDecimal sum=BigDecimal.ZERO;int n=0;while(m.find()){BigDecimal v=new BigDecimal(m.group(1).replace(',','.'));if(m.group(2).equalsIgnoreCase("m"))v=v.movePointLeft(3);sum=sum.add(v);n++;}return n==2 && sum.signum()>0?sum:null;}
  /** 4.40: R$/km do aceite automático (centavos). Abaixo dele o app negocia pedindo 10 centavos a mais. Padrão 1,80. */
- public static volatile long acceptRateCents=180;
+ public static volatile long acceptRateCents=200; // 5.15: começa em R$2,00 (antes 1,80 até abrir o app: a proposta podia sair a R$1,90/km)
  /** 4.69: o motorista só quer aceite automático no Rota 77 a partir de R$2,00/km (no Rota o passageiro não paga taxa). */
  public static final long ROTA_FLOOR_CENTS=200;
  public static void floor(android.content.Context c){try{android.content.SharedPreferences p=Store.prefs(c);if(p.getInt("rotaFloorVersion",0)<1||p.getLong("rota77RateMinCents",0)<ROTA_FLOOR_CENTS)p.edit().putInt("rotaFloorVersion",1).putLong("rota77RateMinCents",Math.max(ROTA_FLOOR_CENTS,p.getLong("rota77RateMinCents",0))).apply();if(acceptRateCents<ROTA_FLOOR_CENTS)acceptRateCents=ROTA_FLOOR_CENTS;if(p.getInt("rotaMinVersion",0)<1){if(p.getLong("rota77MinFareCents",0)<1000)p.edit().putLong("rota77MinFareCents",1000).apply();p.edit().putInt("rotaMinVersion",1).apply();}}catch(Throwable ignored){} /* 5.15: corrida mínima do Rota 77 em R$10 (uma vez; depois você muda à vontade) */}
  /** 4.45: menor R$/km que a negociação pede (Meu carro e meta; padrão R$1,70 quando o carro foi cadastrado). */
  public static volatile long negotiateMinCents=0;
- public static long askRate(boolean special,long configuredRate){return Math.max(Math.max(special?221:acceptRateCents+10,negotiateMinCents),configuredRate);}
+ /** 5.15: a proposta do Rota 77 nunca pede menos de R$2,10/km (no Rota não tem taxa: o que você pede é o que recebe). */
+ public static final long ROTA_ASK_FLOOR_CENTS=210;
+ public static long askRate(boolean special,long configuredRate){return Math.max(Math.max(Math.max(special?221:Math.max(acceptRateCents,ROTA_FLOOR_CENTS)+10,negotiateMinCents),configuredRate),ROTA_ASK_FLOOR_CENTS);}
  public static void load(android.content.Context c){android.content.SharedPreferences p=Store.prefs(c);negotiateMinCents=p.getLong("rota77NegociaMinCents",p.getBoolean("car_set",false)?170:0);}
  public static long target(BigDecimal km,boolean special,long configuredFare,long configuredRate){if(km==null)return -1;long rate=askRate(special,configuredRate);return Math.max(Math.max(1000,configuredFare),km.multiply(BigDecimal.valueOf(rate)).setScale(0,RoundingMode.CEILING).longValueExact());}
- public static boolean needs(long fare,BigDecimal km,boolean special){if(fare<0 || km==null)return false;return BigDecimal.valueOf(fare).compareTo(km.multiply(BigDecimal.valueOf(special?220:acceptRateCents)))<(special?1:0);}
+ public static boolean needs(long fare,BigDecimal km,boolean special){if(fare<0 || km==null)return false;return BigDecimal.valueOf(fare).compareTo(km.multiply(BigDecimal.valueOf(special?220:Math.max(acceptRateCents,ROTA_FLOOR_CENTS))))<(special?1:0);}
  public static long amount(String raw){try{return new BigDecimal(raw.replace("R$","").trim().replace(',','.')).movePointRight(2).longValueExact();}catch(Exception e){return -1;}}
  public static String input(long cents){return BigDecimal.valueOf(cents,2).toPlainString().replace('.',',');}
  public static String order(String raw){Matcher m=Pattern.compile("(?:\\bos\\s*[:#-]?\\s*|#\\s*)(\\d{6,})(?!\\d)").matcher(Rota77Policy.normalize(raw));String found="";while(m.find()){if(!found.isEmpty()&&!found.equals(m.group(1)))return "";found=m.group(1);}return found;}
