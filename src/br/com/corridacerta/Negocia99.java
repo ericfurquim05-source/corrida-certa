@@ -38,7 +38,9 @@ public final class Negocia99 {
             encaixeOn = p.getBoolean("n99_encaixe_on", true); encaixeRateCents = p.getInt("n99_encaixe_rate", 160);
             encaixeIdleMin = p.getInt("n99_encaixe_min", 10); encaixeBuscaKm = p.getFloat("n99_encaixe_busca", 1.5f);
             turnosOn = p.getBoolean("n99_turnos_on", true); turnoHora = p.getInt("n99_turno_hora", 13);
-            manhaRateCents = p.getInt("n99_manha_rate", 150); tardeRateCents = p.getInt("n99_tarde_rate", 200);
+            // 5.16: tarde e noite a partir de R$1,90/km (antes 2,00); troca uma vez quem ainda estava no 2,00
+            if (p.getInt("n99_tarde_version", 0) < 1) { if (p.getInt("n99_tarde_rate", 200) == 200) p.edit().putInt("n99_tarde_rate", 190).apply(); p.edit().putInt("n99_tarde_version", 1).apply(); }
+            manhaRateCents = p.getInt("n99_manha_rate", 150); tardeRateCents = p.getInt("n99_tarde_rate", 190);
             int hh = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
             morningNow = hh >= MORNING_FROM && hh < turnoHora; // 5.01: madrugada (0h–5h) não é manhã: vale a regra da tarde/noite
             long now = System.currentTimeMillis();
@@ -68,7 +70,7 @@ public final class Negocia99 {
      */
     public static final int MORNING_FROM = 5;
     private static final java.util.Map<String, Long> seenKeys = new java.util.HashMap<>();
-    public static boolean turnosOn = false, morningNow = true; public static int turnoHora = 13; public static long manhaRateCents = 150, tardeRateCents = 200;
+    public static boolean turnosOn = false, morningNow = true; public static int turnoHora = 13; public static long manhaRateCents = 150, tardeRateCents = 190;
     /** R$/km mínimo do turno da tarde agora (0 = sem turno ou manhã). */
     static long shiftFloor() { return turnosOn && !morningNow ? tardeRateCents : 0; }
     /**
