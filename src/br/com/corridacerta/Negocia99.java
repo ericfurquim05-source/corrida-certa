@@ -382,11 +382,24 @@ public final class Negocia99 {
             }
             // 5.08: corrida do Rota 77 em andamento: não aceita nem negocia na 99 (o X das ruins continua); volta sozinho quando ela termina
             boolean rotaBusy = Busy.enabled(s) && Busy.inRota(s, now);
-            if (rotaBusy) for (Plan c : plans) if (c.kind != 0 && !why.containsKey("rota|" + c.key)) { why.put("rota|" + c.key, now); log(s, "pausado: corrida do Rota 77 em andamento (" + c.why + ")"); }
-            Plan p = null;
-            for (int pass = 0; pass < 2 && p == null && !rotaBusy; pass++)
+            // 5.13: encaixe entre apps: oferta da 99 que embarca perto do destino da corrida do Rota passa
+            java.util.Set<String> blocked = new java.util.HashSet<>();
+            if (plans.size() == 1) Busy.saw99Offer(plans.get(0).text, now);
+            if (rotaBusy) {
+                String cur = Rota77App.ledger(s).activeRideText(now);
                 for (Plan c : plans) {
-                    if (c.kind == 0 || done.containsKey(c.key)) continue;
+                    if (c.kind == 0) continue;
+                    String[] w = {""};
+                    int r = Geo.allowDuring(s, cur, c.text, w);
+                    if (r != Geo.ALLOW) blocked.add(c.key);
+                    String tag = (r == Geo.ALLOW ? "ok|" : r == Geo.WAIT ? "wait|" : "rota|") + c.key;
+                    if (!why.containsKey(tag)) { why.put(tag, now); log(s, (r == Geo.ALLOW ? "encaixe com o Rota 77: " : r == Geo.WAIT ? "esperando o mapa (corrida do Rota): " : "pausado: corrida do Rota 77 em andamento (") + w[0] + (r == Geo.ALLOW || r == Geo.WAIT ? "" : ")")); }
+                }
+            }
+            Plan p = null;
+            for (int pass = 0; pass < 2 && p == null; pass++)
+                for (Plan c : plans) {
+                    if (c.kind == 0 || done.containsKey(c.key) || blocked.contains(c.key)) continue;
                     if ((pass == 0) != (c.kind == 3)) continue; // primeiro aceita o que já paga, depois negocia os outros
                     p = c; break;
                 }
@@ -446,6 +459,7 @@ public final class Negocia99 {
             done.put(p.key, now);
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
             OfferLog99.mark(s.getFilesDir(), p.key, p.kind == 3 ? OfferLog99.ACEITOU : OfferLog99.NEGOCIOU, now);
+            Busy.accepted99(p.text, now);
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
             if (p.kind == 3) { log(s, "aceitou sozinho: " + p.why); return; }
             unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;

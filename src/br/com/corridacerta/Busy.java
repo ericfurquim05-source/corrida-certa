@@ -37,9 +37,21 @@ public final class Busy {
     }
 
     /** Receipt99 avisa a cada gravação se tem corrida da 99 em andamento. */
+    // 5.13: texto da oferta da 99 aceita (para saber o destino da corrida da 99 em andamento)
+    private static volatile String last99Text = "", accepted99Text = "", ride99Text = ""; private static volatile long last99At, accepted99At;
+    public static void saw99Offer(String text, long now) { if (text != null && !text.isEmpty()) { last99Text = text; last99At = now; } }
+    public static void accepted99(String text, long now) { if (text != null && !text.isEmpty()) { accepted99Text = text; accepted99At = now; } }
+    /** Texto da oferta da corrida da 99 em andamento (para o destino), ou "". */
+    public static String ride99Text() { return ride99Text; }
+
     static void note99(JSONObject active) {
         init99 = true;
-        ride99Since = active == null ? 0 : Math.max(1, active.optLong("confirmed_at"));
+        long since = active == null ? 0 : Math.max(1, active.optLong("confirmed_at"));
+        if (since != ride99Since) {
+            long now = System.currentTimeMillis();
+            ride99Text = since == 0 ? "" : now - accepted99At < 5 * 60_000L ? accepted99Text : now - last99At < 3 * 60_000L ? last99Text : "";
+        }
+        ride99Since = since;
         ride99Seen = active == null ? 0 : Math.max(ride99Since, active.optLong("trip_seen_at"));
     }
 

@@ -31,3 +31,5 @@ Backup
 Online
 IconView
 Busy
+Geo
+GeoService

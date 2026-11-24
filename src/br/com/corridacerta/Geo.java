@@ -1,0 +1,145 @@
+package br.com.corridacerta;
+
+import android.content.Context;
+import android.location.Address;
+import android.location.Geocoder;
+import android.location.Location;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * 5.13: localização e "encaixe entre apps".
+ * Em corrida numa plataforma, a oferta da outra só passa se o embarque for perto do destino da corrida atual
+ * (até {@link #NEAR_KM}) e a busca não for longa (até {@link #MAX_ETA_MIN} min). Endereços viram pontos no mapa pelo
+ * Geocoder do Android (com cache); enquanto o endereço não foi achado, a oferta espera (não aceita).
+ */
+public final class Geo {
+    private Geo() {}
+    public static final double NEAR_KM = 2.0;
+    public static final int MAX_ETA_MIN = 12;
+    public static final int ALLOW = 1, BLOCK = 0, WAIT = 2;
+
+    // ---------- localização ao vivo ----------
+    public static volatile double lat = Double.NaN, lon = Double.NaN; public static volatile long fixAt;
+    private static volatile double lastLat = Double.NaN, lastLon = Double.NaN; private static volatile long lastAt;
+
+    public static boolean enabled(Context c) { try { return Store.prefs(c).getBoolean("geo_on", false); } catch (Throwable t) { return false; } }
+
+    /** Cada leitura do GPS: guarda a posição e soma os km do dia (ignora saltos e leituras ruins). */
+    static void onFix(Context c, Location l) {
+        if (l == null) return;
+        long now = System.currentTimeMillis();
+        lat = l.getLatitude(); lon = l.getLongitude(); fixAt = now;
+        // só o GPS soma km (a posição pela rede pula de um lado pro outro e inventaria km)
+        if (!android.location.LocationManager.GPS_PROVIDER.equals(l.getProvider())) return;
+        if (l.hasAccuracy() && l.getAccuracy() > 40) return;
+        try {
+            if (!Double.isNaN(lastLat) && now - lastAt < 180_000L) {
+                double d = distKm(lastLat, lastLon, l.getLatitude(), l.getLongitude());
+                double hours = (now - lastAt) / 3_600_000.0;
+                if (d > 0.02 && d < 3 && (hours <= 0 || d / hours < 150)) {
+                    String k = "gps_km_" + Rota77Ledger.day(now);
+                    android.content.SharedPreferences p = Store.prefs(c);
+                    p.edit().putFloat(k, p.getFloat(k, 0f) + (float) d).apply();
+                } else if (d <= 0.02) return; // parado: não troca o ponto de referência
+            }
+        } catch (Throwable ignored) { }
+        lastLat = l.getLatitude(); lastLon = l.getLongitude(); lastAt = now;
+    }
+    public static double kmToday(Context c) { try { return Store.prefs(c).getFloat("gps_km_" + Rota77Ledger.day(System.currentTimeMillis()), 0f); } catch (Throwable t) { return 0; } }
+    public static boolean live() { return !Double.isNaN(lat) && System.currentTimeMillis() - fixAt < 5 * 60_000L; }
+
+    public static double distKm(double a1, double o1, double a2, double o2) {
+        double r = 6371.0, dLat = Math.toRadians(a2 - a1), dLon = Math.toRadians(o2 - o1);
+        double h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(Math.toRadians(a1)) * Math.cos(Math.toRadians(a2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return 2 * r * Math.asin(Math.min(1, Math.sqrt(h)));
+    }
+
+    // ---------- endereços da oferta ----------
+    private static final Pattern KM = Pattern.compile("\\((\\d+(?:[.,]\\d+)?)\\s*km\\)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TRAIL_MIN = Pattern.compile("(?:\\d+\\s*h\\s*)?\\d+\\s*min\\s*$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LEAD_MIN = Pattern.compile("(\\d+)\\s*min\\s*$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern STOP = Pattern.compile("\\s(?:aceitar|recusar|negociar|confirmar|77promo|economia|dinheiro|pix|cart[ãa]o|pgto|x n[ãa]o afeta|pagamento|embarque distante|espera longa)", Pattern.CASE_INSENSITIVE);
+
+    /** Embarque, destino, km da busca e minutos da busca (-1 se não tiver) lidos do texto de uma oferta (99 ou Rota 77). */
+    public static final class Trip { public String pickup = "", dest = ""; public double pickupKm = -1; public int etaMin = -1; }
+    public static Trip parse(String text) {
+        Trip t = new Trip();
+        if (text == null) return t;
+        String s = text.replace('\n', ' ').replaceAll("\\s+", " ");
+        Matcher m = KM.matcher(s);
+        int[] st = new int[2], en = new int[2]; int n = 0;
+        while (m.find() && n < 2) { st[n] = m.start(); en[n] = m.end(); if (n == 0) try { t.pickupKm = Double.parseDouble(m.group(1).replace(',', '.')); } catch (Throwable ignored) { } n++; }
+        if (n < 2) return t;
+        Matcher lead = LEAD_MIN.matcher(s.substring(0, st[0]));
+        if (lead.find()) try { t.etaMin = Integer.parseInt(lead.group(1)); } catch (Throwable ignored) { }
+        String pick = s.substring(en[0], st[1]).trim();
+        pick = TRAIL_MIN.matcher(pick).replaceAll("").trim();
+        String dest = s.substring(en[1]).trim();
+        Matcher stop = STOP.matcher(" " + dest);
+        if (stop.find()) dest = (" " + dest).substring(0, stop.start()).trim();
+        t.pickup = cut(pick); t.dest = cut(dest);
+        return t;
+    }
+    private static String cut(String a) { a = a.replaceAll("^[•·\\-–\\s]+|[•·\\-–\\s]+$", ""); return a.length() > 90 ? a.substring(0, 90) : a; }
+
+    // ---------- endereço -> ponto no mapa ----------
+    private static final Map<String, double[]> CACHE = new LinkedHashMap<String, double[]>(64, 0.75f, true) { @Override protected boolean removeEldestEntry(Map.Entry<String, double[]> e) { return size() > 300; } };
+    private static final double[] NOT_FOUND = new double[0];
+    private static final java.util.Set<String> PENDING = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private static final ExecutorService IO = Executors.newSingleThreadExecutor();
+
+    static String key(String address) { return address.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9à-ú ,]", " ").replaceAll("\\s+", " ").trim(); }
+
+    /** Ponto do endereço: {lat, lon}, ou {} se não achou, ou null se ainda está procurando (já pediu a busca). */
+    public static double[] point(Context c, String address) {
+        if (address == null || address.trim().length() < 5) return NOT_FOUND;
+        final String k = key(address);
+        synchronized (CACHE) { double[] v = CACHE.get(k); if (v != null) return v; }
+        if (PENDING.add(k)) {
+            final Context app = c.getApplicationContext();
+            IO.execute(() -> {
+                double[] r = NOT_FOUND;
+                try {
+                    if (Geocoder.isPresent()) {
+                        Geocoder g = new Geocoder(app, new Locale("pt", "BR"));
+                        List<Address> a;
+                        String q = address + ", RS, Brasil";
+                        if (live()) { double d = 0.3; a = g.getFromLocationName(q, 1, lat - d, lon - d, lat + d, lon + d); }
+                        else a = g.getFromLocationName(address + ", " + Store.prefs(app).getString("geo_cidade", "Lajeado") + ", RS, Brasil", 1);
+                        if (a != null && !a.isEmpty() && a.get(0).hasLatitude()) r = new double[]{a.get(0).getLatitude(), a.get(0).getLongitude()};
+                    }
+                } catch (Throwable ignored) { }
+                synchronized (CACHE) { CACHE.put(k, r); }
+                PENDING.remove(k);
+            });
+        }
+        return null;
+    }
+
+    /**
+     * Pode aceitar a oferta {@code offerText} durante a corrida cujo texto (da oferta aceita) é {@code currentText}?
+     * Devolve ALLOW, BLOCK ou WAIT (endereço ainda sendo procurado); {@code why[0]} recebe o motivo.
+     */
+    public static int allowDuring(Context c, String currentText, String offerText, String[] why) {
+        if (!enabled(c)) { why[0] = "encaixe entre apps desligado"; return BLOCK; }
+        Trip cur = parse(currentText), off = parse(offerText);
+        if (cur.dest.isEmpty()) { why[0] = "destino da corrida atual não lido"; return BLOCK; }
+        if (off.pickup.isEmpty()) { why[0] = "embarque da oferta não lido"; return BLOCK; }
+        if (off.etaMin > MAX_ETA_MIN) { why[0] = "busca de " + off.etaMin + " min"; return BLOCK; }
+        if (off.pickupKm > 8) { why[0] = "busca de " + off.pickupKm + " km"; return BLOCK; }
+        double[] d = point(c, cur.dest), p = point(c, off.pickup);
+        if (d == null || p == null) { why[0] = "procurando os endereços no mapa"; return WAIT; }
+        if (d.length < 2 || p.length < 2) { why[0] = "endereço não achado no mapa"; return BLOCK; }
+        double km = distKm(d[0], d[1], p[0], p[1]);
+        String kmt = String.format(Locale.ROOT, "%.1f", km).replace('.', ',');
+        if (km > NEAR_KM) { why[0] = "embarque a " + kmt + " km do destino atual"; return BLOCK; }
+        why[0] = "embarque a " + kmt + " km do destino da corrida atual"; return ALLOW;
+    }
+}

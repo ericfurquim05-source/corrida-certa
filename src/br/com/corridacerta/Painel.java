@@ -259,7 +259,7 @@ public final class Painel extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putInt("tab", tab); out.putString("mode", mode); if (customFrom != null) { out.putString("from", customFrom); out.putString("to", customTo); } }
 
-    @Override protected void onResume() { super.onResume(); try { RotaNegociaPolicy.floor(this); FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); Alertas.defaults(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
+    @Override protected void onResume() { super.onResume(); GeoService.ensure(this); try { RotaNegociaPolicy.floor(this); FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); Alertas.defaults(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
 
     /** 5.06: quem quer saber do dia tocado no gráfico (negociações, horários). Limpo a cada tela. */
     private final List<java.util.function.Consumer<String>> dayListeners = new ArrayList<>();
@@ -809,6 +809,18 @@ public final class Painel extends Activity {
                 ? "Fazendo corrida do Rota 77, a 99 não aceita nem negocia sozinha (e o contrário também). Volta sozinho quando a corrida termina. Toque para desligar."
                 : "Toque para pausar o automático de uma plataforma enquanto você faz corrida da outra",
                 () -> { Store.prefs(this).edit().putBoolean("pausa_cruzada", !cross).apply(); render(); }));
+        // 5.13: encaixe entre apps com a localização
+        n99.addView(divider());
+        final boolean geo = Geo.enabled(this) && GeoService.permitted(this);
+        n99.addView(action(geo ? "Encaixe entre apps: ligado" : "Encaixe entre apps: desligado", geo
+                ? "Em corrida numa plataforma, a oferta da outra passa se o embarque for até " + num(Geo.NEAR_KM, 0) + " km do destino atual e a busca até " + Geo.MAX_ETA_MIN + " min. Usa a localização. Toque para desligar."
+                : "Deixa passar ofertas da outra plataforma que embarcam perto do destino da corrida atual. Pede a localização. Toque para ligar.",
+                () -> {
+                    if (geo) { Store.prefs(this).edit().putBoolean("geo_on", false).apply(); GeoService.stop(this); render(); return; }
+                    Store.prefs(this).edit().putBoolean("geo_on", true).apply();
+                    if (GeoService.permitted(this)) { GeoService.ensure(this); render(); }
+                    else requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION, "android.permission.POST_NOTIFICATIONS"}, 7703);
+                }));
         final String paused = Busy.status(this);
         if (paused != null) { n99.addView(divider()); n99.addView(action("Liberar agora", paused + ". Toque para o automático voltar já (a próxima corrida pausa de novo).", () -> { Busy.release(this); Toast.makeText(this, "Automático liberado", Toast.LENGTH_SHORT).show(); render(); })); }
         content.addView(n99);
@@ -992,6 +1004,8 @@ public final class Painel extends Activity {
                     : on && first > 0 ? "Ligou sozinho na corrida das " + new java.text.SimpleDateFormat("HH:mm", BR).format(new java.util.Date(first)) + " • toque em Terminar para pôr o km"
                     : on ? "Sem o km do início" : "Liga sozinho na primeira corrida aceita, ou toque em Começar";
             col.addView(text(sub, 12, MUTED, false));
+            double gk = Geo.enabled(this) ? Geo.kmToday(this) : 0;
+            if (gk >= 0.5) col.addView(text("GPS: " + num(gk, 0) + " km rodados hoje", 12, ACCENT, true));
             r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
             TextView b = text(on ? "■ Terminar" : "▶ Começar", 14, 0xffffffff, true);
             b.setBackground(round(on ? BAD : GOOD, 18)); b.setPadding(dp(14), dp(9), dp(14), dp(9));
@@ -1035,6 +1049,7 @@ public final class Painel extends Activity {
         LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
         box.addView(text(starting ? "O app marca a hora agora. Coloque o km que está no painel para ele calcular o R$ por km rodado de verdade (com os km vazios)." : "O app para o relógio. Coloque o km do painel agora para fechar os km rodados do dia.", 13, MUTED, false));
         double last = lastOdometer();
+        try { JSONObject od0 = book().odometer(day); double st0 = od0.optDouble("start", 0), gk = Geo.enabled(this) ? Geo.kmToday(this) : 0; if (!starting && st0 > 0 && gk >= 1) last = st0 + gk; } catch (Throwable ignored) { }
         final EditText km = field(box, "Km no painel agora (pode deixar em branco)", Double.isNaN(last) ? "" : num(last, 0).replace(".", ""));
         new AlertDialog.Builder(this).setTitle(starting ? "Começar turno" : "Terminar turno").setView(box)
             .setPositiveButton(starting ? "Começar" : "Terminar", (d, w) -> {
@@ -1192,6 +1207,13 @@ public final class Painel extends Activity {
                 try { Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("*/*"); startActivityForResult(i, REQ_RESTORE); } catch (Throwable t) { fail(t); }
             })
             .setNegativeButton("Cancelar", null).show();
+    }
+    @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req != 7703) return;
+        if (GeoService.permitted(this)) { GeoService.ensure(this); Toast.makeText(this, "Localização ligada", Toast.LENGTH_SHORT).show(); }
+        else { Store.prefs(this).edit().putBoolean("geo_on", false).apply(); Toast.makeText(this, "Sem a permissão de localização o encaixe entre apps fica desligado", Toast.LENGTH_LONG).show(); }
+        render();
     }
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);

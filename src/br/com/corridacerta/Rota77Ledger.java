@@ -96,6 +96,8 @@ public final class Rota77Ledger {
     public static String day(long time){return new SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(new Date(time));}
     public static String month(long time){return new SimpleDateFormat("yyyy-MM",Locale.ROOT).format(new Date(time));}
     public synchronized JSONObject snapshot(){return new JSONObject(data.toString());}
+    /** 5.13: texto da oferta da corrida do Rota 77 em andamento (embarque e destino), ou "". */
+    public synchronized String activeRideText(long now){long since=activeRideSince(now);if(since<=0)return "";JSONArray a=data.optJSONArray("offers");if(a==null)return "";for(int i=a.length()-1;i>=0&&i>=a.length()-40;i--){JSONObject o=a.optJSONObject(i);if(o!=null&&o.optLong("confirmed_at")==since)return o.optString("fingerprint");}return "";}
     /** 5.08: hora do aceite da corrida do Rota 77 em andamento (aceita, sem fim, com a tela da viagem vista há pouco), ou 0. */
     public synchronized long activeRideSince(long now){JSONArray a=data.optJSONArray("offers");if(a==null)return 0;for(int i=a.length()-1;i>=0&&i>=a.length()-40;i--){JSONObject o=a.optJSONObject(i);if(o==null||!"aceita".equals(o.optString("state"))||o.has("finished_at"))continue;long c=o.optLong("confirmed_at");if(c<=0||now-c>=90*60000L)continue;if(now-Math.max(c,o.optLong("trip_seen_at"))<25*60000L)return c;}return 0;}
     private JSONObject offer(String id){JSONArray a=data.getJSONArray("offers");for(int i=a.length()-1;i>=0;i--)if(id.equals(a.getJSONObject(i).optString("id")))return a.getJSONObject(i);return null;}
