@@ -495,7 +495,7 @@ public final class Painel extends Activity {
         final EditText ask = field(box, "Proposta pede pelo menos (R$/km)", cents(RotaNegociaPolicy.askRate(false, 0)));
         ruleDialog("Regras do Rota 77", box, () -> {
             long m = centsOf(min), r = centsOf(rate), a = centsOf(ask);
-            if (m < 0 || m > 20000 || r < 200 || r > 2000 || a < 50 || a > 2000) throw new IllegalArgumentException("Confere os valores (aceite a partir de R$2,00/km)");
+            if (m < 1000 || m > 20000 || r < 200 || r > 2000 || a < 50 || a > 2000) throw new IllegalArgumentException("Confere os valores (corrida mínima a partir de R$10,00 e aceite a partir de R$2,00/km)");
             Store.prefs(this).edit().putLong("rota77MinFareCents", m).putLong("rota77RateMinCents", r).putLong("rota77NegociaMinCents", a).apply();
             RotaNegociaPolicy.floor(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this);
         }, "rota77NegociaMinCents");
