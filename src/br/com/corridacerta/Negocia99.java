@@ -149,7 +149,7 @@ public final class Negocia99 {
         log(s, why + "; deixou para você");
     }
     private static final Pattern FIELD = Pattern.compile("^r[$s]?\\s?([|)\\]!il1]?)([0-9o]{0,2})[,.]([0-9o]{1,2})$");
-    private static boolean confirmed, dialogLogged, fieldLogged;
+    private static boolean confirmed, dialogLogged, fieldLogged; private static long incompleteSince;
     static synchronized boolean dialogActive() { return dialogTarget > 0 && System.currentTimeMillis() < dialogUntil && !confirmed; }
 
     public static boolean enabled(android.content.Context c) {
@@ -164,9 +164,11 @@ public final class Negocia99 {
     /** Motivos que mandam a oferta pro "X Não afeta a TA". */
     static final java.util.regex.Pattern XREASON = java.util.regex.Pattern.compile("não vale negociar|nem o dobro|abaixo da regra e sem Negocia");
     static final String LIST_WHY = "local da lista abaixo do mínimo";
+    /** 5.21: oferta que não pode entrar durante a corrida do Rota vai pro X na hora (antes ficava na tela até expirar). */
+    public static final String ROTA_WHY = "corrida do Rota 77 em andamento";
     /** 5.17: botão de aceitar da oferta de valor fixo: "Aceitar", "Aceitar corrida" ou "Aceitar R$ 9,50". */
     static final java.util.regex.Pattern FIXED_ACCEPT = java.util.regex.Pattern.compile("aceitar(?: corrida| viagem)?(?: r\\$ ?\\d{1,3}(?:[.,]\\d{2})?)?");
-    public static boolean xReason(String why) { return why != null && (XREASON.matcher(why).lookingAt() || why.startsWith(LIST_WHY)); }
+    public static boolean xReason(String why) { return why != null && (XREASON.matcher(why).lookingAt() || why.startsWith(LIST_WHY) || why.startsWith(ROTA_WHY)); }
     public static final class Plan {
         public final int kind; // 0 nada, 1 tocar botão de valor, 2 tocar lápis, 3 aceitar
         public final int line; public final long cents; public final int[] box; public final String why; public String key = "", text = ""; public double km = -1, pickupKm = -1;
@@ -413,11 +415,16 @@ public final class Negocia99 {
             if (plans.size() == 1) Busy.saw99Offer(plans.get(0).text, now);
             if (rotaBusy) {
                 String cur = Rota77App.ledger(s).activeRideText(now);
-                for (Plan c : plans) {
+                for (int i = 0; i < plans.size(); i++) {
+                    Plan c = plans.get(i);
                     if (c.kind == 0) continue;
                     String[] w = {""};
-                    int r = Geo.allowDuring(s, cur, c.text, w);
-                    if (r != Geo.ALLOW) blocked.add(c.key);
+                    int r = Geo.allowDuring(s, cur, c.text, c.pickupKm, w);
+                    if (r == Geo.WAIT) { Long w0 = why.get("w0|" + c.key); if (w0 == null) why.put("w0|" + c.key, now); else if (now - w0 > 4000) { r = Geo.BLOCK; w[0] = "mapa não respondeu a tempo"; } }
+                    if (r == Geo.BLOCK) { // 5.21: não entra na corrida do Rota: X na hora, para a próxima oferta vir logo
+                        Plan x = new Plan(0, c.line, -1, c.box, ROTA_WHY + " (" + w[0] + ")");
+                        x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x);
+                    } else if (r != Geo.ALLOW) blocked.add(c.key);
                     String tag = (r == Geo.ALLOW ? "ok|" : r == Geo.WAIT ? "wait|" : "rota|") + c.key;
                     if (!why.containsKey(tag)) { why.put(tag, now); log(s, (r == Geo.ALLOW ? "encaixe com o Rota 77: " : r == Geo.WAIT ? "esperando o mapa (corrida do Rota): " : "pausado: corrida do Rota 77 em andamento (") + w[0] + (r == Geo.ALLOW || r == Geo.WAIT ? "" : ")")); }
                 }
@@ -490,7 +497,7 @@ public final class Negocia99 {
             Busy.accepted99(p.text, now);
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
             if (p.kind == 3) { log(s, "aceitou sozinho: " + p.why); return; }
-            unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
+            unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; incompleteSince = 0; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
             log(s, "tocou no lápis: " + p.why);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 700);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 1600);
@@ -564,8 +571,11 @@ public final class Negocia99 {
         }
         if (ok < 0 || ok >= boxes.size() || boxes.get(ok) == null || plus < 0 || plus >= boxes.size() || boxes.get(plus) == null || dialogStart <= 0) {
             if (!dialogLogged) { dialogLogged = true; String raw = Receipt99.normalized(String.join(" ", lines)); log(s, "tela Sua oferta incompleta (+0,5 " + (plus >= 0) + ", confirmar " + (ok >= 0) + "): " + (raw.length() > 400 ? raw.substring(0, 400) : raw)); }
+            // 5.21: tela incompleta por mais de 8 s (teclado por cima, botão sumido): solta em vez de prender as ofertas por 45 s
+            if (incompleteSince == 0) incompleteSince = now; else if (now - incompleteSince > 8000) giveUp(s, "a tela Sua oferta ficou incompleta por 8 s");
             return;
         }
+        incompleteSince = 0;
         if (now < settleUntil) return; // toques anteriores ainda chegando
         long expected = Math.min(dialogStart + 50L * plusNet, dialogCap), current = expected; String how = "contado";
         int best = Integer.MAX_VALUE; long read = -1;

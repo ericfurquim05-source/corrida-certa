@@ -166,10 +166,21 @@ public final class Geo {
      * Pode aceitar a oferta {@code offerText} durante a corrida cujo texto (da oferta aceita) é {@code currentText}?
      * Devolve ALLOW, BLOCK ou WAIT (endereço ainda sendo procurado); {@code why[0]} recebe o motivo.
      */
-    public static int allowDuring(Context c, String currentText, String offerText, String[] why) {
+    public static int allowDuring(Context c, String currentText, String offerText, String[] why) { return allowDuring(c, currentText, offerText, -1, why); }
+    /** 5.21: perto do destino (pelo GPS) basta a busca curta da oferta; não depende de ler o endereço de embarque da 99. */
+    public static final double ARRIVING_KM = 1.5;
+    static boolean arriving(double carLat, double carLon, double[] dest, double pickupKm) {
+        return pickupKm >= 0 && pickupKm <= NEAR_KM && !Double.isNaN(carLat) && dest != null && dest.length >= 2 && distKm(carLat, carLon, dest[0], dest[1]) <= ARRIVING_KM;
+    }
+    public static int allowDuring(Context c, String currentText, String offerText, double offerPickupKm, String[] why) {
         if (!enabled(c)) { why[0] = "encaixe entre apps desligado"; return BLOCK; }
         Trip cur = parse(currentText), off = parse(offerText);
         if (cur.dest.isEmpty()) { why[0] = "destino da corrida atual não lido"; return BLOCK; }
+        double pk = off.pickupKm >= 0 ? off.pickupKm : offerPickupKm;
+        if (live() && pk >= 0 && pk <= NEAR_KM) {
+            double[] d0 = point(c, cur.dest);
+            if (arriving(lat, lon, d0, pk)) { why[0] = "chegando no destino (" + String.format(Locale.ROOT, "%.1f", distKm(lat, lon, d0[0], d0[1])).replace('.', ',') + " km) e busca de " + String.format(Locale.ROOT, "%.1f", pk).replace('.', ',') + " km"; return ALLOW; }
+        }
         if (off.pickup.isEmpty()) { why[0] = "embarque da oferta não lido"; return BLOCK; }
         if (off.etaMin > MAX_ETA_MIN) { why[0] = "busca de " + off.etaMin + " min"; return BLOCK; }
         if (off.pickupKm > 8) { why[0] = "busca de " + off.pickupKm + " km"; return BLOCK; }
