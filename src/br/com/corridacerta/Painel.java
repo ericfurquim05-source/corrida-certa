@@ -259,7 +259,7 @@ public final class Painel extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putInt("tab", tab); out.putString("mode", mode); if (customFrom != null) { out.putString("from", customFrom); out.putString("to", customTo); } }
 
-    @Override protected void onResume() { super.onResume(); GeoService.ensure(this); try { RotaNegociaPolicy.floor(this); FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); Alertas.defaults(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
+    @Override protected void onResume() { super.onResume(); GeoService.ensure(this); Geo.syncFile(this); try { RotaNegociaPolicy.floor(this); FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); Alertas.defaults(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
 
     /** 5.06: quem quer saber do dia tocado no gráfico (negociações, horários). Limpo a cada tela. */
     private final List<java.util.function.Consumer<String>> dayListeners = new ArrayList<>();
@@ -1608,7 +1608,7 @@ public final class Painel extends Activity {
         box.addView(pills);
         // km, R$/km e lucro
         LinearLayout m1 = row(); m1.setPadding(0, dp(12), 0, 0);
-        m1.addView(metric("km rodados", known ? num(km, 0) : "—", INK));
+        m1.addView(metric(r.optBoolean("km_gps") ? "km (GPS)" : "km rodados", known ? num(km, 0) : "—", INK));
         m1.addView(metric("R$ por km", known ? num(income / 100.0 / km, 2) : "—", INK));
         m1.addView(metric("lucro", known ? money(bal) : "—", !known ? MUTED : bal >= 0 ? GOOD : BAD));
         box.addView(m1);

@@ -47,10 +47,38 @@ public final class Geo {
                     String k = "gps_km_" + Rota77Ledger.day(now);
                     android.content.SharedPreferences p = Store.prefs(c);
                     p.edit().putFloat(k, p.getFloat(k, 0f) + (float) d).apply();
+                    if (now - fileAt > 30_000L) { fileAt = now; syncFile(c); } // 5.20: km do dia vai pro histórico
                 } else if (d <= 0.02) return; // parado: não troca o ponto de referência
             }
         } catch (Throwable ignored) { }
         lastLat = l.getLatitude(); lastLon = l.getLongitude(); lastAt = now;
+    }
+    private static volatile long fileAt;
+    private static final String KM_FILE = "gps_km.json";
+    /** 5.20: copia os km do GPS de cada dia para um arquivo que o financeiro lê (o km do dia entra sozinho no histórico). */
+    public static synchronized void syncFile(Context c) {
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            for (Map.Entry<String, ?> e : Store.prefs(c).getAll().entrySet())
+                if (e.getKey().startsWith("gps_km_") && e.getValue() instanceof Float) o.put(e.getKey().substring(7), Math.round((Float) e.getValue() * 10) / 10.0);
+            java.io.File dir = c.getFilesDir(), t = new java.io.File(dir, KM_FILE + ".tmp");
+            java.nio.file.Files.write(t.toPath(), o.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            java.nio.file.Files.move(t.toPath(), new java.io.File(dir, KM_FILE).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            kmCache = null;
+        } catch (Throwable ignored) { }
+    }
+    private static org.json.JSONObject kmCache; private static long kmCacheAt; private static String kmCacheDir = "";
+    /** 5.20: km do GPS gravados para o dia (yyyy-MM-dd); 0 se não houver. */
+    public static synchronized double fileKm(java.io.File dir, String day) {
+        try {
+            java.io.File f = new java.io.File(dir, KM_FILE);
+            if (!f.exists()) return 0;
+            if (kmCache == null || kmCacheAt != f.lastModified() || !kmCacheDir.equals(dir.getPath())) {
+                kmCache = new org.json.JSONObject(new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8));
+                kmCacheAt = f.lastModified(); kmCacheDir = dir.getPath();
+            }
+            return kmCache.optDouble(day, 0);
+        } catch (Throwable t) { return 0; }
     }
     public static double kmToday(Context c) { try { return Store.prefs(c).getFloat("gps_km_" + Rota77Ledger.day(System.currentTimeMillis()), 0f); } catch (Throwable t) { return 0; } }
     public static boolean live() { return !Double.isNaN(lat) && System.currentTimeMillis() - fixAt < 5 * 60_000L; }
