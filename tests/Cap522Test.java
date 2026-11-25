@@ -11,8 +11,8 @@ public class Cap522Test {
         if (!Negocia99.willDismiss(813, 3.5, 6.0)) throw new AssertionError("8,13 longe vai pro X");
         // perto, R$6,00 por 3 km: sobe até R$12 (2x) -> negocia
         if (Negocia99.willDismiss(600, 0.7, 3.0)) throw new AssertionError("6,00 perto negocia");
-        // perto, R$5,50: nem o dobro (R$11) chega no mínimo de R$12 -> X
-        if (!Negocia99.willDismiss(550, 0.7, 3.0)) throw new AssertionError("5,50 nem o dobro");
+        // 5.24: perto, R$5,50: o mínimo de perto é R$10 e o dobro (R$11) chega -> negocia
+        if (Negocia99.willDismiss(550, 0.7, 3.0)) throw new AssertionError("5,50 perto negocia até R$10");
         // R$14,90, busca 2,0 + 9,1 km (perto): antes pedia R$27,75 (+87%); +25% = R$18,70 = 1,68/km < 1,80 -> X
         if (!Negocia99.willDismiss(1490, 2.0, 11.1)) throw new AssertionError("14,90 perto vai pro X");
         // R$13,35, busca 1,0 + 8,1 km: +25% = R$16,70 = 1,84/km -> negocia (não some)

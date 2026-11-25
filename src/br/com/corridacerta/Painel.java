@@ -455,12 +455,13 @@ public final class Painel extends Activity {
         final EditText small = field(box, "R$/km nas corridas menores", cents(Negocia99.smallRateCents));
         final EditText near = field(box, "R$/km com passageiro perto", cents(Negocia99.nearRateCents));
         final EditText nearKm = field(box, "Perto é busca de até (km)", num(Negocia99.nearKm, 1));
+        final EditText nearMin = field(box, "Valor mínimo com passageiro perto (R$)", cents(Negocia99.nearMinCents));
         ruleDialog("Aceite automático", box, () -> {
-            long m = centsOf(min), b = centsOf(big), be = centsOf(below), sm = centsOf(small), ne = centsOf(near);
+            long m = centsOf(min), b = centsOf(big), be = centsOf(below), sm = centsOf(small), ne = centsOf(near), nm = centsOf(nearMin);
             double nk = Double.parseDouble(nearKm.getText().toString().trim().replace(',', '.'));
-            if (m < 0 || b < 50 || sm < 50 || ne < 50 || be < 0 || b > 2000 || sm > 2000 || ne > 2000 || nk < 0 || nk > 20) throw new IllegalArgumentException("Confere os valores");
-            Store.prefs(this).edit().putInt("n99_min", (int) m).putInt("n99_rate_big", (int) b).putInt("n99_small_below", (int) be).putInt("n99_rate_small", (int) sm).putInt("n99_rate_near", (int) ne).putFloat("n99_near_km", (float) nk).apply();
-        }, "n99_min", "n99_rate_big", "n99_small_below", "n99_rate_small", "n99_rate_near", "n99_near_km");
+            if (m < 0 || b < 50 || sm < 50 || ne < 50 || be < 0 || b > 2000 || sm > 2000 || ne > 2000 || nk < 0 || nk > 20 || nm < 0) throw new IllegalArgumentException("Confere os valores");
+            Store.prefs(this).edit().putInt("n99_min", (int) m).putInt("n99_rate_big", (int) b).putInt("n99_small_below", (int) be).putInt("n99_rate_small", (int) sm).putInt("n99_rate_near", (int) ne).putFloat("n99_near_km", (float) nk).putInt("n99_near_min", (int) nm).apply();
+        }, "n99_min", "n99_rate_big", "n99_small_below", "n99_rate_small", "n99_rate_near", "n99_near_km", "n99_near_min");
     }
 
     private void rulesNegotiate() {

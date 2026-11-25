@@ -33,7 +33,7 @@ public final class Negocia99 {
         try {
             android.content.SharedPreferences p = Store.prefs(c);
             rateCents = p.getInt("n99_rate_big", 190); smallRateCents = p.getInt("n99_rate_small", 210); nearRateCents = p.getInt("n99_rate_near", 230);
-            minCents = p.getInt("n99_min", 1000); smallBelowCents = p.getInt("n99_small_below", 2000); nearKm = p.getFloat("n99_near_km", 1.5f);
+            minCents = p.getInt("n99_min", 1000); smallBelowCents = p.getInt("n99_small_below", 2000); nearKm = p.getFloat("n99_near_km", 1.5f); nearMinCents = p.getInt("n99_near_min", 1000);
             dismissOn = p.getBoolean("n99_dismiss", true); maxRaisePct = p.getInt("n99_max_raise", 20); negFloorCents = p.getInt("n99_neg_floor", 180);
             encaixeOn = p.getBoolean("n99_encaixe_on", true); encaixeRateCents = p.getInt("n99_encaixe_rate", 160);
             encaixeIdleMin = p.getInt("n99_encaixe_min", 10); encaixeBuscaKm = p.getFloat("n99_encaixe_busca", 1.5f);
@@ -83,14 +83,15 @@ public final class Negocia99 {
      */
     public static boolean willDismiss(long offerCents, double pickupKm, double km) {
         if (offerCents <= 0 || !(km > 0)) return false;
-        long want = Math.max(minCents, target(km, Math.max(shiftFloor(), rateFor(pickupKm, offerCents))));
+        long mn = nearMin(pickupKm, minCents); // 5.24
+        long want = Math.max(mn, target(km, Math.max(shiftFloor(), rateFor(pickupKm, offerCents))));
         long low = want;
-        if (turnosOn && morningNow) low = Math.min(low, Math.max(minNow(), target(km, manhaRateCents)));
-        if (encaixe(pickupKm)) low = Math.min(low, Math.max(minCents, target(km, encaixeRateCents)));
+        if (turnosOn && morningNow) low = Math.min(low, Math.max(nearMin(pickupKm, minNow()), target(km, manhaRateCents)));
+        if (encaixe(pickupKm)) low = Math.min(low, Math.max(mn, target(km, encaixeRateCents)));
         if (offerCents >= low) return false;
         long cap = Math.min(maxAsk(offerCents), raiseCap(offerCents));
         if (pickupKm >= 0 && pickupKm <= nearKm + 1e-9) cap = Math.max(cap, Math.min(minCents, maxAsk(offerCents)));
-        if (cap < minCents) return true;
+        if (cap < mn) return true;
         return Math.min(want, cap) < km * negFloorNow() - 1e-6;
     }
     public static boolean encaixe(double pickupKm) { return encaixeOn && (idleNow || (inTrip && pickupKm >= 0 && pickupKm <= encaixeBuscaKm + 1e-9)); }
@@ -299,7 +300,11 @@ public final class Negocia99 {
         double[] a = f.get(f.size() - 2), b = f.get(f.size() - 1);
         return a[1] >= 0 && b[1] > 0 ? new double[]{a[1], b[1]} : null;
     }
+    /** 5.24: corrida com passageiro perto: o mínimo é este (R$10), mesmo com o mínimo geral mais alto. */
+    public static long nearMinCents = 1000;
+    static long nearMin(double pickupKm, long min) { return pickupKm >= 0 && pickupKm <= nearKm + 1e-9 && nearMinCents > 0 && min <= minCents ? Math.min(min, nearMinCents) : min; } // lista de bairros/mercados mantém o mínimo dela
     static Plan planRest(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double pickupKm, double km, boolean negocia, long floor, long min) {
+        min = nearMin(pickupKm, min);
         long shift = floor <= 0 ? shiftFloor() : 0;
         long base = Math.max(Math.max(floor, shift), rateFor(pickupKm, acceptCents));
         final boolean near = pickupKm >= 0 && pickupKm <= nearKm + 1e-9;
@@ -334,7 +339,7 @@ public final class Negocia99 {
         long dbl = cap;
         cap = Math.min(cap, raiseCap(acceptCents));
         // 5.23: perto (busca curta) sobe até o mínimo mesmo passando do teto de % (R$6 → R$10); acima do mínimo vale o teto.
-        if (near) cap = Math.max(cap, Math.min(min, dbl));
+        if (near) cap = Math.max(cap, Math.min(Math.max(min, minCents), dbl)); // 5.24: perto pode subir até o mínimo geral; aceita a partir do mínimo de perto
         if (cap < min) return new Plan(0, -1, -1, null, "nem com +" + maxRaisePct + "% (" + money(cap) + ") chega no mínimo de " + money(min));
         // 4.90 (dados de 21/11: pedidos de +50% ou mais nunca foram aceitos; até +25% foram): pede no máximo
         // +maxRaise% sobre a oferta (ou o valor mínimo, nas pequenas). Se isso não chega em negFloor/km, não vale negociar.
