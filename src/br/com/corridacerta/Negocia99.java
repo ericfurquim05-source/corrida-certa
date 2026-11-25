@@ -88,11 +88,8 @@ public final class Negocia99 {
         if (turnosOn && morningNow) low = Math.min(low, Math.max(minNow(), target(km, manhaRateCents)));
         if (encaixe(pickupKm)) low = Math.min(low, Math.max(minCents, target(km, encaixeRateCents)));
         if (offerCents >= low) return false;
-        long cap = maxAsk(offerCents);
+        long cap = Math.min(maxAsk(offerCents), raiseCap(offerCents));
         if (cap < minCents) return true;
-        boolean near = pickupKm >= 0 && pickupKm <= nearKm + 1e-9;
-        long raise = Math.max(minCents, (long) Math.ceil(offerCents * (100 + maxRaisePct) / 100.0 / 10.0) * 10);
-        if (!near && raise < cap) cap = raise;
         return Math.min(want, cap) < km * negFloorNow() - 1e-6;
     }
     public static boolean encaixe(double pickupKm) { return encaixeOn && (idleNow || (inTrip && pickupKm >= 0 && pickupKm <= encaixeBuscaKm + 1e-9)); }
@@ -162,7 +159,7 @@ public final class Negocia99 {
 
     /** Plano para a tela da oferta. Função pura (testada). */
     /** Motivos que mandam a oferta pro "X Não afeta a TA". */
-    static final java.util.regex.Pattern XREASON = java.util.regex.Pattern.compile("não vale negociar|nem o dobro|abaixo da regra e sem Negocia");
+    static final java.util.regex.Pattern XREASON = java.util.regex.Pattern.compile("não vale negociar|nem o dobro|nem com \\+|abaixo da regra e sem Negocia");
     static final String LIST_WHY = "local da lista abaixo do mínimo";
     /** 5.21: oferta que não pode entrar durante a corrida do Rota vai pro X na hora (antes ficava na tela até expirar). */
     public static final String ROTA_WHY = "corrida do Rota 77 em andamento";
@@ -224,6 +221,8 @@ public final class Negocia99 {
         return b.toString();
     }
     /** Máximo que a 99 deixa pedir: o dobro da oferta, para baixo em 10 centavos. */
+    /** 5.22: o máximo que o app pede: oferta + teto % (para cima em 10 centavos). */
+    static long raiseCap(long offerCents) { return offerCents <= 0 ? Long.MAX_VALUE : (long) Math.ceil(offerCents * (100 + maxRaisePct) / 100.0 / 10.0) * 10; }
     public static long maxAsk(long offerCents) { return offerCents <= 0 ? Long.MAX_VALUE : (offerCents * 2) / 10 * 10; }
     static int cx(int[] b) { return (b[0] + b[2]) / 2; }
     static int cy(int[] b) { return (b[1] + b[3]) / 2; }
@@ -329,11 +328,13 @@ public final class Negocia99 {
         // 4.78: a 99 só deixa pedir até o dobro da oferta do passageiro (R$9,77 → no máximo R$19,5).
         long cap = maxAsk(acceptCents);
         if (cap < min) return new Plan(0, -1, -1, null, "nem o dobro (" + money(cap) + ") chega no mínimo de " + money(min));
+        // 5.22 (dados até 25/11: pedidos acima de +35% nunca foram aceitos): o teto de % vale sempre, perto também,
+        // e não sobe mais até o mínimo: se nem com o teto chega no mínimo, vai pro X.
+        cap = Math.min(cap, raiseCap(acceptCents));
+        if (cap < min) return new Plan(0, -1, -1, null, "nem com +" + maxRaisePct + "% (" + money(cap) + ") chega no mínimo de " + money(min));
         // 4.90 (dados de 21/11: pedidos de +50% ou mais nunca foram aceitos; até +25% foram): pede no máximo
         // +maxRaise% sobre a oferta (ou o valor mínimo, nas pequenas). Se isso não chega em negFloor/km, não vale negociar.
         // 4.93: passageiro perto (busca curta) aceita pagar mais: aí o teto é só o dobro da 99, sem o limite de %.
-        long raise = Math.max(min, (long) Math.ceil(acceptCents * (100 + maxRaisePct) / 100.0 / 10.0) * 10);
-        if (!near && raise < cap) cap = raise;
         long nf = negFloorNow(); // 5.19: manhã até R$1,50/km • 5.02: de tarde também pode negociar até o mínimo de negociação (R$1,80/km), como de manhã
         if (Math.min(want, cap) < km * nf - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: com +" + maxRaisePct + "% (" + money(cap) + ") fica abaixo de " + money(nf) + "/km");
         final boolean capped = want > cap;
@@ -372,7 +373,7 @@ public final class Negocia99 {
         int step = cx(b) - cx(a);
         if (step <= 0) return new Plan(0, -1, -1, null, "botões fora de ordem");
         int[] pencil = {cx(b) + step - 10, cy(b) - 10, cx(b) + step + 10, cy(b) + 10};
-        return new Plan(2, -1, want, pencil, "lápis, pedir " + money(want) + (capped ? (near ? " (perto: teto é o dobro)" : " (teto: +" + maxRaisePct + "% ou o dobro)") : " (" + money(rate) + "/km" + (near ? ", perto" : "") + ")"));
+        return new Plan(2, -1, want, pencil, "lápis, pedir " + money(want) + (capped ? " (teto: +" + maxRaisePct + "%)" : " (" + money(rate) + "/km" + (near ? ", perto" : "") + ")"));
     }
 
     static synchronized void consider(CopilotService s, List<String> lines, List<Rect> boxes, long shotAt) {

@@ -77,12 +77,12 @@ public class Negocia99PlanTest {
         p=Negocia99.planBoxes(r1,b);if(p.kind!=2||p.cents!=1280)throw new AssertionError("raise30 "+p.kind+" "+p.cents+" "+p.why);
         List<String> r2=new ArrayList<>(l);r2.set(1,"R$7,00");r2.set(8,"Aceitar por R$7,00"); // 6 km, 1,17/km -> +30% = 9,10 (1,52/km) < 1,80
         p=Negocia99.planBoxes(r2,b);if(p.kind!=0)throw new AssertionError("skip low "+p.kind+" "+p.why);
-        // 4.93: busca curta (perto) ignora o limite de %: R$10,62, busca 0,47 + 7,2 km, perto R$2,80/km -> dobro R$21,20
+        // 5.22: perto também respeita o teto de %: R$10,62, busca 0,47 + 7,2 km, perto R$2,80/km -> +40% = R$14,90
         Negocia99.nearKm=1.5;Negocia99.nearRateCents=280;Negocia99.minCents=1200;Negocia99.maxRaisePct=40;
         List<String> e1=new ArrayList<>(l);e1.set(1,"R$10,62");e1.set(8,"Aceitar por R$10,62");e1.set(4,"2 min (470 m)");e1.set(6,"12 min (7,2 km)");
-        p=Negocia99.planBoxes(e1,b);if(p.kind!=2||p.cents!=2120)throw new AssertionError("near no % cap "+p.kind+" "+p.cents+" "+p.why);
+        p=Negocia99.planBoxes(e1,b);if(p.kind!=2||p.cents!=1490)throw new AssertionError("near respects % cap "+p.kind+" "+p.cents+" "+p.why);
         Negocia99.idleNow=true;Negocia99.encaixeOn=true;Negocia99.encaixeRateCents=180;
-        p=Negocia99.planBoxes(e1,b);if(p.kind!=2||p.cents!=2120)throw new AssertionError("encaixe must not lower ask "+p.kind+" "+p.cents+" "+p.why);
+        p=Negocia99.planBoxes(e1,b);if(p.kind!=2||p.cents!=1490)throw new AssertionError("encaixe must not lower ask "+p.kind+" "+p.cents+" "+p.why);
         Negocia99.idleNow=false;
         System.out.println("ok");
     }
