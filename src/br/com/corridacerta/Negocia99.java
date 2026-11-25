@@ -74,6 +74,8 @@ public final class Negocia99 {
     /** R$/km mínimo do turno da tarde agora (0 = sem turno ou manhã). */
     static long shiftFloor() { return turnosOn && !morningNow ? tardeRateCents : 0; }
     /** 5.17: valor mínimo da corrida agora (de manhã pode ser menor, R$9,60 por padrão). */
+    /** 5.19: de manhã a negociação vale até o R$/km da manhã (R$1,50), igual ao aceite; de tarde segue o mínimo de negociação (R$1,80). */
+    static long negFloorNow() { return turnosOn && morningNow ? Math.min(negFloorCents, manhaRateCents) : negFloorCents; }
     static long minNow() { return turnosOn && morningNow ? Math.min(minCents, manhaMinCents) : minCents; }
     /**
      * 5.05: o app com certeza vai mandar essa oferta pro X (não aceita e nem negocia)? Mesma conta do plano, sem a tela.
@@ -91,7 +93,7 @@ public final class Negocia99 {
         boolean near = pickupKm >= 0 && pickupKm <= nearKm + 1e-9;
         long raise = Math.max(minCents, (long) Math.ceil(offerCents * (100 + maxRaisePct) / 100.0 / 10.0) * 10);
         if (!near && raise < cap) cap = raise;
-        return Math.min(want, cap) < km * negFloorCents - 1e-6;
+        return Math.min(want, cap) < km * negFloorNow() - 1e-6;
     }
     public static boolean encaixe(double pickupKm) { return encaixeOn && (idleNow || (inTrip && pickupKm >= 0 && pickupKm <= encaixeBuscaKm + 1e-9)); }
     public static long rateFor(double pickupKm) { return rateFor(pickupKm, Long.MAX_VALUE); }
@@ -121,6 +123,13 @@ public final class Negocia99 {
     private static long settleUntil, lastValue = -1;
     private static int stuck, plusNet, unreadAfterKeypad, unreadConfirm;
     private static String acceptKey = ""; private static long acceptAt;
+    /** 5.19: leitura mais velha que isso não toca; o aceite precisa de duas leituras iguais dentro da janela. */
+    static final long STALE_MS = 3500, ACCEPT_WINDOW_MS = 8000;
+    /** 5.19: pede leituras novas da tela da 99 (o print sai em ~0,7 s, em vez de esperar 3 s com a tela parada). */
+    private static void reread(CopilotService s) {
+        main().postDelayed(() -> { try { Receipt99Reader.poke(s); } catch (Throwable ignored) { } }, 300);
+        main().postDelayed(() -> { try { Receipt99Reader.poke(s); } catch (Throwable ignored) { } }, 1200);
+    }
     private static boolean trustRead;
     /** Quantas linhas parecem teclas do teclado numérico (só dígitos separados por espaço, ex.: "1 4 7"). */
     static int keypadDigits(List<String> lines) { int n = 0; for (String l : lines) if (Receipt99.normalized(l).trim().matches("^[0-9](\\s+[0-9]){1,3}$")) n++; return n; }
@@ -323,7 +332,7 @@ public final class Negocia99 {
         // 4.93: passageiro perto (busca curta) aceita pagar mais: aí o teto é só o dobro da 99, sem o limite de %.
         long raise = Math.max(min, (long) Math.ceil(acceptCents * (100 + maxRaisePct) / 100.0 / 10.0) * 10);
         if (!near && raise < cap) cap = raise;
-        long nf = negFloorCents; // 5.02: de tarde também pode negociar até o mínimo de negociação (R$1,80/km), como de manhã
+        long nf = negFloorNow(); // 5.19: manhã até R$1,50/km • 5.02: de tarde também pode negociar até o mínimo de negociação (R$1,80/km), como de manhã
         if (Math.min(want, cap) < km * nf - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: com +" + maxRaisePct + "% (" + money(cap) + ") fica abaixo de " + money(nf) + "/km");
         final boolean capped = want > cap;
         if (capped) want = cap;
@@ -368,7 +377,7 @@ public final class Negocia99 {
         try {
             if (s == null || !enabled(s)) return;
             long now = System.currentTimeMillis();
-            if (now - shotAt > 4000) return;
+            if (now - shotAt > 4000) { if (Receipt99.normalized(String.join(" ", lines)).contains("aceitar")) reread(s); return; } // 5.19: celular lento: lê de novo enquanto a oferta está na tela
             String all = Receipt99.normalized(String.join(" ", lines));
             if (dialogTarget > 0 && now < dialogUntil && (all.contains("sua oferta") || all.contains("confirmar oferta") || !all.contains("aceitar por"))) { dialog(s, lines, boxes, shotAt); return; }
             if (dialogTarget > 0 && now >= dialogUntil && !confirmed) giveUp(s, "a tela Sua oferta não foi reconhecida a tempo");
@@ -423,7 +432,7 @@ public final class Negocia99 {
             for (Plan c : plans) if (c.kind == 0 && !why.containsKey(c.key) && all.contains("aceitar por")) { why.put(c.key, now); log(s, "não negociou: " + c.why); }
             if (p == null) {
                 // 4.90/4.96: oferta que não vale negociar, ou de valor fixo (sem Negocia) abaixo da regra, é recusada no "X Não afeta a TA" na primeira leitura, para a próxima vir logo.
-                if (dismissOn && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= 2500 && plans.size() == 1 && plans.get(0).kind == 0
+                if (dismissOn && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= STALE_MS && plans.size() == 1 && plans.get(0).kind == 0
                         && xReason(plans.get(0).why)
                         && xAllowed("x|" + plans.get(0).key, now)) { // 4.98: abaixo da regra vai pro X mesmo com alerta de bairro/mercado
                     android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
@@ -456,11 +465,13 @@ public final class Negocia99 {
                 // 4.88: tela "Sua oferta" fechada (ou nunca abriu) há mais de 4 s: encerra para não travar as próximas ofertas.
                 if (now - Math.max(dialogSeenAt, dialogOpenedAt) > 4000) giveUp(s, "a tela Sua oferta fechou"); else return;
             }
-            if (now - shotAt > 2500) { log(s, "leitura velha (" + (now - shotAt) + " ms); não tocou"); return; }
+            // 5.19: leitura velha não desiste da oferta: pede outra leitura logo (antes ficava esperando a tela mudar, e a oferta expirava).
+            if (now - shotAt > STALE_MS) { if (!why.containsKey("velha|" + p.key)) { why.put("velha|" + p.key, now); log(s, "leitura velha (" + (now - shotAt) + " ms); lendo de novo"); } reread(s); return; }
             // 4.83: aceite sozinho só com duas leituras seguidas iguais (mesmo valor e mesmos km) da mesma oferta;
             // uma leitura errada de km não aceita corrida abaixo da regra.
             if (p.kind == 3) {
-                if (!p.key.equals(acceptKey) || now - acceptAt > 4000) { acceptKey = p.key; acceptAt = now; return; }
+                // 5.19: a 2ª leitura é pedida na hora (com a tela parada ela só vinha depois de 4 s ou mais, e o aceite nunca acontecia)
+                if (!p.key.equals(acceptKey) || now - acceptAt > ACCEPT_WINDOW_MS) { acceptKey = p.key; acceptAt = now; reread(s); return; }
                 acceptKey = "";
             }
             // 4.87: trava de segurança: um toque que não é "aceitar" nunca pode cair perto de um botão "Aceitar por".
