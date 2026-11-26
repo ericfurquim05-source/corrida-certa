@@ -35,6 +35,22 @@ public final class Online {
         } catch (Throwable ignored) { }
     }
 
+    /** 5.29: corrige a hora em que o turno ligado começou (turno que não ligou sozinho). Só para trás e no mesmo dia. */
+    public static boolean setStart(File dir, long at, long now) {
+        try {
+            File f = new File(dir, "work_time_v1.json");
+            if (!f.exists() || at > now || !Rota77Ledger.day(at).equals(Rota77Ledger.day(now))) return false;
+            JSONObject o = new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+            if (o.optLong("running_since", 0) <= 0) return false;
+            o.put("running_since", at);
+            File t = new File(dir, "work_time_v1.json.tmp");
+            Files.write(t.toPath(), o.toString().getBytes(StandardCharsets.UTF_8));
+            Files.move(t.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            Trail.log(dir, "turno", "início corrigido à mão");
+            return true;
+        } catch (Throwable t) { return false; }
+    }
+
     /** Primeira corrida aceita do dia (ms) ou 0. */
     public static long firstRide(File dir, String day) {
         try {

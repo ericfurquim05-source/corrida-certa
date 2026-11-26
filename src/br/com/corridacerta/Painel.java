@@ -990,6 +990,26 @@ public final class Painel extends Activity {
     }
 
     // ---------- 5.06: turno ----------
+    private void startFixDialog() {
+        LinearLayout box = column(); box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(text("Hora em que você começou a trabalhar hoje (ex.: 05:12). O tempo online passa a contar dali.", 13, MUTED, false));
+        final EditText h = field(box, "Começou às (HH:MM)", "");
+        h.setInputType(android.text.InputType.TYPE_CLASS_DATETIME | android.text.InputType.TYPE_DATETIME_VARIATION_TIME);
+        new android.app.AlertDialog.Builder(this).setTitle("Ajustar início do turno").setView(box)
+            .setPositiveButton("Salvar", (dlg, w) -> {
+                try {
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d{1,2})[:h.,]?(\\d{2})$").matcher(h.getText().toString().trim());
+                    if (!m.find()) throw new IllegalArgumentException();
+                    int hh = Integer.parseInt(m.group(1)), mm = Integer.parseInt(m.group(2));
+                    if (hh > 23 || mm > 59) throw new IllegalArgumentException();
+                    java.util.Calendar cal = java.util.Calendar.getInstance(); cal.set(java.util.Calendar.HOUR_OF_DAY, hh); cal.set(java.util.Calendar.MINUTE, mm); cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0);
+                    long now = System.currentTimeMillis();
+                    if (Online.setStart(getFilesDir(), cal.getTimeInMillis(), now)) { android.widget.Toast.makeText(this, "Turno contando desde " + m.group(1) + ":" + m.group(2), android.widget.Toast.LENGTH_SHORT).show(); render(); }
+                    else android.widget.Toast.makeText(this, "Use uma hora de hoje, antes de agora, com o turno ligado", android.widget.Toast.LENGTH_LONG).show();
+                } catch (Throwable t) { android.widget.Toast.makeText(this, "Digite a hora assim: 05:12", android.widget.Toast.LENGTH_LONG).show(); }
+            }).setNegativeButton("Cancelar", null).show();
+    }
+
     private void shiftCard() {
         try {
             WorkTime wt = new WorkTime(getFilesDir());
@@ -1006,6 +1026,10 @@ public final class Painel extends Activity {
                     : on && first > 0 ? "Ligou sozinho na corrida das " + new java.text.SimpleDateFormat("HH:mm", BR).format(new java.util.Date(first)) + " • toque em Terminar para pôr o km"
                     : on ? "Sem o km do início" : "Liga sozinho na primeira corrida aceita, ou toque em Começar";
             col.addView(text(sub, 12, MUTED, false));
+            if (on) { // 5.29: turno que ligou tarde: corrige a hora do início
+                TextView fix = text("Começou antes? Ajustar início ›", 12, ACCENT, true);
+                fix.setPadding(0, dp(4), 0, dp(2)); fix.setOnClickListener(v -> startFixDialog()); col.addView(fix);
+            }
             double gk = Geo.enabled(this) ? Geo.kmToday(this) : 0;
             if (gk >= 0.5) col.addView(text("GPS: " + num(gk, 0) + " km rodados hoje", 12, ACCENT, true));
             r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
