@@ -163,6 +163,7 @@ public final class Negocia99 {
     /** Motivos que mandam a oferta pro "X Não afeta a TA". */
     static final java.util.regex.Pattern XREASON = java.util.regex.Pattern.compile("não vale negociar|nem o dobro|nem com \\+|abaixo da regra e sem Negocia");
     static final String LIST_WHY = "local da lista abaixo do mínimo";
+    private static final java.util.Map<String, Long> listed = new java.util.HashMap<>();
     /** 5.21: oferta que não pode entrar durante a corrida do Rota vai pro X na hora (antes ficava na tela até expirar). */
     public static final String ROTA_WHY = "corrida do Rota 77 em andamento";
     /** 5.17: botão de aceitar da oferta de valor fixo: "Aceitar", "Aceitar corrida" ou "Aceitar R$ 9,50". */
@@ -405,7 +406,11 @@ public final class Negocia99 {
             // 4.99: bairro ou mercado da lista: aceita sozinho só com R$14 e R$2,80/km (ajustável); senão não negocia, vai pro X.
             for (int i = 0; i < plans.size(); i++) {
                 Plan c = plans.get(i);
-                if (done.containsKey(c.key) || !Alertas.blocksAuto(c.text)) continue;
+                // 5.25: a leitura às vezes perde o nome do bairro/mercado; a oferta que já caiu na lista continua na lista
+                boolean onList = Alertas.blocksAuto(c.text);
+                if (onList) listed.put(c.key, now); else { Long lt = listed.get(c.key); onList = lt != null && now - lt < 120_000L; }
+                if (listed.size() > 60) listed.values().removeIf(t -> now - t > 120_000L);
+                if (done.containsKey(c.key) || !onList) continue;
                 Plan m = c.replan(Alertas.rateCents(), Math.max(minCents, Alertas.minCents()));
                 if (m == null) { // 5.01: sem como refazer a conta, local da lista nunca é aceito nem negociado com a regra normal
                     if (c.kind != 0) { done.put(c.key, now); log(s, "não negociou: local da lista sem leitura completa"); }
