@@ -91,6 +91,7 @@ public final class Negocia99 {
         if (offerCents >= low) return false;
         long cap = Math.min(maxAsk(offerCents), raiseCap(offerCents));
         if (pickupKm >= 0 && pickupKm <= nearKm + 1e-9) cap = Math.max(cap, Math.min(minCents, maxAsk(offerCents)));
+        if (cap < mn && mn - cap <= MIN_TOLERANCE_CENTS && maxAsk(offerCents) >= mn) cap = mn; // 5.26
         if (cap < mn) return true;
         return Math.min(want, cap) < km * negFloorNow() - 1e-6;
     }
@@ -225,6 +226,7 @@ public final class Negocia99 {
     }
     /** Máximo que a 99 deixa pedir: o dobro da oferta, para baixo em 10 centavos. */
     /** 5.22: o máximo que o app pede: oferta + teto % (para cima em 10 centavos). */
+    public static final long MIN_TOLERANCE_CENTS = 50;
     static long raiseCap(long offerCents) { return offerCents <= 0 ? Long.MAX_VALUE : (long) Math.ceil(offerCents * (100 + maxRaisePct) / 100.0 / 10.0) * 10; }
     public static long maxAsk(long offerCents) { return offerCents <= 0 ? Long.MAX_VALUE : (offerCents * 2) / 10 * 10; }
     static int cx(int[] b) { return (b[0] + b[2]) / 2; }
@@ -340,7 +342,9 @@ public final class Negocia99 {
         long dbl = cap;
         cap = Math.min(cap, raiseCap(acceptCents));
         // 5.23: perto (busca curta) sobe até o mínimo mesmo passando do teto de % (R$6 → R$10); acima do mínimo vale o teto.
-        if (near) cap = Math.max(cap, Math.min(Math.max(min, minCents), dbl)); // 5.24: perto pode subir até o mínimo geral; aceita a partir do mínimo de perto
+        if (near) cap = Math.max(cap, Math.min(Math.max(min, minCents), dbl));
+        // 5.26: faltando pouco (até R$0,50, um toque no +0,5) para o mínimo, pede o mínimo mesmo passando um pouco do teto
+        if (cap < min && min - cap <= MIN_TOLERANCE_CENTS && dbl >= min) cap = min; // 5.24: perto pode subir até o mínimo geral; aceita a partir do mínimo de perto
         if (cap < min) return new Plan(0, -1, -1, null, "nem com +" + maxRaisePct + "% (" + money(cap) + ") chega no mínimo de " + money(min));
         // 4.90 (dados de 21/11: pedidos de +50% ou mais nunca foram aceitos; até +25% foram): pede no máximo
         // +maxRaise% sobre a oferta (ou o valor mínimo, nas pequenas). Se isso não chega em negFloor/km, não vale negociar.
