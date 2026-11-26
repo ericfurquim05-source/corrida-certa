@@ -345,7 +345,7 @@ public final class Negocia99 {
         // 5.27 (pedido do Eric, 25/11): corridinha: oferta de R$7,xx pede R$10 e de R$6,xx pede R$9, desde que dê R$2,30 ou mais
         // por km rodado (busca + viagem). Passa por cima do teto de % e do mínimo geral.
         long sa = smallAsk(acceptCents, km), cap;
-        final boolean small = sa > 0 && sa <= maxAsk(acceptCents) && sa > acceptCents;
+        final boolean small = sa > 0 && sa <= maxAsk(acceptCents) && sa > acceptCents && min <= minCents; // lista/mercado mantém a conta dela
         if (small) { cap = sa; want = sa; } else {
             // 4.78: a 99 só deixa pedir até o dobro da oferta do passageiro (R$9,77 → no máximo R$19,5).
             cap = maxAsk(acceptCents);
