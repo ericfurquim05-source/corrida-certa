@@ -502,6 +502,23 @@ public final class Painel extends Activity {
         }, "rota77NegociaMinCents");
     }
 
+    private void rulesCarMode() {
+        Negocia99.load(this);
+        android.content.SharedPreferences p = Store.prefs(this);
+        LinearLayout box = ruleBox("Até o carro do dia estar pago (aluguel + energia que você já gastou hoje), o app aceita sozinho toda corrida a partir do custo do km rodado + a margem do km vazio, e da corrida mínima abaixo. Depois do carro pago, só aceita a partir do R$/km de lucro. Hoje o custo do km é R$" + cents(Math.round(Negocia99.energyKmCents)) + " de energia + R$" + cents(Negocia99.carRentCents) + " de aluguel ÷ os km do dia. Bairros e mercados da lista continuam valendo.");
+        final EditText on = field(box, "Ligado? (1 = modo pagar o carro, 0 = usar os turnos)", Negocia99.carModeOn ? "1" : "0");
+        final EditText kmDay = field(box, "Quantos km você roda por dia", String.valueOf(p.getInt("n99_km_dia", 300)));
+        final EditText margin = field(box, "Margem do km vazio (R$)", cents(p.getInt("n99_margem_vazio", 10)));
+        final EditText minPay = field(box, "Pagando o carro: corrida mínima (R$)", cents(p.getInt("n99_min_pagando", 1000)));
+        final EditText profit = field(box, "Carro pago: só a partir de (R$/km)", cents(p.getInt("n99_rate_lucro", 170)));
+        ruleDialog("Modo pagar o carro", box, () -> {
+            int o = Integer.parseInt(on.getText().toString().trim()), km = Integer.parseInt(kmDay.getText().toString().trim());
+            long mg = centsOf(margin), mp = centsOf(minPay), pr = centsOf(profit);
+            if ((o != 0 && o != 1) || km < 50 || km > 800 || mg < 0 || mg > 100 || mp < 500 || mp > 5000 || pr < 50 || pr > 2000) throw new IllegalArgumentException("Confere os valores");
+            Store.prefs(this).edit().putBoolean("n99_modo_carro", o == 1).putInt("n99_km_dia", km).putInt("n99_margem_vazio", (int) mg).putInt("n99_min_pagando", (int) mp).putInt("n99_rate_lucro", (int) pr).apply();
+        }, "n99_modo_carro", "n99_km_dia", "n99_margem_vazio", "n99_min_pagando", "n99_rate_lucro");
+    }
+
     private void rulesShifts() {
         Negocia99.load(this);
         LinearLayout box = ruleBox("Manhã (das 5h até a hora abaixo): aceita quase tudo para pagar o carro. Tarde, noite e madrugada: só aceita sozinho a partir desse R$/km. Nos dois turnos a negociação vai até o mínimo da Negociação e o encaixe continua valendo quando você está parado. O valor mínimo da corrida e os bairros e mercados continuam valendo.");
@@ -828,7 +845,8 @@ public final class Painel extends Activity {
         content.addView(n99);
         section("Regras da 99");
         LinearLayout r99 = card();
-        r99.addView(action("Turnos", Negocia99.turnosOn ? "Das " + Negocia99.MORNING_FROM + "h às " + Negocia99.turnoHora + "h aceita a partir de R$" + cents(Negocia99.manhaRateCents) + "/km e R$" + cents(Negocia99.manhaMinCents) + " • depois só a partir de R$" + cents(Negocia99.tardeRateCents) + "/km" + (Negocia99.morningNow ? " (agora: manhã)" : " (agora: tarde)") : "Desligado", this::rulesShifts));
+        r99.addView(action("Modo pagar o carro", Negocia99.carModeOn ? (Negocia99.carPaid ? "Carro pago: agora só a partir de R$" + cents(Negocia99.tardeRateCents) + "/km" : "Pagando o carro: aceita a partir de R$" + cents(Negocia99.payRateCents) + "/km e R$" + cents(Negocia99.manhaMinCents)) : "Desligado (usando os turnos)", this::rulesCarMode));
+        if (!Negocia99.carModeOn) r99.addView(action("Turnos", Negocia99.turnosOn ? "Das " + Negocia99.MORNING_FROM + "h às " + Negocia99.turnoHora + "h aceita a partir de R$" + cents(Negocia99.manhaRateCents) + "/km e R$" + cents(Negocia99.manhaMinCents) + " • depois só a partir de R$" + cents(Negocia99.tardeRateCents) + "/km" + (Negocia99.morningNow ? " (agora: manhã)" : " (agora: tarde)") : "Desligado", this::rulesShifts));
         r99.addView(divider());
         r99.addView(action("Aceite automático", "Mínimo R$" + cents(Negocia99.minCents) + " • R$" + cents(Negocia99.rateCents) + "/km (R$" + cents(Negocia99.smallBelowCents) + "+) • R$" + cents(Negocia99.smallRateCents) + "/km (menores) • R$" + cents(Negocia99.nearRateCents) + "/km (busca até " + num(Negocia99.nearKm, 1) + " km)", this::rulesAccept));
         r99.addView(divider());
@@ -1287,6 +1305,11 @@ public final class Painel extends Activity {
             boolean paid = paidAt != 0, hit = goalAt != 0;
             c.addView(line(hit ? (goalAt > 0 ? "Meta batida às " + hf.format(new java.util.Date(goalAt)) : "Meta batida") : paid ? (paidAt > 0 ? "Carro pago às " + hf.format(new java.util.Date(paidAt)) : "Carro pago") : "Carro de hoje",
                     hit || paid && goal > 0 ? money(sum) + " de " + money(goal) : money(Math.min(sum, rent)) + " de " + money(rent), hit ? GOOD : paid ? GOOD : INK, true));
+            try { // 5.31: o que o modo pagar o carro está fazendo agora
+                Negocia99.load(this);
+                if (Negocia99.carModeOn) c.addView(text(Negocia99.carPaid ? "Carro e energia pagos (" + money(Negocia99.carCostCents) + "): agora só aceita a partir de R$" + cents(Negocia99.tardeRateCents) + "/km"
+                        : "Pagando o carro: " + money(Math.min(Negocia99.carIncomeCents, Negocia99.carCostCents)) + " de " + money(Negocia99.carCostCents) + " (aluguel + energia) • aceita a partir de R$" + cents(Negocia99.payRateCents) + "/km e R$" + cents(Negocia99.manhaMinCents), 12, Negocia99.carPaid ? GOOD : MUTED, true));
+            } catch (Throwable ignored) { }
             // barra: até o carro (amarelo/verde) e depois até a meta (azul)
             long full = goal > 0 ? goal : rent;
             LinearLayout bar = row(); bar.setBackground(round(0x22888888, 5)); bar.setClipToOutline(true);

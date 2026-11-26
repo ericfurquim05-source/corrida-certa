@@ -43,6 +43,7 @@ public final class Negocia99 {
             manhaRateCents = p.getInt("n99_manha_rate", 150); tardeRateCents = p.getInt("n99_tarde_rate", 190); manhaMinCents = p.getInt("n99_manha_min", 960);
             int hh = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
             morningNow = hh >= MORNING_FROM && hh < turnoHora; // 5.01: madrugada (0h–5h) não é manhã: vale a regra da tarde/noite
+            carModeOn = p.getBoolean("n99_modo_carro", true);
             long now = System.currentTimeMillis();
             if (now - encaixeCheckedAt > 15000) {
                 encaixeCheckedAt = now;
@@ -50,9 +51,13 @@ public final class Negocia99 {
                 k.set(java.util.Calendar.HOUR_OF_DAY, 0); k.set(java.util.Calendar.MINUTE, 0); k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0);
                 DayTimeline.Day d = DayTimeline.build(Receipt99.merge(c.getFilesDir(), Rota77App.ledger(c).snapshot()), k.getTimeInMillis());
                 lastRideEnd = d.lastEnd;
+                carIncomeCents = d.incomeCents; carRefresh(c, p, now);
                 inTrip = new Receipt99(c.getFilesDir()).snapshot().optJSONObject("active") != null;
             }
             idleNow = lastRideEnd > 0 && !inTrip && now - lastRideEnd >= encaixeIdleMin * 60_000L;
+            // 5.31: modo pagar o carro: até o carro do dia (aluguel + energia já gasta) estar pago, aceita a partir do custo do km
+            // + margem do km vazio e da corrida mínima; depois de pago, só a partir do R$/km de lucro. Substitui os turnos.
+            if (carModeOn) { turnosOn = true; morningNow = !carPaid; manhaRateCents = payRateCents; manhaMinCents = p.getInt("n99_min_pagando", 1000); tardeRateCents = p.getInt("n99_rate_lucro", 170); }
         } catch (Throwable ignored) { }
     }
     /**
@@ -70,6 +75,23 @@ public final class Negocia99 {
      */
     public static final int MORNING_FROM = 5;
     private static final java.util.Map<String, Long> seenKeys = new java.util.HashMap<>();
+    /** 5.31: modo pagar o carro. */
+    public static boolean carModeOn, carPaid; public static long payRateCents = 110, carCostCents, carIncomeCents, carRentCents; public static double energyKmCents = 28;
+    static void carRefresh(android.content.Context c, android.content.SharedPreferences p, long now) {
+        try {
+            CarPlan car = CarPlan.load(c);
+            long rent = car == null || car.costCents <= 0 ? 0 : "dia".equals(car.period) ? car.costCents : "semana".equals(car.period) ? Math.round(car.costCents / 7.0) : Math.round(car.costCents / 30.0);
+            org.json.JSONObject prof = new Rota77Finance(c.getFilesDir(), now, Rota77App.fee(c)).profile(Rota77Ledger.day(now));
+            double ekm = prof.optLong("tank_cents") / Math.max(0.1, prof.optDouble("tank_km", 6.0));
+            if (rent <= 0) rent = Math.round(prof.optLong("weekly_cents") / 7.0);
+            carRentCents = rent; energyKmCents = ekm;
+            payRateCents = payRate(rent, ekm, p.getInt("n99_km_dia", 300), p.getInt("n99_margem_vazio", 10));
+            carCostCents = rent + Math.round(Geo.kmToday(c) * ekm);
+            carPaid = rent > 0 && carIncomeCents >= carCostCents;
+        } catch (Throwable ignored) { }
+    }
+    /** custo do km (energia + aluguel do dia ÷ km do dia) + margem do km vazio. */
+    public static long payRate(long rentDayCents, double energyKmCents, int kmDay, int marginCents) { return Math.max(50, Math.round(energyKmCents + rentDayCents / (double) Math.max(50, kmDay) + marginCents)); }
     public static boolean turnosOn = false, morningNow = true; public static int turnoHora = 13; public static long manhaRateCents = 150, tardeRateCents = 190, manhaMinCents = 960;
     /** R$/km mínimo do turno da tarde agora (0 = sem turno ou manhã). */
     static long shiftFloor() { return turnosOn && !morningNow ? tardeRateCents : 0; }

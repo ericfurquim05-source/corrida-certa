@@ -34,7 +34,7 @@ import org.json.JSONObject;
  * Cada seção é montada separadamente: falha em uma não impede as outras. Nada é enviado sozinho.
  */
 public final class Diag {
-    static final String VERSION = "5.30";
+    static final String VERSION = "5.31";
     private static final String AUTHORITY = "br.com.corridacerta.rota77.financefiles";
 
     private Diag() {}
@@ -179,6 +179,7 @@ public final class Diag {
         put(out, "rota77_hoje", () -> Rota77App.ledger(c).production(now, null));
         put(out, "leitura_99", () -> Receipt99Reader.diagnostic());
         put(out, "negocia_99", () -> Negocia99.enabled(c) ? "ligado" : "desligado");
+        put(out, "modo_carro", () -> { Negocia99.load(c); return new JSONObject().put("ligado", Negocia99.carModeOn).put("pago", Negocia99.carPaid).put("aceita_a_partir_centavos_km", Negocia99.carPaid ? Negocia99.tardeRateCents : Negocia99.payRateCents).put("custo_dia_centavos", Negocia99.carCostCents).put("ganho_dia_centavos", Negocia99.carIncomeCents).put("energia_centavos_km", Negocia99.energyKmCents); });
         put(out, "eventos", () -> { JSONArray a = new JSONArray(); for (String l : Trail.recent(dir, 400)) a.put(l); return a; });
         // 5.18: todas as ofertas da 99 dos últimos 14 dias com o que o app fez (para analisar por horário, valor e R$/km)
         put(out, "ofertas_99", () -> { JSONArray a = new JSONArray(); for (OfferLog99.Entry e : OfferLog99.read(dir, now - 14L * 86_400_000L, now + 1)) a.put(new JSONArray().put(e.at).put(e.offer).put(Math.round(e.pickup * 100) / 100.0).put(Math.round(e.km * 100) / 100.0).put(e.out)); return new JSONObject().put("colunas", "quando, oferta_centavos, busca_km, km_total, resultado").put("ofertas", a); });
