@@ -44,6 +44,8 @@ public final class Negocia99 {
             int hh = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
             morningNow = hh >= MORNING_FROM && hh < turnoHora; // 5.01: madrugada (0h–5h) não é manhã: vale a regra da tarde/noite
             carModeOn = p.getBoolean("n99_modo_carro", true);
+            // 5.32 (pedido do Eric, 26/11): 250 km por dia e R$0,15 de margem do km vazio; troca uma vez
+            if (!p.getBoolean("n99_carro_v532", false)) p.edit().putInt("n99_km_dia", 250).putInt("n99_margem_vazio", 15).putBoolean("n99_carro_v532", true).apply();
             long now = System.currentTimeMillis();
             if (now - encaixeCheckedAt > 15000) {
                 encaixeCheckedAt = now;
