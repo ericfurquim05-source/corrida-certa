@@ -27,9 +27,9 @@ public class Negocia99PlanTest {
         // oferta de R$10 ou mais: R$1,85/km
         List<String> l7=new ArrayList<>(l);l7.set(1,"R$10,20");l7.set(8,"Aceitar por R$10,20");
         p=Negocia99.planBoxes(l7,b);if(p.kind!=2||p.cents!=1110)throw new AssertionError("big "+p.kind+" "+p.cents+" "+p.why);
-        // R$7,90 a R$3/km: abaixo de R$9 -> pede R$9
+        // 5.27: R$7,90 em 2,6 km é corridinha: pede R$10 (botão R$10,26, dentro de R$1 acima)
         List<String> l8=new ArrayList<>(l);l8.set(1,"R$7,90");l8.set(8,"Aceitar por R$7,90");l8.set(4,"4 min (1,5 km)");l8.set(6,"3 min (1,1 km)");
-        p=Negocia99.planBoxes(l8,b);if(p.kind!=2||p.cents!=900)throw new AssertionError("min9 "+p.kind+" "+p.cents+" "+p.why);
+        p=Negocia99.planBoxes(l8,b);if(p.kind!=1||p.cents!=1026)throw new AssertionError("corridinha "+p.kind+" "+p.cents+" "+p.why);
         // Solicitações com dois cartões: o de cima já paga (aceita), o de baixo é Negocia barato (lápis)
         List<String> m=Arrays.asList("Escolha uma","Negocia","R$12,00","(3 min 1,5 km) Rua A","(5 min 4,5 km) Rua B","Aceitar por R$12,00","R$12,60","R$12,96","R$13,20",
                                      "Negocia","R$6,68","(9 min 3 km) Rua C","(5 min 2,6 km) Rua D","Aceitar por R$6,68","R$7,01","R$7,21","R$7,35");

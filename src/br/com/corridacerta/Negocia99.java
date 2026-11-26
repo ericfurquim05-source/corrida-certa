@@ -89,6 +89,7 @@ public final class Negocia99 {
         if (turnosOn && morningNow) low = Math.min(low, Math.max(nearMin(pickupKm, minNow()), target(km, manhaRateCents)));
         if (encaixe(pickupKm)) low = Math.min(low, Math.max(mn, target(km, encaixeRateCents)));
         if (offerCents >= low) return false;
+        long sa = smallAsk(offerCents, km); if (sa > 0 && sa <= maxAsk(offerCents) && sa > offerCents) return false; // 5.27 corridinha
         long cap = Math.min(maxAsk(offerCents), raiseCap(offerCents));
         if (pickupKm >= 0 && pickupKm <= nearKm + 1e-9) cap = Math.max(cap, Math.min(minCents, maxAsk(offerCents)));
         if (cap < mn && mn - cap <= MIN_TOLERANCE_CENTS && maxAsk(offerCents) >= mn) cap = mn; // 5.26
@@ -227,6 +228,13 @@ public final class Negocia99 {
     /** Máximo que a 99 deixa pedir: o dobro da oferta, para baixo em 10 centavos. */
     /** 5.22: o máximo que o app pede: oferta + teto % (para cima em 10 centavos). */
     public static final long MIN_TOLERANCE_CENTS = 50;
+    /** 5.27: corridinha: R$7,xx → pede R$10; R$6,xx → pede R$9; só se o pedido der pelo menos R$2,30 por km rodado. */
+    public static long smallAsk7Cents = 1000, smallAsk6Cents = 900, smallAskRateCents = 230;
+    public static long smallAsk(long offerCents, double km) {
+        long ask = offerCents >= 700 && offerCents < 800 ? smallAsk7Cents : offerCents >= 600 && offerCents < 700 ? smallAsk6Cents : 0;
+        if (ask <= 0 || !(km > 0) || ask < km * smallAskRateCents - 1e-6) return 0;
+        return ask;
+    }
     static long raiseCap(long offerCents) { return offerCents <= 0 ? Long.MAX_VALUE : (long) Math.ceil(offerCents * (100 + maxRaisePct) / 100.0 / 10.0) * 10; }
     public static long maxAsk(long offerCents) { return offerCents <= 0 ? Long.MAX_VALUE : (offerCents * 2) / 10 * 10; }
     static int cx(int[] b) { return (b[0] + b[2]) / 2; }
@@ -334,23 +342,29 @@ public final class Negocia99 {
         int[] acc = accept < boxes.size() ? boxes.get(accept) : null;
         if (acceptCents >= want) return acc == null ? new Plan(0, -1, -1, null, "botão de aceitar sem posição") : new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " (paga " + money(rate) + "/km e " + money(min) + " ou mais)");
         if (!negocia) return new Plan(0, -1, -1, null, "abaixo da regra e sem Negocia");
-        // 4.78: a 99 só deixa pedir até o dobro da oferta do passageiro (R$9,77 → no máximo R$19,5).
-        long cap = maxAsk(acceptCents);
-        if (cap < min) return new Plan(0, -1, -1, null, "nem o dobro (" + money(cap) + ") chega no mínimo de " + money(min));
-        // 5.22 (dados até 25/11: pedidos acima de +35% nunca foram aceitos): o teto de % vale sempre, perto também,
-        // e não sobe mais até o mínimo: se nem com o teto chega no mínimo, vai pro X.
-        long dbl = cap;
-        cap = Math.min(cap, raiseCap(acceptCents));
-        // 5.23: perto (busca curta) sobe até o mínimo mesmo passando do teto de % (R$6 → R$10); acima do mínimo vale o teto.
-        if (near) cap = Math.max(cap, Math.min(Math.max(min, minCents), dbl));
-        // 5.26: faltando pouco (até R$0,50, um toque no +0,5) para o mínimo, pede o mínimo mesmo passando um pouco do teto
-        if (cap < min && min - cap <= MIN_TOLERANCE_CENTS && dbl >= min) cap = min; // 5.24: perto pode subir até o mínimo geral; aceita a partir do mínimo de perto
-        if (cap < min) return new Plan(0, -1, -1, null, "nem com +" + maxRaisePct + "% (" + money(cap) + ") chega no mínimo de " + money(min));
-        // 4.90 (dados de 21/11: pedidos de +50% ou mais nunca foram aceitos; até +25% foram): pede no máximo
-        // +maxRaise% sobre a oferta (ou o valor mínimo, nas pequenas). Se isso não chega em negFloor/km, não vale negociar.
-        // 4.93: passageiro perto (busca curta) aceita pagar mais: aí o teto é só o dobro da 99, sem o limite de %.
-        long nf = negFloorNow(); // 5.19: manhã até R$1,50/km • 5.02: de tarde também pode negociar até o mínimo de negociação (R$1,80/km), como de manhã
-        if (Math.min(want, cap) < km * nf - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: com +" + maxRaisePct + "% (" + money(cap) + ") fica abaixo de " + money(nf) + "/km");
+        // 5.27 (pedido do Eric, 25/11): corridinha: oferta de R$7,xx pede R$10 e de R$6,xx pede R$9, desde que dê R$2,30 ou mais
+        // por km rodado (busca + viagem). Passa por cima do teto de % e do mínimo geral.
+        long sa = smallAsk(acceptCents, km), cap;
+        final boolean small = sa > 0 && sa <= maxAsk(acceptCents) && sa > acceptCents;
+        if (small) { cap = sa; want = sa; } else {
+            // 4.78: a 99 só deixa pedir até o dobro da oferta do passageiro (R$9,77 → no máximo R$19,5).
+            cap = maxAsk(acceptCents);
+            if (cap < min) return new Plan(0, -1, -1, null, "nem o dobro (" + money(cap) + ") chega no mínimo de " + money(min));
+            // 5.22 (dados até 25/11: pedidos acima de +35% nunca foram aceitos): o teto de % vale sempre, perto também,
+            // e não sobe mais até o mínimo: se nem com o teto chega no mínimo, vai pro X.
+            long dbl = cap;
+            cap = Math.min(cap, raiseCap(acceptCents));
+            // 5.23: perto (busca curta) sobe até o mínimo mesmo passando do teto de % (R$6 → R$10); acima do mínimo vale o teto.
+            if (near) cap = Math.max(cap, Math.min(Math.max(min, minCents), dbl));
+            // 5.26: faltando pouco (até R$0,50, um toque no +0,5) para o mínimo, pede o mínimo mesmo passando um pouco do teto
+            if (cap < min && min - cap <= MIN_TOLERANCE_CENTS && dbl >= min) cap = min; // 5.24: perto pode subir até o mínimo geral; aceita a partir do mínimo de perto
+            if (cap < min) return new Plan(0, -1, -1, null, "nem com +" + maxRaisePct + "% (" + money(cap) + ") chega no mínimo de " + money(min));
+            // 4.90 (dados de 21/11: pedidos de +50% ou mais nunca foram aceitos; até +25% foram): pede no máximo
+            // +maxRaise% sobre a oferta (ou o valor mínimo, nas pequenas). Se isso não chega em negFloor/km, não vale negociar.
+            // 4.93: passageiro perto (busca curta) aceita pagar mais: aí o teto é só o dobro da 99, sem o limite de %.
+            long nf = negFloorNow(); // 5.19: manhã até R$1,50/km • 5.02: de tarde também pode negociar até o mínimo de negociação (R$1,80/km), como de manhã
+            if (Math.min(want, cap) < km * nf - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: com +" + maxRaisePct + "% (" + money(cap) + ") fica abaixo de " + money(nf) + "/km");
+        }
         final boolean capped = want > cap;
         if (capped) want = cap;
         // 4.62: botões de valor achados pela posição (logo abaixo do "Aceitar por"), não pela ordem da leitura,
@@ -387,7 +401,7 @@ public final class Negocia99 {
         int step = cx(b) - cx(a);
         if (step <= 0) return new Plan(0, -1, -1, null, "botões fora de ordem");
         int[] pencil = {cx(b) + step - 10, cy(b) - 10, cx(b) + step + 10, cy(b) + 10};
-        return new Plan(2, -1, want, pencil, "lápis, pedir " + money(want) + (capped ? (near && want <= min ? " (perto: sobe até o mínimo)" : " (teto: +" + maxRaisePct + "%)") : " (" + money(rate) + "/km" + (near ? ", perto" : "") + ")"));
+        return new Plan(2, -1, want, pencil, "lápis, pedir " + money(want) + (small ? " (corridinha: " + money(acceptCents) + " → " + money(want) + ", " + money(Math.round(want / km)) + "/km)" : capped ? (near && want <= min ? " (perto: sobe até o mínimo)" : " (teto: +" + maxRaisePct + "%)") : " (" + money(rate) + "/km" + (near ? ", perto" : "") + ")"));
     }
 
     static synchronized void consider(CopilotService s, List<String> lines, List<Rect> boxes, long shotAt) {
