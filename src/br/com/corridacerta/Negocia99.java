@@ -274,9 +274,9 @@ public final class Negocia99 {
         if (accept < 0) {
             // 4.96: oferta de valor fixo ("Pgto. no app", sem Negocia) sem o botão lido: valor = o R$ grande do cartão.
             // Se ficar abaixo da regra, é recusada no X (ver consider); se paga a regra, fica para você aceitar.
-            if (!negocia && (all.contains("nao afeta a ta") || all.contains("pgto") || all.contains("dinheiro") || all.contains("embarque distante") || all.contains("espera longa"))) {
-                long price = -1;
-                for (String l : lines) { String t = Receipt99.normalized(l).trim(); Matcher m = CHIP.matcher(t); if (m.find()) { price = cents(m.group(1)); break; } }
+            if (!negocia && (all.contains("nao afeta a ta") || all.contains("pgto") || all.contains("dinheiro") || all.contains("prioritario") || all.contains("embarque distante") || all.contains("espera longa"))) {
+                long price = -1; int priceIdx = -1;
+                for (int i = 0; i < lines.size(); i++) { String t = Receipt99.normalized(lines.get(i)).trim(); Matcher m = CHIP.matcher(t); if (m.find()) { price = cents(m.group(1)); priceIdx = i; break; } }
                 double[] lg = Receipt99.distances(all);
                 if (price > 0 && lg != null && lg[0] + lg[1] > 0 && lg[0] + lg[1] < 200) {
                     double km = lg[0] + lg[1];
@@ -292,6 +292,12 @@ public final class Negocia99 {
                                 a.key = price + "|" + Math.round(lg[0] * 10) + "|" + Math.round(km * 10); a.offerCents = price; a.km = km; a.pickupKm = lg[0]; a.rateNeeded = fr;
                                 return a;
                             }
+                        }
+                        // 5.33: cartão "Prioritário" sem botão Aceitar: aceita tocando em cima do valor (26/11 17:33: R$15,60, aceito à mão)
+                        if (all.contains("prioritario") && priceIdx >= 0 && priceIdx < boxes.size() && boxes.get(priceIdx) != null && !all.contains("aceitar")) {
+                            Plan a = new Plan(3, priceIdx, price, boxes.get(priceIdx), "aceitar valor fixo " + money(price) + " tocando no valor (" + String.format(new Locale("pt", "BR"), "%.2f", price / 100.0 / km) + "/km)");
+                            a.key = price + "|" + Math.round(lg[0] * 10) + "|" + Math.round(km * 10); a.offerCents = price; a.km = km; a.pickupKm = lg[0]; a.rateNeeded = fr;
+                            return a;
                         }
                     }
                     Plan r = new Plan(0, -1, -1, null, price >= want ? "valor fixo dentro da regra, botão Aceitar não achado (aceite você)" : "abaixo da regra e sem Negocia (valor fixo " + money(price) + ", " + String.format(new Locale("pt", "BR"), "%.2f", price / 100.0 / km) + "/km)");
@@ -432,7 +438,7 @@ public final class Negocia99 {
         try {
             if (s == null || !enabled(s)) return;
             long now = System.currentTimeMillis();
-            if (now - shotAt > 4000) { if (Receipt99.normalized(String.join(" ", lines)).contains("aceitar")) reread(s); return; } // 5.19: celular lento: lê de novo enquanto a oferta está na tela
+            if (now - shotAt > 4000) { String ra = Receipt99.normalized(String.join(" ", lines)); if (ra.contains("aceitar") || ra.contains("prioritario")) reread(s); return; } // 5.19: celular lento: lê de novo enquanto a oferta está na tela
             String all = Receipt99.normalized(String.join(" ", lines));
             if (dialogTarget > 0 && now < dialogUntil && (all.contains("sua oferta") || all.contains("confirmar oferta") || !all.contains("aceitar por"))) { dialog(s, lines, boxes, shotAt); return; }
             if (dialogTarget > 0 && now >= dialogUntil && !confirmed) giveUp(s, "a tela Sua oferta não foi reconhecida a tempo");
