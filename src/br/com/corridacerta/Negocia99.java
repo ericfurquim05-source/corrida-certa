@@ -56,7 +56,8 @@ public final class Negocia99 {
                 carIncomeCents = d.incomeCents; carRefresh(c, p, now);
                 inTrip = new Receipt99(c.getFilesDir()).snapshot().optJSONObject("active") != null;
             }
-            idleNow = lastRideEnd > 0 && !inTrip && now - lastRideEnd >= encaixeIdleMin * 60_000L;
+            // 5.34: no modo pagar o carro o "parado 10+ min a partir de R$1,50" não vale (26/11 22:13 e 22:19: aceitou R$1,51/km com o carro já pago)
+            idleNow = !carModeOn && lastRideEnd > 0 && !inTrip && now - lastRideEnd >= encaixeIdleMin * 60_000L;
             // 5.31: modo pagar o carro: até o carro do dia (aluguel + energia já gasta) estar pago, aceita a partir do custo do km
             // + margem do km vazio e da corrida mínima; depois de pago, só a partir do R$/km de lucro. Substitui os turnos.
             if (carModeOn) { turnosOn = true; morningNow = !carPaid; manhaRateCents = payRateCents; manhaMinCents = p.getInt("n99_min_pagando", 1000); tardeRateCents = p.getInt("n99_rate_lucro", 170); }

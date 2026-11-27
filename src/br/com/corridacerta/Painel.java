@@ -852,7 +852,7 @@ public final class Painel extends Activity {
         r99.addView(divider());
         r99.addView(action("Negociação", "Pede no máximo +" + Negocia99.maxRaisePct + "% • abaixo de R$" + cents(Negocia99.negFloorCents) + "/km vai pro X", this::rulesNegotiate));
         r99.addView(divider());
-        r99.addView(action("Tempo parado (encaixe)", Negocia99.encaixeOn ? "Parado " + Negocia99.encaixeIdleMin + "+ min: aceita a partir de R$" + cents(Negocia99.encaixeRateCents) + "/km" : "Desligado", this::rulesIdle));
+        r99.addView(action("Tempo parado (encaixe)", !Negocia99.encaixeOn ? "Desligado" : Negocia99.carModeOn ? "Em corrida: busca curta a partir de R$" + cents(Negocia99.encaixeRateCents) + "/km • parado não vale no modo pagar o carro" : "Parado " + Negocia99.encaixeIdleMin + "+ min: aceita a partir de R$" + cents(Negocia99.encaixeRateCents) + "/km", this::rulesIdle));
         content.addView(r99);
         section("Meu carro e meta");
         LinearLayout car = card();
