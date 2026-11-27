@@ -828,18 +828,24 @@ public final class Painel extends Activity {
                 ? "Fazendo corrida do Rota 77, a 99 não aceita nem negocia sozinha (e o contrário também). Volta sozinho quando a corrida termina. Toque para desligar."
                 : "Toque para pausar o automático de uma plataforma enquanto você faz corrida da outra",
                 () -> { Store.prefs(this).edit().putBoolean("pausa_cruzada", !cross).apply(); render(); }));
-        // 5.13: encaixe entre apps com a localização
+        // 5.36: GPS (km do dia) separado do encaixe entre apps (antes o mesmo botão desligava os dois)
         n99.addView(divider());
         final boolean geo = Geo.enabled(this) && GeoService.permitted(this);
-        n99.addView(action(geo ? "Encaixe entre apps: ligado" : "Encaixe entre apps: desligado", geo
-                ? "Em corrida numa plataforma, a oferta da outra passa se o embarque for até " + num(Geo.NEAR_KM, 0) + " km do destino atual e a busca até " + Geo.MAX_ETA_MIN + " min. Usa a localização. Toque para desligar."
-                : "Deixa passar ofertas da outra plataforma que embarcam perto do destino da corrida atual. Pede a localização. Toque para ligar.",
+        n99.addView(action(geo ? "Localização (km do dia): ligada" : "Localização (km do dia): desligada", geo
+                ? "O GPS soma os km rodados e eles entram sozinhos no histórico. Toque para desligar."
+                : "Liga o GPS para os km do dia entrarem sozinhos no histórico. Toque para ligar.",
                 () -> {
                     if (geo) { Store.prefs(this).edit().putBoolean("geo_on", false).apply(); GeoService.stop(this); render(); return; }
                     Store.prefs(this).edit().putBoolean("geo_on", true).apply();
                     if (GeoService.permitted(this)) { GeoService.ensure(this); render(); }
                     else requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION, "android.permission.POST_NOTIFICATIONS"}, 7703);
                 }));
+        n99.addView(divider());
+        final boolean enc = Geo.crossOn(this);
+        n99.addView(action(enc ? "Encaixe entre apps: ligado" : "Encaixe entre apps: desligado", enc
+                ? "Em corrida numa plataforma, a oferta da outra que embarca perto do destino segue as regras normais em vez de ir pro X. Precisa da localização. Toque para desligar."
+                : "Em corrida numa plataforma, as ofertas da outra vão pro X (você encaixa à mão). Toque para ligar.",
+                () -> { Store.prefs(this).edit().putBoolean("encaixe_apps_on", !enc).apply(); render(); }));
         final String paused = Busy.status(this);
         if (paused != null) { n99.addView(divider()); n99.addView(action("Liberar agora", paused + ". Toque para o automático voltar já (a próxima corrida pausa de novo).", () -> { Busy.release(this); Toast.makeText(this, "Automático liberado", Toast.LENGTH_SHORT).show(); render(); })); }
         content.addView(n99);

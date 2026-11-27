@@ -36,6 +36,8 @@ public final class Negocia99 {
             minCents = p.getInt("n99_min", 1000); smallBelowCents = p.getInt("n99_small_below", 2000); nearKm = p.getFloat("n99_near_km", 1.5f); nearMinCents = p.getInt("n99_near_min", 1000);
             dismissOn = p.getBoolean("n99_dismiss", true); maxRaisePct = p.getInt("n99_max_raise", 20); negFloorCents = p.getInt("n99_neg_floor", 180);
             // 5.35 (pedido do Eric, 26/11 22:25): encaixe da 99 desligado (ele faz à mão); carro pago só a partir de R$1,80/km; margem do km vazio R$0,25; perto até 1,7 km
+            // 5.36: GPS ligado de novo (o botão do encaixe desligava junto); encaixe entre apps desligado
+            if (!p.getBoolean("n99_v536", false)) { p.edit().putBoolean("geo_on", true).putBoolean("encaixe_apps_on", false).putBoolean("n99_v536", true).apply(); try { GeoService.ensure(c); } catch (Throwable ignored) { } }
             if (!p.getBoolean("n99_v535", false)) p.edit().putBoolean("n99_encaixe_on", false).putInt("n99_rate_lucro", 180).putInt("n99_margem_vazio", 25).putFloat("n99_near_km", 1.7f).putBoolean("n99_v535", true).apply();
             encaixeOn = p.getBoolean("n99_encaixe_on", true); encaixeRateCents = p.getInt("n99_encaixe_rate", 160);
             encaixeIdleMin = p.getInt("n99_encaixe_min", 10); encaixeBuscaKm = p.getFloat("n99_encaixe_busca", 1.5f);

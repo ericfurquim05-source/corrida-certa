@@ -30,6 +30,8 @@ public final class Geo {
     private static volatile double lastLat = Double.NaN, lastLon = Double.NaN; private static volatile long lastAt;
 
     public static boolean enabled(Context c) { try { return Store.prefs(c).getBoolean("geo_on", false); } catch (Throwable t) { return false; } }
+    /** 5.36: encaixe entre apps tem botão próprio (desligado por padrão); o GPS (geo_on) fica só para os km e para o encaixe quando ligado. */
+    public static boolean crossOn(Context c) { try { return Store.prefs(c).getBoolean("encaixe_apps_on", false); } catch (Throwable t) { return false; } }
 
     /** Cada leitura do GPS: guarda a posição e soma os km do dia (ignora saltos e leituras ruins). */
     static void onFix(Context c, Location l) {
@@ -173,7 +175,8 @@ public final class Geo {
         return pickupKm >= 0 && pickupKm <= NEAR_KM && !Double.isNaN(carLat) && dest != null && dest.length >= 2 && distKm(carLat, carLon, dest[0], dest[1]) <= ARRIVING_KM;
     }
     public static int allowDuring(Context c, String currentText, String offerText, double offerPickupKm, String[] why) {
-        if (!enabled(c)) { why[0] = "encaixe entre apps desligado"; return BLOCK; }
+        if (!crossOn(c)) { why[0] = "encaixe entre apps desligado"; return BLOCK; }
+        if (!enabled(c)) { why[0] = "localização desligada"; return BLOCK; }
         Trip cur = parse(currentText), off = parse(offerText);
         if (cur.dest.isEmpty()) { why[0] = "destino da corrida atual não lido"; return BLOCK; }
         double pk = off.pickupKm >= 0 ? off.pickupKm : offerPickupKm;
