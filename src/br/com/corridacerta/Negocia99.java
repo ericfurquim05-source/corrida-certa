@@ -65,6 +65,7 @@ public final class Negocia99 {
             // 5.31: modo pagar o carro: até o carro do dia (aluguel + energia já gasta) estar pago, aceita a partir do custo do km
             // + margem do km vazio e da corrida mínima; depois de pago, só a partir do R$/km de lucro. Substitui os turnos.
             if (carModeOn) { turnosOn = true; morningNow = !carPaid; manhaRateCents = payRateCents; manhaMinCents = p.getInt("n99_min_pagando", 1000); tardeRateCents = p.getInt("n99_rate_lucro", 170); }
+            RotaNegociaPolicy.carRateCents = carModeOn ? (carPaid ? tardeRateCents : payRateCents) : 0; // 5.39: Rota 77 na mesma régua
         } catch (Throwable ignored) { }
     }
     /**

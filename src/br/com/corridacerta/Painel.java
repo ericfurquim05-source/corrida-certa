@@ -420,7 +420,7 @@ public final class Painel extends Activity {
         String why = !Rota77App.automatic(this) ? "Automático desligado: não aceita nem manda proposta" : Busy.status(this) != null && Busy.status(this).startsWith("Rota") ? "⏸ " + Busy.status(this) + " (toque em Liberar no cartão abaixo)" : null;
         if (why != null) { TextView w = text(why, 13, WARN, true); w.setPadding(0, dp(6), 0, 0); c.addView(w); }
         c.addView(divider());
-        c.addView(action("Regras do Rota 77", "Valor mínimo, R$/km para aceitar e quanto a proposta pede", this::rulesRota));
+        c.addView(action("Regras do Rota 77", Negocia99.carModeOn ? "Segue o modo pagar o carro: " + (Negocia99.carPaid ? "carro pago, a partir de R$" + cents(Negocia99.tardeRateCents) + "/km" : "a partir de R$" + cents(Negocia99.payRateCents) + "/km e R$" + cents(Negocia99.manhaMinCents)) + " • proposta pede no mínimo R$2,10/km" : "Valor mínimo, R$/km para aceitar e quanto a proposta pede", this::rulesRota));
         return c;
     }
 

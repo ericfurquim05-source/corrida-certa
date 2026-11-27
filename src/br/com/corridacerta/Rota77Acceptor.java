@@ -337,10 +337,26 @@ public final class Rota77Acceptor implements Runnable {
         }
         return -1;
     }
-    private boolean eligible(long fare,double rate){return Rota77Policy.eligible(fare,Rota77App.minimum(service),rate,Rota77App.rateMinimum(service));}
+    /** 5.39: com o modo pagar o carro ligado, o Rota segue a mesma régua da 99: pagando o carro, a partir do custo do km e da corrida mínima; pago, a partir do R$/km de lucro. */
+    private boolean eligible(long fare,double rate){
+        long[] car=carRule();
+        if(car!=null)return fare>=car[1] && !Double.isNaN(rate) && !Double.isInfinite(rate) && Math.round(rate*100)>=car[0];
+        return Rota77Policy.eligible(fare,Rota77App.minimum(service),rate,Rota77App.rateMinimum(service));
+    }
+    /** {R$/km em centavos, corrida mínima em centavos} do modo pagar o carro, ou null se desligado. */
+    private long[] carRule(){
+        try{Negocia99.load(service);}catch(Throwable ignored){}
+        if(!Negocia99.carModeOn){RotaNegociaPolicy.carRateCents=0;return null;}
+        long r=Negocia99.carPaid?Negocia99.tardeRateCents:Negocia99.payRateCents;
+        long m=Negocia99.carPaid?Math.max(1000,Rota77App.minimum(service)):Negocia99.manhaMinCents;
+        RotaNegociaPolicy.carRateCents=r;
+        return new long[]{r,m};
+    }
     private String manualReason(long fare,double rate){
         if(fare<0)return "preço não confirmado";
         if(Double.isNaN(rate) || Double.isInfinite(rate))return "R$/km não confirmado; piso obrigatório de R$1,50/km";
+        long[] car=carRule();
+        if(car!=null)return fare<car[1]?"abaixo da corrida mínima de R$"+RotaNegociaPolicy.input(car[1])+(Negocia99.carPaid?" (carro pago)":" (pagando o carro)"):"abaixo de R$"+RotaNegociaPolicy.input(car[0])+"/km"+(Negocia99.carPaid?" (carro pago)":" (pagando o carro)");
         if(rate<1.50)return "abaixo do piso obrigatório de R$1,50/km";
         return fare<Rota77App.minimum(service)?"valor abaixo do mínimo automático":"taxa abaixo do mínimo automático";
     }
