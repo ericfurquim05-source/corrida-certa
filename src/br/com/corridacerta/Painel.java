@@ -535,7 +535,7 @@ public final class Painel extends Activity {
 
     private void rulesPlaces() {
         android.content.SharedPreferences p = Store.prefs(this);
-        LinearLayout box = ruleBox("Bairro ou mercado da lista: o app aceita sozinho só se pagar os dois abaixo. Se não pagar, não negocia: aperta o X. Vale no Rota 77 e na 99.");
+        LinearLayout box = ruleBox("Na 99: mercado da lista vai direto pro X. Bairro da lista aceita sozinho se pagar os dois abaixo; se não pagar, negocia até esse valor (dentro do teto de %), e se nem assim chegar, X. No Rota 77, bairro ou mercado só é aceito se pagar os dois.");
         final EditText min = field(box, "Valor mínimo (R$)", cents(p.getInt("alertaMin", Alertas.DEFAULT_MIN_CENTS)));
         final EditText rate = field(box, "R$/km mínimo", cents(p.getInt("alertaRate", Alertas.DEFAULT_RATE_CENTS)));
         ruleDialog("Bairros e mercados", box, () -> {

@@ -195,6 +195,7 @@ public final class Negocia99 {
     static final java.util.regex.Pattern XREASON = java.util.regex.Pattern.compile("não vale negociar|nem o dobro|nem com \\+|abaixo da regra e sem Negocia");
     static final String LIST_WHY = "local da lista abaixo do mínimo";
     private static final java.util.Map<String, Long> listed = new java.util.HashMap<>();
+    private static final java.util.Map<String, String> listedWhy = new java.util.HashMap<>();
     /** 5.21: oferta que não pode entrar durante a corrida do Rota vai pro X na hora (antes ficava na tela até expirar). */
     public static final String ROTA_WHY = "corrida do Rota 77 em andamento";
     /** 5.17: botão de aceitar da oferta de valor fixo: "Aceitar", "Aceitar corrida" ou "Aceitar R$ 9,50". */
@@ -460,17 +461,22 @@ public final class Negocia99 {
             for (int i = 0; i < plans.size(); i++) {
                 Plan c = plans.get(i);
                 // 5.25: a leitura às vezes perde o nome do bairro/mercado; a oferta que já caiu na lista continua na lista
-                boolean onList = Alertas.blocksAuto(c.text);
-                if (onList) listed.put(c.key, now); else { Long lt = listed.get(c.key); onList = lt != null && now - lt < 120_000L; }
+                String lw = Alertas.blockReason(c.text);
+                boolean onList = lw != null;
+                if (onList) { listed.put(c.key, now); listedWhy.put(c.key, lw); } else { Long lt = listed.get(c.key); onList = lt != null && now - lt < 120_000L; lw = listedWhy.get(c.key); }
+                if (listedWhy.size() > 60) listedWhy.keySet().retainAll(listed.keySet());
                 if (listed.size() > 60) listed.values().removeIf(t -> now - t > 120_000L);
                 if (done.containsKey(c.key) || !onList) continue;
+                // 5.37: mercado vai direto pro X; bairro da lista negocia mais caro (R$14 e R$2,80/km, até o teto)
+                boolean market = lw != null && lw.startsWith("Mercado");
+                if (market) { Plan x = new Plan(0, -1, -1, null, LIST_WHY + " (mercado: " + lw.substring(lw.indexOf(':') + 1).split("•")[0].trim() + ")"); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); continue; }
                 Plan m = c.replan(Alertas.rateCents(), Math.max(minCents, Alertas.minCents()));
                 if (m == null) { // 5.01: sem como refazer a conta, local da lista nunca é aceito nem negociado com a regra normal
                     if (c.kind != 0) { done.put(c.key, now); log(s, "não negociou: local da lista sem leitura completa"); }
                     continue;
                 }
                 m.text = c.text; if (m.key.isEmpty()) m.key = c.key;
-                if (m.kind != 3 && (m.kind != 0 || XREASON.matcher(m.why).lookingAt())) {
+                if (m.kind == 0 && XREASON.matcher(m.why).lookingAt()) {
                     Plan x = new Plan(0, m.line, -1, m.box, LIST_WHY + " (" + money(Alertas.minCents()) + " e " + money(Alertas.rateCents()) + "/km)");
                     x.key = m.key; x.text = m.text; x.km = m.km; x.pickupKm = m.pickupKm; x.offerCents = m.offerCents; m = x;
                 }
