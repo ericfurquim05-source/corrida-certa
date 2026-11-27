@@ -40,20 +40,35 @@ public final class Geo {
         lat = l.getLatitude(); lon = l.getLongitude(); fixAt = now;
         // só o GPS soma km (a posição pela rede pula de um lado pro outro e inventaria km)
         if (!android.location.LocationManager.GPS_PROVIDER.equals(l.getProvider())) return;
-        if (l.hasAccuracy() && l.getAccuracy() > 40) return;
+        // 5.41: precisão até 25 m (antes 40 m: parado esperando corrida, o ponto "andava" e somava km que não existiam)
+        if (l.hasAccuracy() && l.getAccuracy() > 25) return;
+        float acc = l.hasAccuracy() ? l.getAccuracy() : 20f;
+        boolean stopped = l.hasSpeed() && l.getSpeed() < 1.0f; // menos de 3,6 km/h
         try {
             if (!Double.isNaN(lastLat) && now - lastAt < 180_000L) {
                 double d = distKm(lastLat, lastLon, l.getLatitude(), l.getLongitude());
                 double hours = (now - lastAt) / 3_600_000.0;
-                if (d > 0.02 && d < 3 && (hours <= 0 || d / hours < 150)) {
+                int st = step(d, acc, lastAcc, stopped, hours);
+                if (st == KEEP) return; // parado ou dentro do erro do GPS: não soma nem troca o ponto de referência
+                if (st == ADD) {
                     String k = "gps_km_" + Rota77Ledger.day(now);
                     android.content.SharedPreferences p = Store.prefs(c);
                     p.edit().putFloat(k, p.getFloat(k, 0f) + (float) d).apply();
                     if (now - fileAt > 30_000L) { fileAt = now; syncFile(c); } // 5.20: km do dia vai pro histórico
-                } else if (d <= 0.02) return; // parado: não troca o ponto de referência
+                }
             }
         } catch (Throwable ignored) { }
-        lastLat = l.getLatitude(); lastLon = l.getLongitude(); lastAt = now;
+        lastLat = l.getLatitude(); lastLon = l.getLongitude(); lastAt = now; lastAcc = acc;
+    }
+    private static volatile float lastAcc = 20f;
+    static final int ADD = 1, KEEP = 0, SKIP = 2;
+    /** 5.41: ADD soma o trecho; KEEP ignora e mantém o ponto anterior (parado/ruído); SKIP ignora e troca o ponto (salto ou buraco). */
+    static int step(double d, float acc, float lastAcc, boolean stopped, double hours) {
+        double noise = Math.max(0.03, (acc + lastAcc) / 1000.0); // o deslocamento tem que ser maior que o erro dos dois pontos
+        if (stopped && d < 0.15) return KEEP;
+        if (d <= noise) return KEEP;
+        if (d < 3 && (hours <= 0 || d / hours < 150)) return ADD;
+        return SKIP;
     }
     private static volatile long fileAt;
     private static final String KM_FILE = "gps_km.json";
