@@ -239,6 +239,7 @@ public final class Rota77Acceptor implements Runnable {
             if(!print.equals(screenPrint)){screenPrint=print;if(!Rota77Policy.isTrip(screen))urgent=true;}
             if (!hasButton && !roots.isEmpty()) {
                 if (offerKey.startsWith("a11y:")) { gate.gone(); offerKey=""; }
+                refreshCar();
                 if(finalScreen(screen.toString(),"accessibility"))return;
                 if(Rota77Policy.isTrip(screen)) {
                     ledger.trackTrip(Rota77App.order(screen.toString()),System.currentTimeMillis());
@@ -343,9 +344,13 @@ public final class Rota77Acceptor implements Runnable {
         if(car!=null)return fare>=car[1] && !Double.isNaN(rate) && !Double.isInfinite(rate) && Math.round(rate*100)>=car[0];
         return Rota77Policy.eligible(fare,Rota77App.minimum(service),rate,Rota77App.rateMinimum(service));
     }
+    private long carLoadedAt;
+    /** 5.40: atualiza o modo pagar o carro só quando não tem oferta na tela (no máximo a cada 5 s). */
+    private void refreshCar(){long now=SystemClock.uptimeMillis();if(carLoadedAt!=0&&now-carLoadedAt<5000)return;carLoadedAt=now;try{Negocia99.load(service);}catch(Throwable ignored){}}
     /** {R$/km em centavos, corrida mínima em centavos} do modo pagar o carro, ou null se desligado. */
     private long[] carRule(){
-        try{Negocia99.load(service);}catch(Throwable ignored){}
+        // 5.40: nada de ler arquivo/preferências na hora do toque: usa o que já foi carregado (atualizado fora da oferta)
+        if(carLoadedAt==0)refreshCar();
         if(!Negocia99.carModeOn){RotaNegociaPolicy.carRateCents=0;return null;}
         long r=Negocia99.carPaid?Negocia99.tardeRateCents:Negocia99.payRateCents;
         long m=Negocia99.carPaid?Math.max(1000,Rota77App.minimum(service)):Negocia99.manhaMinCents;
