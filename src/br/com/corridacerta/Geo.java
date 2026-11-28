@@ -40,28 +40,36 @@ public final class Geo {
         lat = l.getLatitude(); lon = l.getLongitude(); fixAt = now;
         // só o GPS soma km (a posição pela rede pula de um lado pro outro e inventaria km)
         if (!android.location.LocationManager.GPS_PROVIDER.equals(l.getProvider())) return;
+        boolean stopped = l.hasSpeed() && l.getSpeed() < 1.0f; // menos de 3,6 km/h
+        double d = feed(l.getLatitude(), l.getLongitude(), l.hasAccuracy(), l.getAccuracy(), stopped, now);
+        if (d <= 0) return;
+        try {
+            String k = "gps_km_" + Rota77Ledger.day(now);
+            android.content.SharedPreferences p = Store.prefs(c);
+            p.edit().putFloat(k, p.getFloat(k, 0f) + (float) d).apply();
+            if (now - fileAt > 30_000L) { fileAt = now; syncFile(c); } // 5.20: km do dia vai pro histórico
+        } catch (Throwable ignored) { }
+    }
+    /** 5.45: a conta do km de cada leitura do GPS, sem Android (a simulação dos testes usa esta mesma função). Devolve os km a somar. */
+    public static double feed(double la, double lo, boolean hasAcc, float accRaw, boolean stopped, long now) {
         fixes++;
         // 5.41: precisão até 25 m (28/11 à tarde bateu com o hodômetro: GPS 111 km, carro 109 km)
-        if (l.hasAccuracy() && l.getAccuracy() > 25) { badFixes++; return; }
-        float acc = l.hasAccuracy() ? l.getAccuracy() : 20f;
-        boolean stopped = l.hasSpeed() && l.getSpeed() < 1.0f; // menos de 3,6 km/h
-        try {
-            if (!Double.isNaN(lastLat) && now - lastAt < GAP_MS) {
-                double d = distKm(lastLat, lastLon, l.getLatitude(), l.getLongitude());
-                double hours = (now - lastAt) / 3_600_000.0;
-                int st = step(d, acc, lastAcc, stopped, hours);
-                if (st == KEEP) return; // parado ou dentro do erro do GPS: não soma nem troca o ponto de referência
-                if (st == SKIP) { skips++; skippedKm += d; }
-                if (st == ADD) {
-                    String k = "gps_km_" + Rota77Ledger.day(now);
-                    android.content.SharedPreferences p = Store.prefs(c);
-                    p.edit().putFloat(k, p.getFloat(k, 0f) + (float) d).apply();
-                    if (now - fileAt > 30_000L) { fileAt = now; syncFile(c); } // 5.20: km do dia vai pro histórico
-                }
-            }
-        } catch (Throwable ignored) { }
-        lastLat = l.getLatitude(); lastLon = l.getLongitude(); lastAt = now; lastAcc = acc;
+        if (hasAcc && accRaw > 25) { badFixes++; return 0; }
+        float acc = hasAcc ? accRaw : 20f;
+        double add = 0;
+        if (!Double.isNaN(lastLat) && now - lastAt < GAP_MS) {
+            double d = distKm(lastLat, lastLon, la, lo);
+            double hours = (now - lastAt) / 3_600_000.0;
+            int st = step(d, acc, lastAcc, stopped, hours);
+            if (st == KEEP) return 0; // parado ou dentro do erro do GPS: não soma nem troca o ponto de referência
+            if (st == SKIP) { skips++; skippedKm += d; }
+            if (st == ADD) add = d;
+        }
+        lastLat = la; lastLon = lo; lastAt = now; lastAcc = acc;
+        return add;
     }
+    /** Só para testes: zera o trajeto (como o app reiniciando). */
+    public static void resetTrack() { lastLat = Double.NaN; lastLon = Double.NaN; lastAt = 0; lastAcc = 20f; fixes = badFixes = skips = 0; skippedKm = 0; }
     private static volatile float lastAcc = 20f;
     static final int ADD = 1, KEEP = 0, SKIP = 2;
     /** 5.41: ADD soma o trecho; KEEP ignora e mantém o ponto anterior (parado/ruído); SKIP ignora e troca o ponto (salto ou buraco). */
