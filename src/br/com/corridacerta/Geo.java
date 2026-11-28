@@ -40,16 +40,19 @@ public final class Geo {
         lat = l.getLatitude(); lon = l.getLongitude(); fixAt = now;
         // só o GPS soma km (a posição pela rede pula de um lado pro outro e inventaria km)
         if (!android.location.LocationManager.GPS_PROVIDER.equals(l.getProvider())) return;
-        // 5.41: precisão até 25 m (antes 40 m: parado esperando corrida, o ponto "andava" e somava km que não existiam)
-        if (l.hasAccuracy() && l.getAccuracy() > 25) return;
+        fixes++;
+        // 5.44: precisão até 40 m de novo (com 25 m o celular jogava fora leitura demais e o km sumia: 28/11 GPS 54 km, hodômetro 104).
+        // O km parado continua barrado pelo filtro de parado/ruído do step().
+        if (l.hasAccuracy() && l.getAccuracy() > 40) { badFixes++; return; }
         float acc = l.hasAccuracy() ? l.getAccuracy() : 20f;
         boolean stopped = l.hasSpeed() && l.getSpeed() < 1.0f; // menos de 3,6 km/h
         try {
-            if (!Double.isNaN(lastLat) && now - lastAt < 180_000L) {
+            if (!Double.isNaN(lastLat) && now - lastAt < GAP_MS) {
                 double d = distKm(lastLat, lastLon, l.getLatitude(), l.getLongitude());
                 double hours = (now - lastAt) / 3_600_000.0;
                 int st = step(d, acc, lastAcc, stopped, hours);
                 if (st == KEEP) return; // parado ou dentro do erro do GPS: não soma nem troca o ponto de referência
+                if (st == SKIP) { skips++; skippedKm += d; }
                 if (st == ADD) {
                     String k = "gps_km_" + Rota77Ledger.day(now);
                     android.content.SharedPreferences p = Store.prefs(c);
@@ -67,9 +70,16 @@ public final class Geo {
         double noise = Math.max(0.03, (acc + lastAcc) / 1000.0); // o deslocamento tem que ser maior que o erro dos dois pontos
         if (stopped && d < 0.15) return KEEP;
         if (d <= noise) return KEEP;
-        if (d < 3 && (hours <= 0 || d / hours < 150)) return ADD;
+        // 5.44: buraco no sinal (túnel, prédio, celular segurando o GPS) não apaga o trecho: se a velocidade é possível, soma a reta.
+        // Antes: só somava até 3 km e 3 min entre leituras; o resto sumia.
+        if (d < 40 && hours > 0 && d / hours < 130) return ADD;
+        if (d < 3 && hours <= 0) return ADD;
         return SKIP;
     }
+    static final long GAP_MS = 30 * 60_000L;
+    /** 5.44: contadores para o diagnóstico (desde que o app abriu). */
+    static volatile int fixes, badFixes, skips; static volatile double skippedKm;
+    static String stats() { return fixes + " leituras, " + badFixes + " ruins, " + skips + " saltos (" + Math.round(skippedKm * 10) / 10.0 + " km)"; }
     private static volatile long fileAt;
     private static final String KM_FILE = "gps_km.json";
     /** 5.20: copia os km do GPS de cada dia para um arquivo que o financeiro lê (o km do dia entra sozinho no histórico). */

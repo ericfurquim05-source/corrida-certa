@@ -85,6 +85,7 @@ public final class Negocia99 {
     private static final java.util.Map<String, Long> seenKeys = new java.util.HashMap<>();
     /** 5.31: modo pagar o carro. */
     public static boolean carModeOn, carPaid; public static long payRateCents = 110, carCostCents, carIncomeCents, carRentCents; public static double energyKmCents = 28;
+    public static volatile double kmTodayUsed = 0;
     static void carRefresh(android.content.Context c, android.content.SharedPreferences p, long now) {
         try {
             CarPlan car = CarPlan.load(c);
@@ -94,7 +95,11 @@ public final class Negocia99 {
             if (rent <= 0) rent = Math.round(prof.optLong("weekly_cents") / 7.0);
             carRentCents = rent; energyKmCents = ekm;
             payRateCents = payRate(rent, ekm, p.getInt("n99_km_dia", 300), p.getInt("n99_margem_vazio", 10));
-            carCostCents = rent + Math.round(Geo.kmToday(c) * ekm);
+            // 5.44: com o hodômetro anotado hoje, vale o maior (o GPS pode perder trecho; 28/11 marcou 54 km com 104 no hodômetro)
+            double km = Geo.kmToday(c);
+            try { org.json.JSONObject d = new Rota77Finance(c.getFilesDir(), now, Rota77App.fee(c)).day(Rota77Ledger.day(now), Rota77App.ledger(c)); if (d.optBoolean("km_known") && !d.optBoolean("km_gps")) km = Math.max(km, d.optDouble("km", 0)); } catch (Throwable ignored) { }
+            kmTodayUsed = km;
+            carCostCents = rent + Math.round(km * ekm);
             carPaid = rent > 0 && carIncomeCents >= carCostCents;
         } catch (Throwable ignored) { }
     }

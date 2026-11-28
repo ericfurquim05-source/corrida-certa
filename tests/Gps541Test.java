@@ -12,6 +12,12 @@ public class Gps541Test {
         if ((int) m.invoke(null, 0.07, 8f, 8f, false, 5 / 3600.0) != 1) throw new AssertionError("andando soma");
         // salto impossível (5 km em 5 s) -> descarta
         if ((int) m.invoke(null, 5.0, 8f, 8f, false, 5 / 3600.0) != 2) throw new AssertionError("salto");
-        System.out.println("ok gps 5.41");
+        // 5.44: buraco de 4 min no sinal, 3,2 km andados (48 km/h) -> soma (antes sumia)
+        if ((int) m.invoke(null, 3.2, 10f, 10f, false, 4 / 60.0) != 1) throw new AssertionError("buraco no sinal soma");
+        // 12 km em 10 min (72 km/h, BR) -> soma
+        if ((int) m.invoke(null, 12.0, 10f, 10f, false, 10 / 60.0) != 1) throw new AssertionError("estrada soma");
+        // 20 km em 5 min (240 km/h) -> salto
+        if ((int) m.invoke(null, 20.0, 10f, 10f, false, 5 / 60.0) != 2) throw new AssertionError("salto rápido");
+        System.out.println("ok gps 5.41/5.44");
     }
 }

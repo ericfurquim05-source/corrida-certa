@@ -34,7 +34,7 @@ import org.json.JSONObject;
  * Cada seção é montada separadamente: falha em uma não impede as outras. Nada é enviado sozinho.
  */
 public final class Diag {
-    static final String VERSION = "5.43";
+    static final String VERSION = "5.44";
     private static final String AUTHORITY = "br.com.corridacerta.rota77.financefiles";
 
     private Diag() {}
@@ -175,11 +175,11 @@ public final class Diag {
         put(out, "acessibilidade", () -> new JSONObject().put("ligada_nas_configuracoes", accessibilityOn(c)).put("servico_conectado", CopilotService.instance != null).put("app_na_frente", foreground()));
         put(out, "rota77", () -> new JSONObject().put("status", Rota77Acceptor.status()).put("captura", Rota77Acceptor.captureDiagnostic()).put("automatico", Rota77App.automatic(c)).put("minimo_centavos", Rota77App.minimum(c)).put("taxa_minima_centavos_km", Rota77App.rateMinimum(c)).put("total_automatico_da_tela", Store.prefs(c).getBoolean("rota77AutoOfficialTotal", false)).put("tela_inicial_valor_centavos", Watch77.lastCents).put("tela_inicial_lida_em", Watch77.lastSeenAt).put("tela_inicial_amostra", Watch77.sample));
         put(out, "uma_corrida_por_vez", () -> new JSONObject().put("ligado", Busy.enabled(c)).put("agora", String.valueOf(Busy.status(c))).put("rota_em_corrida_desde", Rota77App.ledger(c).activeRideSince(now)).put("corrida_99", Busy.in99(dir, now)));
-        put(out, "localizacao", () -> new JSONObject().put("ligada", Geo.enabled(c)).put("encaixe_entre_apps", Geo.crossOn(c)).put("permissao", GeoService.permitted(c)).put("ao_vivo", Geo.live()).put("km_gps_hoje", Geo.kmToday(c)).put("rota_em_corrida", Rota77App.ledger(c).activeRideText(now)).put("corrida_99", Busy.ride99Text()));
+        put(out, "localizacao", () -> new JSONObject().put("ligada", Geo.enabled(c)).put("encaixe_entre_apps", Geo.crossOn(c)).put("permissao", GeoService.permitted(c)).put("ao_vivo", Geo.live()).put("km_gps_hoje", Geo.kmToday(c)).put("gps_leituras", Geo.stats()).put("rota_em_corrida", Rota77App.ledger(c).activeRideText(now)).put("corrida_99", Busy.ride99Text()));
         put(out, "rota77_hoje", () -> Rota77App.ledger(c).production(now, null));
         put(out, "leitura_99", () -> Receipt99Reader.diagnostic());
         put(out, "negocia_99", () -> Negocia99.enabled(c) ? "ligado" : "desligado");
-        put(out, "modo_carro", () -> { Negocia99.load(c); return new JSONObject().put("ligado", Negocia99.carModeOn).put("pago", Negocia99.carPaid).put("aceita_a_partir_centavos_km", Negocia99.carPaid ? Negocia99.tardeRateCents : Negocia99.payRateCents).put("custo_dia_centavos", Negocia99.carCostCents).put("ganho_dia_centavos", Negocia99.carIncomeCents).put("energia_centavos_km", Negocia99.energyKmCents); });
+        put(out, "modo_carro", () -> { Negocia99.load(c); return new JSONObject().put("ligado", Negocia99.carModeOn).put("pago", Negocia99.carPaid).put("aceita_a_partir_centavos_km", Negocia99.carPaid ? Negocia99.tardeRateCents : Negocia99.payRateCents).put("custo_dia_centavos", Negocia99.carCostCents).put("ganho_dia_centavos", Negocia99.carIncomeCents).put("energia_centavos_km", Negocia99.energyKmCents).put("km_usado_no_custo", Negocia99.kmTodayUsed); });
         put(out, "eventos", () -> { JSONArray a = new JSONArray(); for (String l : Trail.recent(dir, 400)) a.put(l); return a; });
         // 5.18: todas as ofertas da 99 dos últimos 14 dias com o que o app fez (para analisar por horário, valor e R$/km)
         put(out, "ofertas_99", () -> { JSONArray a = new JSONArray(); for (OfferLog99.Entry e : OfferLog99.read(dir, now - 14L * 86_400_000L, now + 1)) a.put(new JSONArray().put(e.at).put(e.offer).put(Math.round(e.pickup * 100) / 100.0).put(Math.round(e.km * 100) / 100.0).put(e.out)); return new JSONObject().put("colunas", "quando, oferta_centavos, busca_km, km_total, resultado").put("ofertas", a); });
