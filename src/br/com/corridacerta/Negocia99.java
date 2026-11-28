@@ -31,6 +31,7 @@ public final class Negocia99 {
     /** 4.67: regras ajustáveis em Ajustes → Regras da 99. */
     public static void load(android.content.Context c) {
         try {
+            Geo.keepAlive(c); // 5.44
             android.content.SharedPreferences p = Store.prefs(c);
             rateCents = p.getInt("n99_rate_big", 190); smallRateCents = p.getInt("n99_rate_small", 210); nearRateCents = p.getInt("n99_rate_near", 230);
             minCents = p.getInt("n99_min", 1000); smallBelowCents = p.getInt("n99_small_below", 2000); nearKm = p.getFloat("n99_near_km", 1.5f); nearMinCents = p.getInt("n99_near_min", 1000);

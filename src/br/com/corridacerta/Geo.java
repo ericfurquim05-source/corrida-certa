@@ -41,9 +41,8 @@ public final class Geo {
         // só o GPS soma km (a posição pela rede pula de um lado pro outro e inventaria km)
         if (!android.location.LocationManager.GPS_PROVIDER.equals(l.getProvider())) return;
         fixes++;
-        // 5.44: precisão até 40 m de novo (com 25 m o celular jogava fora leitura demais e o km sumia: 28/11 GPS 54 km, hodômetro 104).
-        // O km parado continua barrado pelo filtro de parado/ruído do step().
-        if (l.hasAccuracy() && l.getAccuracy() > 40) { badFixes++; return; }
+        // 5.41: precisão até 25 m (28/11 à tarde bateu com o hodômetro: GPS 111 km, carro 109 km)
+        if (l.hasAccuracy() && l.getAccuracy() > 25) { badFixes++; return; }
         float acc = l.hasAccuracy() ? l.getAccuracy() : 20f;
         boolean stopped = l.hasSpeed() && l.getSpeed() < 1.0f; // menos de 3,6 km/h
         try {
@@ -79,7 +78,16 @@ public final class Geo {
     static final long GAP_MS = 30 * 60_000L;
     /** 5.44: contadores para o diagnóstico (desde que o app abriu). */
     static volatile int fixes, badFixes, skips; static volatile double skippedKm;
-    static String stats() { return fixes + " leituras, " + badFixes + " ruins, " + skips + " saltos (" + Math.round(skippedKm * 10) / 10.0 + " km)"; }
+    /** 5.44: o GPS parava quando o app era atualizado ou fechado pelo celular, e só voltava ao abrir o painel (28/11: perdeu 50 km de manhã).
+     *  Chamado pelo leitor de telas (a cada poucos segundos): sem leitura há 2 min, liga o serviço de novo. */
+    private static volatile long aliveAt;
+    public static void keepAlive(Context c) {
+        long now = System.currentTimeMillis();
+        if (now - aliveAt < 60_000L) return; aliveAt = now;
+        try { if (enabled(c) && GeoService.permitted(c) && (fixAt == 0 || now - fixAt > 120_000L)) { restarts++; GeoService.ensure(c); } } catch (Throwable ignored) { }
+    }
+    static volatile int restarts;
+    static String stats() { return fixes + " leituras, " + badFixes + " ruins, " + skips + " saltos (" + Math.round(skippedKm * 10) / 10.0 + " km), religado " + restarts + "x, última leitura há " + (fixAt == 0 ? "—" : ((System.currentTimeMillis() - fixAt) / 1000) + " s"); }
     private static volatile long fileAt;
     private static final String KM_FILE = "gps_km.json";
     /** 5.20: copia os km do GPS de cada dia para um arquivo que o financeiro lê (o km do dia entra sozinho no histórico). */
