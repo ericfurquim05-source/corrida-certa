@@ -12,7 +12,7 @@ public class NearMin524Test {
         // R$10,20 perto por 3 km: já paga o mínimo de perto e 3,40/km -> não some (aceita)
         if (Negocia99.willDismiss(1020, 0.7, 3.0)) throw new AssertionError("10,20 perto aceita");
         // longe (busca 2 km > 1,2): R$8,00 +25% = R$10,00 < mínimo geral R$12 -> X
-        if (!Negocia99.willDismiss(800, 2.0, 4.0)) throw new AssertionError("8,00 longe vai pro X");
+        if (Negocia99.willDismiss(800, 2.0, 4.0)) throw new AssertionError("5.43: 8,00 longe pede o mínimo R$12");
         System.out.println("ok mínimo perto 5.24");
     }
 }

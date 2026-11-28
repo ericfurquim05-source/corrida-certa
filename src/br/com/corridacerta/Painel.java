@@ -505,7 +505,7 @@ public final class Painel extends Activity {
     /** 5.42: corrida mínima da 99 e do Rota 77 num lugar só (vale pagando o carro e depois de pago). */
     private void rulesMinFare() {
         Negocia99.load(this);
-        LinearLayout box = ruleBox("O app não aceita sozinho corrida abaixo desses valores, nem pagando o carro nem depois. Corridinha (R$6 pede R$9, R$7 pede R$10) e passageiro perto continuam com as regras deles.");
+        LinearLayout box = ruleBox("O app não aceita sozinho corrida abaixo desses valores, nem pagando o carro nem depois. Na 99, oferta abaixo do mínimo com Negocia pede sempre o mínimo (até o dobro que a 99 deixa); o passageiro aceita ou não.");
         final EditText m99 = field(box, "99: corrida mínima (R$)", cents(Negocia99.minCents));
         final EditText mRota = field(box, "Rota 77: corrida mínima (R$)", cents(Rota77App.minimum(this)));
         ruleDialog("Corrida mínima", box, () -> {
@@ -549,7 +549,7 @@ public final class Painel extends Activity {
 
     private void rulesPlaces() {
         android.content.SharedPreferences p = Store.prefs(this);
-        LinearLayout box = ruleBox("Na 99: mercado da lista vai direto pro X. Bairro da lista aceita sozinho se pagar os dois abaixo; se não pagar, negocia até esse valor (dentro do teto de %), e se nem assim chegar, X. No Rota 77, bairro ou mercado só é aceito se pagar os dois.");
+        LinearLayout box = ruleBox("Na 99: embarque em mercado da lista vai direto pro X; mercado só no destino segue a regra normal. Bairro da lista aceita sozinho se pagar os dois abaixo; se não pagar, negocia até esse valor (dentro do teto de %), e se nem assim chegar, X. No Rota 77, bairro ou mercado só é aceito se pagar os dois.");
         final EditText min = field(box, "Valor mínimo (R$)", cents(p.getInt("alertaMin", Alertas.DEFAULT_MIN_CENTS)));
         final EditText rate = field(box, "R$/km mínimo", cents(p.getInt("alertaRate", Alertas.DEFAULT_RATE_CENTS)));
         ruleDialog("Bairros e mercados", box, () -> {

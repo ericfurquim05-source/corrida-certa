@@ -119,7 +119,7 @@ public final class Negocia99 {
         if (turnosOn && morningNow) low = Math.min(low, Math.max(nearMin(pickupKm, minNow()), target(km, manhaRateCents)));
         if (encaixe(pickupKm)) low = Math.min(low, Math.max(mn, target(km, encaixeRateCents)));
         if (offerCents >= low) return false;
-        long sa = smallAsk(offerCents, km); if (sa > 0 && sa <= maxAsk(offerCents) && sa > offerCents) return false; // 5.27 corridinha
+        long sa = smallAsk(offerCents, km, mn); if (sa > 0 && sa <= maxAsk(offerCents) && sa > offerCents) return false; // 5.43 abaixo de R$10 pede R$10
         long cap = Math.min(maxAsk(offerCents), raiseCap(offerCents));
         if (pickupKm >= 0 && pickupKm <= nearKm + 1e-9) cap = Math.max(cap, Math.min(minCents, maxAsk(offerCents)));
         if (cap < mn && mn - cap <= MIN_TOLERANCE_CENTS && maxAsk(offerCents) >= mn) cap = mn; // 5.26
@@ -259,12 +259,12 @@ public final class Negocia99 {
     /** Máximo que a 99 deixa pedir: o dobro da oferta, para baixo em 10 centavos. */
     /** 5.22: o máximo que o app pede: oferta + teto % (para cima em 10 centavos). */
     public static final long MIN_TOLERANCE_CENTS = 50;
-    /** 5.27: corridinha: R$7,xx → pede R$10; R$6,xx → pede R$9; só se o pedido der pelo menos R$2,30 por km rodado. */
-    public static long smallAsk7Cents = 1000, smallAsk6Cents = 900, smallAskRateCents = 230;
-    public static long smallAsk(long offerCents, double km) {
-        long ask = offerCents >= 700 && offerCents < 800 ? smallAsk7Cents : offerCents >= 600 && offerCents < 700 ? smallAsk6Cents : 0;
-        if (ask <= 0 || !(km > 0) || ask < km * smallAskRateCents - 1e-6) return 0;
-        return ask;
+    /** 5.43 (pedido do Eric, 28/11): oferta abaixo do mínimo (R$10) com Negocia pede sempre o mínimo; o passageiro aceita ou não.
+     *  Só não pede se a 99 não deixa (mais que o dobro da oferta). Troca a corridinha da 5.27 (R$7 → R$10, R$6 → R$9). */
+    public static long smallAsk(long offerCents, double km) { return smallAsk(offerCents, km, minCents); }
+    public static long smallAsk(long offerCents, double km, long min) {
+        if (offerCents <= 0 || min <= 0 || offerCents >= min || !(km > 0)) return 0;
+        return min;
     }
     static long raiseCap(long offerCents) { return offerCents <= 0 ? Long.MAX_VALUE : (long) Math.ceil(offerCents * (100 + maxRaisePct) / 100.0 / 10.0) * 10; }
     public static long maxAsk(long offerCents) { return offerCents <= 0 ? Long.MAX_VALUE : (offerCents * 2) / 10 * 10; }
@@ -379,11 +379,11 @@ public final class Negocia99 {
         int[] acc = accept < boxes.size() ? boxes.get(accept) : null;
         if (acceptCents >= want) return acc == null ? new Plan(0, -1, -1, null, "botão de aceitar sem posição") : new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " (paga " + money(rate) + "/km e " + money(min) + " ou mais)");
         if (!negocia) return new Plan(0, -1, -1, null, "abaixo da regra e sem Negocia");
-        // 5.27 (pedido do Eric, 25/11): corridinha: oferta de R$7,xx pede R$10 e de R$6,xx pede R$9, desde que dê R$2,30 ou mais
-        // por km rodado (busca + viagem). Passa por cima do teto de % e do mínimo geral.
-        long sa = smallAsk(acceptCents, km), cap;
+        // 5.43 (pedido do Eric, 28/11): abaixo do mínimo (R$10) pede sempre o mínimo, passando por cima do teto de % e do R$/km mínimo de negociação.
+        // Se a regra normal pede mais que R$10 (corrida mais longa) e cabe no teto, pede esse valor maior.
+        long sa = smallAsk(acceptCents, km, min), cap;
         final boolean small = sa > 0 && sa <= maxAsk(acceptCents) && sa > acceptCents && min <= minCents; // lista/mercado mantém a conta dela
-        if (small) { cap = sa; want = sa; } else {
+        if (small) { cap = Math.max(sa, Math.min(want, Math.min(maxAsk(acceptCents), raiseCap(acceptCents)))); want = cap; } else {
             // 4.78: a 99 só deixa pedir até o dobro da oferta do passageiro (R$9,77 → no máximo R$19,5).
             cap = maxAsk(acceptCents);
             if (cap < min) return new Plan(0, -1, -1, null, "nem o dobro (" + money(cap) + ") chega no mínimo de " + money(min));
@@ -438,7 +438,7 @@ public final class Negocia99 {
         int step = cx(b) - cx(a);
         if (step <= 0) return new Plan(0, -1, -1, null, "botões fora de ordem");
         int[] pencil = {cx(b) + step - 10, cy(b) - 10, cx(b) + step + 10, cy(b) + 10};
-        return new Plan(2, -1, want, pencil, "lápis, pedir " + money(want) + (small ? " (corridinha: " + money(acceptCents) + " → " + money(want) + ", " + money(Math.round(want / km)) + "/km)" : capped ? (near && want <= min ? " (perto: sobe até o mínimo)" : " (teto: +" + maxRaisePct + "%)") : " (" + money(rate) + "/km" + (near ? ", perto" : "") + ")"));
+        return new Plan(2, -1, want, pencil, "lápis, pedir " + money(want) + (small ? " (abaixo do mínimo pede o mínimo: " + money(acceptCents) + " → " + money(want) + ", " + money(Math.round(want / km)) + "/km)" : capped ? (near && want <= min ? " (perto: sobe até o mínimo)" : " (teto: +" + maxRaisePct + "%)") : " (" + money(rate) + "/km" + (near ? ", perto" : "") + ")"));
     }
 
     static synchronized void consider(CopilotService s, List<String> lines, List<Rect> boxes, long shotAt) {
@@ -463,13 +463,17 @@ public final class Negocia99 {
                 Plan c = plans.get(i);
                 // 5.25: a leitura às vezes perde o nome do bairro/mercado; a oferta que já caiu na lista continua na lista
                 String lw = Alertas.blockReason(c.text);
+                // 5.43: mercado no destino (ex.: Bom Pastor → Via Atacadista) não é mercado: segue a regra normal (o bairro da lista continua valendo).
+                // Sem conseguir separar embarque e destino, não vai pro X por mercado: fica com a regra de local da lista (R$14 e R$2,80/km).
+                int mk = lw != null && lw.startsWith("Mercado") ? Alertas.marketAtPickup(c.text) : 1;
+                if (mk == 0) lw = Alertas.withoutMarket(lw);
                 boolean onList = lw != null;
                 if (onList) { listed.put(c.key, now); listedWhy.put(c.key, lw); } else { Long lt = listed.get(c.key); onList = lt != null && now - lt < 120_000L; lw = listedWhy.get(c.key); }
                 if (listedWhy.size() > 60) listedWhy.keySet().retainAll(listed.keySet());
                 if (listed.size() > 60) listed.values().removeIf(t -> now - t > 120_000L);
                 if (done.containsKey(c.key) || !onList) continue;
                 // 5.37: mercado vai direto pro X; bairro da lista negocia mais caro (R$14 e R$2,80/km, até o teto)
-                boolean market = lw != null && lw.startsWith("Mercado");
+                boolean market = lw != null && lw.startsWith("Mercado") && mk == 1;
                 if (market) { Plan x = new Plan(0, -1, -1, null, LIST_WHY + " (mercado: " + lw.substring(lw.indexOf(':') + 1).split("•")[0].trim() + ")"); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); continue; }
                 Plan m = c.replan(Alertas.rateCents(), Math.max(minCents, Alertas.minCents()));
                 if (m == null) { // 5.01: sem como refazer a conta, local da lista nunca é aceito nem negociado com a regra normal
