@@ -372,7 +372,10 @@ public final class Negocia99 {
         if (floor <= 0 && turnosOn && morningNow && manhaRateCents < base && !(encaixe(pickupKm) && encaixeRateCents <= manhaRateCents)) {
             long wantM = Math.max(Math.min(min, manhaMinCents), target(km, manhaRateCents));
             int[] acc = accept < boxes.size() ? boxes.get(accept) : null;
-            if (acceptCents >= wantM && acc != null) { Plan t = new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " [turno da manhã: a partir de " + money(manhaRateCents) + "/km e " + money(Math.min(min, manhaMinCents)) + "]"); t.rateNeeded = manhaRateCents; return t; }
+            if (acceptCents >= wantM && acc != null) {
+                // 5.53 (Eric, 29/11): passageiro perto com Negocia abaixo do R$/km de perto (R$2,30): primeiro negocia até lá; só aceita direto se não der para pedir
+                if (near && negocia && acceptCents < target(km, nearRateCents)) { Plan n = planRest2(lines, boxes, accept, acceptCents, km, true, base, min, true); if (n.kind == 1 || n.kind == 2) { n.rateNeeded = base; return n; } }
+                Plan t = new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " [turno da manhã: a partir de " + money(manhaRateCents) + "/km e " + money(Math.min(min, manhaMinCents)) + "]"); t.rateNeeded = manhaRateCents; return t; }
         }
         // 4.93: o encaixe só deixa ACEITAR mais barato. Para negociar vale sempre a regra normal
         // (antes o encaixe baixava o pedido: passageiro a 470 m, ia pedir R$2,80/km e pediu R$1,80/km).
