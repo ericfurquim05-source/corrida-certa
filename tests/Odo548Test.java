@@ -21,6 +21,10 @@ public class Odo548Test {
         if (!f.fixRent20261129() || f.fixRent20261129()) throw new AssertionError("roda uma vez");
         for (String d : new String[]{"2026-11-23", "2026-11-24", "2026-11-25"}) if (f.day(d, l).getLong("rent_cents") != 0) throw new AssertionError("sem diária " + d);
         if (f.day("2026-11-26", l).getLong("rent_cents") <= 0) throw new AssertionError("26/11 tem diária");
-        System.out.println("ok km 28/11 e 29/11 5.48 + sem diária 23-25/11 5.49");
+        // 5.50: fechamento 05–12/11 perde R$230,48 de 99, uma vez só
+        f.putPeriod("eric-confirmed-20261112", "2026-11-05", "2026-11-08", 76735, 157311, 17600, 113873, 113286, 1740, true);
+        if (!f.fix99Period20261129() || f.fix99Period20261129()) throw new AssertionError("99 roda uma vez");
+        if (f.periods().getJSONObject(0).getLong("other99_cents") != 157311 - 23048) throw new AssertionError("99 do período: " + f.periods());
+        System.out.println("ok km 28/11 e 29/11 5.48 + sem diária 23-25/11 5.49 + 99 nov 5.50");
     }
 }
