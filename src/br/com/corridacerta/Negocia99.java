@@ -474,6 +474,9 @@ public final class Negocia99 {
             for (int i = 0; i < plans.size(); i++) {
                 Plan c = plans.get(i);
                 // 5.25: a leitura às vezes perde o nome do bairro/mercado; a oferta que já caiu na lista continua na lista
+                String dz = Alertas.dangerReason(c.text); // 5.52: local perigoso (embarque ou destino) -> X direto, nem negocia
+                if (dz != null) { Plan x = new Plan(0, -1, -1, null, LIST_WHY + " (" + dz + ")"); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); listed.put(c.key, now); listedWhy.put(c.key, "Perigoso: " + dz); continue; }
+                { String ow = listedWhy.get(c.key); Long ot = listed.get(c.key); if (ow != null && ow.startsWith("Perigoso") && ot != null && now - ot < 120_000L) { Plan x = new Plan(0, -1, -1, null, LIST_WHY + " (" + ow.substring(10) + ")"); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); continue; } }
                 String lw = Alertas.blockReason(c.text);
                 // 5.43: mercado no destino (ex.: Bom Pastor → Via Atacadista) não é mercado: segue a regra normal (o bairro da lista continua valendo).
                 // Sem conseguir separar embarque e destino, não vai pro X por mercado: fica com a regra de local da lista (R$14 e R$2,80/km).

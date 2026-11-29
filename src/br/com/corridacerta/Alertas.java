@@ -28,6 +28,22 @@ public final class Alertas {
  public static int marketAtPickup(String text){try{Context c=CopilotService.instance;if(c==null)return -1;return marketAtPickup(text,Store.prefs(c).getString(MERCADOS,""));}catch(Throwable t){return -1;}}
  /** Tira o "Mercado: ..." da mensagem e deixa só o bairro (ou null). */
  public static String withoutMarket(String msg){if(msg==null||!msg.startsWith("Mercado"))return msg;int i=msg.indexOf("Bairro:");return i<0?null:msg.substring(i);}
+ /** 5.52: locais perigosos (embarque ou destino): nunca aceita nem negocia, vai direto pro X. Uma linha por bairro, com a cidade entre parênteses
+  *  para não confundir (ex.: "São José (Porto Alegre)" não pega o São José de Canoas). Confere só o bairro do endereço ("Rua X, 10 - Bairro, Cidade"),
+  *  assim "Av. Farrapos" (rua) não conta como o bairro Farrapos. Função pura (testada). */
+ public static final String PERIGOSOS="alertaPerigosos";
+ private static final java.util.regex.Pattern ADDR_BAIRRO=java.util.regex.Pattern.compile("\\s[-–]\\s+([^,\\n()\\-–]+?)\\s*(?:,\\s*([^,\\n()\\-–0-9]+?))?\\s*(?=$|\\n|\\(|\\d+\\s*min|aceitar|recusar|\\s{2}|,)",java.util.regex.Pattern.CASE_INSENSITIVE);
+ static String norm(String x){return x==null?"":Rota77Policy.normalize(x).replaceAll("[^a-z0-9]+"," ").trim();}
+ public static String dangerMatch(String text,String list){if(text==null||list==null||list.trim().isEmpty())return null;
+  List<String[]> spots=new ArrayList<>();java.util.regex.Matcher m=ADDR_BAIRRO.matcher(text.replace('\n',' ')+" ");while(m.find())spots.add(new String[]{norm(m.group(1)),norm(m.group(2))});
+  if(spots.isEmpty())return null;
+  for(String line:list.split("[\\n;]")){String t=line.trim();if(t.length()<3)continue;String city="";int p=t.indexOf('(');String b=t;if(p>0&&t.endsWith(")")){city=norm(t.substring(p+1,t.length()-1));b=t.substring(0,p);}String nb=norm(b);if(nb.isEmpty())continue;
+   for(String[] sp:spots){if(!sp[0].equals(nb))continue;if(!city.isEmpty()&&!sp[1].isEmpty()&&!sp[1].equals(city))continue;return t;}}
+  return null;}
+ public static String dangerReason(String raw){try{Context c=CopilotService.instance;if(c==null||raw==null)return null;String hit=dangerMatch(raw,Store.prefs(c).getString(PERIGOSOS,""));return hit==null?null:"local perigoso: "+hit;}catch(Throwable t){return null;}}
+ /** Lista inicial da região metropolitana de Porto Alegre: territórios do programa RS Seguro Comunidade (governo do RS, 2026). O Eric edita em Ajustes. */
+ public static final String DEFAULT_PERIGOSOS="Restinga (Porto Alegre)\nRubem Berta (Porto Alegre)\nMário Quintana (Porto Alegre)\nJardim Leopoldina (Porto Alegre)\nBom Jesus (Porto Alegre)\nJardim Carvalho (Porto Alegre)\nVila Jardim (Porto Alegre)\nFarrapos (Porto Alegre)\nSanta Tereza (Porto Alegre)\nPartenon (Porto Alegre)\nSanto Antônio (Porto Alegre)\nGlória (Porto Alegre)\nCoronel Aparício Borges (Porto Alegre)\nVila João Pessoa (Porto Alegre)\nSanta Rosa de Lima (Porto Alegre)\nPasso das Pedras (Porto Alegre)\nCosta e Silva (Porto Alegre)\nCascata (Porto Alegre)\nGuajuviras (Canoas)\nBrigadeira (Canoas)\nUmbu (Alvorada)\nFormosa (Alvorada)\nMaria Regina (Alvorada)\nSumaré (Alvorada)\nPiratini (Alvorada)\nSantos Dumont (São Leopoldo)\nRio dos Sinos (São Leopoldo)\nCampina (São Leopoldo)\nScharlau (São Leopoldo)\nSanto Afonso (Novo Hamburgo)\nIndustrial (Novo Hamburgo)\nLiberdade (Novo Hamburgo)\nJari (Viamão)\nAugusta (Viamão)\nSanta Isabel (Viamão)\nParque Saint Hilaire (Viamão)\nEsmeralda (Viamão)\nSanta Cecília (Viamão)";
+ public static void dangerDefaults(Context c){try{android.content.SharedPreferences p=Store.prefs(c);if(p.getBoolean("perigososDefaults",false))return;p.edit().putString(PERIGOSOS,merge(p.getString(PERIGOSOS,""),DEFAULT_PERIGOSOS)).putBoolean("perigososDefaults",true).apply();}catch(Throwable ignored){}}
  public static boolean blocksAuto(String raw){return blockReason(raw)!=null;}
  /** 4.99: bairro ou mercado da lista é aceito sozinho só com valor e R$/km mínimos (Ajustes > Bairros e mercados); abaixo disso vai pro X. */
  public static final int DEFAULT_RATE_CENTS=280,DEFAULT_MIN_CENTS=1400;

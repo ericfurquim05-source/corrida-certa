@@ -265,6 +265,8 @@ public final class Rota77Acceptor implements Runnable {
         // Financial flags remain in the normal offer renderer and history.
         if(!crossOk(raw))return;
         if (!enabled()) {ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
+        String danger=Alertas.dangerReason(raw); // 5.52: local perigoso nunca é aceito sozinho
+        if(danger!=null){ledger.manual(offerId,danger);lastMessage="Manual • "+danger;return;}
         String alert=Alertas.blockReason(raw);
         final boolean listed=alert!=null; // 4.99: bairro/mercado da lista só com R$14 e R$2,80/km (Ajustes > Bairros e mercados)
         if(!ledger.canAttempt(offerId) || !gate.allows(offerId,SystemClock.uptimeMillis()))return;
@@ -610,6 +612,8 @@ public final class Rota77Acceptor implements Runnable {
     }
     private void decideImage(String key,List<String> texts,String imageRaw,String currentRaw,long fare,Rect button,List<Text.Line> imageLines,float sx,float sy,AccessibilityNodeInfo active,boolean windowChanged,int windowId){
         if(areaGuard(imageRaw) || areaGuard(currentRaw))return;
+        String danger=Alertas.dangerReason(imageRaw+"\n"+currentRaw); // 5.52
+        if(danger!=null){ledger.manual(offerId,danger);lastMessage="Manual • "+danger;return;}
         String alert=Alertas.blockReason(imageRaw+"\n"+currentRaw);
         final boolean listed=alert!=null;
         if(!crossOk(imageRaw+"\n"+currentRaw))return;
