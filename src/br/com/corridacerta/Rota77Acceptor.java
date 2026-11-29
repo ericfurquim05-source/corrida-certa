@@ -258,7 +258,9 @@ public final class Rota77Acceptor implements Runnable {
     private static String listedReason(String alert){return alert+": só a partir de R$"+String.format(java.util.Locale.ROOT,"%.2f",Alertas.minCents()/100.0).replace('.',',')+" e R$"+String.format(java.util.Locale.ROOT,"%.2f",Alertas.rateCents()/100.0).replace('.',',')+"/km";}
     /** 4.35: decisão e toque com os textos já lidos neste ciclo; o cartão da oferta é montado depois do toque. */
     private void decide(String key,List<String> texts,List<AccessibilityNodeInfo> buttons,String raw,AccessibilityNodeInfo root){
-        record(key, texts, "accessibility", readOfferCents(buttons.get(0)));
+        long fare0=readOfferCents(buttons.get(0));
+        if(fare0<0)fare0=cardFareCents(texts,Rota77Policy.hasRate(texts)?Rota77Policy.uniqueRate(texts):Double.NaN); // 5.51
+        record(key, texts, "accessibility", fare0);
         if(areaGuard(raw))return;
         // Financial flags remain in the normal offer renderer and history.
         if(!crossOk(raw))return;
@@ -271,6 +273,7 @@ public final class Rota77Acceptor implements Runnable {
         for (AccessibilityNodeInfo button : buttons) {
             long fare=readOfferCents(button);
             double rate=Double.isNaN(screenRate)?readOfferRate(button):screenRate;
+            if(fare<0)fare=cardFareCents(texts,rate); // 5.51: botão só "Aceitar (10)"
             if(!eligible(fare,rate) || (listed && !Alertas.passes(fare,rate,Alertas.minCents(),Alertas.rateCents()))) {
                 missingFare |= fare<0 || Double.isNaN(rate);
                 if(listed && eligible(fare,rate)){ledger.manual(offerId,listedReason(alert));lastMessage="Manual • "+listedReason(alert);continue;}
@@ -319,6 +322,20 @@ public final class Rota77Acceptor implements Runnable {
         }catch(Exception e){lastMessage="Rota77: cartão "+e.getClass().getSimpleName();}
     }
     private void observe(String key,List<String> texts,String source,long fare){record(key,texts,source,fare);show(key,texts,source);}
+    /** 5.51: cartão sem "Aceitar por R$" (só "Aceitar (10)", ex.: corrida com 77promo/1.2x): o preço é o primeiro valor sozinho depois de "Recusar",
+     *  e só vale se bater com o R$/km da tela × (busca + viagem) — assim saldo da carteira ou outro valor nunca vira preço. 29/11: R$40,30 a R$2,43/km ficou manual. */
+    private static final java.util.regex.Pattern LEG_KM=java.util.regex.Pattern.compile("\\((\\d+(?:[.,]\\d+)?)\\s*(km|m)\\)");
+    public static long cardFareCents(List<String> labels,double rate){
+        if(labels==null||Double.isNaN(rate)||Double.isInfinite(rate)||rate<=0)return -1;
+        int i=0;for(;i<labels.size();i++)if(Rota77Policy.normalize(labels.get(i)).trim().startsWith("recusar"))break;
+        if(i>=labels.size())return -1;
+        long fare=-1;for(int j=i+1;j<labels.size()&&j<=i+3;j++){long c=Rota77Policy.moneyLabelCents(labels.get(j));if(c>=0){fare=c;break;}}
+        if(fare<=0)return -1;
+        double km=0;for(String l:labels){java.util.regex.Matcher m=LEG_KM.matcher(Rota77Policy.normalize(l));while(m.find()){double v=Double.parseDouble(m.group(1).replace(',','.'));km+="m".equals(m.group(2))?v/1000:v;}}
+        if(km<=0)return -1;
+        double expected=rate*km*100;
+        return Math.abs(fare-expected)<=Math.max(100,expected*0.05)?fare:-1;
+    }
     private long readOfferCents(AccessibilityNodeInfo button) {
         CharSequence label=button.getText()!=null?button.getText():button.getContentDescription();
         long explicit=Rota77Policy.buttonFareCents(label==null?"":label.toString());
@@ -585,6 +602,7 @@ public final class Rota77Acceptor implements Runnable {
             }
             fare=Rota77Policy.uniqueFareCents(fares);
         }
+        if(fare<0)fare=cardFareCents(texts,Rota77Policy.hasRate(texts)?Rota77Policy.uniqueRate(texts):Double.NaN); // 5.51
         offerPresent(true);
         record(key,texts,"image",fare);
         try { decideImage(key,texts,imageRaw,currentRaw,fare,buttons.get(0),imageLines,sx,sy,active,windowChanged,windowId); }
