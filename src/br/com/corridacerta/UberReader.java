@@ -53,7 +53,8 @@ public final class UberReader {
                 if (key.equals(lastKey)) return; lastKey = key;
                 String d = describe(f); offers.add(d); while (offers.size() > 40) offers.remove(0);
                 Trail.log(s.getFilesDir(), "uber", "oferta vista: " + d);
-                card(s, f, joined);
+                int v = card(s, f, joined);
+                act(s, v);
             }
         } catch (Throwable ignored) { }
     }
@@ -68,7 +69,7 @@ public final class UberReader {
     static long rateNow() { return Negocia99.carModeOn && Negocia99.turnosOn ? (Negocia99.morningNow ? Negocia99.manhaRateCents : Negocia99.tardeRateCents) : Negocia99.rateCents; }
     private static android.view.WindowManager wm; private static android.widget.LinearLayout view; private static int gen;
     private static android.os.Handler main; private static android.os.Handler main() { if (main == null) main = new android.os.Handler(android.os.Looper.getMainLooper()); return main; }
-    static void card(CopilotService s, double[] f, String joined) {
+    static int card(CopilotService s, double[] f, String joined) {
         try { Negocia99.load(s); } catch (Throwable ignored) { }
         final long min = Negocia99.minCents, rate = rateNow();
         final double km = f[1] + f[2];
@@ -95,6 +96,40 @@ public final class UberReader {
                 main().postDelayed(() -> { if (token == gen) hide(); }, 8000);
             } catch (Throwable ignored) { }
         });
+        return danger != null ? -1 : v;
+    }
+    /** 5.56 (Eric, 29/11): na Uber, ruim ou perigosa = o app aperta o X sozinho; boa = fala "aceita" (quem aceita é ele). Nunca aperta aceitar. */
+    private static android.speech.tts.TextToSpeech tts;
+    static void act(CopilotService s, int v) {
+        try {
+            if (v == 2) { speak(s, "aceita"); return; }
+            if (v == 1) return;
+            if (!Store.prefs(s).getBoolean("uber_auto_x", true)) return;
+            main().postDelayed(() -> {
+                AccessibilityNodeInfo root = null;
+                try {
+                    root = s.getRootInActiveWindow(); if (root == null || !isUber(root.getPackageName())) return;
+                    AccessibilityNodeInfo x = findX(root, 0);
+                    if (x != null) { boolean ok = x.performAction(AccessibilityNodeInfo.ACTION_CLICK); Trail.log(s.getFilesDir(), "uber", ok ? "apertou o X (oferta ruim)" : "X não respondeu"); x.recycle(); }
+                    else Trail.log(s.getFilesDir(), "uber", "X não encontrado na tela");
+                } catch (Throwable ignored) { } finally { if (root != null) root.recycle(); }
+            }, 600);
+        } catch (Throwable ignored) { }
+    }
+    private static final Pattern XLABEL = Pattern.compile("(?i)^\\s*(x|✕|×|fechar|recusar|dispensar|ignorar|rejeitar|close|dismiss|decline|reject|pass)\\s*$");
+    private static AccessibilityNodeInfo findX(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 30) return null;
+        CharSequence t = n.getText(), d = n.getContentDescription();
+        boolean label = (t != null && XLABEL.matcher(t).matches()) || (d != null && XLABEL.matcher(d).matches());
+        if (label) { AccessibilityNodeInfo c = n; int up = 0; while (c != null && !c.isClickable() && up < 3) { AccessibilityNodeInfo p = c.getParent(); if (c != n) c.recycle(); c = p; up++; } if (c != null && c.isClickable()) return c == n ? AccessibilityNodeInfo.obtain(n) : c; }
+        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo ch = n.getChild(i); if (ch == null) continue; AccessibilityNodeInfo r = findX(ch, depth + 1); ch.recycle(); if (r != null) return r; }
+        return null;
+    }
+    static void speak(CopilotService s, String what) {
+        try {
+            if (tts == null) { final android.speech.tts.TextToSpeech[] h = new android.speech.tts.TextToSpeech[1]; h[0] = new android.speech.tts.TextToSpeech(s.getApplicationContext(), st -> { if (st == android.speech.tts.TextToSpeech.SUCCESS) { h[0].setLanguage(new Locale("pt", "BR")); h[0].speak(what, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "uber"); } }); tts = h[0]; }
+            else tts.speak(what, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "uber");
+        } catch (Throwable ignored) { }
     }
     private static android.widget.TextView text(CopilotService s, String t, int sp, boolean bold) { android.widget.TextView v = new android.widget.TextView(s); v.setText(t); v.setTextSize(sp); v.setTextColor(0xFFFFFFFF); if (bold) v.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); return v; }
     static void hide() { gen++; if (view != null && wm != null) try { wm.removeView(view); } catch (Throwable ignored) { } view = null; }
