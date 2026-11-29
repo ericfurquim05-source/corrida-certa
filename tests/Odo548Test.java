@@ -15,6 +15,12 @@ public class Odo548Test {
         if (f.day("2026-11-28", l).getDouble("km") != 309) throw new AssertionError("28/11 = 309 km");
         if (f.odometer("2026-11-29").optDouble("start") != 59825 || f.odometer("2026-11-29").has("end")) throw new AssertionError("29/11 começa em 59.825");
         if (f.day("2026-11-29", l).optBoolean("saved")) throw new AssertionError("29/11 zerado some");
-        System.out.println("ok km 28/11 e 29/11 5.48");
+        // 5.49: 23, 24 e 25/11 sem diária
+        f.configure("2026-11-18", "2026-11-09", 145497, 169, 1, 6, 15000);
+        if (f.day("2026-11-24", l).getLong("rent_cents") <= 0) throw new AssertionError("antes da correção tem aluguel");
+        if (!f.fixRent20261129() || f.fixRent20261129()) throw new AssertionError("roda uma vez");
+        for (String d : new String[]{"2026-11-23", "2026-11-24", "2026-11-25"}) if (f.day(d, l).getLong("rent_cents") != 0) throw new AssertionError("sem diária " + d);
+        if (f.day("2026-11-26", l).getLong("rent_cents") <= 0) throw new AssertionError("26/11 tem diária");
+        System.out.println("ok km 28/11 e 29/11 5.48 + sem diária 23-25/11 5.49");
     }
 }
