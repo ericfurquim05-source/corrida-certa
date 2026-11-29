@@ -9,6 +9,9 @@ public class Uber554Test {
         String d = UberReader.describe(f);
         if (!d.contains("R$1,25/km rodado")) throw new AssertionError(d);
         if (UberReader.parse(Arrays.asList("Seus ganhos", "R$ 120,00")) != null) throw new AssertionError("sem pernas não é oferta");
-        System.out.println("ok uber leitura 5.54: " + d);
+        if (UberReader.verdict(11.52, 9.2, 2000, 150) != 0) throw new AssertionError("R$11,52 abaixo de R$20: ruim");
+        if (UberReader.verdict(24.00, 15.0, 2000, 150) != 2) throw new AssertionError("R$24 em 15 km (R$1,60): boa");
+        if (UberReader.verdict(21.00, 15.0, 2000, 150) != 1) throw new AssertionError("R$21 em 15 km (R$1,40): no limite");
+        System.out.println("ok uber leitura 5.54/5.55: " + d);
     }
 }

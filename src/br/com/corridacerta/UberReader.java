@@ -53,9 +53,51 @@ public final class UberReader {
                 if (key.equals(lastKey)) return; lastKey = key;
                 String d = describe(f); offers.add(d); while (offers.size() > 40) offers.remove(0);
                 Trail.log(s.getFilesDir(), "uber", "oferta vista: " + d);
+                card(s, f, joined);
             }
         } catch (Throwable ignored) { }
     }
+    /** 5.55: 2 = boa (verde), 1 = no limite (amarelo, até 10% abaixo do R$/km), 0 = ruim (vermelho). Função pura (testada). */
+    public static int verdict(double price, double km, long minCents, long rateCents) {
+        if (km <= 0) return 0;
+        long p = Math.round(price * 100); double r = p / km;
+        if (p >= minCents && r >= rateCents) return 2;
+        if (p >= minCents && r >= rateCents * 0.9) return 1;
+        return 0;
+    }
+    static long rateNow() { return Negocia99.carModeOn && Negocia99.turnosOn ? (Negocia99.morningNow ? Negocia99.manhaRateCents : Negocia99.tardeRateCents) : Negocia99.rateCents; }
+    private static android.view.WindowManager wm; private static android.widget.LinearLayout view; private static int gen;
+    private static android.os.Handler main; private static android.os.Handler main() { if (main == null) main = new android.os.Handler(android.os.Looper.getMainLooper()); return main; }
+    static void card(CopilotService s, double[] f, String joined) {
+        try { Negocia99.load(s); } catch (Throwable ignored) { }
+        final long min = Negocia99.minCents, rate = rateNow();
+        final double km = f[1] + f[2];
+        String danger = null; try { danger = Alertas.dangerMatch(joined.replace(" | ", "\n"), Store.prefs(s).getString(Alertas.PERIGOSOS, "")); } catch (Throwable ignored) { }
+        final int v = danger != null ? 0 : verdict(f[0], km, min, rate);
+        final String head = danger != null ? "UBER • PERIGOSO ✗" : v == 2 ? "UBER • BOA ✓" : v == 1 ? "UBER • NO LIMITE" : "UBER • RUIM ✗";
+        final String line = String.format(Locale.ROOT, "R$%.2f • %.1f km rodados • R$%.2f/km", f[0], km, km > 0 ? f[0] / km : 0).replace('.', ',');
+        final String rule = danger != null ? danger : String.format(Locale.ROOT, "sua regra: R$%.2f e R$%.2f/km", min / 100.0, rate / 100.0).replace('.', ',');
+        final int color = danger != null || v == 0 ? 0xF0C62828 : v == 1 ? 0xF0F9A825 : 0xF02E7D32;
+        main().post(() -> {
+            try {
+                if (view == null) {
+                    wm = (android.view.WindowManager) s.getSystemService(android.content.Context.WINDOW_SERVICE);
+                    view = new android.widget.LinearLayout(s); view.setOrientation(1);
+                    int pad = Math.round(12 * s.getResources().getDisplayMetrics().density); view.setPadding(pad, pad, pad, pad);
+                    android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(s.getResources().getDisplayMetrics().widthPixels - 2 * pad, -2, android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, android.graphics.PixelFormat.TRANSLUCENT);
+                    lp.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL; lp.y = Math.round(78 * s.getResources().getDisplayMetrics().density);
+                    wm.addView(view, lp);
+                }
+                view.removeAllViews();
+                android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(); bg.setColor(color); bg.setCornerRadius(24f); view.setBackground(bg);
+                view.addView(text(s, head, 22, true)); view.addView(text(s, line, 17, false)); view.addView(text(s, rule, 14, false));
+                final int token = ++gen;
+                main().postDelayed(() -> { if (token == gen) hide(); }, 8000);
+            } catch (Throwable ignored) { }
+        });
+    }
+    private static android.widget.TextView text(CopilotService s, String t, int sp, boolean bold) { android.widget.TextView v = new android.widget.TextView(s); v.setText(t); v.setTextSize(sp); v.setTextColor(0xFFFFFFFF); if (bold) v.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); return v; }
+    static void hide() { gen++; if (view != null && wm != null) try { wm.removeView(view); } catch (Throwable ignored) { } view = null; }
     private static void collect(AccessibilityNodeInfo n, List<String> out, int depth) {
         if (n == null || depth > 30 || out.size() > 300) return;
         CharSequence t = n.getText(), c = n.getContentDescription();
