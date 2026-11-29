@@ -86,6 +86,19 @@ public final class Geo {
     static final long GAP_MS = 30 * 60_000L;
     /** 5.44: contadores para o diagnóstico (desde que o app abriu). */
     static volatile int fixes, badFixes, skips; static volatile double skippedKm;
+    /** 5.46: quando o Eric corrige o hodômetro, guarda quanto o GPS marcava naquela hora; a sugestão passa a ser
+     *  o número que ele pôs + o que o GPS andou depois (antes: início do dia + GPS do dia todo, e o erro da manhã ficava pro resto do dia). */
+    public static void markOdometer(Context c, String day) { try { Store.prefs(c).edit().putFloat("gps_anchor_" + day, (float) kmToday(c)).apply(); } catch (Throwable ignored) { } }
+    public static double suggestOdometer(Context c, String day, double start, double end, double gpsKm) {
+        float anchor = -1; try { anchor = Store.prefs(c).getFloat("gps_anchor_" + day, -1f); } catch (Throwable ignored) { }
+        return suggest(start, end, gpsKm, anchor);
+    }
+    /** Conta pura (testada): hodômetro sugerido agora. */
+    public static double suggest(double start, double end, double gpsKm, double anchor) {
+        if (!Double.isNaN(end) && end >= start && anchor >= 0) return end + Math.max(0, gpsKm - anchor);
+        if (!Double.isNaN(end) && end >= start) return Math.max(end, start + gpsKm);
+        return start + gpsKm;
+    }
     /** 5.44: o GPS parava quando o app era atualizado ou fechado pelo celular, e só voltava ao abrir o painel (28/11: perdeu 50 km de manhã).
      *  Chamado pelo leitor de telas (a cada poucos segundos): sem leitura há 2 min, liga o serviço de novo. */
     private static volatile long aliveAt;

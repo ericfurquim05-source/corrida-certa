@@ -614,6 +614,7 @@ public final class Painel extends Activity {
                     } else {
                         double a0 = km(start.getText().toString()), b0 = end.getText().toString().trim().isEmpty() ? Double.NaN : km(end.getText().toString());
                         book().odometer(day, a0, b0);
+                        if (!Double.isNaN(b0) && day.equals(today())) Geo.markOdometer(this, day); // 5.46
                         Toast.makeText(this, Double.isNaN(b0) ? "Início salvo" : shortDay(day) + ": " + num(b0 - a0, 1) + " km", Toast.LENGTH_SHORT).show();
                     }
                     render();
@@ -1070,7 +1071,10 @@ public final class Painel extends Activity {
                 fix.setPadding(0, dp(4), 0, dp(2)); fix.setOnClickListener(v -> startFixDialog()); col.addView(fix);
             }
             double gk = Geo.enabled(this) ? Geo.kmToday(this) : 0;
-            if (gk >= 0.5) col.addView(text("GPS: " + num(gk, 0) + " km rodados hoje", 12, ACCENT, true));
+            if (gk >= 0.5) { // 5.46: depois de corrigir o hodômetro, conta a partir do número que você pôs
+                double sug = st > 0 ? Geo.suggestOdometer(this, day, st, en, gk) : Double.NaN;
+                col.addView(text(Double.isNaN(sug) ? "GPS: " + num(gk, 0) + " km rodados hoje" : "Agora: ~" + num(sug, 0).replace(".", "") + " no painel • " + num(sug - st, 0) + " km hoje", 12, ACCENT, true));
+            }
             r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
             TextView b = text(on ? "■ Terminar" : "▶ Começar", 14, 0xffffffff, true);
             b.setBackground(round(on ? BAD : GOOD, 18)); b.setPadding(dp(14), dp(9), dp(14), dp(9));
@@ -1115,7 +1119,7 @@ public final class Painel extends Activity {
         LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
         box.addView(text(starting ? "O app marca a hora agora. Coloque o km que está no painel para ele calcular o R$ por km rodado de verdade (com os km vazios)." : "O app para o relógio. Coloque o km do painel agora para fechar os km rodados do dia.", 13, MUTED, false));
         double last = lastOdometer();
-        try { JSONObject od0 = book().odometer(day); double st0 = od0.optDouble("start", 0), gk = Geo.enabled(this) ? Geo.kmToday(this) : 0; if (!starting && st0 > 0 && gk >= 1) last = st0 + gk; } catch (Throwable ignored) { }
+        try { JSONObject od0 = book().odometer(day); double st0 = od0.optDouble("start", 0), gk = Geo.enabled(this) ? Geo.kmToday(this) : 0; if (!starting && st0 > 0 && gk >= 1) last = Geo.suggestOdometer(this, day, st0, od0.optDouble("end", Double.NaN), gk); } catch (Throwable ignored) { }
         final EditText km = field(box, "Km no painel agora (pode deixar em branco)", Double.isNaN(last) ? "" : num(last, 0).replace(".", ""));
         new AlertDialog.Builder(this).setTitle(starting ? "Começar turno" : "Terminar turno").setView(box)
             .setPositiveButton(starting ? "Começar" : "Terminar", (d, w) -> {
@@ -1131,7 +1135,7 @@ public final class Painel extends Activity {
                             if (st > 0) { if (k < st) throw new IllegalArgumentException("Esse km é menor que o do início do dia (" + num(st, 0) + ")"); book().odometer(day, st, Double.isNaN(en) ? Double.NaN : Math.max(en, k)); }
                             else book().odometer(day, k, Double.NaN);
                         } else {
-                            if (st > 0) { if (k < st) throw new IllegalArgumentException("Esse km é menor que o do início do dia (" + num(st, 0) + ")"); book().odometer(day, st, k); }
+                            if (st > 0) { if (k < st) throw new IllegalArgumentException("Esse km é menor que o do início do dia (" + num(st, 0) + ")"); book().odometer(day, st, k); Geo.markOdometer(this, day); }
                             else throw new IllegalArgumentException("Hoje não tem o km do início. Coloque em Finanças → km rodados.");
                         }
                     }
