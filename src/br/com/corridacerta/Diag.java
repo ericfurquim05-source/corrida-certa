@@ -34,7 +34,7 @@ import org.json.JSONObject;
  * Cada seção é montada separadamente: falha em uma não impede as outras. Nada é enviado sozinho.
  */
 public final class Diag {
-    static final String VERSION = "5.53";
+    static final String VERSION = "5.54";
     private static final String AUTHORITY = "br.com.corridacerta.rota77.financefiles";
 
     private Diag() {}
@@ -178,6 +178,7 @@ public final class Diag {
         put(out, "localizacao", () -> new JSONObject().put("ligada", Geo.enabled(c)).put("encaixe_entre_apps", Geo.crossOn(c)).put("permissao", GeoService.permitted(c)).put("ao_vivo", Geo.live()).put("km_gps_hoje", Geo.kmToday(c)).put("gps_leituras", Geo.stats()).put("rota_em_corrida", Rota77App.ledger(c).activeRideText(now)).put("corrida_99", Busy.ride99Text()));
         put(out, "rota77_hoje", () -> Rota77App.ledger(c).production(now, null));
         put(out, "leitura_99", () -> Receipt99Reader.diagnostic());
+        put(out, "leitura_uber", () -> UberReader.diagnostic());
         put(out, "negocia_99", () -> Negocia99.enabled(c) ? "ligado" : "desligado");
         put(out, "modo_carro", () -> { Negocia99.load(c); return new JSONObject().put("ligado", Negocia99.carModeOn).put("pago", Negocia99.carPaid).put("aceita_a_partir_centavos_km", Negocia99.carPaid ? Negocia99.tardeRateCents : Negocia99.payRateCents).put("custo_dia_centavos", Negocia99.carCostCents).put("ganho_dia_centavos", Negocia99.carIncomeCents).put("energia_centavos_km", Negocia99.energyKmCents).put("km_usado_no_custo", Negocia99.kmTodayUsed); });
         put(out, "eventos", () -> { JSONArray a = new JSONArray(); for (String l : Trail.recent(dir, 400)) a.put(l); return a; });

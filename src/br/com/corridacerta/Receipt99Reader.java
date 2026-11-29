@@ -61,6 +61,7 @@ public final class Receipt99Reader {
 
     public static void event(CopilotService service, AccessibilityEvent event) {
         if (event == null) return;
+        UberReader.event(service, event); // 5.54: Uber só leitura
         if (!panelMigrated) {
             panelMigrated = true;
             // 4.22: cartões da oferta ficam só o tempo de ler (4 s) em vez de 30 s. Feito uma única vez.
