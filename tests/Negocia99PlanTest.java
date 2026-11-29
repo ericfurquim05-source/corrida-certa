@@ -78,7 +78,7 @@ public class Negocia99PlanTest {
         List<String> r1=new ArrayList<>(l);r1.set(1,"R$9,77");r1.set(8,"Aceitar por R$9,77"); // 6 km, 1,63/km -> +30% = 12,70 (2,12/km)
         p=Negocia99.planBoxes(r1,b);if(p.kind!=2||p.cents!=1280)throw new AssertionError("raise30 "+p.kind+" "+p.cents+" "+p.why);
         List<String> r2=new ArrayList<>(l);r2.set(1,"R$7,00");r2.set(8,"Aceitar por R$7,00"); // 6 km, 1,17/km -> +30% = 9,10 (1,52/km) < 1,80
-        p=Negocia99.planBoxes(r2,b);if(p.kind==0||p.cents<900||p.cents>1000)throw new AssertionError("5.43 abaixo do mínimo pede o mínimo "+p.kind+" "+p.cents+" "+p.why);
+        p=Negocia99.planBoxes(r2,b);if(p.kind==0||p.cents<900||p.cents>1100)throw new AssertionError("5.43/5.47 abaixo do mínimo pede o mínimo (e o R$/km) "+p.kind+" "+p.cents+" "+p.why);
         // 5.22: perto também respeita o teto de %: R$10,62, busca 0,47 + 7,2 km, perto R$2,80/km -> +40% = R$14,90
         Negocia99.nearKm=1.5;Negocia99.nearRateCents=280;Negocia99.minCents=1200;Negocia99.maxRaisePct=40;
         List<String> e1=new ArrayList<>(l);e1.set(1,"R$10,62");e1.set(8,"Aceitar por R$10,62");e1.set(4,"2 min (470 m)");e1.set(6,"12 min (7,2 km)");

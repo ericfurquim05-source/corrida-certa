@@ -111,7 +111,13 @@ public final class Negocia99 {
     static long shiftFloor() { return turnosOn && !morningNow ? tardeRateCents : 0; }
     /** 5.17: valor mínimo da corrida agora (de manhã pode ser menor, R$9,60 por padrão). */
     /** 5.19: de manhã a negociação vale até o R$/km da manhã (R$1,50), igual ao aceite; de tarde segue o mínimo de negociação (R$1,80). */
-    static long negFloorNow() { return turnosOn && morningNow ? Math.min(negFloorCents, manhaRateCents) : negFloorCents; }
+    // 5.47 (Eric, 28/11): carro pago, a negociação também não pede menos que o R$/km de aceitar (R$2,00): antes pedia R$16,30 em 13,1 km (R$1,24/km)
+    static long negFloorNow() { return turnosOn && morningNow ? Math.min(negFloorCents, manhaRateCents) : carModeOn && turnosOn ? Math.max(negFloorCents, tardeRateCents) : negFloorCents; }
+    /** 5.47: abaixo do mínimo pede o maior entre o mínimo e o km × R$/km de negociação (antes só o mínimo, e corrida longa saía a R$1,24/km). 0 = não se aplica. */
+    static long smallTarget(long offerCents, double km, long min) {
+        long sa = smallAsk(offerCents, km, min); if (sa <= 0) return 0;
+        return Math.max(sa, (long) Math.ceil(km * negFloorNow() / 10.0 - 1e-9) * 10);
+    }
     static long minNow() { return turnosOn && morningNow ? Math.min(minCents, manhaMinCents) : minCents; }
     /**
      * 5.05: o app com certeza vai mandar essa oferta pro X (não aceita e nem negocia)? Mesma conta do plano, sem a tela.
@@ -125,7 +131,7 @@ public final class Negocia99 {
         if (turnosOn && morningNow) low = Math.min(low, Math.max(nearMin(pickupKm, minNow()), target(km, manhaRateCents)));
         if (encaixe(pickupKm)) low = Math.min(low, Math.max(mn, target(km, encaixeRateCents)));
         if (offerCents >= low) return false;
-        long sa = smallAsk(offerCents, km, mn); if (sa > 0 && sa <= maxAsk(offerCents) && sa > offerCents) return false; // 5.43 abaixo de R$10 pede R$10
+        long sa = smallTarget(offerCents, km, mn); if (sa > 0 && sa <= maxAsk(offerCents) && sa > offerCents) return false; // 5.43/5.47 abaixo do mínimo pede o mínimo (e o R$/km)
         long cap = Math.min(maxAsk(offerCents), raiseCap(offerCents));
         if (pickupKm >= 0 && pickupKm <= nearKm + 1e-9) cap = Math.max(cap, Math.min(minCents, maxAsk(offerCents)));
         if (cap < mn && mn - cap <= MIN_TOLERANCE_CENTS && maxAsk(offerCents) >= mn) cap = mn; // 5.26
@@ -387,7 +393,7 @@ public final class Negocia99 {
         if (!negocia) return new Plan(0, -1, -1, null, "abaixo da regra e sem Negocia");
         // 5.43 (pedido do Eric, 28/11): abaixo do mínimo (R$10) pede sempre o mínimo, passando por cima do teto de % e do R$/km mínimo de negociação.
         // Se a regra normal pede mais que R$10 (corrida mais longa) e cabe no teto, pede esse valor maior.
-        long sa = smallAsk(acceptCents, km, min), cap;
+        long sa = smallTarget(acceptCents, km, min), cap;
         final boolean small = sa > 0 && sa <= maxAsk(acceptCents) && sa > acceptCents && min <= minCents; // lista/mercado mantém a conta dela
         if (small) { cap = Math.max(sa, Math.min(want, Math.min(maxAsk(acceptCents), raiseCap(acceptCents)))); want = cap; } else {
             // 4.78: a 99 só deixa pedir até o dobro da oferta do passageiro (R$9,77 → no máximo R$19,5).
