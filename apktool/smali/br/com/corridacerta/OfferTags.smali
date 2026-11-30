@@ -120,7 +120,7 @@
 
     invoke-virtual {v5, v7}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
 
-    const/high16 v7, 0x41300000    # 11.0f
+    const/high16 v7, 0x41700000    # 15.0f
 
     invoke-virtual {v5, v7}, Landroid/widget/TextView;->setTextSize(F)V
 

@@ -18,7 +18,7 @@ public final class UberReader {
     private static long lastAt; private static String lastKey = "", lastJoined = "";
     private static final ArrayList<String> samples = new ArrayList<>(), offers = new ArrayList<>();
     private static final Pattern PRICE = Pattern.compile("(?<![+\\d])R\\$\\s*(\\d{1,4}(?:\\.\\d{3})*,\\d{2})(?!\\s*/\\s*km)");
-    private static final Pattern LEG = Pattern.compile("(\\d{1,3})\\s*min(?:uto)?s?\\s*[•·.]\\s*(\\d+(?:[.,]\\d+)?)\\s*(km|m)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LEG = Pattern.compile("(\\d{1,3})\\s*min(?:uto)?s?\\s*[•·.()]?\\s*\\(?(\\d+(?:[.,]\\d+)?)\\s*(km|m)\\b", Pattern.CASE_INSENSITIVE);
 
     /** Função pura (testada): {preço, busca km, viagem km} ou null. */
     public static double[] parse(List<String> labels) {
@@ -26,7 +26,7 @@ public final class UberReader {
         double price = -1;
         for (String l : labels) { if (l.contains("/km") || l.trim().startsWith("+")) continue; Matcher m = PRICE.matcher(l); if (m.find()) { price = Double.parseDouble(m.group(1).replace(".", "").replace(',', '.')); break; } }
         if (price <= 0) return null;
-        Matcher g = LEG.matcher(all); double[] km = new double[2]; int n = 0;
+        Matcher g = LEG.matcher(String.join(" ", labels).replaceAll("\\s+", " ")); double[] km = new double[2]; int n = 0;
         while (g.find() && n < 2) { double v = Double.parseDouble(g.group(2).replace(',', '.')); km[n++] = "m".equalsIgnoreCase(g.group(3)) ? v / 1000 : v; }
         if (n < 2) return null;
         return new double[]{price, km[0], km[1]};
@@ -41,9 +41,12 @@ public final class UberReader {
             if (e == null || !isUber(e.getPackageName())) return;
             long now = System.currentTimeMillis();
             if (now - lastAt < 700) return; lastAt = now;
-            AccessibilityNodeInfo root = s.getRootInActiveWindow();
-            if (root == null || !isUber(root.getPackageName())) { if (root != null) root.recycle(); return; }
-            ArrayList<String> labels = new ArrayList<>(); collect(root, labels, 0); root.recycle();
+            // 5.57: a oferta da Uber pode vir numa janela que não é a "ativa": lê todas as janelas da Uber (e a ativa, se for da Uber)
+            ArrayList<String> labels = new ArrayList<>();
+            try { for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) { AccessibilityNodeInfo r = w.getRoot(); if (r == null) continue; if (isUber(r.getPackageName())) collect(r, labels, 0); r.recycle(); } } catch (Throwable ignored) { }
+            if (labels.isEmpty()) { AccessibilityNodeInfo root = s.getRootInActiveWindow(); if (root == null) return; if (isUber(root.getPackageName())) collect(root, labels, 0); root.recycle(); }
+            if (e.getSource() != null) { AccessibilityNodeInfo src = e.getSource(); ArrayList<String> extra = new ArrayList<>(); collect(src, extra, 0); src.recycle(); for (String x : extra) if (!labels.contains(x)) labels.add(x); }
+            if (labels.isEmpty()) return;
             String joined = String.join(" | ", labels);
             if (!joined.contains("R$")) return;
             synchronized (UberReader.class) {
@@ -91,7 +94,7 @@ public final class UberReader {
                 }
                 view.removeAllViews();
                 android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(); bg.setColor(color); bg.setCornerRadius(24f); view.setBackground(bg);
-                view.addView(text(s, head, 22, true)); view.addView(text(s, line, 17, false)); view.addView(text(s, rule, 14, false));
+                view.addView(text(s, head, 30, true)); view.addView(text(s, line, 23, true)); view.addView(text(s, rule, 18, false));
                 final int token = ++gen;
                 main().postDelayed(() -> { if (token == gen) hide(); }, 8000);
             } catch (Throwable ignored) { }

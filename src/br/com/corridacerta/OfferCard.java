@@ -128,7 +128,7 @@ public final class OfferCard {
     }
 
     private static TextView text(Context c, String s, float sp, int color, boolean bold) {
-        TextView t = new TextView(c); t.setText(s); t.setTextSize(sp); t.setTextColor(color);
+        TextView t = new TextView(c); t.setText(s); t.setTextSize(sp * 1.25f); // 5.57: letras maiores t.setTextColor(color);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
     }
