@@ -3,19 +3,16 @@ import java.math.BigDecimal;
 /** 5.61: Rota aceita a partir de R$1,65/km; proposta = oferta + 25% (até R$2,10/km), só se chega no R$/km de aceitar. */
 public class Rota561Test {
     public static void main(String[] a) {
-        RotaNegociaPolicy.acceptRateCents = 165; RotaNegociaPolicy.carRateCents = 137;
+        RotaNegociaPolicy.acceptRateCents = 180; RotaNegociaPolicy.carRateCents = 137;
         BigDecimal km = new BigDecimal("10");
-        // R$15 em 10 km (1,50): +25% = 18,80 >= 16,50 -> propõe 18,80 (até 21,00)
-        if (!RotaNegociaPolicy.needs(1500, km, false)) throw new AssertionError("precisa negociar");
-        long t = RotaNegociaPolicy.target(km, false, 1000, 165);
-        if (t != 1880) throw new AssertionError("pede +25%: " + t);
-        // R$12 em 10 km: +25% = 15,00 < 16,50 -> nem propõe
-        if (RotaNegociaPolicy.needs(1200, km, false)) throw new AssertionError("com 25% não chega");
-        // R$17 em 10 km (1,70) -> aceita, não negocia
-        if (RotaNegociaPolicy.needs(1700, km, false)) throw new AssertionError("já aceita");
-        // R$16 em 10 km: +25% = 20,00, teto R$2,10/km = 21,00 -> 20,00
-        RotaNegociaPolicy.needs(1600, km, false);
-        if (RotaNegociaPolicy.target(km, false, 1000, 165) != 2000) throw new AssertionError("+25% abaixo do teto");
-        System.out.println("ok rota +25% 5.61");
+        if (!RotaNegociaPolicy.needs(1500, km, false)) throw new AssertionError("R$1,50/km negocia");
+        if (RotaNegociaPolicy.target(km, false, 1000, 180) != 1800) throw new AssertionError("pede R$1,80/km: " + RotaNegociaPolicy.target(km, false, 1000, 180));
+        if (RotaNegociaPolicy.needs(1490, km, false)) throw new AssertionError("abaixo de 1,50 não propõe");
+        if (RotaNegociaPolicy.needs(1800, km, false)) throw new AssertionError("1,80 aceita");
+        RotaNegociaPolicy.needs(500, new BigDecimal("3"), false);
+        if (RotaNegociaPolicy.target(new BigDecimal("3"), false, 1000, 180) != 1000) throw new AssertionError("mínimo R$10");
+        RotaNegociaPolicy.carRateCents = 200;
+        if (!RotaNegociaPolicy.needs(1900, km, false) || RotaNegociaPolicy.target(km, false, 1000, 180) != 2000) throw new AssertionError("modo carro maior vale");
+        System.out.println("ok rota 1,50 -> 1,80 5.62");
     }
 }

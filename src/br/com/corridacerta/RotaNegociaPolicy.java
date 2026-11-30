@@ -17,12 +17,12 @@ public final class RotaNegociaPolicy {
  public static final long ROTA_ASK_FLOOR_CENTS=210;
  public static long askRate(boolean special,long configuredRate){return Math.max(Math.max(Math.max(special?221:acceptNow()+10,negotiateMinCents),configuredRate),ROTA_ASK_FLOOR_CENTS);}
  public static void load(android.content.Context c){android.content.SharedPreferences p=Store.prefs(c);negotiateMinCents=p.getLong("rota77NegociaMinCents",p.getBoolean("car_set",false)?170:0);}
- public static long target(BigDecimal km,boolean special,long configuredFare,long configuredRate){if(km==null)return -1;long lo=km.multiply(BigDecimal.valueOf(special?220:acceptNow())).setScale(0,java.math.RoundingMode.CEILING).longValue();long hi=km.multiply(BigDecimal.valueOf(special?221:ROTA_ASK_FLOOR_CENTS)).setScale(0,java.math.RoundingMode.CEILING).longValue();long ask=lastFare>0?Math.min(raiseAsk(lastFare),Math.max(hi,lo)):Math.max(lo,hi);return Math.max(Math.max(1000,configuredFare),Math.max(lo,ask));}
- /** 5.61 (Eric, 30/11): proposta = oferta + 25% (no máximo R$2,10/km), e só se com esses 25% chega no R$/km de aceitar. */
+ public static long target(BigDecimal km,boolean special,long configuredFare,long configuredRate){if(km==null)return -1;long lo=km.multiply(BigDecimal.valueOf(special?220:acceptNow())).setScale(0,java.math.RoundingMode.CEILING).longValue();lo=(lo+9)/10*10;return Math.max(Math.max(1000,configuredFare),lo);}
+ /** 5.62 (Eric, 30/11): no Rota o passageiro paga exatamente o que o motorista pede, e o app paga melhor que a 99: não baixar o preço.
+  *  Aceita a partir de R$1,80/km. Oferta de R$1,50 a 1,79/km: propõe chegar a R$1,80/km. Abaixo de R$1,50/km: nem propõe (quase ninguém aceita). */
  static volatile long lastFare=-1;
- public static final int RAISE_PCT=25;
- public static long raiseAsk(long fare){return (long)Math.ceil(fare*(100+RAISE_PCT)/100.0/10.0)*10;}
- public static boolean needs(long fare,BigDecimal km,boolean special){lastFare=fare;if(fare<0 || km==null)return false;long need=km.multiply(BigDecimal.valueOf(special?220:acceptNow())).longValue();if(fare>=need)return false;return raiseAsk(fare)>=need;}
+ public static final long NEGOTIATE_FROM_CENTS=150;
+ public static boolean needs(long fare,BigDecimal km,boolean special){lastFare=fare;if(fare<0 || km==null || km.signum()<=0)return false;long need=km.multiply(BigDecimal.valueOf(special?220:acceptNow())).longValue();if(fare>=need)return false;return fare>=km.multiply(BigDecimal.valueOf(NEGOTIATE_FROM_CENTS)).longValue();}
  public static long amount(String raw){try{return new BigDecimal(raw.replace("R$","").trim().replace(',','.')).movePointRight(2).longValueExact();}catch(Exception e){return -1;}}
  public static String input(long cents){return BigDecimal.valueOf(cents,2).toPlainString().replace('.',',');}
  public static String order(String raw){Matcher m=Pattern.compile("(?:\\bos\\s*[:#-]?\\s*|#\\s*)(\\d{6,})(?!\\d)").matcher(Rota77Policy.normalize(raw));String found="";while(m.find()){if(!found.isEmpty()&&!found.equals(m.group(1)))return "";found=m.group(1);}return found;}

@@ -490,7 +490,7 @@ public final class Painel extends Activity {
 
     private void rulesRota() {
         android.content.SharedPreferences p = Store.prefs(this);
-        LinearLayout box = ruleBox("Rota 77: aceita sozinho a partir do R$/km abaixo. Abaixo disso manda proposta de até +25% da oferta (no máximo R$2,10/km), só se com isso chega no R$/km de aceitar.");
+        LinearLayout box = ruleBox("Rota 77: aceita sozinho a partir do R$/km abaixo. Oferta de R$1,50/km até esse valor: manda proposta pedindo esse R$/km. Abaixo de R$1,50/km: não propõe.");
         final EditText min = field(box, "Valor mínimo da corrida (R$)", cents(Rota77App.minimum(this)));
         final EditText rate = field(box, "Aceitar a partir de (R$/km)", cents(Rota77App.rateMinimum(this)));
         final EditText ask = field(box, "Proposta pede pelo menos (R$/km)", cents(RotaNegociaPolicy.askRate(false, 0)));

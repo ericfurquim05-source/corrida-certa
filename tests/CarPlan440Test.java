@@ -34,8 +34,8 @@ public class CarPlan440Test {
         FareColors.set(181,151);
         // 4.45: negociação nunca pede menos que o mínimo (R$1,70/km), mesmo com aceite a partir de R$1,50
         RotaNegociaPolicy.acceptRateCents=150;RotaNegociaPolicy.negotiateMinCents=170;
-        ok(RotaNegociaPolicy.target(new java.math.BigDecimal("8.0"),false,902,150)==1680,"8 km pede R$16,80 (5.15: proposta do Rota nunca abaixo de R$2,10/km)");
-        RotaNegociaPolicy.negotiateMinCents=0; ok(RotaNegociaPolicy.target(new java.math.BigDecimal("8.0"),false,902,150)==1680,"sem mínimo ainda pede R$2,10/km (5.15)");
+        ok(RotaNegociaPolicy.target(new java.math.BigDecimal("8.0"),false,902,150)==1200,"5.62: proposta do Rota pede o R$/km de aceitar (8 km a R$1,50 = R$12)");
+        RotaNegociaPolicy.negotiateMinCents=0; ok(RotaNegociaPolicy.target(new java.math.BigDecimal("8.0"),false,902,150)==1200,"5.62: sem mínimo igual");
         RotaNegociaPolicy.acceptRateCents=180;
         // 4.47: carro gravado e lido de volta (lista de carros)
         CarPlan q=new CarPlan();q.name="Mobi";q.costCents=101160;q.period="semana";q.consumption=11.5;q.priceCents=589;q.kmPerDay=210;q.workMask=0x3f;q.minAcceptCents=170;q.rangeKm=0;
