@@ -40,6 +40,8 @@ public final class Negocia99 {
             // 5.36: GPS ligado de novo (o botão do encaixe desligava junto); encaixe entre apps desligado
             if (!p.getBoolean("n99_v536", false)) { p.edit().putBoolean("geo_on", true).putBoolean("encaixe_apps_on", false).putBoolean("n99_v536", true).apply(); try { GeoService.ensure(c); } catch (Throwable ignored) { } }
             if (!p.getBoolean("n99_v535", false)) p.edit().putBoolean("n99_encaixe_on", false).putInt("n99_rate_lucro", 180).putInt("n99_margem_vazio", 25).putFloat("n99_near_km", 1.7f).putBoolean("n99_v535", true).apply();
+            // 5.59 (Eric, 30/11 01:55): depois do carro pago, mínimo de R$1,70 por km rodado (99, Rota e cartão da Uber)
+            if (!p.getBoolean("n99_v559", false)) p.edit().putInt("n99_rate_lucro", 170).putBoolean("n99_v559", true).apply();
             encaixeOn = p.getBoolean("n99_encaixe_on", true); encaixeRateCents = p.getInt("n99_encaixe_rate", 160);
             encaixeIdleMin = p.getInt("n99_encaixe_min", 10); encaixeBuscaKm = p.getFloat("n99_encaixe_busca", 1.5f);
             turnosOn = p.getBoolean("n99_turnos_on", true); turnoHora = p.getInt("n99_turno_hora", 13);
