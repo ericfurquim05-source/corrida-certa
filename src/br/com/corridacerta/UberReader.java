@@ -48,10 +48,10 @@ public final class UberReader {
             if (e.getSource() != null) { AccessibilityNodeInfo src = e.getSource(); ArrayList<String> extra = new ArrayList<>(); collect(src, extra, 0); src.recycle(); for (String x : extra) if (!labels.contains(x)) labels.add(x); }
             if (labels.isEmpty()) return;
             String joined = String.join(" | ", labels);
-            if (!joined.contains("R$")) return;
+            if (!joined.contains("R$")) { ocr(s, now); return; }
             synchronized (UberReader.class) {
                 if (!joined.equals(lastJoined)) { lastJoined = joined; samples.add(new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date(now)) + " " + (joined.length() > 1500 ? joined.substring(0, 1500) : joined)); while (samples.size() > 15) samples.remove(0); }
-                double[] f = parse(labels); if (f == null) return;
+                double[] f = parse(labels); if (f == null) { if (joined.contains("Tenho interesse") || joined.contains("Aceitar") || labels.size() < 8) ocr(s, now); return; }
                 String key = f[0] + "|" + f[1] + "|" + f[2];
                 if (key.equals(lastKey)) return; lastKey = key;
                 String d = describe(f); offers.add(d); while (offers.size() > 40) offers.remove(0);
@@ -102,6 +102,52 @@ public final class UberReader {
         return danger != null ? -1 : v;
     }
     /** 5.56 (Eric, 29/11): na Uber, ruim ou perigosa = o app aperta o X sozinho; boa = fala "aceita" (quem aceita é ele). Nunca aperta aceitar. */
+    // 5.58: o cartão da oferta da Uber não aparece na leitura de tela (29–30/11: só a tela inicial vinha). Lê por imagem (OCR), como na 99.
+    private static volatile boolean ocrBusy; private static long ocrAt; private static Object recognizer;
+    private static final java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final Pattern CHIP = Pattern.compile("(?i)^\\s*(uberx|uber x|priority|comfort|black|flash|juntos|moto|uber\\s*\\w*|x)\\s*$");
+    static void ocr(CopilotService s, long now) {
+        if (android.os.Build.VERSION.SDK_INT < 30 || ocrBusy || now - ocrAt < 1500) return;
+        if (!ShotGate.take(android.os.SystemClock.uptimeMillis())) return;
+        ocrAt = now; ocrBusy = true;
+        try {
+            s.takeScreenshot(0, worker, new android.accessibilityservice.AccessibilityService.TakeScreenshotCallback() {
+                public void onFailure(int error) { ocrBusy = false; }
+                public void onSuccess(android.accessibilityservice.AccessibilityService.ScreenshotResult result) {
+                    android.graphics.Bitmap bmp = null;
+                    try {
+                        try { android.graphics.Bitmap hw = android.graphics.Bitmap.wrapHardwareBuffer(result.getHardwareBuffer(), result.getColorSpace()); if (hw != null) { bmp = hw.copy(android.graphics.Bitmap.Config.ARGB_8888, false); hw.recycle(); } } finally { result.getHardwareBuffer().close(); }
+                        if (bmp == null) { ocrBusy = false; return; }
+                        final float scale = bmp.getWidth() > 900 ? 0.75f : 1f;
+                        if (scale < 1f) { android.graphics.Bitmap sm = android.graphics.Bitmap.createScaledBitmap(bmp, Math.round(bmp.getWidth() * scale), Math.round(bmp.getHeight() * scale), true); if (sm != bmp) { bmp.recycle(); bmp = sm; } }
+                        if (recognizer == null) { Class<?> opt = Class.forName("com.google.mlkit.vision.text.latin.TextRecognizerOptions"); Object options = opt.getField("DEFAULT_OPTIONS").get(null); recognizer = Class.forName("com.google.mlkit.vision.text.TextRecognition").getMethod("getClient", Class.forName("com.google.mlkit.vision.text.TextRecognizerOptionsInterface")).invoke(null, options); }
+                        final android.graphics.Bitmap img = bmp;
+                        ((com.google.mlkit.vision.text.TextRecognizer) recognizer).process(com.google.mlkit.vision.common.InputImage.fromBitmap(img, 0)).addOnSuccessListener(worker, found -> {
+                            try {
+                                ArrayList<String> read = new ArrayList<>(); ArrayList<android.graphics.Rect> boxes = new ArrayList<>();
+                                for (com.google.mlkit.vision.text.Text.TextBlock b : found.getTextBlocks()) for (com.google.mlkit.vision.text.Text.Line l : b.getLines()) { read.add(l.getText()); android.graphics.Rect r = l.getBoundingBox(); boxes.add(r == null ? null : new android.graphics.Rect(Math.round(r.left / scale), Math.round(r.top / scale), Math.round(r.right / scale), Math.round(r.bottom / scale))); }
+                                fromImage(s, read, boxes);
+                            } catch (Throwable ignored) { } finally { img.recycle(); ocrBusy = false; }
+                        }).addOnFailureListener(worker, err -> { img.recycle(); ocrBusy = false; });
+                    } catch (Throwable t) { if (bmp != null) bmp.recycle(); ocrBusy = false; }
+                }
+            });
+        } catch (Throwable t) { ocrBusy = false; }
+    }
+    private static volatile android.graphics.Rect xSpot;
+    static void fromImage(CopilotService s, List<String> read, List<android.graphics.Rect> boxes) {
+        String joined = String.join(" | ", read);
+        if (!(joined.contains("Tenho interesse") || joined.contains("Aceitar") || joined.contains("incluíd") || joined.contains("Est. de"))) return;
+        synchronized (UberReader.class) { if (!joined.equals(lastJoined)) { lastJoined = joined; samples.add("ocr " + new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date()) + " " + (joined.length() > 1500 ? joined.substring(0, 1500) : joined)); while (samples.size() > 15) samples.remove(0); } }
+        double[] f = parse(read); if (f == null) return;
+        // onde fica o X: na linha da categoria (UberX, Priority...), na direita do cartão
+        xSpot = null; int w = s.getResources().getDisplayMetrics().widthPixels;
+        for (int i = 0; i < read.size(); i++) { android.graphics.Rect b = boxes.get(i); if (b != null && CHIP.matcher(read.get(i)).matches() && b.left < w / 2) { xSpot = new android.graphics.Rect(Math.round(w * 0.853f), b.centerY(), Math.round(w * 0.853f) + 1, b.centerY() + 1); break; } }
+        String key = f[0] + "|" + f[1] + "|" + f[2];
+        synchronized (UberReader.class) { if (key.equals(lastKey)) return; lastKey = key; String d = describe(f); offers.add(d); while (offers.size() > 40) offers.remove(0); Trail.log(s.getFilesDir(), "uber", "oferta vista (imagem): " + d); }
+        int v = card(s, f, joined.replace(" | ", "\n"));
+        act(s, v);
+    }
     private static android.speech.tts.TextToSpeech tts;
     static void act(CopilotService s, int v) {
         try {
@@ -111,9 +157,10 @@ public final class UberReader {
             main().postDelayed(() -> {
                 AccessibilityNodeInfo root = null;
                 try {
-                    root = s.getRootInActiveWindow(); if (root == null || !isUber(root.getPackageName())) return;
-                    AccessibilityNodeInfo x = findX(root, 0);
+                    root = s.getRootInActiveWindow();
+                    AccessibilityNodeInfo x = root != null && isUber(root.getPackageName()) ? findX(root, 0) : null;
                     if (x != null) { boolean ok = x.performAction(AccessibilityNodeInfo.ACTION_CLICK); Trail.log(s.getFilesDir(), "uber", ok ? "apertou o X (oferta ruim)" : "X não respondeu"); x.recycle(); }
+                    else if (xSpot != null) { tapAt(s, xSpot.left, xSpot.top); Trail.log(s.getFilesDir(), "uber", "tocou no X pela posição (" + xSpot.left + "," + xSpot.top + ")"); }
                     else Trail.log(s.getFilesDir(), "uber", "X não encontrado na tela");
                 } catch (Throwable ignored) { } finally { if (root != null) root.recycle(); }
             }, 600);
@@ -127,6 +174,9 @@ public final class UberReader {
         if (label) { AccessibilityNodeInfo c = n; int up = 0; while (c != null && !c.isClickable() && up < 3) { AccessibilityNodeInfo p = c.getParent(); if (c != n) c.recycle(); c = p; up++; } if (c != null && c.isClickable()) return c == n ? AccessibilityNodeInfo.obtain(n) : c; }
         for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo ch = n.getChild(i); if (ch == null) continue; AccessibilityNodeInfo r = findX(ch, depth + 1); ch.recycle(); if (r != null) return r; }
         return null;
+    }
+    static void tapAt(CopilotService s, int x, int y) {
+        try { android.graphics.Path p = new android.graphics.Path(); p.moveTo(x, y); s.dispatchGesture(new android.accessibilityservice.GestureDescription.Builder().addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(p, 0, 60)).build(), null, null); } catch (Throwable ignored) { }
     }
     static void speak(CopilotService s, String what) {
         try {
