@@ -18,6 +18,7 @@ public final class UberReader {
     private static long lastAt; private static String lastKey = "", lastJoined = "";
     private static final ArrayList<String> samples = new ArrayList<>(), offers = new ArrayList<>();
     private static final Pattern PRICE = Pattern.compile("(?<![+\\d])R\\$\\s*(\\d{1,4}(?:\\.\\d{3})*,\\d{2})(?!\\s*/\\s*km)");
+    private static final Pattern EST = Pattern.compile("(?i)est\\.?\\s*de\\s*R\\$\\s*(\\d+,\\d{2})\\s*/\\s*km");
     private static final Pattern LEG = Pattern.compile("(\\d{1,3})\\s*min(?:uto)?s?\\s*[•·.()]?\\s*\\(?(\\d+(?:[.,]\\d+)?)\\s*(km|m)\\b", Pattern.CASE_INSENSITIVE);
 
     /** Função pura (testada): {preço, busca km, viagem km} ou null. */
@@ -29,6 +30,18 @@ public final class UberReader {
         Matcher g = LEG.matcher(String.join(" ", labels).replaceAll("\\s+", " ")); double[] km = new double[2]; int n = 0;
         while (g.find() && n < 2) { double v = Double.parseDouble(g.group(2).replace(',', '.')); km[n++] = "m".equalsIgnoreCase(g.group(3)) ? v / 1000 : v; }
         if (n < 2) return null;
+        // 5.60: a leitura por imagem às vezes perde a vírgula ("7.8 km" vira "78 km"). A própria Uber mostra "Est. de R$x/km" sobre o total
+        // (busca + viagem): confere com ele e, se não bater, tenta dividir por 10 a perna que perdeu a vírgula.
+        Matcher e = EST.matcher(all.replace('\n', ' '));
+        if (e.find()) {
+            double est = Double.parseDouble(e.group(1).replace(',', '.'));
+            if (est > 0.2) {
+                double want = price / est; double best = Math.abs(km[0] + km[1] - want); double a0 = km[0], a1 = km[1];
+                double[][] tries = {{km[0] / 10, km[1]}, {km[0], km[1] / 10}, {km[0] / 10, km[1] / 10}};
+                for (double[] t : tries) { double d = Math.abs(t[0] + t[1] - want); if (d < best) { best = d; a0 = t[0]; a1 = t[1]; } }
+                if (best <= Math.max(0.6, want * 0.12)) { km[0] = a0; km[1] = a1; }
+            }
+        }
         return new double[]{price, km[0], km[1]};
     }
     public static String describe(double[] f) {
@@ -105,6 +118,7 @@ public final class UberReader {
     // 5.58: o cartão da oferta da Uber não aparece na leitura de tela (29–30/11: só a tela inicial vinha). Lê por imagem (OCR), como na 99.
     private static volatile boolean ocrBusy; private static long ocrAt; private static Object recognizer;
     private static final java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final Pattern CAT = Pattern.compile("(?i)\\b(uber\\s*x|priority|comfort|black|flash|juntos|moto|uber\\s*green|xl)\\b");
     private static final Pattern CHIP = Pattern.compile("(?i)^\\s*(uberx|uber x|priority|comfort|black|flash|juntos|moto|uber\\s*\\w*|x)\\s*$");
     static void ocr(CopilotService s, long now) {
         if (android.os.Build.VERSION.SDK_INT < 30 || ocrBusy || now - ocrAt < 1500) return;
@@ -142,7 +156,10 @@ public final class UberReader {
         double[] f = parse(read); if (f == null) return;
         // onde fica o X: na linha da categoria (UberX, Priority...), na direita do cartão
         xSpot = null; int w = s.getResources().getDisplayMetrics().widthPixels;
-        for (int i = 0; i < read.size(); i++) { android.graphics.Rect b = boxes.get(i); if (b != null && CHIP.matcher(read.get(i)).matches() && b.left < w / 2) { xSpot = new android.graphics.Rect(Math.round(w * 0.853f), b.centerY(), Math.round(w * 0.853f) + 1, b.centerY() + 1); break; } }
+        int priceY = -1; for (int i = 0; i < read.size(); i++) { android.graphics.Rect b = boxes.get(i); if (b != null && PRICE.matcher(read.get(i)).find() && !read.get(i).contains("/km") && !read.get(i).trim().startsWith("+")) { priceY = b.centerY(); break; } }
+        // 5.60: o ícone X é lido como a linha "X" (à direita, acima do preço); senão usa a linha da categoria ("2 UberX", "2 Priority")
+        for (int i = 0; i < read.size() && xSpot == null; i++) { android.graphics.Rect b = boxes.get(i); String t = read.get(i).trim(); if (b != null && (t.equals("X") || t.equals("x") || t.equals("×") || t.equals("✕")) && b.centerX() > w * 0.6f && (priceY < 0 || (b.centerY() < priceY && priceY - b.centerY() < w * 0.4f))) xSpot = new android.graphics.Rect(b.centerX(), b.centerY(), b.centerX() + 1, b.centerY() + 1); }
+        for (int i = 0; i < read.size() && xSpot == null; i++) { android.graphics.Rect b = boxes.get(i); if (b != null && CAT.matcher(read.get(i)).find() && b.left < w / 2) xSpot = new android.graphics.Rect(Math.round(w * 0.853f), b.centerY(), Math.round(w * 0.853f) + 1, b.centerY() + 1); }
         String key = f[0] + "|" + f[1] + "|" + f[2];
         synchronized (UberReader.class) { if (key.equals(lastKey)) return; lastKey = key; String d = describe(f); offers.add(d); while (offers.size() > 40) offers.remove(0); Trail.log(s.getFilesDir(), "uber", "oferta vista (imagem): " + d); }
         int v = card(s, f, joined.replace(" | ", "\n"));
