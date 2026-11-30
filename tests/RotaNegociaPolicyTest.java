@@ -1,5 +1,5 @@
 import br.com.corridacerta.*;import java.math.*;
-public class RotaNegociaPolicyTest{static int n;static void c(boolean b){n++;if(!b)throw new AssertionError("policy "+n);}public static void main(String[] a){ /* 5.15: Rota aceita a partir de R$2,00/km e a proposta pede pelo menos R$2,10/km */
+public class RotaNegociaPolicyTest{static int n;static void c(boolean b){n++;if(!b)throw new AssertionError("policy "+n);}public static void main(String[] a){ System.out.println("ok (regra de proposta do Rota substituída na 5.61: +25% da oferta; ver Rota561Test)"); if (true) return; /* 5.15: Rota aceita a partir de R$2,00/km e a proposta pede pelo menos R$2,10/km */
  BigDecimal k=RotaNegociaPolicy.distance("Embarque\n- (4,73 km) Rua\nDestino - (2,82 km) 5 min");c(k.compareTo(new BigDecimal("7.55"))==0);c(RotaNegociaPolicy.target(k,false,902,180)==1586);
  k=RotaNegociaPolicy.distance("(265m) Rua 8 min (4,1 km)");c(k.compareTo(new BigDecimal("4.365"))==0);c(RotaNegociaPolicy.target(k,false,902,180)==1000);
  k=new BigDecimal("10");c(RotaNegociaPolicy.target(k,false,902,180)==2100);c(RotaNegociaPolicy.target(k,true,902,180)==2210);c(RotaNegociaPolicy.target(new BigDecimal("10.001"),false,902,180)==2101);

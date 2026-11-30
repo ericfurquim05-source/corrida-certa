@@ -490,13 +490,13 @@ public final class Painel extends Activity {
 
     private void rulesRota() {
         android.content.SharedPreferences p = Store.prefs(this);
-        LinearLayout box = ruleBox("Rota 77: aceita sozinho a partir do R$/km abaixo (nunca menos de R$2,00). Abaixo disso, se tiver como, manda proposta pedindo pelo menos o valor da proposta.");
+        LinearLayout box = ruleBox("Rota 77: aceita sozinho a partir do R$/km abaixo. Abaixo disso manda proposta de até +25% da oferta (no máximo R$2,10/km), só se com isso chega no R$/km de aceitar.");
         final EditText min = field(box, "Valor mínimo da corrida (R$)", cents(Rota77App.minimum(this)));
         final EditText rate = field(box, "Aceitar a partir de (R$/km)", cents(Rota77App.rateMinimum(this)));
         final EditText ask = field(box, "Proposta pede pelo menos (R$/km)", cents(RotaNegociaPolicy.askRate(false, 0)));
         ruleDialog("Regras do Rota 77", box, () -> {
             long m = centsOf(min), r = centsOf(rate), a = centsOf(ask);
-            if (m < 1000 || m > 20000 || r < 200 || r > 2000 || a < 50 || a > 2000) throw new IllegalArgumentException("Confere os valores (corrida mínima a partir de R$10,00 e aceite a partir de R$2,00/km)");
+            if (m < 500 || m > 20000 || r < 120 || r > 2000 || a < 50 || a > 2000) throw new IllegalArgumentException("Confere os valores (corrida mínima a partir de R$5,00 e aceite a partir de R$1,20/km)");
             Store.prefs(this).edit().putLong("rota77MinFareCents", m).putLong("rota77RateMinCents", r).putLong("rota77NegociaMinCents", a).apply();
             RotaNegociaPolicy.floor(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this);
         }, "rota77NegociaMinCents");

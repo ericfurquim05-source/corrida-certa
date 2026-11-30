@@ -372,6 +372,7 @@ public final class Rota77Acceptor implements Runnable {
         if(carLoadedAt==0)refreshCar();
         if(!Negocia99.carModeOn){RotaNegociaPolicy.carRateCents=0;return null;}
         long r=Negocia99.carPaid?Negocia99.tardeRateCents:Negocia99.payRateCents;
+        r=Math.max(r,Rota77App.rateMinimum(service)); // 5.61: o R$/km próprio do Rota (Ajustes) vale como piso
         long m=Rota77App.minimum(service); // 5.42: corrida mínima própria do Rota (Ajustes > Corrida mínima)
         RotaNegociaPolicy.carRateCents=r;
         return new long[]{r,m};
