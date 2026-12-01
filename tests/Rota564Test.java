@@ -1,0 +1,9 @@
+import br.com.corridacerta.*;
+public class Rota564Test {
+    public static void main(String[] a) {
+        if (Rota77Finance.rotaFee(10000) != 1275) throw new AssertionError("12,75% de R$100");
+        if (Rota77Finance.rotaFee(0) != 0) throw new AssertionError("sem rota sem taxa");
+        if (Negocia99.MIN_RATE_CENTS != 154) throw new AssertionError("piso 1,54");
+        System.out.println("ok 5.64: taxa Rota 12,75%, piso R$1,54/km");
+    }
+}

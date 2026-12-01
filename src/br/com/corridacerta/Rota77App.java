@@ -15,7 +15,7 @@ public final class Rota77App {
     public static synchronized void migrateRule(Context c){SharedPreferences p=Store.prefs(c);if(p.getInt("rota77StrictRuleVersion",0)<45)p.edit().putLong("rota77MinFareCents",902).putLong("rota77RateMinCents",191).putInt("rota77StrictRuleVersion",45).commit();}
     public static long minimum(Context c){migrateRule(c);return Math.max(0,Store.prefs(c).getLong("rota77MinFareCents",902));}
     public static long rateMinimum(Context c){migrateRule(c);return Math.max(150,Store.prefs(c).getLong("rota77RateMinCents",191));}
-    public static long fee(Context c){return Math.max(0,Store.prefs(c).getLong("rota77MonthlyFeeCents",15000));}
+    public static long fee(Context c){return Math.max(0,Store.prefs(c).getLong("rota77MonthlyFeeCents",0));}
     public static int workDays(Context c){return Math.max(1,Math.min(31,Store.prefs(c).getInt("rota77WorkDays",26)));}
     public static long goal(Context c){return Math.max(0,Store.prefs(c).getLong("rota77GoalCents",40000));}
     public static boolean automatic(Context c){return Store.prefs(c).getBoolean("autoAcceptRota77",false);}

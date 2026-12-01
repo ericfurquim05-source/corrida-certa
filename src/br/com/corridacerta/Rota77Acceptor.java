@@ -279,6 +279,8 @@ public final class Rota77Acceptor implements Runnable {
             if(!eligible(fare,rate) || (listed && !Alertas.passes(fare,rate,Alertas.minCents(),Alertas.rateCents()))) {
                 missingFare |= fare<0 || Double.isNaN(rate);
                 if(listed && eligible(fare,rate)){ledger.manual(offerId,listedReason(alert));lastMessage="Manual • "+listedReason(alert);continue;}
+                // 5.64 (Eric, 01/12): abaixo de R$1,50/km rodado nem propõe: aperta Recusar
+                if(fare>0 && !Double.isNaN(rate) && rate*100<RotaNegociaPolicy.NEGOTIATE_FROM_CENTS && !listed && !offerId.equals(refusedId)){AccessibilityNodeInfo rec=findRefuse(root,0);if(rec!=null){refusedId=offerId;boolean ok=rec.performAction(AccessibilityNodeInfo.ACTION_CLICK);ledger.manual(offerId,"recusou: abaixo de R$1,50/km");lastMessage=ok?"Recusou • abaixo de R$1,50/km":"Manual • Recusar não respondeu";return;}}
                 ledger.manual(offerId,manualReason(fare,rate));
                 lastMessage="Manual • "+manualReason(fare,rate);
                 continue;
@@ -289,6 +291,8 @@ public final class Rota77Acceptor implements Runnable {
         if(Rota77Policy.needsImageFallback(missingFare,eligibleSeen,clickSent))screenshot(root.getWindowId(),true);
         // Under R$12 or unreadable: retain flags/history; leave acceptance manual.
     }
+    private String refusedId="";
+    private static AccessibilityNodeInfo findRefuse(AccessibilityNodeInfo n,int depth){if(n==null||depth>40)return null;CharSequence t=n.getText(),d=n.getContentDescription();String v=Rota77Policy.normalize(String.valueOf(t!=null?t:d!=null?d:"")).trim();if(v.matches("recusar(?: corrida)?")){AccessibilityNodeInfo c=n;int up=0;while(c!=null&&!c.isClickable()&&up<3){c=c.getParent();up++;}if(c!=null&&c.isClickable())return c;}for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo r=findRefuse(n.getChild(i),depth+1);if(r!=null)return r;}return null;}
     private void collect(AccessibilityNodeInfo n, List<String> texts, List<AccessibilityNodeInfo> buttons, int[] count) {
         if (n == null || count[0]++ > 800) return;
         if (n.isVisibleToUser()) {
@@ -371,7 +375,7 @@ public final class Rota77Acceptor implements Runnable {
         // 5.40: nada de ler arquivo/preferências na hora do toque: usa o que já foi carregado (atualizado fora da oferta)
         if(carLoadedAt==0)refreshCar();
         if(!Negocia99.carModeOn){RotaNegociaPolicy.carRateCents=0;return null;}
-        long r=Negocia99.carPaid?Negocia99.tardeRateCents:Negocia99.payRateCents;
+        long r=Negocia99.carPaid?Negocia99.tardeRateCents:Math.max(Negocia99.payRateCents,Negocia99.MIN_RATE_CENTS);
         r=Math.max(r,Rota77App.rateMinimum(service)); // 5.61: o R$/km próprio do Rota (Ajustes) vale como piso
         long m=Rota77App.minimum(service); // 5.42: corrida mínima própria do Rota (Ajustes > Corrida mínima)
         RotaNegociaPolicy.carRateCents=r;

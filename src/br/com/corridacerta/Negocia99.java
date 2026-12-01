@@ -73,7 +73,7 @@ public final class Negocia99 {
             idleNow = !carModeOn && lastRideEnd > 0 && !inTrip && now - lastRideEnd >= encaixeIdleMin * 60_000L;
             // 5.31: modo pagar o carro: até o carro do dia (aluguel + energia já gasta) estar pago, aceita a partir do custo do km
             // + margem do km vazio e da corrida mínima; depois de pago, só a partir do R$/km de lucro. Substitui os turnos.
-            if (carModeOn) { turnosOn = true; morningNow = !carPaid; manhaRateCents = payRateCents; manhaMinCents = p.getInt("n99_min_pagando", 1000); tardeRateCents = p.getInt("n99_rate_lucro", 170); }
+            if (carModeOn) { turnosOn = true; morningNow = !carPaid; manhaRateCents = Math.max(payRateCents, MIN_RATE_CENTS); manhaMinCents = p.getInt("n99_min_pagando", 1000); tardeRateCents = p.getInt("n99_rate_lucro", 170); }
             RotaNegociaPolicy.carRateCents = carModeOn ? (carPaid ? tardeRateCents : payRateCents) : 0; // 5.39: Rota 77 na mesma régua
         } catch (Throwable ignored) { }
     }
@@ -95,6 +95,8 @@ public final class Negocia99 {
     /** 5.31: modo pagar o carro. */
     public static boolean carModeOn, carPaid; public static long payRateCents = 110, carCostCents, carIncomeCents, carRentCents; public static double energyKmCents = 28;
     public static volatile double kmTodayUsed = 0;
+    /** 5.64 (Eric, 01/12): nunca roda abaixo de R$1,54/km rodado, nem para pagar o carro (é o custo real para tirar R$4 mil/mês a 300 km/dia). */
+    public static final long MIN_RATE_CENTS = 154;
     static void carRefresh(android.content.Context c, android.content.SharedPreferences p, long now) {
         try {
             CarPlan car = CarPlan.load(c);
@@ -108,7 +110,8 @@ public final class Negocia99 {
             double km = Geo.kmToday(c);
             try { org.json.JSONObject d = new Rota77Finance(c.getFilesDir(), now, Rota77App.fee(c)).day(Rota77Ledger.day(now), Rota77App.ledger(c)); if (d.optBoolean("km_known") && !d.optBoolean("km_gps")) { km = Math.max(km, d.optDouble("km", 0)); org.json.JSONObject od = d.optJSONObject("odometer"); if (od != null && od.has("end") && od.optDouble("start", 0) > 0) km = Math.max(km, Geo.suggestOdometer(c, Rota77Ledger.day(now), od.optDouble("start"), od.optDouble("end"), Geo.kmToday(c)) - od.optDouble("start")); } } catch (Throwable ignored) { }
             kmTodayUsed = km;
-            carCostCents = rent + Math.round(km * ekm);
+            long rotaFee = 0; try { rotaFee = Rota77Finance.rotaFee(new Rota77Finance(c.getFilesDir(), now, Rota77App.fee(c)).day(Rota77Ledger.day(now), Rota77App.ledger(c)).optLong("rota_cents")); } catch (Throwable ignored) { }
+            carCostCents = rent + Math.round(km * ekm) + rotaFee; // 5.64: taxa de 12,75% do Rota entra no custo do dia
             carPaid = rent > 0 && carIncomeCents >= carCostCents;
         } catch (Throwable ignored) { }
     }
