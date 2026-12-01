@@ -20,8 +20,7 @@ public class Negocia99PlanTest {
         List<String> l5=Arrays.asList("Negocia • Dinheiro","R$6,64","7 min (3 km)","3 min (1,9 km)","R$6,97 R$7,17","Aceitar por R$6,64","R$7,30");
         List<int[]> b5=boxes(l5.size());b5.set(4,new int[]{75,1980,570,2100});b5.set(5,new int[]{75,1820,1005,1940});b5.set(6,new int[]{595,1980,830,2100});
         p=Negocia99.planBoxes(l5,b5);
-        if(p.kind!=2||p.cents!=1078)throw new AssertionError("merged "+p.kind+" "+p.cents+" "+p.why);
-        int x=(p.box[0]+p.box[2])/2;if(x<852||x>1005)throw new AssertionError("pencil x "+x);
+        if(p.kind!=0)throw new AssertionError("5.80: 1,35/km vai pro X: "+p.kind+" "+p.why);
         List<String> l6=new ArrayList<>(l);l6.set(4,"3 min (800 m)");l6.set(1,"R$8,00");l6.set(8,"Aceitar por R$8,00");
         p=Negocia99.planBoxes(l6,b);if(p.kind!=1||p.cents!=1026)throw new AssertionError("near "+p.cents+" "+p.why);
         // oferta de R$10 ou mais: R$1,85/km
@@ -38,8 +37,8 @@ public class Negocia99PlanTest {
         List<int[]> mb=new ArrayList<>();int[] ys={100,200,300,380,460,560,680,680,680,900,1000,1100,1180,1280,1400,1400,1400};int[] xs={0,0,0,0,0,0,0,260,520,0,0,0,0,0,0,260,520};
         for(int i=0;i<m.size();i++){boolean wide=m.get(i).startsWith("Aceitar")||m.get(i).startsWith("(")||m.get(i).startsWith("Esc");mb.add(new int[]{xs[i]+60,ys[i],wide?860:xs[i]+260,ys[i]+80});}
         List<Negocia99.Plan> ps=Negocia99.planAll(m,mb);
-        if(ps.size()!=2||ps.get(0).kind!=3||ps.get(1).kind!=2)throw new AssertionError("multi "+ps.size()+" "+(ps.size()>0?ps.get(0).kind+" "+ps.get(0).why:"")+" / "+(ps.size()>1?ps.get(1).kind+" "+ps.get(1).why:""));
-        if(ps.get(1).cents!=1232)throw new AssertionError("multi cents "+ps.get(1).cents);
+        if(ps.size()!=2||ps.get(0).kind!=3||ps.get(1).kind!=0)throw new AssertionError("multi "+ps.size()+" "+(ps.size()>0?ps.get(0).kind+" "+ps.get(0).why:"")+" / "+(ps.size()>1?ps.get(1).kind+" "+ps.get(1).why:""));
+        // 5.80: R$6,68 em 5,6 km (1,19/km) vai pro X
         // dois cartões, o segundo "aceitar nor" ilegível: o primeiro ainda é negociado (17:12)
         List<String> q=Arrays.asList("Escolha uma","Negocia","R$12,21","(8 min 3 km) Havan","(10 min 4,7 km) Jardim do Cedro","Aceitar por R$12,21","R$12,82","R$13,19","R$13,43",
                                      "Negocia","R$6,68","(9 min 3 km) Rua C","(5 min 2,6 km) Santo Antonio","aceitar nor r6 68");
@@ -72,13 +71,13 @@ public class Negocia99PlanTest {
         // máximo da 99: o dobro da oferta
         if(Negocia99.maxAsk(977)!=1950)throw new AssertionError("cap 977");
         List<String> c2=new ArrayList<>(l);c2.set(1,"R$6,00");c2.set(8,"Aceitar por R$6,00");
-        p=Negocia99.planBoxes(c2,b);if(p.kind!=2||p.cents!=1200)throw new AssertionError("capped "+p.kind+" "+p.cents+" "+p.why);
+        p=Negocia99.planBoxes(c2,b);if(p.kind!=0)throw new AssertionError("5.80: R$6,00 abaixo de 1,50/km vai pro X "+p.kind+" "+p.why);
         // 4.90: teto +30% e piso R$1,80/km para negociar
         Negocia99.maxRaisePct=30;Negocia99.negFloorCents=180;Negocia99.minCents=900;
         List<String> r1=new ArrayList<>(l);r1.set(1,"R$9,77");r1.set(8,"Aceitar por R$9,77"); // 6 km, 1,63/km -> +30% = 12,70 (2,12/km)
         p=Negocia99.planBoxes(r1,b);if(p.kind!=2||p.cents!=1280)throw new AssertionError("raise30 "+p.kind+" "+p.cents+" "+p.why);
         List<String> r2=new ArrayList<>(l);r2.set(1,"R$7,00");r2.set(8,"Aceitar por R$7,00"); // 6 km, 1,17/km -> +30% = 9,10 (1,52/km) < 1,80
-        p=Negocia99.planBoxes(r2,b);if(p.kind==0||p.cents<900||p.cents>1100)throw new AssertionError("5.43/5.47 abaixo do mínimo pede o mínimo (e o R$/km) "+p.kind+" "+p.cents+" "+p.why);
+        p=Negocia99.planBoxes(r2,b);if(p.kind!=0)throw new AssertionError("5.80: 1,17/km vai pro X "+p.kind+" "+p.why);
         // 5.22: perto também respeita o teto de %: R$10,62, busca 0,47 + 7,2 km, perto R$2,80/km -> +40% = R$14,90
         Negocia99.nearKm=1.5;Negocia99.nearRateCents=280;Negocia99.minCents=1200;Negocia99.maxRaisePct=40;
         List<String> e1=new ArrayList<>(l);e1.set(1,"R$10,62");e1.set(8,"Aceitar por R$10,62");e1.set(4,"2 min (470 m)");e1.set(6,"12 min (7,2 km)");

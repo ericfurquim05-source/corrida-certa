@@ -541,14 +541,16 @@ public final class Painel extends Activity {
         final EditText hours = field(box, "Horários de pico (ex.: 06:30-09:00,11:00-14:00,17:00-20:00)", Negocia99.picos);
         final EditText pr = field(box, "Pico: só a partir de (R$/km)", cents(Negocia99.picoRateCents));
         final EditText pm = field(box, "Pico: corrida mínima (R$)", cents(Negocia99.picoMinCents));
-        final EditText fr = field(box, "Fora do pico: a partir de (R$/km)", cents(Negocia99.foraRateCents));
+        final EditText fr = field(box, "Fora do pico: corrida grande a partir de (R$/km)", cents(Negocia99.foraRateCents));
+        final EditText fl = field(box, "Fora do pico: corrida grande é a partir de (R$)", cents(Negocia99.foraLongFareCents));
+        final EditText fs = field(box, "Fora do pico: corrida menor a partir de (R$/km)", cents(Negocia99.foraShortRateCents));
         final EditText fm = field(box, "Fora do pico: corrida mínima (R$)", cents(Negocia99.foraMinCents));
         ruleDialog("Horário de pico", box, () -> {
             int o = Integer.parseInt(on.getText().toString().trim()); String h = hours.getText().toString().trim().replace(" ", "");
             long a = centsOf(pr), b = centsOf(pm), c = centsOf(fr), d = centsOf(fm);
             if ((o != 0 && o != 1) || !Negocia99.validPicos(h) || a < 100 || a > 2000 || c < Negocia99.MIN_RATE_CENTS || c > 2000 || b < 500 || b > 5000 || d < 500 || d > 5000) throw new IllegalArgumentException("Confere os horários (HH:MM-HH:MM separados por vírgula) e os valores (fora do pico a partir de R$1,55/km)");
-            Store.prefs(this).edit().putBoolean("n99_pico_on", o == 1).putString("n99_picos", h).putInt("n99_pico_rate", (int) a).putInt("n99_pico_min", (int) b).putInt("n99_fora_rate", (int) c).putInt("n99_fora_min", (int) d).apply();
-        }, "n99_pico_on", "n99_picos", "n99_pico_rate", "n99_pico_min", "n99_fora_rate", "n99_fora_min");
+            Store.prefs(this).edit().putBoolean("n99_pico_on", o == 1).putString("n99_picos", h).putInt("n99_pico_rate", (int) a).putInt("n99_pico_min", (int) b).putInt("n99_fora_rate", (int) c).putInt("n99_fora_min", (int) d).putInt("n99_fora_longo", (int) Math.max(500, Math.min(10000, centsOf(fl)))).putInt("n99_fora_curta", (int) Math.max(c, Math.min(2000, centsOf(fs)))).apply();
+        }, "n99_pico_on", "n99_picos", "n99_pico_rate", "n99_pico_min", "n99_fora_rate", "n99_fora_min", "n99_fora_longo", "n99_fora_curta");
     }
 
     private void rulesShifts() {
@@ -886,7 +888,7 @@ public final class Painel extends Activity {
         section("Regras da 99");
         LinearLayout r99 = card();
         r99.addView(action("Corrida mínima", "99: " + money(Negocia99.minCents) + " • Rota 77: " + money(Rota77App.minimum(this)) + " (o app não aceita abaixo disso)", this::rulesMinFare));
-        r99.addView(action("Horário de pico", Negocia99.picoOn ? (Negocia99.peakNow ? "AGORA É PICO: só a partir de R$" + cents(Negocia99.picoRateCents) + "/km e " + money(Negocia99.picoMinCents) : "Agora fora do pico: a partir de R$" + cents(Negocia99.foraRateCents) + "/km e " + money(Negocia99.foraMinCents)) + " • picos " + Negocia99.picos.replace(",", ", ") : "Desligado", this::rulesPeak));
+        r99.addView(action("Horário de pico", Negocia99.picoOn ? (Negocia99.peakNow ? "AGORA É PICO: só a partir de R$" + cents(Negocia99.picoRateCents) + "/km e " + money(Negocia99.picoMinCents) : "Agora fora do pico: R$" + cents(Negocia99.foraRateCents) + "/km a partir de " + money(Negocia99.foraLongFareCents) + ", abaixo disso R$" + cents(Negocia99.foraShortRateCents) + "/km; mínima " + money(Negocia99.foraMinCents)) + " • picos " + Negocia99.picos.replace(",", ", ") : "Desligado", this::rulesPeak));
         r99.addView(action("Modo pagar o carro", Negocia99.carModeOn ? (Negocia99.carPaid ? "Carro pago: agora só a partir de R$" + cents(Negocia99.tardeRateCents) + "/km" : "Pagando o carro: aceita a partir de R$" + cents(Negocia99.payRateCents) + "/km e R$" + cents(Negocia99.manhaMinCents)) : "Desligado (usando os turnos)", this::rulesCarMode));
         if (!Negocia99.carModeOn) r99.addView(action("Turnos", Negocia99.turnosOn ? "Das " + Negocia99.MORNING_FROM + "h às " + Negocia99.turnoHora + "h aceita a partir de R$" + cents(Negocia99.manhaRateCents) + "/km e R$" + cents(Negocia99.manhaMinCents) + " • depois só a partir de R$" + cents(Negocia99.tardeRateCents) + "/km" + (Negocia99.morningNow ? " (agora: manhã)" : " (agora: tarde)") : "Desligado", this::rulesShifts));
         r99.addView(divider());

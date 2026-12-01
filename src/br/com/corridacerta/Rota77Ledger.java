@@ -9,6 +9,7 @@ import org.json.*;
 
 /** Durable bookkeeping. No click or on-screen estimate is treated as payment. */
 public final class Rota77Ledger {
+    private String lastUnlinked="";private long lastUnlinkedAt=0;
     private final File file,backup;
     private JSONObject data;
     public boolean recoveredBackup;
@@ -242,7 +243,7 @@ public final class Rota77Ledger {
         if((order==null || order.isEmpty()) && active!=null && !terminal(active.optString("state")) && current!=null && !active.optString("id").equals(current.optString("id")) && current.has("click_sent_at") && !terminal(current.optString("state"))){if(!data.optBoolean("trip_ambiguous"))log("viagem ambígua: duas corridas possíveis sem OS na tela");data.put("trip_ambiguous",true);save();return;}
         if(order!=null && !order.isEmpty())data.remove("trip_ambiguous");
         if(active!=null && !terminal(active.optString("state")) && (order==null || order.isEmpty() || order.equals(active.optString("order")))){active.put("trip_seen_at",now);if(now-active.optLong("trip_saved_at")>30000){active.put("trip_saved_at",now);save();}return;}
-        String id=confirm(order,now);if(id.isEmpty()){log("tela de viagem sem oferta vinculável"+(noOrder?"":" (OS "+order+")"));return;}JSONObject o=offer(id);o.put("trip_seen_at",now);data.put("active_trip",id);data.remove("trip_ambiguous");save();log("viagem ativa: "+brief(o));
+        String id=confirm(order,now);if(id.isEmpty()){String m="tela de viagem sem oferta vinculável"+(noOrder?"":" (OS "+order+")");if(!m.equals(lastUnlinked)||now-lastUnlinkedAt>300_000){lastUnlinked=m;lastUnlinkedAt=now;log(m);}return;} /* 5.80: sem repetir a cada segundo */JSONObject o=offer(id);o.put("trip_seen_at",now);data.put("active_trip",id);data.remove("trip_ambiguous");save();log("viagem ativa: "+brief(o));
     }
     public synchronized String finishScreen(String order,long now,String source){
         JSONObject o=offer(data.optString("active_trip"));String link="OS";

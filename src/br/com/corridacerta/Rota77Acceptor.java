@@ -283,9 +283,10 @@ public final class Rota77Acceptor implements Runnable {
                 // 5.64 (Eric, 01/12): abaixo de R$1,50/km rodado nem propõe: aperta Recusar
                 // 5.75 (Eric, 01/12 13:32): sem como negociar (não tem Negocia na tela), também aperta Recusar
                 boolean canNegotiate=false;for(String t:texts){String n=Rota77Policy.normalize(String.valueOf(t));if(n.contains("negocia")||n.contains("oferta customizada")||n.contains("fazer oferta")){canNegotiate=true;break;}}
-                if(fare>0 && !Double.isNaN(rate) && (rate*100<RotaNegociaPolicy.NEGOTIATE_FROM_CENTS || !canNegotiate) && !listed && !offerId.equals(refusedId)){AccessibilityNodeInfo rec=findRefuse(root,0);if(rec!=null){refusedId=offerId;boolean ok=rec.performAction(AccessibilityNodeInfo.ACTION_CLICK);String rw=rate*100<RotaNegociaPolicy.NEGOTIATE_FROM_CENTS?"abaixo de R$1,50/km":"abaixo da regra e sem Negocia ("+manualReason(fare,rate)+")";ledger.manual(offerId,"recusou: "+rw);lastMessage=ok?"Recusou • "+rw:"Manual • Recusar não respondeu";return;}}
+                if(fare>0 && !Double.isNaN(rate) && (rate*100<RotaNegociaPolicy.NEGOTIATE_FROM_CENTS || !canNegotiate) && !listed && !offerId.equals(refusedId)){AccessibilityNodeInfo rec=findRefuse(root,0);if(rec!=null){refusedId=offerId;boolean ok=rec.performAction(AccessibilityNodeInfo.ACTION_CLICK);String rw=rate*100<RotaNegociaPolicy.NEGOTIATE_FROM_CENTS?"abaixo de R$1,50/km":"abaixo da regra e sem Negocia ("+manualReason(fare,rate)+")";ledger.manual(offerId,"recusou: "+rw);lastMessage=ok?"Recusou • "+rw:"Manual • Recusar não respondeu";trail("recusou "+offerId+": "+money(fare)+" "+rateTxt(rate)+" • "+rw);return;}}
                 ledger.manual(offerId,manualReason(fare,rate));
                 lastMessage="Manual • "+manualReason(fare,rate);
+                trailOnce("manual "+offerId+": "+money(fare)+" "+rateTxt(rate)+" • "+(listed?listedReason(alert):manualReason(fare,rate))+(canNegotiate?" • tem Negocia":" • sem Negocia"));
                 continue;
             }
             eligibleSeen=true;
@@ -295,6 +296,12 @@ public final class Rota77Acceptor implements Runnable {
         // Under R$12 or unreadable: retain flags/history; leave acceptance manual.
     }
     private String refusedId="";
+    /** 5.80: cada decisão do Rota vai para o diagnóstico (antes só aparecia o "expirada", sem saber o porquê). */
+    private String trailed="";
+    private void trail(String msg){try{Trail.log(service.getFilesDir(),"rota77 decisão",msg);}catch(Throwable ignored){}}
+    private void trailOnce(String msg){String k=msg.length()>60?msg.substring(0,60):msg;if(k.equals(trailed))return;trailed=k;trail(msg);}
+    private static String money(long c){return c<0?"valor não lido":String.format(java.util.Locale.ROOT,"R$%.2f",c/100.0).replace('.',',');}
+    private static String rateTxt(double r){return Double.isNaN(r)||Double.isInfinite(r)?"R$/km não lido":String.format(java.util.Locale.ROOT,"R$%.2f/km",r).replace('.',',');}
     private static AccessibilityNodeInfo findRefuse(AccessibilityNodeInfo n,int depth){if(n==null||depth>40)return null;CharSequence t=n.getText(),d=n.getContentDescription();String v=Rota77Policy.normalize(String.valueOf(t!=null?t:d!=null?d:"")).trim();if(v.matches("recusar(?: corrida)?")){AccessibilityNodeInfo c=n;int up=0;while(c!=null&&!c.isClickable()&&up<3){c=c.getParent();up++;}if(c!=null&&c.isClickable())return c;}for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo r=findRefuse(n.getChild(i),depth+1);if(r!=null)return r;}return null;}
     private void collect(AccessibilityNodeInfo n, List<String> texts, List<AccessibilityNodeInfo> buttons, int[] count) {
         if (n == null || count[0]++ > 800) return;
@@ -380,7 +387,7 @@ public final class Rota77Acceptor implements Runnable {
         if(Negocia99.picoOn){ // 5.66: pico só a partir de R$2,30/km e R$12; fora do pico R$1,55/km e R$9
             long r=Negocia99.peakNow?Negocia99.picoRateCents:RotaNegociaPolicy.NEGOTIATE_FROM_CENTS,m=Rota77App.minimum(service); // 5.76: fora do pico Rota aceita R$1,50/km a partir de R$15 (abaixo, R$2,00/km)
             m=Negocia99.peakNow?Math.max(m,Negocia99.picoMinCents):Math.min(m,Negocia99.foraMinCents);
-            RotaNegociaPolicy.carRateCents=r;RotaNegociaPolicy.shortRuleOn=!Negocia99.peakNow;RotaNegociaPolicy.minFareCents=m;return new long[]{r,m};
+            RotaNegociaPolicy.carRateCents=r;RotaNegociaPolicy.shortRuleOn=!Negocia99.peakNow;RotaNegociaPolicy.minFareCents=m;RotaNegociaPolicy.shortFareCents=Negocia99.foraLongFareCents;RotaNegociaPolicy.shortRateCents=Negocia99.foraShortRateCents;return new long[]{r,m};
         }
         if(!Negocia99.carModeOn){RotaNegociaPolicy.carRateCents=0;return null;}
         long r=Negocia99.carPaid?Negocia99.tardeRateCents:Math.max(Negocia99.payRateCents,Negocia99.MIN_RATE_CENTS);
@@ -624,15 +631,15 @@ public final class Rota77Acceptor implements Runnable {
         finally { show(key,texts,"image"); }
     }
     private void decideImage(String key,List<String> texts,String imageRaw,String currentRaw,long fare,Rect button,List<Text.Line> imageLines,float sx,float sy,AccessibilityNodeInfo active,boolean windowChanged,int windowId){
-        if(areaGuard(imageRaw) || areaGuard(currentRaw))return;
+        if(areaGuard(imageRaw) || areaGuard(currentRaw)){trailOnce("sem ação (imagem) "+offerId+": "+lastMessage);return;}
         String danger=Alertas.dangerReason(imageRaw+"\n"+currentRaw); // 5.52
         if(danger!=null){ledger.manual(offerId,danger);lastMessage="Manual • "+danger;return;}
         String alert=Alertas.blockReason(imageRaw+"\n"+currentRaw);
         if(Alertas.bairroAtNight(alert)){String why="bairro depois das 18h: "+Alertas.bairroName(alert);ledger.manual(offerId,why);lastMessage="Manual • "+why;return;} // 5.68
         final boolean listed=alert!=null;
-        if(!crossOk(imageRaw+"\n"+currentRaw))return;
+        if(!crossOk(imageRaw+"\n"+currentRaw)){trailOnce("sem ação (imagem) "+offerId+": leitura da imagem não bate com a tela");return;}
         if(!enabled()){ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
-        if(!ledger.canAttempt(offerId))return;
+        if(!ledger.canAttempt(offerId)){trailOnce("sem ação (imagem) "+offerId+": oferta já tentada/encerrada no registro");return;}
         Rect rateScreen=new Rect();active.getBoundsInScreen(rateScreen);
         List<String> rateLabels=new ArrayList<>();
         for(Text.Line line:imageLines){Rect r=line.getBoundingBox();if(r==null)continue;
@@ -641,11 +648,19 @@ public final class Rota77Acceptor implements Runnable {
         double rate=Rota77Policy.uniqueRate(rateLabels);
         ledger.rate(offerId,rate);
         if(!eligible(fare,rate)) {
+            // 5.80: pela imagem também aperta Recusar (abaixo de R$1,50/km, ou sem Negocia para propor)
+            String allTxt=Rota77Policy.normalize(imageRaw+"\n"+currentRaw);boolean canNeg=allTxt.contains("negocia")||allTxt.contains("oferta customizada");
+            if(fare>0&&!Double.isNaN(rate)&&!listed&&(rate*100<RotaNegociaPolicy.NEGOTIATE_FROM_CENTS||!canNeg)&&!offerId.equals(refusedId)){
+                Rect rec=null;for(Text.Line line:imageLines){Rect r=line.getBoundingBox();if(r==null)continue;String t=Rota77Policy.normalize(line.getText()).trim();if(t.matches("recusar(?: corrida)?")){rec=new Rect(Math.round(r.left*sx),Math.round(r.top*sy),Math.round(r.right*sx),Math.round(r.bottom*sy));break;}}
+                String rw=rate*100<RotaNegociaPolicy.NEGOTIATE_FROM_CENTS?"abaixo de R$1,50/km":"abaixo da regra e sem Negocia ("+manualReason(fare,rate)+")";
+                if(rec!=null){refusedId=offerId;boolean ok=tap(rec,windowId);ledger.manual(offerId,"recusou: "+rw);lastMessage=(ok?"Recusou • ":"Manual • Recusar não respondeu • ")+rw;trail("recusou (imagem) "+offerId+": "+money(fare)+" "+rateTxt(rate)+" • "+rw);return;}
+            }
             ledger.manual(offerId,manualReason(fare,rate));
             lastMessage="Manual • "+manualReason(fare,rate);
+            trail("manual (imagem) "+offerId+": "+money(fare)+" "+rateTxt(rate)+" • "+manualReason(fare,rate)+(canNeg?" • tem Negocia":""));
             return;
         }
-        if(listed && !Alertas.passes(fare,rate,Alertas.minCents(),Alertas.rateCents())){ledger.manual(offerId,listedReason(alert));lastMessage="Manual • "+listedReason(alert);return;}
+        if(listed && !Alertas.passes(fare,rate,Alertas.minCents(),Alertas.rateCents())){ledger.manual(offerId,listedReason(alert));lastMessage="Manual • "+listedReason(alert);trail("manual (imagem) "+offerId+": "+listedReason(alert));return;}
         if(windowChanged){lastMessage="Oferta lida; atualizando imagem antes do aceite";pendingUrgent=true;return;}
         if(gate.allows(offerId,SystemClock.uptimeMillis())) {
             ledger.attempt(offerId,System.currentTimeMillis(),fare,rate,"image");gate.attempted(SystemClock.uptimeMillis());

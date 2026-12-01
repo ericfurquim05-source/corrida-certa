@@ -29,7 +29,7 @@ public class Places499Test {
         Negocia99.turnosOn = true; Negocia99.manhaRateCents = 150; Negocia99.tardeRateCents = 200;
         Negocia99.morningNow = true;
         p = plan("R$16,00", "R$1,60/km", "2,0", "8,0");
-        if (p.kind != 3 || !p.why.contains("turno da manhã")) throw new AssertionError("manhã aceita 1,60: " + p.why);
+        if (p.kind != 3 || !p.why.contains("fora do pico")) throw new AssertionError("manhã aceita 1,60: " + p.why);
         p = plan("R$14,00", "R$1,40/km", "2,0", "8,0");
         if (p.kind == 3) throw new AssertionError("manhã não aceita 1,40");
         Negocia99.morningNow = false;

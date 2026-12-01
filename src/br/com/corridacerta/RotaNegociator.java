@@ -10,7 +10,7 @@ public final class RotaNegociator {
  private static boolean click(AccessibilityNodeInfo n){for(int i=0;i<3 && n!=null;i++,n=n.getParent())if(n.isVisibleToUser() && n.isEnabled() && n.isClickable() && n.refresh())return n.performAction(AccessibilityNodeInfo.ACTION_CLICK);return false;}
  private static boolean enabled(CopilotService s){return Rota77App.automatic(s) && Store.platformEnabled(s,"rota77");}
  private static AccessibilityNodeInfo root(CopilotService s){AccessibilityNodeInfo n=Rota77Acceptor.negotiationRoot(s);return n!=null && "rota77".equals(Store.platformFor(s,n.getPackageName()))?n:null;}
- private static String logged="";
+ private static String logged="",lastSeen="";
  public static void tick(CopilotService s){try{run(s);}catch(Exception e){phase=0;blocked=true;status="Rota: conferir manualmente ("+e.getClass().getSimpleName()+")";}
   try{if(!status.equals(logged)){logged=status;if(status.startsWith("Rota"))Trail.log(s.getFilesDir(),"rota negocia",status);}}catch(Throwable ignored){} /* 5.71: motivo de cada proposta (ou de não propor) vai pro diagnóstico */}
  private static void run(CopilotService s){long now=SystemClock.uptimeMillis();if(owner!=s){owner=s;phase=0;key="";sent="";next=0;previousValue=-1;}if(now<next)return;next=now+250;
@@ -46,7 +46,8 @@ public final class RotaNegociator {
   for(AccessibilityNodeInfo n:nodes){Matcher m=action.matcher(label(n).trim());if(m.matches()){fare=RotaNegociaPolicy.amount(m.group(1));accepts++;}}
   BigDecimal km=RotaNegociaPolicy.distance(raw);if(accepts!=1 || fare<0 || km==null){blocked=true;status="Rota: busca, viagem ou valor incompletos; manual";return;}
   boolean special=Rota77Policy.manualArea(raw);
-  if(!RotaNegociaPolicy.needs(fare,km,special))return;
+  boolean need=RotaNegociaPolicy.needs(fare,km,special);try{String k2=fare+"|"+km;if(!k2.equals(lastSeen)){lastSeen=k2;Trail.log(s.getFilesDir(),"rota negocia","Negocia visto: R$"+RotaNegociaPolicy.input(fare)+" em "+km+" km • "+(need?"vai propor R$"+RotaNegociaPolicy.input(RotaNegociaPolicy.target(km,special,Rota77App.minimum(s),Rota77App.rateMinimum(s),fare)):"não precisa (já paga a regra)"));}}catch(Throwable ignored){} // 5.80
+  if(!need)return;
   blocked=true;
   long wanted=RotaNegociaPolicy.target(km,special,Rota77App.minimum(s),Rota77App.rateMinimum(s));
   String current=Rota77Policy.fingerprint(raw);if(current.equals(sent) && now-sentAt<120000){status="Rota: proposta já enviada; aguardando passageiro";return;}

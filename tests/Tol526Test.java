@@ -10,7 +10,7 @@ public class Tol526Test {
         // R$7,79, busca 3,3 + 1,2 km: +25% = R$9,80 -> negocia
         if (Negocia99.willDismiss(779, 3.3, 4.5)) throw new AssertionError("7,79 negocia até R$10");
         // R$7,08: +25% = R$8,90, falta R$1,10 -> X
-        if (Negocia99.willDismiss(708, 1.5, 4.8)) throw new AssertionError("5.43: 7,08 pede R$10");
+        if (!Negocia99.willDismiss(708, 1.5, 4.8)) throw new AssertionError("5.80: 1,47/km vai pro X");
         System.out.println("ok tolerância 5.26");
     }
 }

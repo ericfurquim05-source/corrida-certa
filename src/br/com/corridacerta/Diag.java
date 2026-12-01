@@ -34,7 +34,7 @@ import org.json.JSONObject;
  * Cada seção é montada separadamente: falha em uma não impede as outras. Nada é enviado sozinho.
  */
 public final class Diag {
-    static final String VERSION = "5.79";
+    static final String VERSION = "5.80";
     private static final String AUTHORITY = "br.com.corridacerta.rota77.financefiles";
 
     private Diag() {}
@@ -185,6 +185,20 @@ public final class Diag {
         // 5.18: todas as ofertas da 99 dos últimos 14 dias com o que o app fez (para analisar por horário, valor e R$/km)
         put(out, "ofertas_99", () -> { JSONArray a = new JSONArray(); for (OfferLog99.Entry e : OfferLog99.read(dir, now - 14L * 86_400_000L, now + 1)) a.put(new JSONArray().put(e.at).put(e.offer).put(Math.round(e.pickup * 100) / 100.0).put(Math.round(e.km * 100) / 100.0).put(e.out)); return new JSONObject().put("colunas", "quando, oferta_centavos, busca_km, km_total, resultado").put("ofertas", a); });
         // 5.66: R$/km médio das ofertas da 99 por hora (14 dias) para conferir os horários de pico
+        // 5.80 (Eric, 01/12): resumo do dia para análise: tempo rodando/parado, ganho por hora e por km, e o que o app fez com cada oferta
+        put(out, "resumo_do_dia", () -> {
+            java.util.Calendar k = java.util.Calendar.getInstance(); k.setTimeInMillis(now); k.set(java.util.Calendar.HOUR_OF_DAY, 0); k.set(java.util.Calendar.MINUTE, 0); k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0); long start = k.getTimeInMillis();
+            DayTimeline.Day d = DayTimeline.build(Receipt99.merge(dir, Rota77App.ledger(c).snapshot()), start);
+            double km = Geo.kmToday(c); JSONObject o = new JSONObject();
+            o.put("rodando_min", d.busyMs / 60000).put("parado_entre_corridas_min", d.idleMs / 60000).put("pausas_min", d.pauseMs / 60000)
+             .put("ganho_corridas_vistas", d.incomeCents / 100.0).put("ganho_modo_carro", Negocia99.carIncomeCents / 100.0).put("custo_dia", Negocia99.carCostCents / 100.0)
+             .put("km_gps", Math.round(km * 10) / 10.0).put("rs_por_km_rodado", km > 0 ? Math.round(Negocia99.carIncomeCents / km) / 100.0 : 0).put("rs_por_hora", Double.isNaN(d.perHour()) ? 0 : Math.round(d.perHour() * 100) / 100.0)
+             .put("pico_agora", Negocia99.peakNow).put("picos", Negocia99.picos);
+            JSONObject c99 = new JSONObject(); for (OfferLog99.Entry e : OfferLog99.read(dir, start, now + 1)) c99.put(e.out, c99.optInt(e.out) + 1); o.put("ofertas_99", c99);
+            JSONObject cr = new JSONObject(); JSONArray quase = new JSONArray(); JSONArray offs = Rota77App.ledger(c).snapshot().optJSONArray("offers");
+            if (offs != null) for (int i = 0; i < offs.length(); i++) { JSONObject x = offs.optJSONObject(i); if (x == null || x.optLong("first_seen") < start) continue; String st = x.optString("state"); String why = x.optString("reason"); String key = why.startsWith("recusou") ? "recusou" : st; cr.put(key, cr.optInt(key) + 1);
+                long pr = x.optLong("price_cents", -1), rt = x.optLong("rate_cents", -1); if ("expirada".equals(st) && pr >= 1200 && rt >= 180) quase.put(new JSONObject().put("hora", new java.text.SimpleDateFormat("HH:mm", Locale.ROOT).format(new java.util.Date(x.optLong("first_seen")))).put("valor", pr / 100.0).put("rs_km", rt / 100.0)); }
+            o.put("ofertas_rota", cr).put("rota_expiradas_boas", quase); return o; });
         put(out, "ofertas_99_por_hora", () -> { long[] n = new long[24], acc = new long[24]; double[] sum = new double[24]; java.util.Calendar cal = java.util.Calendar.getInstance(); for (OfferLog99.Entry e : OfferLog99.read(dir, now - 14L * 86_400_000L, now + 1)) { if (e.km <= 0 || e.offer <= 0) continue; cal.setTimeInMillis(e.at); int h = cal.get(java.util.Calendar.HOUR_OF_DAY); n[h]++; sum[h] += e.offer / 100.0 / e.km; if (OfferLog99.ACEITOU.equals(e.out) || OfferLog99.NEGOCIOU.equals(e.out)) acc[h]++; } JSONObject o = new JSONObject(); for (int h = 0; h < 24; h++) if (n[h] > 0) o.put(String.format(Locale.ROOT, "%02dh", h), new JSONObject().put("ofertas", n[h]).put("media_rs_km", Math.round(sum[h] / n[h] * 100) / 100.0).put("aceitas_ou_negociadas", acc[h])); return o.put("pico_agora", Negocia99.peakNow).put("picos", Negocia99.picos); });
         put(out, "turno_hoje", () -> new JSONObject().put("online_ms", new WorkTime(dir).elapsed(Rota77Ledger.day(now), now)).put("primeira_corrida", Online.firstRide(dir, Rota77Ledger.day(now))).put("km_gps", Geo.kmToday(c)));
         put(out, "registros_rota77", () -> Rota77App.ledger(c).snapshot());
