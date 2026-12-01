@@ -45,6 +45,8 @@ public final class Negocia99 {
             if (!p.getBoolean("n99_v561", false)) p.edit().putLong("rota77RateMinCents", 165).putString("bairros_lajeado_backup", p.getString(Alertas.BAIRROS, "")).putString(Alertas.BAIRROS, "").putBoolean("n99_v561", true).apply();
             // 5.62 (Eric, 30/11): Rota aceita a partir de R$1,80/km (não desvalorizar); 99 negocia até +25%
             if (!p.getBoolean("n99_v562", false)) p.edit().putLong("rota77RateMinCents", 180).putInt("n99_max_raise", 25).putBoolean("n99_v562", true).apply();
+            // 5.63 (Eric voltou para Lajeado, 30/11): devolve a lista de bairros de Lajeado que a 5.61 tinha guardado
+            if (!p.getBoolean("n99_v563", false)) { String bk = p.getString("bairros_lajeado_backup", ""); android.content.SharedPreferences.Editor ed = p.edit().putBoolean("n99_v563", true); if (p.getString(Alertas.BAIRROS, "").trim().isEmpty() && !bk.trim().isEmpty()) ed.putString(Alertas.BAIRROS, bk); ed.apply(); }
             if (!p.getBoolean("n99_v559", false)) p.edit().putInt("n99_rate_lucro", 170).putBoolean("n99_v559", true).apply();
             encaixeOn = p.getBoolean("n99_encaixe_on", true); encaixeRateCents = p.getInt("n99_encaixe_rate", 160);
             encaixeIdleMin = p.getInt("n99_encaixe_min", 10); encaixeBuscaKm = p.getFloat("n99_encaixe_busca", 1.5f);
@@ -688,7 +690,13 @@ public final class Negocia99 {
             // depois do teclado a conta dos toques não vale: espera o valor ser lido.
             if (pr <= 0) { if (++unreadAfterKeypad < 4) { settleUntil = now + 700; return; } giveUp(s, "valor ilegível depois do teclado"); return; }
             trustRead = false; unreadAfterKeypad = 0; current = pr; how = "lido"; plusNet = (int) ((pr - dialogStart) / 50);
-        } else if (pr > 0) { current = pr; how = "lido"; plusNet = (int) ((pr - dialogStart) / 50); unreadConfirm = 0; }
+        } else if (pr > 0) {
+            // 5.63: a tela da 99 demora a mostrar os toques: leu R$13,90 quando já estava em R$14,40 e tocou mais 4 vezes (pediu R$15,88
+            // com alvo R$15,50). Valor lido diferente do contado só vale se aparecer igual em duas leituras seguidas.
+            if (pr != expected && pr != stableRead) { stableRead = pr; settleUntil = now + 500; return; }
+            current = pr; how = "lido"; plusNet = (int) ((pr - dialogStart) / 50); unreadConfirm = 0;
+        }
+        stableRead = -1;
         if (current >= dialogTarget && current <= dialogTarget + 150) {
             // 4.94: só confirma com o valor LIDO na tela. Contando toques ele achou que estava em R$14,10 e a 99 mandou
             // R$11,62 (toques perdidos). Sem leitura, espera a próxima; se não conseguir ler, deixa para você.
@@ -716,6 +724,7 @@ public final class Negocia99 {
         settleUntil = now + 400L * n + 900;
     }
 
+    private static long stableRead = -1;
     private static AccessibilityNodeInfo find(AccessibilityNodeInfo n, boolean editable, String[] words) {
         if (n == null) return null;
         if (editable && n.isEditable()) return n;
