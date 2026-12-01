@@ -87,6 +87,8 @@ public final class Negocia99 {
             if (!p.getBoolean("n99_v566", false)) p.edit().putLong("rota77RateMinCents", 155).putInt("n99_neg_floor", 190).putBoolean("n99_v566", true).apply();
             Alertas.migrate568(c); Alertas.migrate569(c);
             // 5.73 (Eric, 01/12 11:58): negociação pede o valor fixo do R$/km (R$2,30 no pico), sem teto de %; só o limite da 99 (o dobro da oferta)
+            // 5.81 (Eric, 01/12 20:45): pico R$2,50/km; fora do pico R$1,65/km (corrida de R$15+); Rota negocia tudo mirando R$2,00/km
+            if (!p.getBoolean("n99_v581", false)) p.edit().putInt("n99_pico_rate", 250).putInt("n99_fora_rate", 165).putInt("rota_neg_alvo", 200).putBoolean("n99_v581", true).apply();
             if (!p.getBoolean("n99_v580", false)) { android.content.SharedPreferences.Editor ed = p.edit().putBoolean("n99_v580", true).putInt("n99_fora_rate", 150); String old = p.getString("n99_picos", DEFAULT_PICOS); if (!old.contains("21")) ed.putString("n99_picos", old.isEmpty() ? DEFAULT_PICOS : old + ",21:00-23:00"); ed.apply(); } // 5.80
             if (!p.getBoolean("n99_v576", false)) p.edit().putLong("rota77RateMinCents", 150).putBoolean("n99_v576", true).apply(); // 5.76
             if (!p.getBoolean("n99_v573", false)) p.edit().putInt("n99_max_raise", 100).putInt("rota77_max_raise", 100).putBoolean("n99_v573", true).apply();
@@ -94,7 +96,7 @@ public final class Negocia99 {
             if (!p.getBoolean("n99_v570", false)) { android.content.SharedPreferences.Editor ed = p.edit().putBoolean("n99_v570", true); String old = p.getString("n99_picos", ""); if (old.isEmpty() || "06:30-09:00,11:00-13:30,17:00-19:30".equals(old) || "06:30-09:00,11:00-14:00,17:00-20:00".equals(old)) ed.putString("n99_picos", DEFAULT_PICOS); ed.apply(); }
             picoOn = p.getBoolean("n99_pico_on", true); picos = p.getString("n99_picos", DEFAULT_PICOS);
             picoNegFloorCents = p.getInt("n99_pico_neg", 200);
-            picoRateCents = p.getInt("n99_pico_rate", 230); picoMinCents = p.getInt("n99_pico_min", 1200); foraRateCents = Math.max(p.getInt("n99_fora_rate", 150), MIN_RATE_CENTS); foraLongFareCents = p.getInt("n99_fora_longo", 1500); foraShortRateCents = p.getInt("n99_fora_curta", 200); foraMinCents = p.getInt("n99_fora_min", 900);
+            picoRateCents = p.getInt("n99_pico_rate", 250); picoMinCents = p.getInt("n99_pico_min", 1200); foraRateCents = Math.max(p.getInt("n99_fora_rate", 165), MIN_RATE_CENTS); foraLongFareCents = p.getInt("n99_fora_longo", 1500); foraShortRateCents = p.getInt("n99_fora_curta", 200); rotaNegTargetCents = p.getInt("rota_neg_alvo", 200); foraMinCents = p.getInt("n99_fora_min", 900);
             java.util.Calendar cal = java.util.Calendar.getInstance(); peakNow = inPeak(picos, cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE));
             if (picoOn) { turnosOn = true; morningNow = !peakNow; manhaRateCents = foraRateCents; manhaMinCents = foraMinCents; tardeRateCents = picoRateCents; if (peakNow) minCents = Math.max(minCents, picoMinCents); }
             RotaNegociaPolicy.carRateCents = picoOn ? (peakNow ? picoRateCents : foraRateCents) : carModeOn ? (carPaid ? tardeRateCents : payRateCents) : 0; // 5.39: Rota 77 na mesma régua
@@ -123,9 +125,9 @@ public final class Negocia99 {
     /** 5.66 (Eric, 01/12 06:39): horário de pico x fora do pico. No pico só a partir de R$2,30/km e R$12; fora do pico a partir de R$1,55/km e R$9. Média perto de R$2/km. */
     public static final String DEFAULT_PICOS = "06:30-08:30,11:30-13:30,17:00-19:00,21:00-23:00"; // 5.70: picos de 2h; 5.80: + 21h-23h
     public static boolean picoOn = false, peakNow = false; public static String picos = DEFAULT_PICOS; // picoOn: load() liga pelo ajuste (padrão ligado)
-    public static long picoRateCents = 230, picoMinCents = 1200, foraRateCents = 150, foraMinCents = 900;
+    public static long picoRateCents = 250, picoMinCents = 1200, foraRateCents = 165, foraMinCents = 900;
     /** 5.80 (Eric, 01/12 19:59): fora do pico R$1,50/km só para corrida de R$15 ou mais; abaixo de R$15, R$2,00/km (99 e Rota). */
-    public static long foraLongFareCents = 1500, foraShortRateCents = 200;
+    public static long foraLongFareCents = 1500, foraShortRateCents = 200, rotaNegTargetCents = 200;
     static long manhaRate(long offerCents) { return picoOn && !peakNow && offerCents >= 0 && offerCents < foraLongFareCents ? Math.max(manhaRateCents, foraShortRateCents) : manhaRateCents; }
     /** Minuto do dia (0..1439) está dentro de algum intervalo "HH:MM-HH:MM,..."? */
     public static boolean inPeak(String spec, int minuteOfDay) {

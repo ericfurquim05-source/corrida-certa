@@ -385,9 +385,9 @@ public final class Rota77Acceptor implements Runnable {
         // 5.40: nada de ler arquivo/preferências na hora do toque: usa o que já foi carregado (atualizado fora da oferta)
         if(carLoadedAt==0)refreshCar();
         if(Negocia99.picoOn){ // 5.66: pico só a partir de R$2,30/km e R$12; fora do pico R$1,55/km e R$9
-            long r=Negocia99.peakNow?Negocia99.picoRateCents:RotaNegociaPolicy.NEGOTIATE_FROM_CENTS,m=Rota77App.minimum(service); // 5.76: fora do pico Rota aceita R$1,50/km a partir de R$15 (abaixo, R$2,00/km)
+            long r=Negocia99.peakNow?Negocia99.picoRateCents:Negocia99.foraRateCents,m=Rota77App.minimum(service); // 5.81: fora do pico aceita a partir do R$/km fora do pico (R$1,65) em corrida de R$15+; abaixo de R$15, R$2,00/km
             m=Negocia99.peakNow?Math.max(m,Negocia99.picoMinCents):Math.min(m,Negocia99.foraMinCents);
-            RotaNegociaPolicy.carRateCents=r;RotaNegociaPolicy.shortRuleOn=!Negocia99.peakNow;RotaNegociaPolicy.minFareCents=m;RotaNegociaPolicy.shortFareCents=Negocia99.foraLongFareCents;RotaNegociaPolicy.shortRateCents=Negocia99.foraShortRateCents;return new long[]{r,m};
+            RotaNegociaPolicy.carRateCents=r;RotaNegociaPolicy.shortRuleOn=!Negocia99.peakNow;RotaNegociaPolicy.minFareCents=m;RotaNegociaPolicy.shortFareCents=Negocia99.foraLongFareCents;RotaNegociaPolicy.shortRateCents=Negocia99.foraShortRateCents;RotaNegociaPolicy.negTargetCents=Negocia99.peakNow?Negocia99.picoRateCents:Negocia99.rotaNegTargetCents;return new long[]{r,m};
         }
         if(!Negocia99.carModeOn){RotaNegociaPolicy.carRateCents=0;return null;}
         long r=Negocia99.carPaid?Negocia99.tardeRateCents:Math.max(Negocia99.payRateCents,Negocia99.MIN_RATE_CENTS);

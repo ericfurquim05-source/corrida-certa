@@ -53,7 +53,7 @@ public final class RotaNegociator {
   String current=Rota77Policy.fingerprint(raw);if(current.equals(sent) && now-sentAt<120000){status="Rota: proposta já enviada; aguardando passageiro";return;}
   AccessibilityNodeInfo custom=null;int matches=0;
   for(AccessibilityNodeInfo n:nodes){String l=norm(label(n));if(l.equals("oferta customizada") || l.equals("fazer oferta") || l.equals("editar oferta")){custom=n;matches++;}}
-  if(matches!=1){status="Rota: botão Oferta customizada não identificado; manual";return;}
+  if(matches!=1){status="Rota: botão Oferta customizada não identificado; manual";blocked=fare<km.multiply(BigDecimal.valueOf(RotaNegociaPolicy.acceptFor(fare))).longValue()||fare<RotaNegociaPolicy.minFareCents;return;} // 5.81: sem como propor, se já paga o aceite deixa aceitar
   key=current;target=wanted;original=fare;order=RotaNegociaPolicy.order(raw);
   if(enabled(s) && root(s)!=null && click(custom)){
    record=Rota77App.ledger(s).observe(order,current,System.currentTimeMillis(),fare,-1);

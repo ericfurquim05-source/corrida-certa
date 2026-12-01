@@ -9,7 +9,7 @@ public class Pico566Test {
         ok(Negocia99.inPeak(s, t(17, 0)), "17h pico"); ok(Negocia99.inPeak(s, t(18, 59)), "18:59 pico"); ok(!Negocia99.inPeak(s, t(19, 0)), "19:00 fora"); ok(!Negocia99.inPeak(s, t(3, 0)), "madrugada fora");
         ok(Negocia99.inPeak("22-2", t(1, 0)) && !Negocia99.inPeak("22-2", t(3, 0)), "passa da meia-noite");
         ok(Negocia99.validPicos("06:30-09:00,11:00-14:00,17:00-20:00") && Negocia99.validPicos("7-9") && !Negocia99.validPicos("manhã") && !Negocia99.validPicos(""), "validação");
-        ok(Negocia99.MIN_RATE_CENTS == 150 && Negocia99.picoRateCents == 230 && Negocia99.picoMinCents == 1200 && Negocia99.foraRateCents == 150 && Negocia99.foraMinCents == 900, "padrões");
+        ok(Negocia99.MIN_RATE_CENTS == 150 && Negocia99.picoRateCents == 250 && Negocia99.picoMinCents == 1200 && Negocia99.foraRateCents == 165 && Negocia99.foraMinCents == 900, "padrões");
         java.math.BigDecimal km = new java.math.BigDecimal("10");
         RotaNegociaPolicy.acceptRateCents = 155; RotaNegociaPolicy.carRateCents = 230; RotaNegociaPolicy.maxRaisePct = 25;
         ok(RotaNegociaPolicy.target(km, false, 1000, 155, 1600) == 2000, "pico: R$16 em 10 km pede R$20 (+25%), não R$23: " + RotaNegociaPolicy.target(km, false, 1000, 155, 1600));
