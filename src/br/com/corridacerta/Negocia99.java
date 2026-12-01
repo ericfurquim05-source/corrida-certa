@@ -502,6 +502,21 @@ public final class Negocia99 {
         return new Plan(2, -1, want, pencil, "lápis, pedir " + money(want) + (small ? " (abaixo do mínimo pede o mínimo: " + money(acceptCents) + " → " + money(want) + ", " + money(Math.round(want / km)) + "/km)" : capped ? (near && want <= min ? " (perto: sobe até o mínimo)" : " (teto: +" + maxRaisePct + "%)") : " (" + money(rate) + "/km" + (near ? ", perto" : "") + ")"));
     }
 
+    /** 5.74 (Eric, 01/12 13:30): a oferta tocava inteira sem o X. Quando o plano completo não sai (leitura parcial dos botões),
+     *  mas o valor e os km da oferta foram lidos e ela está abaixo da regra, aperta o "X Não afeta a TA" na hora. */
+    private static void fastX(CopilotService s, List<String> lines, List<Rect> boxes, List<Plan> plans, long now) {
+        for (Plan c : plans) if (c.kind != 0) return; // tem algo para aceitar/negociar: não mexe
+        double[] f = Receipt99.offerFacts(String.join(" \n ", lines));
+        if (f == null || f[0] <= 0 || !(f[1] + f[2] > 0)) return;
+        long offer = Math.round(f[0] * 100); double pick = f[1], km = f[1] + f[2];
+        String key = "xf|" + offer + "|" + Math.round(km * 10);
+        if (!(willDismiss(offer, pick, km) || offer < km * RotaNegociaPolicy.NEGOTIATE_FROM_CENTS - 1e-6)) return; // só o que a regra manda pro X
+        Rect xr = null; android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
+        for (int i = 0; i < lines.size() && i < boxes.size(); i++) { Rect r = boxes.get(i); String t = Receipt99.normalized(lines.get(i)).trim(); if (r != null && (t.contains("nao afeta a ta") || ((t.equals("x") || t.equals("×")) && r.centerX() > dm.widthPixels * 0.7))) { xr = r; break; } }
+        if (xr == null || !xAllowed(key, now)) return;
+        xMark(key, now); tap(s, xr); log(s, "recusou no X (rápido) em " + xr.centerX() + "," + xr.centerY() + ": " + money(offer) + " em " + String.format(new Locale("pt", "BR"), "%.1f", km) + " km (" + money(Math.round(offer / km)) + "/km)");
+    }
+
     static synchronized void consider(CopilotService s, List<String> lines, List<Rect> boxes, long shotAt) {
         try {
             if (s == null || !enabled(s)) return;
@@ -607,7 +622,7 @@ public final class Negocia99 {
                         xr = new Rect(x - 5, y - 5, x + 5, y + 5);
                     }
                     xMark("x|" + plans.get(0).key, now); tap(s, xr); OfferLog99.mark(s.getFilesDir(), plans.get(0).key, OfferLog99.X, now); log(s, "recusou no X em " + xr.centerX() + "," + xr.centerY() + ": " + plans.get(0).why);
-                }
+                } else if (dismissOn && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= STALE_MS) fastX(s, lines, boxes, plans, now);
                 return;
             }
             // 4.79: nunca começa outra negociação com a tela "Sua oferta" ainda em andamento,
