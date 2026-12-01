@@ -4,9 +4,9 @@ public class Pico566Test {
     static int t(int h, int m) { return h * 60 + m; }
     public static void main(String[] a) {
         String s = Negocia99.DEFAULT_PICOS;
-        ok(!Negocia99.inPeak(s, t(6, 29)), "6:29 fora"); ok(Negocia99.inPeak(s, t(6, 30)), "6:30 pico"); ok(Negocia99.inPeak(s, t(8, 59)), "8:59 pico"); ok(!Negocia99.inPeak(s, t(9, 0)), "9:00 fora");
-        ok(!Negocia99.inPeak(s, t(10, 59)), "10:59 fora"); ok(Negocia99.inPeak(s, t(12, 0)), "meio-dia pico"); ok(Negocia99.inPeak(s, t(13, 29)), "13:29 pico"); ok(!Negocia99.inPeak(s, t(13, 30)), "13:30 fora");
-        ok(Negocia99.inPeak(s, t(17, 0)), "17h pico"); ok(Negocia99.inPeak(s, t(19, 29)), "19:29 pico"); ok(!Negocia99.inPeak(s, t(19, 30)), "19:30 fora"); ok(!Negocia99.inPeak(s, t(3, 0)), "madrugada fora");
+        ok(!Negocia99.inPeak(s, t(6, 29)), "6:29 fora"); ok(Negocia99.inPeak(s, t(6, 30)), "6:30 pico"); ok(Negocia99.inPeak(s, t(8, 29)), "8:29 pico"); ok(!Negocia99.inPeak(s, t(8, 30)), "8:30 fora");
+        ok(!Negocia99.inPeak(s, t(11, 29)), "11:29 fora"); ok(Negocia99.inPeak(s, t(12, 0)), "meio-dia pico"); ok(Negocia99.inPeak(s, t(13, 29)), "13:29 pico"); ok(!Negocia99.inPeak(s, t(13, 30)), "13:30 fora");
+        ok(Negocia99.inPeak(s, t(17, 0)), "17h pico"); ok(Negocia99.inPeak(s, t(18, 59)), "18:59 pico"); ok(!Negocia99.inPeak(s, t(19, 0)), "19:00 fora"); ok(!Negocia99.inPeak(s, t(3, 0)), "madrugada fora");
         ok(Negocia99.inPeak("22-2", t(1, 0)) && !Negocia99.inPeak("22-2", t(3, 0)), "passa da meia-noite");
         ok(Negocia99.validPicos("06:30-09:00,11:00-14:00,17:00-20:00") && Negocia99.validPicos("7-9") && !Negocia99.validPicos("manhã") && !Negocia99.validPicos(""), "validação");
         ok(Negocia99.MIN_RATE_CENTS == 155 && Negocia99.picoRateCents == 230 && Negocia99.picoMinCents == 1200 && Negocia99.foraRateCents == 155 && Negocia99.foraMinCents == 900, "padrões");
