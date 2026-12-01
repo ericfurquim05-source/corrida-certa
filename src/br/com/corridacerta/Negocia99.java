@@ -80,6 +80,7 @@ public final class Negocia99 {
             if (!p.getBoolean("n99_v566", false)) p.edit().putLong("rota77RateMinCents", 155).putInt("n99_neg_floor", 190).putBoolean("n99_v566", true).apply();
             Alertas.migrate568(c); Alertas.migrate569(c);
             // 5.73 (Eric, 01/12 11:58): negociação pede o valor fixo do R$/km (R$2,30 no pico), sem teto de %; só o limite da 99 (o dobro da oferta)
+            if (!p.getBoolean("n99_v576", false)) p.edit().putLong("rota77RateMinCents", 150).putBoolean("n99_v576", true).apply(); // 5.76
             if (!p.getBoolean("n99_v573", false)) p.edit().putInt("n99_max_raise", 100).putInt("rota77_max_raise", 100).putBoolean("n99_v573", true).apply();
             if (!p.getBoolean("n99_v567", false)) { android.content.SharedPreferences.Editor ed = p.edit().putBoolean("n99_v567", true); if ("06:30-09:00,11:00-14:00,17:00-20:00".equals(p.getString("n99_picos", ""))) ed.putString("n99_picos", DEFAULT_PICOS); ed.apply(); }
             if (!p.getBoolean("n99_v570", false)) { android.content.SharedPreferences.Editor ed = p.edit().putBoolean("n99_v570", true); String old = p.getString("n99_picos", ""); if (old.isEmpty() || "06:30-09:00,11:00-13:30,17:00-19:30".equals(old) || "06:30-09:00,11:00-14:00,17:00-20:00".equals(old)) ed.putString("n99_picos", DEFAULT_PICOS); ed.apply(); }
