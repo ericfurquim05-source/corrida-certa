@@ -91,7 +91,7 @@ public final class UberReader {
         final double km = f[1] + f[2];
         String danger = null; try { danger = Alertas.dangerMatch(joined.replace(" | ", "\n"), Store.prefs(s).getString(Alertas.PERIGOSOS, "")); } catch (Throwable ignored) { }
         String bairro = null; try { bairro = Alertas.blockReason(joined.replace(" | ", "\n")); } catch (Throwable ignored) { } // 5.68: bairro da lista
-        if (danger == null && bairro != null && bairro.contains("Bairro:")) { if (Alertas.bairroAtNight(bairro)) danger = "bairro depois das 16h: " + Alertas.bairroName(bairro); else { rate0 = Math.max(rate0, Alertas.rateCents()); min0 = Math.max(min0, Alertas.minCents()); } }
+        if (danger == null && bairro != null && bairro.contains("Bairro:")) { if (Alertas.bairroAtNight(bairro)) danger = "bairro depois das 18h: " + Alertas.bairroName(bairro); else { rate0 = Math.max(rate0, Alertas.rateCents()); min0 = Math.max(min0, Alertas.minCents()); } }
         final long min = min0, rate = rate0;
         final int v = danger != null ? 0 : verdict(f[0], km, min, rate);
         final String head = danger != null ? "UBER • PERIGOSO ✗" : v == 2 ? "UBER • BOA ✓" : v == 1 ? "UBER • NO LIMITE" : "UBER • RUIM ✗";

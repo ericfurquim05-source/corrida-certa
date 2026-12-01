@@ -78,7 +78,7 @@ public final class Negocia99 {
             if (carModeOn) { turnosOn = true; morningNow = !carPaid; manhaRateCents = Math.max(payRateCents, MIN_RATE_CENTS); manhaMinCents = p.getInt("n99_min_pagando", 1000); tardeRateCents = Math.max(p.getInt("n99_rate_lucro", 185), MIN_RATE_CENTS); }
             // 5.66: horário de pico manda (vale para 99, Rota e cartão da Uber)
             if (!p.getBoolean("n99_v566", false)) p.edit().putLong("rota77RateMinCents", 155).putInt("n99_neg_floor", 190).putBoolean("n99_v566", true).apply();
-            Alertas.migrate568(c);
+            Alertas.migrate568(c); Alertas.migrate569(c);
             if (!p.getBoolean("n99_v567", false)) { android.content.SharedPreferences.Editor ed = p.edit().putBoolean("n99_v567", true); if ("06:30-09:00,11:00-14:00,17:00-20:00".equals(p.getString("n99_picos", ""))) ed.putString("n99_picos", DEFAULT_PICOS); ed.apply(); }
             picoOn = p.getBoolean("n99_pico_on", true); picos = p.getString("n99_picos", DEFAULT_PICOS);
             picoRateCents = p.getInt("n99_pico_rate", 230); picoMinCents = p.getInt("n99_pico_min", 1200); foraRateCents = Math.max(p.getInt("n99_fora_rate", 155), MIN_RATE_CENTS); foraMinCents = p.getInt("n99_fora_min", 900);
@@ -530,7 +530,7 @@ public final class Negocia99 {
                 if (done.containsKey(c.key) || !onList) continue;
                 // 5.37: mercado vai direto pro X; bairro da lista negocia mais caro (R$14 e R$2,80/km, até o teto)
                 boolean market = lw != null && lw.startsWith("Mercado") && mk == 1;
-                if (!market && Alertas.bairroAtNight(lw)) { Plan x = new Plan(0, -1, -1, null, LIST_WHY + " (bairro depois das 16h: " + Alertas.bairroName(lw) + ")"); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); continue; } // 5.68
+                if (!market && Alertas.bairroAtNight(lw)) { Plan x = new Plan(0, -1, -1, null, LIST_WHY + " (bairro depois das 18h: " + Alertas.bairroName(lw) + ")"); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); continue; } // 5.68
                 if (market) { Plan x = new Plan(0, -1, -1, null, LIST_WHY + " (mercado: " + lw.substring(lw.indexOf(':') + 1).split("•")[0].trim() + ")"); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); continue; }
                 Plan m = c.replan(Math.max(Alertas.rateCents(), picoOn && peakNow ? picoRateCents : 0), Math.max(minCents, Alertas.minCents())); // 5.68: no pico vale o maior
                 if (m == null) { // 5.01: sem como refazer a conta, local da lista nunca é aceito nem negociado com a regra normal

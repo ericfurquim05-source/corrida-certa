@@ -268,7 +268,7 @@ public final class Rota77Acceptor implements Runnable {
         String danger=Alertas.dangerReason(raw); // 5.52: local perigoso nunca é aceito sozinho
         if(danger!=null){ledger.manual(offerId,danger);lastMessage="Manual • "+danger;return;}
         String alert=Alertas.blockReason(raw);
-        if(Alertas.bairroAtNight(alert)){String why="bairro depois das 16h: "+Alertas.bairroName(alert);if(!offerId.equals(refusedId)){AccessibilityNodeInfo rec=findRefuse(root,0);if(rec!=null){refusedId=offerId;boolean ok=rec.performAction(AccessibilityNodeInfo.ACTION_CLICK);ledger.manual(offerId,"recusou: "+why);lastMessage=(ok?"Recusou • ":"Manual • ")+why;return;}}ledger.manual(offerId,why);lastMessage="Manual • "+why;return;} // 5.68
+        if(Alertas.bairroAtNight(alert)){String why="bairro depois das 18h: "+Alertas.bairroName(alert);if(!offerId.equals(refusedId)){AccessibilityNodeInfo rec=findRefuse(root,0);if(rec!=null){refusedId=offerId;boolean ok=rec.performAction(AccessibilityNodeInfo.ACTION_CLICK);ledger.manual(offerId,"recusou: "+why);lastMessage=(ok?"Recusou • ":"Manual • ")+why;return;}}ledger.manual(offerId,why);lastMessage="Manual • "+why;return;} // 5.68
         final boolean listed=alert!=null; // 4.99: bairro/mercado da lista só com R$14 e R$2,80/km (Ajustes > Bairros e mercados)
         if(!ledger.canAttempt(offerId) || !gate.allows(offerId,SystemClock.uptimeMillis()))return;
         double screenRate=Rota77Policy.hasRate(texts)?Rota77Policy.uniqueRate(texts):Double.NaN;
@@ -626,7 +626,7 @@ public final class Rota77Acceptor implements Runnable {
         String danger=Alertas.dangerReason(imageRaw+"\n"+currentRaw); // 5.52
         if(danger!=null){ledger.manual(offerId,danger);lastMessage="Manual • "+danger;return;}
         String alert=Alertas.blockReason(imageRaw+"\n"+currentRaw);
-        if(Alertas.bairroAtNight(alert)){String why="bairro depois das 16h: "+Alertas.bairroName(alert);ledger.manual(offerId,why);lastMessage="Manual • "+why;return;} // 5.68
+        if(Alertas.bairroAtNight(alert)){String why="bairro depois das 18h: "+Alertas.bairroName(alert);ledger.manual(offerId,why);lastMessage="Manual • "+why;return;} // 5.68
         final boolean listed=alert!=null;
         if(!crossOk(imageRaw+"\n"+currentRaw))return;
         if(!enabled()){ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
