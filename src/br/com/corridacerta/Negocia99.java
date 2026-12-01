@@ -47,6 +47,8 @@ public final class Negocia99 {
             if (!p.getBoolean("n99_v562", false)) p.edit().putLong("rota77RateMinCents", 180).putInt("n99_max_raise", 25).putBoolean("n99_v562", true).apply();
             // 5.63 (Eric voltou para Lajeado, 30/11): devolve a lista de bairros de Lajeado que a 5.61 tinha guardado
             if (!p.getBoolean("n99_v563", false)) { String bk = p.getString("bairros_lajeado_backup", ""); android.content.SharedPreferences.Editor ed = p.edit().putBoolean("n99_v563", true); if (p.getString(Alertas.BAIRROS, "").trim().isEmpty() && !bk.trim().isEmpty()) ed.putString(Alertas.BAIRROS, bk); ed.apply(); }
+            // 5.65 (Eric, 01/12): piso R$1,85/km em tudo (99 e Rota, pagando o carro ou não); 99 negocia mirando R$1,90/km; corrida mínima da 99 volta para R$10 se estiver acima
+            if (!p.getBoolean("n99_v565", false)) { android.content.SharedPreferences.Editor ed = p.edit().putInt("n99_rate_lucro", 185).putLong("rota77RateMinCents", 185).putInt("n99_neg_floor", 190).putBoolean("n99_v565", true); if (p.getInt("n99_min", 1000) > 1000) ed.putInt("n99_min", 1000); if (p.getInt("n99_min_pagando", 1000) > 1000) ed.putInt("n99_min_pagando", 1000); ed.apply(); }
             if (!p.getBoolean("n99_v559", false)) p.edit().putInt("n99_rate_lucro", 170).putBoolean("n99_v559", true).apply();
             encaixeOn = p.getBoolean("n99_encaixe_on", true); encaixeRateCents = p.getInt("n99_encaixe_rate", 160);
             encaixeIdleMin = p.getInt("n99_encaixe_min", 10); encaixeBuscaKm = p.getFloat("n99_encaixe_busca", 1.5f);
@@ -73,7 +75,7 @@ public final class Negocia99 {
             idleNow = !carModeOn && lastRideEnd > 0 && !inTrip && now - lastRideEnd >= encaixeIdleMin * 60_000L;
             // 5.31: modo pagar o carro: até o carro do dia (aluguel + energia já gasta) estar pago, aceita a partir do custo do km
             // + margem do km vazio e da corrida mínima; depois de pago, só a partir do R$/km de lucro. Substitui os turnos.
-            if (carModeOn) { turnosOn = true; morningNow = !carPaid; manhaRateCents = Math.max(payRateCents, MIN_RATE_CENTS); manhaMinCents = p.getInt("n99_min_pagando", 1000); tardeRateCents = p.getInt("n99_rate_lucro", 170); }
+            if (carModeOn) { turnosOn = true; morningNow = !carPaid; manhaRateCents = Math.max(payRateCents, MIN_RATE_CENTS); manhaMinCents = p.getInt("n99_min_pagando", 1000); tardeRateCents = Math.max(p.getInt("n99_rate_lucro", 185), MIN_RATE_CENTS); }
             RotaNegociaPolicy.carRateCents = carModeOn ? (carPaid ? tardeRateCents : payRateCents) : 0; // 5.39: Rota 77 na mesma régua
         } catch (Throwable ignored) { }
     }
@@ -96,7 +98,7 @@ public final class Negocia99 {
     public static boolean carModeOn, carPaid; public static long payRateCents = 110, carCostCents, carIncomeCents, carRentCents; public static double energyKmCents = 28;
     public static volatile double kmTodayUsed = 0;
     /** 5.64 (Eric, 01/12): nunca roda abaixo de R$1,54/km rodado, nem para pagar o carro (é o custo real para tirar R$4 mil/mês a 300 km/dia). */
-    public static final long MIN_RATE_CENTS = 154;
+    public static final long MIN_RATE_CENTS = 185; // 5.65 (Eric, 01/12 06:27): nada abaixo de R$1,85/km, nem pagando o carro
     static void carRefresh(android.content.Context c, android.content.SharedPreferences p, long now) {
         try {
             CarPlan car = CarPlan.load(c);
