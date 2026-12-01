@@ -76,7 +76,13 @@ public final class Negocia99 {
             // 5.31: modo pagar o carro: até o carro do dia (aluguel + energia já gasta) estar pago, aceita a partir do custo do km
             // + margem do km vazio e da corrida mínima; depois de pago, só a partir do R$/km de lucro. Substitui os turnos.
             if (carModeOn) { turnosOn = true; morningNow = !carPaid; manhaRateCents = Math.max(payRateCents, MIN_RATE_CENTS); manhaMinCents = p.getInt("n99_min_pagando", 1000); tardeRateCents = Math.max(p.getInt("n99_rate_lucro", 185), MIN_RATE_CENTS); }
-            RotaNegociaPolicy.carRateCents = carModeOn ? (carPaid ? tardeRateCents : payRateCents) : 0; // 5.39: Rota 77 na mesma régua
+            // 5.66: horário de pico manda (vale para 99, Rota e cartão da Uber)
+            if (!p.getBoolean("n99_v566", false)) p.edit().putLong("rota77RateMinCents", 155).putInt("n99_neg_floor", 190).putBoolean("n99_v566", true).apply();
+            picoOn = p.getBoolean("n99_pico_on", true); picos = p.getString("n99_picos", DEFAULT_PICOS);
+            picoRateCents = p.getInt("n99_pico_rate", 230); picoMinCents = p.getInt("n99_pico_min", 1200); foraRateCents = Math.max(p.getInt("n99_fora_rate", 155), MIN_RATE_CENTS); foraMinCents = p.getInt("n99_fora_min", 900);
+            java.util.Calendar cal = java.util.Calendar.getInstance(); peakNow = inPeak(picos, cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE));
+            if (picoOn) { turnosOn = true; morningNow = !peakNow; manhaRateCents = foraRateCents; manhaMinCents = foraMinCents; tardeRateCents = picoRateCents; if (peakNow) minCents = Math.max(minCents, picoMinCents); }
+            RotaNegociaPolicy.carRateCents = picoOn ? (peakNow ? picoRateCents : foraRateCents) : carModeOn ? (carPaid ? tardeRateCents : payRateCents) : 0; // 5.39: Rota 77 na mesma régua
         } catch (Throwable ignored) { }
     }
     /**
@@ -98,7 +104,24 @@ public final class Negocia99 {
     public static boolean carModeOn, carPaid; public static long payRateCents = 110, carCostCents, carIncomeCents, carRentCents; public static double energyKmCents = 28;
     public static volatile double kmTodayUsed = 0;
     /** 5.64 (Eric, 01/12): nunca roda abaixo de R$1,54/km rodado, nem para pagar o carro (é o custo real para tirar R$4 mil/mês a 300 km/dia). */
-    public static final long MIN_RATE_CENTS = 185; // 5.65 (Eric, 01/12 06:27): nada abaixo de R$1,85/km, nem pagando o carro
+    public static final long MIN_RATE_CENTS = 155; // 5.66: piso absoluto (custo real R$1,54/km)
+    /** 5.66 (Eric, 01/12 06:39): horário de pico x fora do pico. No pico só a partir de R$2,30/km e R$12; fora do pico a partir de R$1,55/km e R$9. Média perto de R$2/km. */
+    public static final String DEFAULT_PICOS = "06:30-09:00,11:00-14:00,17:00-20:00";
+    public static boolean picoOn = true, peakNow = false; public static String picos = DEFAULT_PICOS;
+    public static long picoRateCents = 230, picoMinCents = 1200, foraRateCents = 155, foraMinCents = 900;
+    /** Minuto do dia (0..1439) está dentro de algum intervalo "HH:MM-HH:MM,..."? */
+    public static boolean inPeak(String spec, int minuteOfDay) {
+        if (spec == null) return false;
+        for (String part : spec.split("[,;]")) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\s*(\\d{1,2})(?:[:h](\\d{2}))?\\s*-\\s*(\\d{1,2})(?:[:h](\\d{2}))?\\s*").matcher(part);
+            if (!m.matches()) continue;
+            int a = Integer.parseInt(m.group(1)) * 60 + (m.group(2) == null ? 0 : Integer.parseInt(m.group(2)));
+            int b = Integer.parseInt(m.group(3)) * 60 + (m.group(4) == null ? 0 : Integer.parseInt(m.group(4)));
+            if (a <= b ? (minuteOfDay >= a && minuteOfDay < b) : (minuteOfDay >= a || minuteOfDay < b)) return true;
+        }
+        return false;
+    }
+    public static boolean validPicos(String spec) { if (spec == null || spec.trim().isEmpty()) return false; for (String part : spec.split("[,;]")) if (!part.trim().matches("\\d{1,2}(?:[:h]\\d{2})?\\s*-\\s*\\d{1,2}(?:[:h]\\d{2})?")) return false; return true; }
     static void carRefresh(android.content.Context c, android.content.SharedPreferences p, long now) {
         try {
             CarPlan car = CarPlan.load(c);

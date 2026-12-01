@@ -87,7 +87,7 @@ public final class UberReader {
     private static android.os.Handler main; private static android.os.Handler main() { if (main == null) main = new android.os.Handler(android.os.Looper.getMainLooper()); return main; }
     static int card(CopilotService s, double[] f, String joined) {
         try { Negocia99.load(s); } catch (Throwable ignored) { }
-        final long min = Negocia99.minCents, rate = rateNow();
+        final long min = Negocia99.minNow(), rate = rateNow();
         final double km = f[1] + f[2];
         String danger = null; try { danger = Alertas.dangerMatch(joined.replace(" | ", "\n"), Store.prefs(s).getString(Alertas.PERIGOSOS, "")); } catch (Throwable ignored) { }
         final int v = danger != null ? 0 : verdict(f[0], km, min, rate);

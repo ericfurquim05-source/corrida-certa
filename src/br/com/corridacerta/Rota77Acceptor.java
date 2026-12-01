@@ -374,6 +374,11 @@ public final class Rota77Acceptor implements Runnable {
     private long[] carRule(){
         // 5.40: nada de ler arquivo/preferências na hora do toque: usa o que já foi carregado (atualizado fora da oferta)
         if(carLoadedAt==0)refreshCar();
+        if(Negocia99.picoOn){ // 5.66: pico só a partir de R$2,30/km e R$12; fora do pico R$1,55/km e R$9
+            long r=Negocia99.peakNow?Negocia99.picoRateCents:Negocia99.foraRateCents,m=Rota77App.minimum(service);
+            m=Negocia99.peakNow?Math.max(m,Negocia99.picoMinCents):Math.min(m,Negocia99.foraMinCents);
+            RotaNegociaPolicy.carRateCents=r;return new long[]{r,m};
+        }
         if(!Negocia99.carModeOn){RotaNegociaPolicy.carRateCents=0;return null;}
         long r=Negocia99.carPaid?Negocia99.tardeRateCents:Math.max(Negocia99.payRateCents,Negocia99.MIN_RATE_CENTS);
         r=Math.max(r,Rota77App.rateMinimum(service)); // 5.61: o R$/km próprio do Rota (Ajustes) vale como piso

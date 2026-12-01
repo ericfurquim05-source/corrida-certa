@@ -34,7 +34,7 @@ import org.json.JSONObject;
  * Cada seção é montada separadamente: falha em uma não impede as outras. Nada é enviado sozinho.
  */
 public final class Diag {
-    static final String VERSION = "5.65";
+    static final String VERSION = "5.66";
     private static final String AUTHORITY = "br.com.corridacerta.rota77.financefiles";
 
     private Diag() {}
@@ -184,6 +184,8 @@ public final class Diag {
         put(out, "eventos", () -> { JSONArray a = new JSONArray(); for (String l : Trail.recent(dir, 400)) a.put(l); return a; });
         // 5.18: todas as ofertas da 99 dos últimos 14 dias com o que o app fez (para analisar por horário, valor e R$/km)
         put(out, "ofertas_99", () -> { JSONArray a = new JSONArray(); for (OfferLog99.Entry e : OfferLog99.read(dir, now - 14L * 86_400_000L, now + 1)) a.put(new JSONArray().put(e.at).put(e.offer).put(Math.round(e.pickup * 100) / 100.0).put(Math.round(e.km * 100) / 100.0).put(e.out)); return new JSONObject().put("colunas", "quando, oferta_centavos, busca_km, km_total, resultado").put("ofertas", a); });
+        // 5.66: R$/km médio das ofertas da 99 por hora (14 dias) para conferir os horários de pico
+        put(out, "ofertas_99_por_hora", () -> { long[] n = new long[24], acc = new long[24]; double[] sum = new double[24]; java.util.Calendar cal = java.util.Calendar.getInstance(); for (OfferLog99.Entry e : OfferLog99.read(dir, now - 14L * 86_400_000L, now + 1)) { if (e.km <= 0 || e.offer <= 0) continue; cal.setTimeInMillis(e.at); int h = cal.get(java.util.Calendar.HOUR_OF_DAY); n[h]++; sum[h] += e.offer / 100.0 / e.km; if (OfferLog99.ACEITOU.equals(e.out) || OfferLog99.NEGOCIOU.equals(e.out)) acc[h]++; } JSONObject o = new JSONObject(); for (int h = 0; h < 24; h++) if (n[h] > 0) o.put(String.format(Locale.ROOT, "%02dh", h), new JSONObject().put("ofertas", n[h]).put("media_rs_km", Math.round(sum[h] / n[h] * 100) / 100.0).put("aceitas_ou_negociadas", acc[h])); return o.put("pico_agora", Negocia99.peakNow).put("picos", Negocia99.picos); });
         put(out, "turno_hoje", () -> new JSONObject().put("online_ms", new WorkTime(dir).elapsed(Rota77Ledger.day(now), now)).put("primeira_corrida", Online.firstRide(dir, Rota77Ledger.day(now))).put("km_gps", Geo.kmToday(c)));
         put(out, "registros_rota77", () -> Rota77App.ledger(c).snapshot());
         put(out, "registros_99", () -> rawFile(dir, "receipts99_v1.json"));
