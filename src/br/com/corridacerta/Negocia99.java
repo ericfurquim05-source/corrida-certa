@@ -68,7 +68,10 @@ public final class Negocia99 {
                 k.set(java.util.Calendar.HOUR_OF_DAY, 0); k.set(java.util.Calendar.MINUTE, 0); k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0);
                 DayTimeline.Day d = DayTimeline.build(Receipt99.merge(c.getFilesDir(), Rota77App.ledger(c).snapshot()), k.getTimeInMillis());
                 lastRideEnd = d.lastEnd;
-                carIncomeCents = d.incomeCents; carRefresh(c, p, now);
+                carIncomeCents = d.incomeCents;
+                // 5.78 (Eric, 01/12 14:01): quando o total do Rota foi conferido por ele (valor oficial), vale o oficial + o que veio depois, não só as corridas que o app viu
+                try { org.json.JSONObject rp = Rota77App.ledger(c).production(now, null); long rc = rp.optLong("counted_cents"); if (rp.has("official_cents")) { long off = rp.optLong("official_cents") + rp.optLong("after_official_cents"); if (off > rc) carIncomeCents += off - rc; } } catch (Throwable ignored) { }
+                carRefresh(c, p, now);
                 inTrip = new Receipt99(c.getFilesDir()).snapshot().optJSONObject("active") != null;
             }
             // 5.34: no modo pagar o carro o "parado 10+ min a partir de R$1,50" não vale (26/11 22:13 e 22:19: aceitou R$1,51/km com o carro já pago)
