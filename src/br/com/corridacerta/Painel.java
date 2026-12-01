@@ -466,7 +466,7 @@ public final class Painel extends Activity {
 
     private void rulesNegotiate() {
         Negocia99.load(this);
-        LinearLayout box = ruleBox("Na Negocia o app pede o valor do Aceite automático, mas nunca mais que este % acima da oferta (busca perto não tem limite de %).");
+        LinearLayout box = ruleBox("Na Negocia o app pede o valor do aceite automático (no pico, o R$/km do pico). 100% = sem limite de % (só o limite da 99, o dobro da oferta). Coloque menos se quiser limitar.");
         final EditText raise = field(box, "Pedir no máximo +% sobre a oferta", String.valueOf(Negocia99.maxRaisePct));
         final EditText floor = field(box, "Negociar só se der pelo menos (R$/km); abaixo vai pro X", cents(Negocia99.negFloorCents));
         ruleDialog("Negociação", box, () -> {
@@ -496,7 +496,7 @@ public final class Painel extends Activity {
         final EditText ask = field(box, "Proposta sobe no máximo (%)", String.valueOf(RotaNegociaPolicy.maxRaisePct));
         ruleDialog("Regras do Rota 77", box, () -> {
             long m = centsOf(min), r = centsOf(rate); int a = Integer.parseInt(ask.getText().toString().replace("%", "").trim());
-            if (m < 500 || m > 20000 || r < 120 || r > 2000 || a < 5 || a > 60) throw new IllegalArgumentException("Confere os valores (corrida mínima a partir de R$5,00, aceite a partir de R$1,20/km, proposta de 5% a 60%)");
+            if (m < 500 || m > 20000 || r < 120 || r > 2000 || a < 5 || a > 100) throw new IllegalArgumentException("Confere os valores (corrida mínima a partir de R$5,00, aceite a partir de R$1,20/km, proposta de 5% a 100%)");
             Store.prefs(this).edit().putLong("rota77MinFareCents", m).putLong("rota77RateMinCents", r).putInt("rota77_max_raise", a).apply();
             RotaNegociaPolicy.floor(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this);
         }, "rota77_max_raise");

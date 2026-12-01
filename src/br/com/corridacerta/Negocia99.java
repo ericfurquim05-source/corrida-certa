@@ -79,6 +79,8 @@ public final class Negocia99 {
             // 5.66: horário de pico manda (vale para 99, Rota e cartão da Uber)
             if (!p.getBoolean("n99_v566", false)) p.edit().putLong("rota77RateMinCents", 155).putInt("n99_neg_floor", 190).putBoolean("n99_v566", true).apply();
             Alertas.migrate568(c); Alertas.migrate569(c);
+            // 5.73 (Eric, 01/12 11:58): negociação pede o valor fixo do R$/km (R$2,30 no pico), sem teto de %; só o limite da 99 (o dobro da oferta)
+            if (!p.getBoolean("n99_v573", false)) p.edit().putInt("n99_max_raise", 100).putInt("rota77_max_raise", 100).putBoolean("n99_v573", true).apply();
             if (!p.getBoolean("n99_v567", false)) { android.content.SharedPreferences.Editor ed = p.edit().putBoolean("n99_v567", true); if ("06:30-09:00,11:00-14:00,17:00-20:00".equals(p.getString("n99_picos", ""))) ed.putString("n99_picos", DEFAULT_PICOS); ed.apply(); }
             if (!p.getBoolean("n99_v570", false)) { android.content.SharedPreferences.Editor ed = p.edit().putBoolean("n99_v570", true); String old = p.getString("n99_picos", ""); if (old.isEmpty() || "06:30-09:00,11:00-13:30,17:00-19:30".equals(old) || "06:30-09:00,11:00-14:00,17:00-20:00".equals(old)) ed.putString("n99_picos", DEFAULT_PICOS); ed.apply(); }
             picoOn = p.getBoolean("n99_pico_on", true); picos = p.getString("n99_picos", DEFAULT_PICOS);
@@ -174,6 +176,7 @@ public final class Negocia99 {
         if (encaixe(pickupKm)) low = Math.min(low, Math.max(mn, target(km, encaixeRateCents)));
         if (offerCents >= low) return false;
         long sa = smallTarget(offerCents, km, mn); if (sa > 0 && sa <= maxAsk(offerCents) && sa > offerCents) return false; // 5.43/5.47 abaixo do mínimo pede o mínimo (e o R$/km)
+        if (!(pickupKm >= 0 && pickupKm <= nearKm + 1e-9) && offerCents < km * RotaNegociaPolicy.NEGOTIATE_FROM_CENTS - 1e-6) return true; // 5.73
         long cap = Math.min(maxAsk(offerCents), raiseCap(offerCents));
         if (pickupKm >= 0 && pickupKm <= nearKm + 1e-9) cap = Math.max(cap, Math.min(minCents, maxAsk(offerCents)));
         if (cap < mn && mn - cap <= MIN_TOLERANCE_CENTS && maxAsk(offerCents) >= mn) cap = mn; // 5.26
@@ -442,6 +445,7 @@ public final class Negocia99 {
         final boolean small = sa > 0 && sa <= maxAsk(acceptCents) && sa > acceptCents && min <= minCents; // lista/mercado mantém a conta dela
         if (small) { cap = Math.max(sa, Math.min(want, Math.min(maxAsk(acceptCents), raiseCap(acceptCents)))); want = cap; } else {
             // 4.78: a 99 só deixa pedir até o dobro da oferta do passageiro (R$9,77 → no máximo R$19,5).
+            if (!near && acceptCents < km * RotaNegociaPolicy.NEGOTIATE_FROM_CENTS - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: oferta abaixo de R$1,50/km"); // 5.73: sem teto de %, oferta muito baixa vai pro X
             cap = maxAsk(acceptCents);
             if (cap < min) return new Plan(0, -1, -1, null, "nem o dobro (" + money(cap) + ") chega no mínimo de " + money(min));
             // 5.22 (dados até 25/11: pedidos acima de +35% nunca foram aceitos): o teto de % vale sempre, perto também,
