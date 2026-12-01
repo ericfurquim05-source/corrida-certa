@@ -281,7 +281,9 @@ public final class Rota77Acceptor implements Runnable {
                 missingFare |= fare<0 || Double.isNaN(rate);
                 if(listed && eligible(fare,rate)){ledger.manual(offerId,listedReason(alert));lastMessage="Manual • "+listedReason(alert);continue;}
                 // 5.64 (Eric, 01/12): abaixo de R$1,50/km rodado nem propõe: aperta Recusar
-                if(fare>0 && !Double.isNaN(rate) && rate*100<RotaNegociaPolicy.NEGOTIATE_FROM_CENTS && !listed && !offerId.equals(refusedId)){AccessibilityNodeInfo rec=findRefuse(root,0);if(rec!=null){refusedId=offerId;boolean ok=rec.performAction(AccessibilityNodeInfo.ACTION_CLICK);ledger.manual(offerId,"recusou: abaixo de R$1,50/km");lastMessage=ok?"Recusou • abaixo de R$1,50/km":"Manual • Recusar não respondeu";return;}}
+                // 5.75 (Eric, 01/12 13:32): sem como negociar (não tem Negocia na tela), também aperta Recusar
+                boolean canNegotiate=false;for(String t:texts){String n=Rota77Policy.normalize(String.valueOf(t));if(n.contains("negocia")||n.contains("oferta customizada")||n.contains("fazer oferta")){canNegotiate=true;break;}}
+                if(fare>0 && !Double.isNaN(rate) && (rate*100<RotaNegociaPolicy.NEGOTIATE_FROM_CENTS || !canNegotiate) && !listed && !offerId.equals(refusedId)){AccessibilityNodeInfo rec=findRefuse(root,0);if(rec!=null){refusedId=offerId;boolean ok=rec.performAction(AccessibilityNodeInfo.ACTION_CLICK);String rw=rate*100<RotaNegociaPolicy.NEGOTIATE_FROM_CENTS?"abaixo de R$1,50/km":"abaixo da regra e sem Negocia ("+manualReason(fare,rate)+")";ledger.manual(offerId,"recusou: "+rw);lastMessage=ok?"Recusou • "+rw:"Manual • Recusar não respondeu";return;}}
                 ledger.manual(offerId,manualReason(fare,rate));
                 lastMessage="Manual • "+manualReason(fare,rate);
                 continue;
@@ -365,7 +367,7 @@ public final class Rota77Acceptor implements Runnable {
     /** 5.39: com o modo pagar o carro ligado, o Rota segue a mesma régua da 99: pagando o carro, a partir do custo do km e da corrida mínima; pago, a partir do R$/km de lucro. */
     private boolean eligible(long fare,double rate){
         long[] car=carRule();
-        if(car!=null)return fare>=car[1] && !Double.isNaN(rate) && !Double.isInfinite(rate) && Math.round(rate*100)>=car[0];
+        if(car!=null)return fare>=car[1] && !Double.isNaN(rate) && !Double.isInfinite(rate) && Math.round(rate*100)>=(RotaNegociaPolicy.shortRuleOn&&fare<RotaNegociaPolicy.shortFareCents?Math.max(car[0],RotaNegociaPolicy.shortRateCents):car[0]); // 5.75: curta (abaixo de R$16) fora do pico só a partir de R$1,85/km
         return Rota77Policy.eligible(fare,Rota77App.minimum(service),rate,Rota77App.rateMinimum(service));
     }
     private long carLoadedAt;
@@ -378,7 +380,7 @@ public final class Rota77Acceptor implements Runnable {
         if(Negocia99.picoOn){ // 5.66: pico só a partir de R$2,30/km e R$12; fora do pico R$1,55/km e R$9
             long r=Negocia99.peakNow?Negocia99.picoRateCents:Negocia99.foraRateCents,m=Rota77App.minimum(service);
             m=Negocia99.peakNow?Math.max(m,Negocia99.picoMinCents):Math.min(m,Negocia99.foraMinCents);
-            RotaNegociaPolicy.carRateCents=r;return new long[]{r,m};
+            RotaNegociaPolicy.carRateCents=r;RotaNegociaPolicy.shortRuleOn=!Negocia99.peakNow;RotaNegociaPolicy.minFareCents=m;return new long[]{r,m};
         }
         if(!Negocia99.carModeOn){RotaNegociaPolicy.carRateCents=0;return null;}
         long r=Negocia99.carPaid?Negocia99.tardeRateCents:Math.max(Negocia99.payRateCents,Negocia99.MIN_RATE_CENTS);

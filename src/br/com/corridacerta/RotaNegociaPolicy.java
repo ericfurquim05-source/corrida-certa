@@ -9,6 +9,9 @@ public final class RotaNegociaPolicy {
  public static final long ROTA_FLOOR_CENTS=120; // 5.61: o Eric aceita Rota a partir de ~R$1,60–1,65/km (antes travado em R$2,00)
  /** 5.39: modo pagar o carro também no Rota 77: R$/km de aceite do momento (pagando o carro ou carro pago); 0 = desligado. */
  public static volatile long carRateCents=0;
+ /** 5.75 (Eric, 01/12 13:32): fora do pico, corrida curta (abaixo de R$16) só a partir de R$1,85/km; R$16 ou mais aceita a partir do R$/km normal (R$1,55). */
+ public static volatile boolean shortRuleOn=false; public static volatile long shortFareCents=1600,shortRateCents=185,minFareCents=0;
+ static long acceptFor(long fare){long a=acceptNow();return shortRuleOn&&fare>=0&&fare<shortFareCents?Math.max(a,shortRateCents):a;}
  static long acceptNow(){long own=Math.max(acceptRateCents,ROTA_FLOOR_CENTS);return carRateCents>0?Math.max(carRateCents,own):own;}
  public static void floor(android.content.Context c){try{android.content.SharedPreferences p=Store.prefs(c);if(p.getInt("rotaFloorVersion",0)<1||p.getLong("rota77RateMinCents",0)<ROTA_FLOOR_CENTS)p.edit().putInt("rotaFloorVersion",1).putLong("rota77RateMinCents",Math.max(ROTA_FLOOR_CENTS,p.getLong("rota77RateMinCents",0))).apply();if(acceptRateCents<ROTA_FLOOR_CENTS)acceptRateCents=ROTA_FLOOR_CENTS;if(p.getInt("rotaMinVersion",0)<1){if(p.getLong("rota77MinFareCents",0)<1000)p.edit().putLong("rota77MinFareCents",1000).apply();p.edit().putInt("rotaMinVersion",1).apply();}}catch(Throwable ignored){} /* 5.15: corrida mínima do Rota 77 em R$10 (uma vez; depois você muda à vontade) */}
  /** 4.45: menor R$/km que a negociação pede (Meu carro e meta; padrão R$1,70 quando o carro foi cadastrado). */
@@ -20,12 +23,12 @@ public final class RotaNegociaPolicy {
  /** 5.67 (Eric, 01/12 06:50): a proposta do Rota sobe no máximo esse % em cima da oferta (igual à 99), sem passar do R$/km de aceite do momento. */
  public static volatile int maxRaisePct=25;
  public static long target(BigDecimal km,boolean special,long configuredFare,long configuredRate){return target(km,special,configuredFare,configuredRate,lastFare);}
- public static long target(BigDecimal km,boolean special,long configuredFare,long configuredRate,long fare){if(km==null)return -1;long lo=km.multiply(BigDecimal.valueOf(special?220:acceptNow())).setScale(0,java.math.RoundingMode.CEILING).longValue();lo=(lo+9)/10*10;if(fare>0&&maxRaisePct>0)lo=Math.min(lo,Math.max(fare+10,(fare*(100+maxRaisePct)/100)/10*10));return Math.max(Math.max(1000,configuredFare),lo);}
+ public static long target(BigDecimal km,boolean special,long configuredFare,long configuredRate,long fare){if(km==null)return -1;long lo=km.multiply(BigDecimal.valueOf(special?220:acceptFor(fare))).setScale(0,java.math.RoundingMode.CEILING).longValue();lo=(lo+9)/10*10;if(fare>0&&maxRaisePct>0)lo=Math.min(lo,Math.max(fare+10,(fare*(100+maxRaisePct)/100)/10*10));return Math.max(Math.max(1000,configuredFare),lo);}
  /** 5.62 (Eric, 30/11): no Rota o passageiro paga exatamente o que o motorista pede, e o app paga melhor que a 99: não baixar o preço.
   *  Aceita a partir de R$1,80/km. Oferta de R$1,50 a 1,79/km: propõe chegar a R$1,80/km. Abaixo de R$1,50/km: nem propõe (quase ninguém aceita). */
  static volatile long lastFare=-1;
  public static final long NEGOTIATE_FROM_CENTS=150;
- public static boolean needs(long fare,BigDecimal km,boolean special){lastFare=fare;if(fare<0 || km==null || km.signum()<=0)return false;long need=km.multiply(BigDecimal.valueOf(special?220:acceptNow())).longValue();if(fare>=need)return false;return fare>=km.multiply(BigDecimal.valueOf(NEGOTIATE_FROM_CENTS)).longValue();}
+ public static boolean needs(long fare,BigDecimal km,boolean special){lastFare=fare;if(fare<0 || km==null || km.signum()<=0)return false;long need=km.multiply(BigDecimal.valueOf(special?220:acceptFor(fare))).longValue();if(fare>=need&&fare>=minFareCents)return false;return fare>=km.multiply(BigDecimal.valueOf(NEGOTIATE_FROM_CENTS)).longValue();}
  public static long amount(String raw){try{return new BigDecimal(raw.replace("R$","").trim().replace(',','.')).movePointRight(2).longValueExact();}catch(Exception e){return -1;}}
  public static String input(long cents){return BigDecimal.valueOf(cents,2).toPlainString().replace('.',',');}
  public static String order(String raw){Matcher m=Pattern.compile("(?:\\bos\\s*[:#-]?\\s*|#\\s*)(\\d{6,})(?!\\d)").matcher(Rota77Policy.normalize(raw));String found="";while(m.find()){if(!found.isEmpty()&&!found.equals(m.group(1)))return "";found=m.group(1);}return found;}
