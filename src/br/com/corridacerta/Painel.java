@@ -570,11 +570,12 @@ public final class Painel extends Activity {
         LinearLayout box = ruleBox("Na 99: embarque em mercado da lista vai direto pro X; mercado só no destino segue a regra normal. Bairro da lista aceita sozinho se pagar os dois abaixo; se não pagar, negocia até esse valor (dentro do teto de %), e se nem assim chegar, X. No Rota 77, bairro ou mercado só é aceito se pagar os dois.");
         final EditText min = field(box, "Valor mínimo (R$)", cents(p.getInt("alertaMin", Alertas.DEFAULT_MIN_CENTS)));
         final EditText rate = field(box, "R$/km mínimo", cents(p.getInt("alertaRate", Alertas.DEFAULT_RATE_CENTS)));
+        final EditText night = field(box, "Bairro da lista só até que hora (depois: X / Recusar)", String.valueOf(p.getInt("alertaNoite", Alertas.DEFAULT_NIGHT_HOUR)));
         ruleDialog("Bairros e mercados", box, () -> {
-            long m = centsOf(min), r = centsOf(rate);
-            if (m < 0 || m > 20000 || r < 50 || r > 2000) throw new IllegalArgumentException("Confere os valores");
-            Store.prefs(this).edit().putInt("alertaMin", (int) m).putInt("alertaRate", (int) r).apply();
-        }, "alertaMin", "alertaRate");
+            long m = centsOf(min), r = centsOf(rate); int h = Integer.parseInt(night.getText().toString().replace("h", "").trim());
+            if (m < 0 || m > 20000 || r < 50 || r > 2000 || h < 6 || h > 24) throw new IllegalArgumentException("Confere os valores");
+            Store.prefs(this).edit().putInt("alertaMin", (int) m).putInt("alertaRate", (int) r).putInt("alertaNoite", h).apply();
+        }, "alertaMin", "alertaRate", "alertaNoite");
     }
 
     private EditText field(LinearLayout box, String hint, String value) {

@@ -46,7 +46,13 @@ public final class Alertas {
  public static void dangerDefaults(Context c){try{android.content.SharedPreferences p=Store.prefs(c);if(p.getBoolean("perigososDefaults",false))return;p.edit().putString(PERIGOSOS,merge(p.getString(PERIGOSOS,""),DEFAULT_PERIGOSOS)).putBoolean("perigososDefaults",true).apply();}catch(Throwable ignored){}}
  public static boolean blocksAuto(String raw){return blockReason(raw)!=null;}
  /** 4.99: bairro ou mercado da lista é aceito sozinho só com valor e R$/km mínimos (Ajustes > Bairros e mercados); abaixo disso vai pro X. */
- public static final int DEFAULT_RATE_CENTS=280,DEFAULT_MIN_CENTS=1400;
+ public static final int DEFAULT_RATE_CENTS=220,DEFAULT_MIN_CENTS=1000; // 5.68 (Eric, 01/12): bairro da lista só a partir de R$2,20/km
+ /** 5.68 (Eric, 01/12 06:57): bairro da lista (Santo Antônio, Conservas, Jardim do Céu, Nações) só até as 16h; depois disso e de madrugada vai direto pro X / Recusar. */
+ public static final int DEFAULT_NIGHT_HOUR=16;
+ public static boolean nightHour(int hour,int from){return hour>=from||hour<5;}
+ public static boolean bairroAtNight(String alert){if(alert==null||!alert.contains("Bairro:"))return false;try{Context c=CopilotService.instance;int from=c==null?DEFAULT_NIGHT_HOUR:Store.prefs(c).getInt("alertaNoite",DEFAULT_NIGHT_HOUR);return nightHour(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),from);}catch(Throwable t){return false;}}
+ public static String bairroName(String alert){int i=alert==null?-1:alert.indexOf("Bairro:");return i<0?"":alert.substring(i+7).trim();}
+ public static void migrate568(Context c){try{android.content.SharedPreferences p=Store.prefs(c);if(p.getBoolean("alerta_v568",false))return;p.edit().putInt("alertaRate",DEFAULT_RATE_CENTS).putInt("alertaMin",DEFAULT_MIN_CENTS).putInt("alertaNoite",DEFAULT_NIGHT_HOUR).putString(BAIRROS,merge(p.getString(BAIRROS,""),"Santo Antônio\nConservas\nJardim do Céu\nNações")).putBoolean("alerta_v568",true).apply();}catch(Throwable ignored){}}
  public static long rateCents(){try{Context c=CopilotService.instance;return c==null?DEFAULT_RATE_CENTS:Store.prefs(c).getInt("alertaRate",DEFAULT_RATE_CENTS);}catch(Throwable t){return DEFAULT_RATE_CENTS;}}
  public static long minCents(){try{Context c=CopilotService.instance;return c==null?DEFAULT_MIN_CENTS:Store.prefs(c).getInt("alertaMin",DEFAULT_MIN_CENTS);}catch(Throwable t){return DEFAULT_MIN_CENTS;}}
  /** Valor e R$/km pedidos para local da lista. Função pura (testada). */

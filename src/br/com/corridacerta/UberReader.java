@@ -87,9 +87,12 @@ public final class UberReader {
     private static android.os.Handler main; private static android.os.Handler main() { if (main == null) main = new android.os.Handler(android.os.Looper.getMainLooper()); return main; }
     static int card(CopilotService s, double[] f, String joined) {
         try { Negocia99.load(s); } catch (Throwable ignored) { }
-        final long min = Negocia99.minNow(), rate = rateNow();
+        long min0 = Negocia99.minNow(), rate0 = rateNow();
         final double km = f[1] + f[2];
         String danger = null; try { danger = Alertas.dangerMatch(joined.replace(" | ", "\n"), Store.prefs(s).getString(Alertas.PERIGOSOS, "")); } catch (Throwable ignored) { }
+        String bairro = null; try { bairro = Alertas.blockReason(joined.replace(" | ", "\n")); } catch (Throwable ignored) { } // 5.68: bairro da lista
+        if (danger == null && bairro != null && bairro.contains("Bairro:")) { if (Alertas.bairroAtNight(bairro)) danger = "bairro depois das 16h: " + Alertas.bairroName(bairro); else { rate0 = Math.max(rate0, Alertas.rateCents()); min0 = Math.max(min0, Alertas.minCents()); } }
+        final long min = min0, rate = rate0;
         final int v = danger != null ? 0 : verdict(f[0], km, min, rate);
         final String head = danger != null ? "UBER • PERIGOSO ✗" : v == 2 ? "UBER • BOA ✓" : v == 1 ? "UBER • NO LIMITE" : "UBER • RUIM ✗";
         final String line = String.format(Locale.ROOT, "R$%.2f • %.1f km rodados • R$%.2f/km", f[0], km, km > 0 ? f[0] / km : 0).replace('.', ',');
