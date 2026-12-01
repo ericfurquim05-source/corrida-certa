@@ -16,8 +16,11 @@ public final class RotaNegociaPolicy {
  /** 5.15: a proposta do Rota 77 nunca pede menos de R$2,10/km (no Rota não tem taxa: o que você pede é o que recebe). */
  public static final long ROTA_ASK_FLOOR_CENTS=210;
  public static long askRate(boolean special,long configuredRate){return Math.max(Math.max(Math.max(special?221:acceptNow()+10,negotiateMinCents),configuredRate),ROTA_ASK_FLOOR_CENTS);}
- public static void load(android.content.Context c){android.content.SharedPreferences p=Store.prefs(c);negotiateMinCents=p.getLong("rota77NegociaMinCents",p.getBoolean("car_set",false)?170:0);}
- public static long target(BigDecimal km,boolean special,long configuredFare,long configuredRate){if(km==null)return -1;long lo=km.multiply(BigDecimal.valueOf(special?220:acceptNow())).setScale(0,java.math.RoundingMode.CEILING).longValue();lo=(lo+9)/10*10;return Math.max(Math.max(1000,configuredFare),lo);}
+ public static void load(android.content.Context c){android.content.SharedPreferences p=Store.prefs(c);negotiateMinCents=p.getLong("rota77NegociaMinCents",p.getBoolean("car_set",false)?170:0);maxRaisePct=p.getInt("rota77_max_raise",25);}
+ /** 5.67 (Eric, 01/12 06:50): a proposta do Rota sobe no máximo esse % em cima da oferta (igual à 99), sem passar do R$/km de aceite do momento. */
+ public static volatile int maxRaisePct=25;
+ public static long target(BigDecimal km,boolean special,long configuredFare,long configuredRate){return target(km,special,configuredFare,configuredRate,lastFare);}
+ public static long target(BigDecimal km,boolean special,long configuredFare,long configuredRate,long fare){if(km==null)return -1;long lo=km.multiply(BigDecimal.valueOf(special?220:acceptNow())).setScale(0,java.math.RoundingMode.CEILING).longValue();lo=(lo+9)/10*10;if(fare>0&&maxRaisePct>0)lo=Math.min(lo,Math.max(fare+10,(fare*(100+maxRaisePct)/100)/10*10));return Math.max(Math.max(1000,configuredFare),lo);}
  /** 5.62 (Eric, 30/11): no Rota o passageiro paga exatamente o que o motorista pede, e o app paga melhor que a 99: não baixar o preço.
   *  Aceita a partir de R$1,80/km. Oferta de R$1,50 a 1,79/km: propõe chegar a R$1,80/km. Abaixo de R$1,50/km: nem propõe (quase ninguém aceita). */
  static volatile long lastFare=-1;

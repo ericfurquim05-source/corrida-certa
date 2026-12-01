@@ -78,6 +78,7 @@ public final class Negocia99 {
             if (carModeOn) { turnosOn = true; morningNow = !carPaid; manhaRateCents = Math.max(payRateCents, MIN_RATE_CENTS); manhaMinCents = p.getInt("n99_min_pagando", 1000); tardeRateCents = Math.max(p.getInt("n99_rate_lucro", 185), MIN_RATE_CENTS); }
             // 5.66: horário de pico manda (vale para 99, Rota e cartão da Uber)
             if (!p.getBoolean("n99_v566", false)) p.edit().putLong("rota77RateMinCents", 155).putInt("n99_neg_floor", 190).putBoolean("n99_v566", true).apply();
+            if (!p.getBoolean("n99_v567", false)) { android.content.SharedPreferences.Editor ed = p.edit().putBoolean("n99_v567", true); if ("06:30-09:00,11:00-14:00,17:00-20:00".equals(p.getString("n99_picos", ""))) ed.putString("n99_picos", DEFAULT_PICOS); ed.apply(); }
             picoOn = p.getBoolean("n99_pico_on", true); picos = p.getString("n99_picos", DEFAULT_PICOS);
             picoRateCents = p.getInt("n99_pico_rate", 230); picoMinCents = p.getInt("n99_pico_min", 1200); foraRateCents = Math.max(p.getInt("n99_fora_rate", 155), MIN_RATE_CENTS); foraMinCents = p.getInt("n99_fora_min", 900);
             java.util.Calendar cal = java.util.Calendar.getInstance(); peakNow = inPeak(picos, cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE));
@@ -106,7 +107,7 @@ public final class Negocia99 {
     /** 5.64 (Eric, 01/12): nunca roda abaixo de R$1,54/km rodado, nem para pagar o carro (é o custo real para tirar R$4 mil/mês a 300 km/dia). */
     public static final long MIN_RATE_CENTS = 155; // 5.66: piso absoluto (custo real R$1,54/km)
     /** 5.66 (Eric, 01/12 06:39): horário de pico x fora do pico. No pico só a partir de R$2,30/km e R$12; fora do pico a partir de R$1,55/km e R$9. Média perto de R$2/km. */
-    public static final String DEFAULT_PICOS = "06:30-09:00,11:00-14:00,17:00-20:00";
+    public static final String DEFAULT_PICOS = "06:30-09:00,11:00-13:30,17:00-19:30"; // 5.67: picos de 2h30
     public static boolean picoOn = true, peakNow = false; public static String picos = DEFAULT_PICOS;
     public static long picoRateCents = 230, picoMinCents = 1200, foraRateCents = 155, foraMinCents = 900;
     /** Minuto do dia (0..1439) está dentro de algum intervalo "HH:MM-HH:MM,..."? */

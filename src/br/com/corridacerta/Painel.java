@@ -415,7 +415,7 @@ public final class Painel extends Activity {
         s.setChecked(Rota77App.automatic(this));
         s.setOnCheckedChangeListener((v, on) -> { try { Rota77App.setAutomatic(this, on); } catch (Throwable t) { Store.prefs(this).edit().putBoolean("autoAcceptRota77", on).apply(); } });
         c.addView(s);
-        c.addView(text("Aceita a partir de " + moneyOr(Rota77App.rateMinimum(this) / 100.0) + "/km, corrida mínima de " + money(Rota77App.minimum(this)) + ". Abaixo disso manda proposta pedindo " + moneyOr(RotaNegociaPolicy.askRate(false, 0) / 100.0) + "/km.", 13, MUTED, false));
+        c.addView(text("Aceita a partir de " + moneyOr(Rota77App.rateMinimum(this) / 100.0) + "/km, corrida mínima de " + money(Rota77App.minimum(this)) + ". De R$1,50/km até isso, propõe até +" + RotaNegociaPolicy.maxRaisePct + "% em cima da oferta (sem passar desse R$/km). Abaixo de R$1,50/km recusa." + (Negocia99.picoOn ? " No horário de pico vale o R$/km do pico." : ""), 13, MUTED, false));
         // 5.11: regras do Rota 77 aqui mesmo, e aviso quando ele está pausado por corrida da 99
         String why = !Rota77App.automatic(this) ? "Automático desligado: não aceita nem manda proposta" : Busy.status(this) != null && Busy.status(this).startsWith("Rota") ? "⏸ " + Busy.status(this) + " (toque em Liberar no cartão abaixo)" : null;
         if (why != null) { TextView w = text(why, 13, WARN, true); w.setPadding(0, dp(6), 0, 0); c.addView(w); }
@@ -490,16 +490,16 @@ public final class Painel extends Activity {
 
     private void rulesRota() {
         android.content.SharedPreferences p = Store.prefs(this);
-        LinearLayout box = ruleBox("Rota 77: aceita sozinho a partir do R$/km abaixo. Oferta de R$1,50/km até esse valor: manda proposta pedindo esse R$/km. Abaixo de R$1,50/km: não propõe.");
+        LinearLayout box = ruleBox("Rota 77: aceita sozinho a partir do R$/km abaixo (no horário de pico vale o do pico). Oferta de R$1,50/km até esse valor: propõe subir até o % abaixo, sem passar do R$/km de aceite. Abaixo de R$1,50/km: recusa.");
         final EditText min = field(box, "Valor mínimo da corrida (R$)", cents(Rota77App.minimum(this)));
         final EditText rate = field(box, "Aceitar a partir de (R$/km)", cents(Rota77App.rateMinimum(this)));
-        final EditText ask = field(box, "Proposta pede pelo menos (R$/km)", cents(RotaNegociaPolicy.askRate(false, 0)));
+        final EditText ask = field(box, "Proposta sobe no máximo (%)", String.valueOf(RotaNegociaPolicy.maxRaisePct));
         ruleDialog("Regras do Rota 77", box, () -> {
-            long m = centsOf(min), r = centsOf(rate), a = centsOf(ask);
-            if (m < 500 || m > 20000 || r < 120 || r > 2000 || a < 50 || a > 2000) throw new IllegalArgumentException("Confere os valores (corrida mínima a partir de R$5,00 e aceite a partir de R$1,20/km)");
-            Store.prefs(this).edit().putLong("rota77MinFareCents", m).putLong("rota77RateMinCents", r).putLong("rota77NegociaMinCents", a).apply();
+            long m = centsOf(min), r = centsOf(rate); int a = Integer.parseInt(ask.getText().toString().replace("%", "").trim());
+            if (m < 500 || m > 20000 || r < 120 || r > 2000 || a < 5 || a > 60) throw new IllegalArgumentException("Confere os valores (corrida mínima a partir de R$5,00, aceite a partir de R$1,20/km, proposta de 5% a 60%)");
+            Store.prefs(this).edit().putLong("rota77MinFareCents", m).putLong("rota77RateMinCents", r).putInt("rota77_max_raise", a).apply();
             RotaNegociaPolicy.floor(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this);
-        }, "rota77NegociaMinCents");
+        }, "rota77_max_raise");
     }
 
     /** 5.42: corrida mínima da 99 e do Rota 77 num lugar só (vale pagando o carro e depois de pago). */
