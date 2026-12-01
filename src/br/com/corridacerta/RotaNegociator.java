@@ -10,7 +10,9 @@ public final class RotaNegociator {
  private static boolean click(AccessibilityNodeInfo n){for(int i=0;i<3 && n!=null;i++,n=n.getParent())if(n.isVisibleToUser() && n.isEnabled() && n.isClickable() && n.refresh())return n.performAction(AccessibilityNodeInfo.ACTION_CLICK);return false;}
  private static boolean enabled(CopilotService s){return Rota77App.automatic(s) && Store.platformEnabled(s,"rota77");}
  private static AccessibilityNodeInfo root(CopilotService s){AccessibilityNodeInfo n=Rota77Acceptor.negotiationRoot(s);return n!=null && "rota77".equals(Store.platformFor(s,n.getPackageName()))?n:null;}
- public static void tick(CopilotService s){try{run(s);}catch(Exception e){phase=0;blocked=true;status="Rota: conferir manualmente ("+e.getClass().getSimpleName()+")";}}
+ private static String logged="";
+ public static void tick(CopilotService s){try{run(s);}catch(Exception e){phase=0;blocked=true;status="Rota: conferir manualmente ("+e.getClass().getSimpleName()+")";}
+  try{if(!status.equals(logged)){logged=status;if(status.startsWith("Rota"))Trail.log(s.getFilesDir(),"rota negocia",status);}}catch(Throwable ignored){} /* 5.71: motivo de cada proposta (ou de não propor) vai pro diagnóstico */}
  private static void run(CopilotService s){long now=SystemClock.uptimeMillis();if(owner!=s){owner=s;phase=0;key="";sent="";next=0;previousValue=-1;}if(now<next)return;next=now+250;
   blocked=false;AccessibilityNodeInfo root=root(s);if(root==null){phase=0;return;}
   List<AccessibilityNodeInfo> nodes=new ArrayList<>();collect(root,nodes,new int[]{0});StringBuilder b=new StringBuilder();for(AccessibilityNodeInfo n:nodes)b.append(label(n)).append('\n');String raw=b.toString(),normal=norm(raw);
