@@ -511,7 +511,9 @@ public final class Negocia99 {
         if (f == null || f[0] <= 0 || !(f[1] + f[2] > 0)) return;
         long offer = Math.round(f[0] * 100); double pick = f[1], km = f[1] + f[2];
         String key = "xf|" + offer + "|" + Math.round(km * 10);
-        if (!(willDismiss(offer, pick, km) || offer < km * RotaNegociaPolicy.NEGOTIATE_FROM_CENTS - 1e-6)) return; // só o que a regra manda pro X
+        boolean fixed = !Receipt99.normalized(String.join(" ", lines)).contains("negocia"); // 5.77: valor fixo (sem Negocia) abaixo da regra também vai pro X
+        boolean below = offer < Math.max(minNow(), target(km, turnosOn && morningNow ? manhaRateCents : Math.max(shiftFloor(), rateCents)));
+        if (!(willDismiss(offer, pick, km) || offer < km * RotaNegociaPolicy.NEGOTIATE_FROM_CENTS - 1e-6 || (fixed && below))) return; // só o que a regra manda pro X
         Rect xr = null; android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
         for (int i = 0; i < lines.size() && i < boxes.size(); i++) { Rect r = boxes.get(i); String t = Receipt99.normalized(lines.get(i)).trim(); if (r != null && (t.contains("nao afeta a ta") || ((t.equals("x") || t.equals("×")) && r.centerX() > dm.widthPixels * 0.7))) { xr = r; break; } }
         if (xr == null || !xAllowed(key, now)) return;
