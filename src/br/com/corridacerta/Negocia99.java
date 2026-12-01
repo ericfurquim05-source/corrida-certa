@@ -71,6 +71,10 @@ public final class Negocia99 {
                 carIncomeCents = d.incomeCents;
                 // 5.78 (Eric, 01/12 14:01): quando o total do Rota foi conferido por ele (valor oficial), vale o oficial + o que veio depois, não só as corridas que o app viu
                 try { org.json.JSONObject rp = Rota77App.ledger(c).production(now, null); long rc = rp.optLong("counted_cents"); if (rp.has("official_cents")) { long off = rp.optLong("official_cents") + rp.optLong("after_official_cents"); if (off > rc) carIncomeCents += off - rc; } } catch (Throwable ignored) { }
+                // 5.78: o mesmo para a 99: total do dia digitado no Painel + corridas depois dele
+                try { org.json.JSONObject jn = Receipt99.completedSnapshot(c.getFilesDir()); String today = Rota77Ledger.day(now); org.json.JSONObject tt = jn.optJSONObject("daily_totals"), man = tt == null ? null : tt.optJSONObject(today);
+                    if (man != null) { long cut = man.optLong("saved_at"), seen = 0, after = 0; org.json.JSONArray oa = jn.getJSONArray("offers"); for (int q = 0; q < oa.length(); q++) { org.json.JSONObject o = oa.getJSONObject(q); long at = o.optLong("finished_at"); if (!today.equals(Rota77Ledger.day(at))) continue; seen += o.optLong("paid_cents"); if (at > cut) after += o.optLong("paid_cents"); }
+                        long off = man.optLong("cents") + after; if (off > seen) carIncomeCents += off - seen; } } catch (Throwable ignored) { }
                 carRefresh(c, p, now);
                 inTrip = new Receipt99(c.getFilesDir()).snapshot().optJSONObject("active") != null;
             }
