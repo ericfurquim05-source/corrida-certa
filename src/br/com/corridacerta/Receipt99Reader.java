@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
  * (ex.: com painel flutuante por cima). Nunca envia toques.
  */
 public final class Receipt99Reader {
-    private static final long POLL_MS = 1500;
+    private static final long POLL_MS = 700; // 5.72: lia a 99 a cada 1,5 s e o X demorava; agora 0,7 s
     private static long last;
     private static volatile String previous = "", status = "Aguardando 99";
     private static volatile int lastNodes;

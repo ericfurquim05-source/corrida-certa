@@ -82,6 +82,7 @@ public final class Negocia99 {
             if (!p.getBoolean("n99_v567", false)) { android.content.SharedPreferences.Editor ed = p.edit().putBoolean("n99_v567", true); if ("06:30-09:00,11:00-14:00,17:00-20:00".equals(p.getString("n99_picos", ""))) ed.putString("n99_picos", DEFAULT_PICOS); ed.apply(); }
             if (!p.getBoolean("n99_v570", false)) { android.content.SharedPreferences.Editor ed = p.edit().putBoolean("n99_v570", true); String old = p.getString("n99_picos", ""); if (old.isEmpty() || "06:30-09:00,11:00-13:30,17:00-19:30".equals(old) || "06:30-09:00,11:00-14:00,17:00-20:00".equals(old)) ed.putString("n99_picos", DEFAULT_PICOS); ed.apply(); }
             picoOn = p.getBoolean("n99_pico_on", true); picos = p.getString("n99_picos", DEFAULT_PICOS);
+            picoNegFloorCents = p.getInt("n99_pico_neg", 200);
             picoRateCents = p.getInt("n99_pico_rate", 230); picoMinCents = p.getInt("n99_pico_min", 1200); foraRateCents = Math.max(p.getInt("n99_fora_rate", 155), MIN_RATE_CENTS); foraMinCents = p.getInt("n99_fora_min", 900);
             java.util.Calendar cal = java.util.Calendar.getInstance(); peakNow = inPeak(picos, cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE));
             if (picoOn) { turnosOn = true; morningNow = !peakNow; manhaRateCents = foraRateCents; manhaMinCents = foraMinCents; tardeRateCents = picoRateCents; if (peakNow) minCents = Math.max(minCents, picoMinCents); }
@@ -110,7 +111,7 @@ public final class Negocia99 {
     public static final long MIN_RATE_CENTS = 155; // 5.66: piso absoluto (custo real R$1,54/km)
     /** 5.66 (Eric, 01/12 06:39): horário de pico x fora do pico. No pico só a partir de R$2,30/km e R$12; fora do pico a partir de R$1,55/km e R$9. Média perto de R$2/km. */
     public static final String DEFAULT_PICOS = "06:30-08:30,11:30-13:30,17:00-19:00"; // 5.70 (Eric, 01/12 07:49): picos de 2h
-    public static boolean picoOn = true, peakNow = false; public static String picos = DEFAULT_PICOS;
+    public static boolean picoOn = false, peakNow = false; public static String picos = DEFAULT_PICOS; // picoOn: load() liga pelo ajuste (padrão ligado)
     public static long picoRateCents = 230, picoMinCents = 1200, foraRateCents = 155, foraMinCents = 900;
     /** Minuto do dia (0..1439) está dentro de algum intervalo "HH:MM-HH:MM,..."? */
     public static boolean inPeak(String spec, int minuteOfDay) {
@@ -151,7 +152,9 @@ public final class Negocia99 {
     /** 5.17: valor mínimo da corrida agora (de manhã pode ser menor, R$9,60 por padrão). */
     /** 5.19: de manhã a negociação vale até o R$/km da manhã (R$1,50), igual ao aceite; de tarde segue o mínimo de negociação (R$1,80). */
     // 5.47 (Eric, 28/11): carro pago, a negociação também não pede menos que o R$/km de aceitar (R$2,00): antes pedia R$16,30 em 13,1 km (R$1,24/km)
-    static long negFloorNow() { return turnosOn && morningNow ? Math.min(negFloorCents, manhaRateCents) : carModeOn && turnosOn ? Math.max(negFloorCents, tardeRateCents) : negFloorCents; }
+    /** 5.72 (Eric, 01/12 11:43): no pico, se +25% não chega em R$2,30/km, pede o +25% mesmo assim quando dá pelo menos R$2,00/km (R$1,75 → pede ~R$2,19). */
+    public static long picoNegFloorCents = 200;
+    static long negFloorNow() { if (picoOn && turnosOn) return peakNow ? Math.min(picoRateCents, picoNegFloorCents) : Math.min(negFloorCents, manhaRateCents); return turnosOn && morningNow ? Math.min(negFloorCents, manhaRateCents) : carModeOn && turnosOn ? Math.max(negFloorCents, tardeRateCents) : negFloorCents; }
     /** 5.47: abaixo do mínimo pede o maior entre o mínimo e o km × R$/km de negociação (antes só o mínimo, e corrida longa saía a R$1,24/km). 0 = não se aplica. */
     static long smallTarget(long offerCents, double km, long min) {
         long sa = smallAsk(offerCents, km, min); if (sa <= 0) return 0;

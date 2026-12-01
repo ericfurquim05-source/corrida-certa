@@ -68,8 +68,11 @@ public final class Rota77Finance{
   *  (o resto, R$134,90, eram corridas lidas sozinhas somadas por cima do total que ele lançou em 14, 20 e 25/11: Painel congela esses dias). */
  public synchronized boolean fix99Period20261129(){if(data.optBoolean("fix_99_20261129"))return false;JSONArray p=data.optJSONArray("periods");if(p==null)p=new JSONArray();for(int i=0;i<p.length();i++){JSONObject x=p.getJSONObject(i);if(!"eric-confirmed-20261112".equals(x.optString("id")))continue;long d=-23048;x.put("other99_cents",x.optLong("other99_cents")+d).put("income_cents",x.optLong("income_cents")+d).put("after_fuel_cents",x.optLong("after_fuel_cents")+d).put("balance_cents",x.optLong("balance_cents")+d).put("adjust99_note","−R$230,48 para bater com a 99 (nov = R$3.942,55)");}data.put("fix_99_20261129",true);save();return true;}
  /** 5.64 (Eric, 01/12): o Rota 77 cobra 12,75% de cada corrida, não mensalidade. */
- public static final long ROTA_FEE_BP=1275;
+ public static final long ROTA_FEE_BP=0; // 5.72 (Eric, 01/12 11:43): o valor que toca no Rota já é líquido (a taxa vai pro passageiro): não desconta nada
  public static long rotaFee(long rota){return rota<=0?0:Math.round(rota*ROTA_FEE_BP/10000.0);}
+ /** 5.72: desfaz a taxa de 12,75% lançada pela 5.64 nos períodos fechados (o valor do Rota já é líquido). */
+ public synchronized boolean fixRotaFeeUndo20261201(){if(data.optBoolean("fix_rotafee_undo_20261201"))return false;JSONArray pr=data.optJSONArray("periods");if(pr!=null&&data.optBoolean("fix_rotafee_20261201"))for(int i=0;i<pr.length();i++){JSONObject x=pr.getJSONObject(i);long old=x.optLong("fee_cents");x.put("fee_cents",0).put("cost_cents",x.optLong("cost_cents")-old).put("balance_cents",x.optLong("balance_cents")+old);}
+  data.put("fix_rotafee_20261201",true).put("fix_rotafee_undo_20261201",true);save();return true;}
  public synchronized boolean fixRotaFee20261201(){if(data.optBoolean("fix_rotafee_20261201"))return false;JSONArray ps=data.optJSONArray("profiles");if(ps!=null)for(int i=0;i<ps.length();i++)ps.getJSONObject(i).put("monthly_cents",0);
   JSONArray pr=data.optJSONArray("periods");if(pr!=null)for(int i=0;i<pr.length();i++){JSONObject x=pr.getJSONObject(i);long old=x.optLong("fee_cents"),nf=rotaFee(x.optLong("rota_cents"));x.put("fee_cents",nf).put("cost_cents",x.optLong("cost_cents")-old+nf).put("balance_cents",x.optLong("balance_cents")+old-nf);}
   data.put("fix_rotafee_20261201",true);save();return true;}
