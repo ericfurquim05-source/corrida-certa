@@ -258,7 +258,7 @@ public final class Negocia99 {
      * 4.77: quando a negociação não termina, fecha a tela "Sua oferta" (voltar) para a oferta não ficar congelada:
      * você volta a ver o "Aceitar por" e os botões de valor e decide.
      */
-    private static void noteAsk(CopilotService s, long offer, long asked, double pickup, double km, String how) { try { if (s != null && offer > 0 && asked > offer) new Receipt99(s.getFilesDir()).noteNeg(offer, asked, pickup, km, how, System.currentTimeMillis()); } catch (Throwable ignored) { } }
+    private static void noteAsk(CopilotService s, long offer, long asked, double pickup, double km, String how) { Busy.asked99(System.currentTimeMillis()); try { if (s != null && offer > 0 && asked > offer) new Receipt99(s.getFilesDir()).noteNeg(offer, asked, pickup, km, how, System.currentTimeMillis()); } catch (Throwable ignored) { } }
     static synchronized void giveUp(CopilotService s, String why) {
         if (dialogTarget <= 0 || confirmed) return;
         dialogTarget = -1;
@@ -601,7 +601,7 @@ public final class Negocia99 {
                 plans.set(i, m);
             }
             // 5.08: corrida do Rota 77 em andamento: não aceita nem negocia na 99 (o X das ruins continua); volta sozinho quando ela termina
-            boolean rotaBusy = Busy.enabled(s) && Busy.inRota(s, now);
+            boolean rotaBusy = Busy.enabled(s) && (Busy.inRota(s, now) || Busy.justAccepted99(now)); // 5.86: acabou de aceitar uma da 99 também trava
             // 5.13: encaixe entre apps: oferta da 99 que embarca perto do destino da corrida do Rota passa
             java.util.Set<String> blocked = new java.util.HashSet<>();
             if (plans.size() == 1) Busy.saw99Offer(plans.get(0).text, now);
@@ -611,7 +611,7 @@ public final class Negocia99 {
                     Plan c = plans.get(i);
                     if (c.kind == 0) continue;
                     String[] w = {""};
-                    int r = Geo.allowDuring(s, cur, c.text, c.pickupKm, w);
+                    int r = Geo.BLOCK; w[0] = Busy.justAccepted99(now) ? "acabou de aceitar uma corrida da 99" : "uma corrida por vez"; // 5.86: sem encaixe entre apps, nunca duas corridas juntas
                     if (r == Geo.WAIT) { Long w0 = why.get("w0|" + c.key); if (w0 == null) why.put("w0|" + c.key, now); else if (now - w0 > 4000) { r = Geo.BLOCK; w[0] = "mapa não respondeu a tempo"; } }
                     if (r == Geo.BLOCK) { // 5.21: não entra na corrida do Rota: X na hora, para a próxima oferta vir logo
                         Plan x = new Plan(0, c.line, -1, c.box, ROTA_WHY + " (" + w[0] + ")");
@@ -688,7 +688,7 @@ public final class Negocia99 {
             OfferLog99.mark(s.getFilesDir(), p.key, p.kind == 3 ? OfferLog99.ACEITOU : OfferLog99.NEGOCIOU, now);
             Busy.accepted99(p.text, now);
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
-            if (p.kind == 3) { log(s, "aceitou sozinho: " + p.why); return; }
+            if (p.kind == 3) { Busy.acceptedReal99(now); log(s, "aceitou sozinho: " + p.why); return; }
             unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; incompleteSince = 0; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
             log(s, "tocou no lápis: " + p.why);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 700);

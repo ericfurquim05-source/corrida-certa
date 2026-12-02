@@ -111,15 +111,12 @@ public final class Rota77Acceptor implements Runnable {
         return !stopped && Store.platformEnabled(service, "rota77") && p.getBoolean("autoAcceptRota77", false);
     }
     /** 5.08: corrida da 99 em andamento pausa o aceite automático do Rota 77; volta sozinho quando ela termina. */
-    private boolean busy99() { return Busy.enabled(service) && Busy.in99(service.getFilesDir(), System.currentTimeMillis()); }
+    private boolean busy99() { long now=System.currentTimeMillis(); return Busy.enabled(service) && (Busy.in99(service.getFilesDir(), now) || Busy.justAccepted99(now) || Busy.pendingAsk99(now)); } // 5.86: também logo depois de aceitar ou pedir valor na 99
     /** 5.13: com corrida da 99 em andamento, a oferta do Rota só passa se embarcar perto do destino dela. true = segue; false = parou aqui. */
     private boolean crossOk(String raw){
         if(!busy99())return true;
-        String[] w={""};
-        int r=Geo.allowDuring(service,Busy.ride99Text(),raw,w);
-        if(r==Geo.ALLOW){lastMessage="Encaixe com a 99 • "+w[0];return true;}
-        if(r==Geo.WAIT){lastMessage="Esperando o mapa • corrida da 99 em andamento";return false;}
-        ledger.manual(offerId,"corrida da 99 em andamento ("+w[0]+")");lastMessage="Manual • corrida da 99 em andamento";return false;
+        long now=System.currentTimeMillis(); String why=Busy.in99(service.getFilesDir(),now)?"corrida da 99 em andamento":Busy.justAccepted99(now)?"acabou de aceitar uma corrida da 99":"pedido de valor na 99 aguardando o passageiro";
+        ledger.manual(offerId,why);lastMessage="Manual • "+why;return false; // 5.86: sem encaixe entre apps, uma corrida por vez
     }
     public static boolean isForegroundPlatform(CopilotService service,String expected) {
         AccessibilityNodeInfo active=visibleRoot(service);
@@ -638,7 +635,7 @@ public final class Rota77Acceptor implements Runnable {
         String alert=Alertas.blockReason(imageRaw+"\n"+currentRaw);
         if(Alertas.bairroAtNight(alert)){String why="bairro depois das 18h: "+Alertas.bairroName(alert);ledger.manual(offerId,why);lastMessage="Manual • "+why;return;} // 5.68
         final boolean listed=alert!=null;
-        if(!crossOk(imageRaw+"\n"+currentRaw)){trailOnce("sem ação (imagem) "+offerId+": leitura da imagem não bate com a tela");return;}
+        if(!crossOk(imageRaw+"\n"+currentRaw)){trailOnce("sem ação (imagem) "+offerId+": "+lastMessage);return;}
         if(!enabled()){ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
         if(!ledger.canAttempt(offerId)){trailOnce("sem ação (imagem) "+offerId+": oferta já tentada/encerrada no registro");return;}
         Rect rateScreen=new Rect();active.getBoundsInScreen(rateScreen);

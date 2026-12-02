@@ -43,6 +43,13 @@ public final class Busy {
     public static void accepted99(String text, long now) { if (text != null && !text.isEmpty()) { accepted99Text = text; accepted99At = now; } }
     /** Texto da oferta da corrida da 99 em andamento (para o destino), ou "". */
     public static String ride99Text() { return ride99Text; }
+    /** 5.86 (Eric, 02/12 19:07): UMA corrida por vez, sem exceção. Aceitou na 99 = 3 min sem aceitar nada (nem Rota nem outra 99) até a tela da viagem aparecer;
+     *  pediu valor na 99 = 60 s sem aceitar o Rota (o passageiro pode aceitar o pedido e cair duas corridas juntas). */
+    private static volatile long real99At, ask99At;
+    public static void acceptedReal99(long now) { real99At = now; }
+    public static void asked99(long now) { ask99At = now; }
+    public static boolean justAccepted99(long now) { return real99At > 0 && now - real99At < 180_000L && real99At > releasedAt; }
+    public static boolean pendingAsk99(long now) { return ask99At > 0 && now - ask99At < 60_000L && ask99At > releasedAt; }
 
     static void note99(JSONObject active) {
         init99 = true;
@@ -64,7 +71,7 @@ public final class Busy {
     }
 
     /** Para o código antigo (negociação do Rota 77): pode agir? Não, se tiver corrida da 99 em andamento. */
-    public static boolean rotaAllowed(Context c) { try { return !(enabled(c) && in99(c.getFilesDir(), System.currentTimeMillis())); } catch (Throwable t) { return true; } }
+    public static boolean rotaAllowed(Context c) { try { long now = System.currentTimeMillis(); return !(enabled(c) && (in99(c.getFilesDir(), now) || justAccepted99(now) || pendingAsk99(now))); } catch (Throwable t) { return true; } }
 
     public static boolean inRota(Context c, long now) {
         try { long s = Rota77App.ledger(c).activeRideSince(now); return s > 0 && s > releasedAt; } catch (Throwable t) { return false; }
