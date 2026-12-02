@@ -38,6 +38,8 @@ public final class Negocia99 {
             if (!p.getBoolean("n99_v582", false)) p.edit().putInt("n99_rate_big", 200).putInt("n99_rate_small", 200).putInt("n99_rate_near", 250).putInt("n99_small_below", 1500).putFloat("n99_near_km", 1.5f)
                 .putInt("n99_max_raise", 100).putInt("n99_neg_floor", 110).putBoolean("n99_encaixe_on", true).putInt("n99_encaixe_rate", 165).putInt("n99_encaixe_min", 15).putInt("rota_neg_alvo", 200).putBoolean("n99_v582", true).apply();
             // 5.83 (Eric, 02/12 10:08): passageiro perto fora do pico também R$2,00/km (R$2,50 não rolou: 11 pedidos, nenhum aceito); no pico segue R$2,50
+            // 5.84 (Eric, 02/12 13:38): fora do pico a meta é R$1,85/km (pedido e aceite de corrida abaixo de R$15), 99 e Rota
+            if (!p.getBoolean("n99_v584", false)) p.edit().putBoolean("n99_v583", true).putInt("n99_rate_big", 185).putInt("n99_rate_small", 185).putInt("n99_rate_near", 185).putInt("n99_fora_curta", 185).putInt("rota_neg_alvo", 185).putBoolean("n99_v584", true).apply();
             if (!p.getBoolean("n99_v583", false)) p.edit().putInt("n99_rate_near", 200).putBoolean("n99_v583", true).apply();
             rateCents = p.getInt("n99_rate_big", 190); smallRateCents = p.getInt("n99_rate_small", 210); nearRateCents = p.getInt("n99_rate_near", 230);
             minCents = p.getInt("n99_min", 1000); smallBelowCents = p.getInt("n99_small_below", 2000); nearKm = p.getFloat("n99_near_km", 1.5f); nearMinCents = p.getInt("n99_near_min", 1000);
