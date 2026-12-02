@@ -678,6 +678,7 @@ public final class Painel extends Activity {
         JSONObject s = summary(w[0], w[1]);
         negHolder = column(); negWindow = w;
         dayListeners.add(this::fillNeg);
+        if (!"today".equals(mode)) periodTotals(s); // 5.85: na Semana/Mês/Período mostra primeiro o acumulado
         dayChart(s);
         content.addView(negHolder);
         fillNeg(null);
@@ -966,6 +967,24 @@ public final class Painel extends Activity {
         new AlertDialog.Builder(this).setTitle(title).setView(box)
             .setPositiveButton("Salvar", (d, w) -> { Store.prefs(this).edit().putString(key, e.getText().toString().trim()).apply(); render(); })
             .setNegativeButton("Cancelar", null).show();
+    }
+
+    /** 5.85 (Eric, 02/12): acumulado do período (semana, mês ou período escolhido) antes das barras por dia. */
+    private void periodTotals(JSONObject s) {
+        LinearLayout c = card();
+        String title = "week".equals(mode) ? "Total da semana" : "month".equals(mode) ? "Total do mês" : "Total do período";
+        c.addView(text(title + " • " + shortDay(s.optString("from")) + " a " + shortDay(s.optString("to")), 13, MUTED, true));
+        long income = s.optLong("income_cents"), cost = s.optLong("cost_cents"), bal = s.optLong("balance_cents"); double km = s.optDouble("km", 0);
+        c.addView(text(money(income), 32, INK, true));
+        c.addView(text("Rota 77 " + money(s.optLong("rota_cents")) + "  •  99 " + money(s.optLong("other99_cents")), 13, MUTED, false));
+        LinearLayout m = row(); m.setPadding(0, dp(12), 0, 0);
+        m.addView(metric("km rodados", km > 0 ? num(km, 0) : "—", INK));
+        m.addView(metric("R$ por km", km > 0 ? num(income / 100.0 / km, 2) : "—", INK));
+        m.addView(metric("lucro", s.optInt("missing_km") > 0 && km <= 0 ? "—" : money(bal), bal >= 0 ? GOOD : BAD));
+        c.addView(m);
+        int days = s.optInt("days");
+        c.addView(text("Custos " + money(cost) + " (carro, energia, comida e outros) • " + days + " dia(s)" + (days > 0 ? " • média " + money(income / days) + "/dia" : ""), 12, MUTED, false));
+        content.addView(c);
     }
 
     /** 4.80/4.81: barras por dia com o valor de cada dia; tocar numa barra mostra ganho, km e média do dia (Histórico e Finanças). */
