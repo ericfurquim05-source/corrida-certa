@@ -15,8 +15,8 @@ public class Morning519Test {
         // R$10,00 por 7,5 km: com +25% chega a R$12,50 (1,67/km). De manhã negocia; de tarde vai pro X. (5.43: abaixo de R$10 sempre pede R$10)
         Negocia99.morningNow = true;
         Negocia99.Plan p = nego("R$10,00", "3,0", "4,5");
-        if (p.kind != 0) throw new AssertionError("5.73: 1,33/km vai pro X: " + p.why);
-        if (!Negocia99.willDismiss(1000, 3.0, 7.5)) throw new AssertionError("5.73: abaixo de 1,50 some");
+        if (p.kind == 0) throw new AssertionError("5.82: 1,33/km negocia: " + p.why);
+        if (Negocia99.willDismiss(1000, 3.0, 7.5)) throw new AssertionError("5.82: 1,33 negocia");
         Negocia99.morningNow = false;
         p = nego("R$10,00", "3,0", "4,5");
         if (p.kind != 0) throw new AssertionError("tarde deveria ir pro X: " + p.why);

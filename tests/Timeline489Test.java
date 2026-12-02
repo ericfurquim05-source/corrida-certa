@@ -22,7 +22,7 @@ public class Timeline489Test {
         Negocia99.idleNow=false; Negocia99.Plan p=Negocia99.planBoxes(l,b);
         if (p.kind==3) throw new AssertionError("should not accept without encaixe");
         Negocia99.idleNow=true; p=Negocia99.planBoxes(l,b);
-        if (p.kind!=3) throw new AssertionError("encaixe accept "+p.kind+" "+p.why);
+        if (p.kind==0) throw new AssertionError("5.82: parado, corrida abaixo de R$15 a menos de R$2,00/km: negocia, não ignora "+p.kind+" "+p.why);
         Negocia99.idleNow=false;
         System.out.println("ok");
     }

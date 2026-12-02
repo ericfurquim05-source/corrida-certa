@@ -7,7 +7,7 @@ public class Rota561Test {
         BigDecimal km = new BigDecimal("10");
         if (!RotaNegociaPolicy.needs(1500, km, false)) throw new AssertionError("R$1,50/km negocia");
         if (RotaNegociaPolicy.target(km, false, 1000, 180) != 1800) throw new AssertionError("pede R$1,80/km: " + RotaNegociaPolicy.target(km, false, 1000, 180));
-        if (RotaNegociaPolicy.needs(1490, km, false)) throw new AssertionError("abaixo de 1,50 não propõe");
+        if (RotaNegociaPolicy.needs(1090, km, false)) throw new AssertionError("5.82: abaixo de 1,10 não propõe");
         if (RotaNegociaPolicy.needs(1800, km, false)) throw new AssertionError("1,80 aceita");
         RotaNegociaPolicy.needs(500, new BigDecimal("3"), false);
         if (RotaNegociaPolicy.target(new BigDecimal("3"), false, 1000, 180) != 1000) throw new AssertionError("mínimo R$10");

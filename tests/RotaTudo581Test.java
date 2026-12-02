@@ -14,7 +14,7 @@ public class RotaTudo581Test {
         RotaNegociaPolicy.carRateCents = 250; RotaNegociaPolicy.negTargetCents = 250; RotaNegociaPolicy.shortRuleOn = false;
         ok(RotaNegociaPolicy.target(new BigDecimal("8"), false, 1200, 150, 1600) == 2000, "pico pede R$20 em 8 km: " + RotaNegociaPolicy.target(new BigDecimal("8"), false, 1200, 150, 1600));
         // abaixo de 1,50 não negocia
-        ok(!RotaNegociaPolicy.needs(1400, new BigDecimal("10"), false), "1,40 não negocia");
+        ok(!RotaNegociaPolicy.needs(1000, new BigDecimal("10"), false), "1,00 não negocia"); ok(RotaNegociaPolicy.needs(1400, new BigDecimal("10"), false), "1,40 negocia");
         System.out.println("ok 5.81 Rota negocia tudo");
     }
 }

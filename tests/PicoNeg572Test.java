@@ -7,7 +7,7 @@ public class PicoNeg572Test {
         // R$17,50 em 10 km (1,75/km): +25% = R$21,90 (2,19/km) -> negocia, não X
         if (Negocia99.willDismiss(1750, 2.0, 10.0)) throw new AssertionError("1,75/km no pico deve negociar +25%");
         // R$15 em 10 km (1,50/km): +25% = R$18,80 (1,88/km) -> X
-        if (!Negocia99.willDismiss(1500, 2.0, 10.0)) throw new AssertionError("1,50/km no pico vai pro X");
+        if (!Negocia99.willDismiss(1000, 2.0, 10.0)) throw new AssertionError("5.82: 1,00/km vai pro X");
         System.out.println("ok 5.72 pico negocia +25% a partir de R$2,00/km");
     }
 }

@@ -33,6 +33,10 @@ public final class Negocia99 {
         try {
             Geo.keepAlive(c); // 5.44
             android.content.SharedPreferences p = Store.prefs(c);
+            // 5.82 (Eric, 01/12 21:31): NEGOCIAR TUDO. Pede R$2,00/km fora do pico, R$2,50/km com passageiro perto (até 1,5 km) e no pico, até o dobro da oferta;
+            // X só abaixo de R$1,10/km (quando a 99 nem mostra o R$/km). Parado 15 min sem corrida: aceita uma a partir de R$1,65/km (R$15+).
+            if (!p.getBoolean("n99_v582", false)) p.edit().putInt("n99_rate_big", 200).putInt("n99_rate_small", 200).putInt("n99_rate_near", 250).putInt("n99_small_below", 1500).putFloat("n99_near_km", 1.5f)
+                .putInt("n99_max_raise", 100).putInt("n99_neg_floor", 110).putBoolean("n99_encaixe_on", true).putInt("n99_encaixe_rate", 165).putInt("n99_encaixe_min", 15).putInt("rota_neg_alvo", 200).putBoolean("n99_v582", true).apply();
             rateCents = p.getInt("n99_rate_big", 190); smallRateCents = p.getInt("n99_rate_small", 210); nearRateCents = p.getInt("n99_rate_near", 230);
             minCents = p.getInt("n99_min", 1000); smallBelowCents = p.getInt("n99_small_below", 2000); nearKm = p.getFloat("n99_near_km", 1.5f); nearMinCents = p.getInt("n99_near_min", 1000);
             dismissOn = p.getBoolean("n99_dismiss", true); maxRaisePct = p.getInt("n99_max_raise", 20); negFloorCents = p.getInt("n99_neg_floor", 180);
@@ -79,7 +83,8 @@ public final class Negocia99 {
                 inTrip = new Receipt99(c.getFilesDir()).snapshot().optJSONObject("active") != null;
             }
             // 5.34: no modo pagar o carro o "parado 10+ min a partir de R$1,50" não vale (26/11 22:13 e 22:19: aceitou R$1,51/km com o carro já pago)
-            idleNow = !carModeOn && lastRideEnd > 0 && !inTrip && now - lastRideEnd >= encaixeIdleMin * 60_000L;
+            if (idleBaseDay != dayKey(now)) { idleBaseDay = dayKey(now); idleBaseAt = now; }
+            idleNow = !inTrip && !rotaRideNow(c, now) && now - Math.max(lastRideEnd, idleBaseAt) >= encaixeIdleMin * 60_000L; // 5.82: parado 15 min (vale também no modo carro)
             // 5.31: modo pagar o carro: até o carro do dia (aluguel + energia já gasta) estar pago, aceita a partir do custo do km
             // + margem do km vazio e da corrida mínima; depois de pago, só a partir do R$/km de lucro. Substitui os turnos.
             if (carModeOn) { turnosOn = true; morningNow = !carPaid; manhaRateCents = Math.max(payRateCents, MIN_RATE_CENTS); manhaMinCents = p.getInt("n99_min_pagando", 1000); tardeRateCents = Math.max(p.getInt("n99_rate_lucro", 185), MIN_RATE_CENTS); }
@@ -109,6 +114,11 @@ public final class Negocia99 {
     public static boolean encaixeOn = true, inTrip, idleNow;
     /** 4.90: teto do pedido (+% sobre a oferta) e o R$/km mínimo para valer a pena negociar. */
     public static int maxRaisePct = 20; public static long negFloorCents = 180; public static boolean dismissOn = true;
+    private static long idleBaseAt = 0; private static int idleBaseDay = -1;
+    static boolean rotaRideNow(android.content.Context c, long now) { try { return Rota77App.ledger(c).activeRideSince(now) > 0; } catch (Throwable t) { return false; } }
+    static int dayKey(long t) { java.util.Calendar k = java.util.Calendar.getInstance(); k.setTimeInMillis(t); return k.get(java.util.Calendar.YEAR) * 400 + k.get(java.util.Calendar.DAY_OF_YEAR); }
+    /** 5.82: abaixo disso (a 99 nem mostra o R$/km) vai direto pro X; acima, sempre tenta negociar. */
+    public static final long X_BELOW_CENTS = 110;
     public static long encaixeRateCents = 160, lastRideEnd; public static int encaixeIdleMin = 10; public static double encaixeBuscaKm = 1.5;
     private static long encaixeCheckedAt;
     /**
@@ -170,7 +180,7 @@ public final class Negocia99 {
     // 5.47 (Eric, 28/11): carro pago, a negociação também não pede menos que o R$/km de aceitar (R$2,00): antes pedia R$16,30 em 13,1 km (R$1,24/km)
     /** 5.72 (Eric, 01/12 11:43): no pico, se +25% não chega em R$2,30/km, pede o +25% mesmo assim quando dá pelo menos R$2,00/km (R$1,75 → pede ~R$2,19). */
     public static long picoNegFloorCents = 200;
-    static long negFloorNow() { if (picoOn && turnosOn) return peakNow ? Math.min(picoRateCents, picoNegFloorCents) : Math.min(negFloorCents, manhaRateCents); return turnosOn && morningNow ? Math.min(negFloorCents, manhaRateCents) : carModeOn && turnosOn ? Math.max(negFloorCents, tardeRateCents) : negFloorCents; }
+    static long negFloorNow() { if (picoOn && turnosOn) return X_BELOW_CENTS; /* 5.82: pede até o dobro; só não pede abaixo de R$1,10/km */ return turnosOn && morningNow ? Math.min(negFloorCents, manhaRateCents) : carModeOn && turnosOn ? Math.max(negFloorCents, tardeRateCents) : negFloorCents; }
     /** 5.47: abaixo do mínimo pede o maior entre o mínimo e o km × R$/km de negociação (antes só o mínimo, e corrida longa saía a R$1,24/km). 0 = não se aplica. */
     static long smallTarget(long offerCents, double km, long min) {
         long sa = smallAsk(offerCents, km, min); if (sa <= 0) return 0;
@@ -189,9 +199,9 @@ public final class Negocia99 {
         if (turnosOn && morningNow) low = Math.min(low, Math.max(nearMin(pickupKm, minNow()), target(km, manhaRate(offerCents))));
         if (encaixe(pickupKm)) low = Math.min(low, Math.max(mn, target(km, encaixeRateCents)));
         if (offerCents >= low) return false;
-        if (!(pickupKm >= 0 && pickupKm <= nearKm + 1e-9) && offerCents < km * RotaNegociaPolicy.NEGOTIATE_FROM_CENTS - 1e-6) return true; // 5.80: abaixo de R$1,50/km nem a mínima se pede
+        if (!(pickupKm >= 0 && pickupKm <= nearKm + 1e-9) && offerCents < km * X_BELOW_CENTS - 1e-6) return true; // 5.80: abaixo de R$1,50/km nem a mínima se pede
         long sa = smallTarget(offerCents, km, mn); if (sa > 0 && sa <= maxAsk(offerCents) && sa > offerCents) return false; // 5.43/5.47 abaixo do mínimo pede o mínimo (e o R$/km)
-        if (!(pickupKm >= 0 && pickupKm <= nearKm + 1e-9) && offerCents < km * RotaNegociaPolicy.NEGOTIATE_FROM_CENTS - 1e-6) return true; // 5.73
+        if (!(pickupKm >= 0 && pickupKm <= nearKm + 1e-9) && offerCents < km * X_BELOW_CENTS - 1e-6) return true; // 5.73
         long cap = Math.min(maxAsk(offerCents), raiseCap(offerCents));
         if (pickupKm >= 0 && pickupKm <= nearKm + 1e-9) cap = Math.max(cap, Math.min(minCents, maxAsk(offerCents)));
         if (cap < mn && mn - cap <= MIN_TOLERANCE_CENTS && maxAsk(offerCents) >= mn) cap = mn; // 5.26
@@ -435,14 +445,14 @@ public final class Negocia99 {
             int[] acc = accept < boxes.size() ? boxes.get(accept) : null;
             if (acceptCents >= wantM && acc != null) {
                 // 5.53 (Eric, 29/11): passageiro perto com Negocia abaixo do R$/km de perto (R$2,30): primeiro negocia até lá; só aceita direto se não der para pedir
-                if (near && negocia && acceptCents < target(km, nearRateCents)) { Plan n = planRest2(lines, boxes, accept, acceptCents, km, true, base, min, true); if (n.kind == 1 || n.kind == 2) { n.rateNeeded = base; return n; } }
+                if (negocia && !idleNow && acceptCents < Math.max(min, target(km, base))) { Plan n = planRest2(lines, boxes, accept, acceptCents, km, true, base, min, near); if (n.kind == 1 || n.kind == 2) { n.rateNeeded = base; return n; } } // 5.82: fora do pico negocia TUDO (R$2,00/km, perto R$2,50); aceita direto só sem Negocia ou parado 15 min
                 Plan t = new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " [fora do pico: a partir de " + money(mr) + "/km e " + money(Math.min(min, manhaMinCents)) + "]"); t.rateNeeded = mr; return t; }
         }
         // 4.93: o encaixe só deixa ACEITAR mais barato. Para negociar vale sempre a regra normal
         // (antes o encaixe baixava o pedido: passageiro a 470 m, ia pedir R$2,80/km e pediu R$1,80/km).
         boolean enc = floor <= 0 && encaixe(pickupKm) && encaixeRateCents < base; // 5.02: o encaixe vale também no turno da tarde
         if (enc) {
-            long wantEnc = Math.max(min, target(km, encaixeRateCents));
+            long wantEnc = Math.max(min, target(km, acceptCents >= foraLongFareCents ? encaixeRateCents : Math.max(encaixeRateCents, foraShortRateCents))); // 5.82: parado aceita R$1,65/km só em corrida de R$15+
             int[] acc = accept < boxes.size() ? boxes.get(accept) : null;
             if (acceptCents >= wantEnc && acc != null) { Plan t = new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " [encaixe: " + (idleNow ? "parado " + encaixeIdleMin + "+ min" : "busca curta na corrida") + ", a partir de " + money(encaixeRateCents) + "/km]"); t.rateNeeded = encaixeRateCents; return t; }
         }
@@ -457,12 +467,12 @@ public final class Negocia99 {
         if (!negocia) return new Plan(0, -1, -1, null, "abaixo da regra e sem Negocia");
         // 5.43 (pedido do Eric, 28/11): abaixo do mínimo (R$10) pede sempre o mínimo, passando por cima do teto de % e do R$/km mínimo de negociação.
         // Se a regra normal pede mais que R$10 (corrida mais longa) e cabe no teto, pede esse valor maior.
-        if (!near && acceptCents < km * RotaNegociaPolicy.NEGOTIATE_FROM_CENTS - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: oferta abaixo de R$1,50/km"); // 5.80: vale também para corrida abaixo da mínima
+        if (!near && acceptCents < km * X_BELOW_CENTS - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: oferta abaixo de R$1,10/km (a 99 nem mostra o R$/km)"); // 5.80: vale também para corrida abaixo da mínima
         long sa = smallTarget(acceptCents, km, min), cap;
         final boolean small = sa > 0 && sa <= maxAsk(acceptCents) && sa > acceptCents && min <= minCents; // lista/mercado mantém a conta dela
         if (small) { cap = Math.max(sa, Math.min(want, Math.min(maxAsk(acceptCents), raiseCap(acceptCents)))); want = cap; } else {
             // 4.78: a 99 só deixa pedir até o dobro da oferta do passageiro (R$9,77 → no máximo R$19,5).
-            if (!near && acceptCents < km * RotaNegociaPolicy.NEGOTIATE_FROM_CENTS - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: oferta abaixo de R$1,50/km"); // 5.73: sem teto de %, oferta muito baixa vai pro X
+            if (!near && acceptCents < km * X_BELOW_CENTS - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: oferta abaixo de R$1,10/km (a 99 nem mostra o R$/km)"); // 5.73: sem teto de %, oferta muito baixa vai pro X
             cap = maxAsk(acceptCents);
             if (cap < min) return new Plan(0, -1, -1, null, "nem o dobro (" + money(cap) + ") chega no mínimo de " + money(min));
             // 5.22 (dados até 25/11: pedidos acima de +35% nunca foram aceitos): o teto de % vale sempre, perto também,
@@ -529,7 +539,7 @@ public final class Negocia99 {
         String key = "xf|" + offer + "|" + Math.round(km * 10);
         boolean fixed = !Receipt99.normalized(String.join(" ", lines)).contains("negocia"); // 5.77: valor fixo (sem Negocia) abaixo da regra também vai pro X
         boolean below = offer < Math.max(minNow(), target(km, turnosOn && morningNow ? manhaRate(offer) : Math.max(shiftFloor(), rateCents)));
-        if (!(willDismiss(offer, pick, km) || offer < km * RotaNegociaPolicy.NEGOTIATE_FROM_CENTS - 1e-6 || (fixed && below))) return; // só o que a regra manda pro X
+        if (!(willDismiss(offer, pick, km) || offer < km * X_BELOW_CENTS - 1e-6 || (fixed && below))) return; // só o que a regra manda pro X
         Rect xr = null; android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
         for (int i = 0; i < lines.size() && i < boxes.size(); i++) { Rect r = boxes.get(i); String t = Receipt99.normalized(lines.get(i)).trim(); if (r != null && (t.contains("nao afeta a ta") || ((t.equals("x") || t.equals("×")) && r.centerX() > dm.widthPixels * 0.7))) { xr = r; break; } }
         if (xr == null || !xAllowed(key, now)) return;

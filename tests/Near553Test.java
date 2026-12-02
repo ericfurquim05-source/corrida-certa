@@ -17,7 +17,7 @@ public class Near553Test {
         if (p.kind != 1 && p.kind != 2) throw new AssertionError("perto: negocia primeiro: " + p.kind + " " + p.why);
         if (p.cents < 1280 || p.cents > 1300) throw new AssertionError("pede ~R$12,90 (R$2,30/km): " + p.cents + " " + p.why);
         Negocia99.Plan q = nego("R$11,15", "3,0", "4,4", "R$11,71", "R$12,27", "R$12,90");
-        if (q.kind != 3) throw new AssertionError("longe: aceita no pagar o carro: " + q.why);
+        if (q.kind != 1 && q.kind != 2) throw new AssertionError("5.82: longe também negocia primeiro: " + q.why);
         System.out.println("ok perto negocia 5.53");
     }
 }
