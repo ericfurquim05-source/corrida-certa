@@ -123,6 +123,10 @@ public final class Negocia99 {
     static int dayKey(long t) { java.util.Calendar k = java.util.Calendar.getInstance(); k.setTimeInMillis(t); return k.get(java.util.Calendar.YEAR) * 400 + k.get(java.util.Calendar.DAY_OF_YEAR); }
     /** 5.82: abaixo disso (a 99 nem mostra o R$/km) vai direto pro X; acima, sempre tenta negociar. */
     public static final long X_BELOW_CENTS = 110;
+    /** 5.87 (Eric, 02/12 20:32): corrida abaixo da mínima (R$10) que paga R$2,50/km rodado ou mais aceita direto (a partir de R$6), sem negociar:
+     *  em 02/12 dezenas de corridinhas a R$2-3/km se perderam tentando subir para a mínima. */
+    public static final long SHORT_OK_MIN_CENTS = 600, SHORT_OK_RATE_CENTS = 250;
+    static boolean shortOk(long offer, double km, long min) { return offer >= SHORT_OK_MIN_CENTS && offer < min && km > 0 && offer >= km * SHORT_OK_RATE_CENTS - 1e-6; }
     public static long encaixeRateCents = 160, lastRideEnd; public static int encaixeIdleMin = 10; public static double encaixeBuscaKm = 1.5;
     private static long encaixeCheckedAt;
     /**
@@ -195,7 +199,7 @@ public final class Negocia99 {
      * 5.05: o app com certeza vai mandar essa oferta pro X (não aceita e nem negocia)? Mesma conta do plano, sem a tela.
      * Usado para não mostrar o cartão de oferta que vai ser recusada (antes escondia de R$1,50 a 1,79/km, que ainda são negociadas).
      */
-    public static boolean willDismiss(long offerCents, double pickupKm, double km) {
+    public static boolean willDismiss(long offerCents, double pickupKm, double km) { if (shortOk(offerCents, km, minNow())) return false; /* 5.87 */
         if (offerCents <= 0 || !(km > 0)) return false;
         long mn = nearMin(pickupKm, minCents); // 5.24
         long want = Math.max(mn, target(km, Math.max(shiftFloor(), rateFor(pickupKm, offerCents))));
@@ -377,7 +381,7 @@ public final class Negocia99 {
                     long fr = Math.max(shiftFloor(), rateFor(lg[0], price)); if (turnosOn && morningNow) fr = Math.min(fr, manhaRate(price)); // 4.99: turnos (5.80: curta abaixo de R$15 = R$2,00/km)
                     long want = Math.max(minNow(), target(km, fr));
                     // 5.17: valor fixo que paga a regra: aceita sozinho tocando no botão "Aceitar" (sem "por R$")
-                    if (price >= want) {
+                    if (price >= want || shortOk(price, km, minNow())) { // 5.87: curta a R$2,50/km+ também
                         for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
                             String t = Receipt99.normalized(lines.get(i)).trim();
                             if (boxes.get(i) != null && FIXED_ACCEPT.matcher(t).matches()) {
@@ -442,6 +446,7 @@ public final class Negocia99 {
         long shift = floor <= 0 ? shiftFloor() : 0;
         long base = Math.max(Math.max(floor, shift), rateFor(pickupKm, acceptCents));
         final boolean near = pickupKm >= 0 && pickupKm <= nearKm + 1e-9;
+        if (floor <= 0 && shortOk(acceptCents, km, min)) { int[] acc0 = accept < boxes.size() ? boxes.get(accept) : null; if (acc0 != null) { Plan t = new Plan(3, accept, acceptCents, acc0, "aceitar " + money(acceptCents) + " [corrida curta: paga " + money(Math.round(acceptCents / km)) + "/km, a partir de R$2,50/km]"); t.rateNeeded = SHORT_OK_RATE_CENTS; return t; } }
         // 4.99: turno da manhã: aceita a partir de manhaRateCents/km (como o encaixe, só para aceitar; a negociação segue a regra normal).
         final long mr = manhaRate(acceptCents); // 5.80
         if (floor <= 0 && turnosOn && morningNow && mr < base && !(encaixe(pickupKm) && encaixeRateCents <= mr)) {
@@ -542,7 +547,7 @@ public final class Negocia99 {
         long offer = Math.round(f[0] * 100); double pick = f[1], km = f[1] + f[2];
         String key = "xf|" + offer + "|" + Math.round(km * 10);
         boolean fixed = !Receipt99.normalized(String.join(" ", lines)).contains("negocia"); // 5.77: valor fixo (sem Negocia) abaixo da regra também vai pro X
-        boolean below = offer < Math.max(minNow(), target(km, turnosOn && morningNow ? manhaRate(offer) : Math.max(shiftFloor(), rateCents)));
+        boolean below = offer < Math.max(minNow(), target(km, turnosOn && morningNow ? manhaRate(offer) : Math.max(shiftFloor(), rateCents))) && !shortOk(offer, km, minNow());
         if (!(willDismiss(offer, pick, km) || offer < km * X_BELOW_CENTS - 1e-6 || (fixed && below))) return; // só o que a regra manda pro X
         Rect xr = null; android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
         for (int i = 0; i < lines.size() && i < boxes.size(); i++) { Rect r = boxes.get(i); String t = Receipt99.normalized(lines.get(i)).trim(); if (r != null && (t.contains("nao afeta a ta") || ((t.equals("x") || t.equals("×")) && r.centerX() > dm.widthPixels * 0.7))) { xr = r; break; } }

@@ -14,7 +14,7 @@ public class RotaCurta575Test {
         // R$15 em 10 km (1,50/km): R$15+ aceita a 1,50
         ok(!RotaNegociaPolicy.needs(1500, new BigDecimal("10"), false), "R$15 a 1,50 aceita");
         // R$8 em 3 km (2,67/km) abaixo da mínima R$9: negocia até a mínima
-        ok(RotaNegociaPolicy.needs(800, new BigDecimal("3"), false), "abaixo da mínima negocia");
+        ok(!RotaNegociaPolicy.needs(800, new BigDecimal("3"), false), "5.87: R$8 a 2,67/km aceita direto"); ok(RotaNegociaPolicy.needs(800, new BigDecimal("4"), false), "R$8 a 2,00/km negocia até a mínima");
         System.out.println("ok 5.76 Rota: 1,50 só a partir de R$15, abaixo 2,00");
     }
 }

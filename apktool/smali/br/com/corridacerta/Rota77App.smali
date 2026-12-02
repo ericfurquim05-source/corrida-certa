@@ -144,29 +144,11 @@
 .end method
 
 .method public static bubbleToggle(Landroid/content/Context;)V
-    .locals 2
+    .locals 0
 
-    .line 30
-    instance-of v0, p0, Landroid/accessibilityservice/AccessibilityService;
+    # 5.87: tocar na bolinha abre o menu (pausar/ligar Rota e 99, liberar, abrir painel)
+    invoke-static {p0}, Lbr/com/corridacerta/BubbleMenu;->show(Landroid/content/Context;)V
 
-    if-eqz v0, :cond_0
-
-    move-object v0, p0
-
-    check-cast v0, Lbr/com/corridacerta/CopilotService;
-
-    const-string v1, "rota77"
-
-    invoke-static {v0, v1}, Lbr/com/corridacerta/Rota77Acceptor;->isForegroundPlatform(Lbr/com/corridacerta/CopilotService;Ljava/lang/String;)Z
-
-    move-result v0
-
-    if-eqz v0, :cond_0
-
-    invoke-static {p0}, Lbr/com/corridacerta/Rota77App;->toggle(Landroid/content/Context;)V
-
-    .line 31
-    :cond_0
     return-void
 .end method
 

@@ -35,7 +35,7 @@ public class Fuzz514Test {
                     if (bad.length() < 1500) bad.append(String.format(Locale.ROOT, "turnos=%d idle=%b %s busca %.1f total %.1f -> plano kind=%d '%s' | esconde=%b%n", turnos, idle, brl(cents), pick, p.km, p.kind, p.why, hide));
                 }
                 // aceite nunca abaixo do mínimo de valor
-                if (p.kind == 3 && p.offerCents < (turnos == 1 ? Math.min(Negocia99.minCents, Negocia99.manhaMinCents) : Negocia99.minCents)) throw new AssertionError("aceitou abaixo do mínimo: " + brl(cents));
+                if (p.kind == 3 && !p.why.contains("corrida curta") && p.offerCents < (turnos == 1 ? Math.min(Negocia99.minCents, Negocia99.manhaMinCents) : Negocia99.minCents)) throw new AssertionError("aceitou abaixo do mínimo: " + brl(cents));
             }
         }
         System.out.println("ofertas conferidas: " + checked + ", divergências cartão x decisão: " + mismatch);

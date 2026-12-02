@@ -1,0 +1,77 @@
+package br.com.corridacerta;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+/** 5.87 (Eric, 02/12 20:33): tocar na bolinha abre um menu com pausar/ligar Rota e 99, liberar a pausa de corrida e abrir o painel,
+ *  sem precisar entrar no app. */
+public final class BubbleMenu {
+    private BubbleMenu() { }
+    private static View view; private static WindowManager wm;
+
+    public static void show(final Context c) {
+        try {
+            if (!(c instanceof AccessibilityService)) { open(c); return; }
+            hide();
+            final float d = c.getResources().getDisplayMetrics().density;
+            LinearLayout box = new LinearLayout(c); box.setOrientation(LinearLayout.VERTICAL);
+            int pad = (int) (14 * d); box.setPadding(pad, pad, pad, pad);
+            GradientDrawable bg = new GradientDrawable(); bg.setColor(0xF0121826); bg.setCornerRadius(18 * d); box.setBackground(bg);
+            TextView title = new TextView(c); title.setText("Corrida Certa"); title.setTextColor(0xFFFFFFFF); title.setTextSize(17); title.setPadding(0, 0, 0, (int) (8 * d)); box.addView(title);
+
+            final boolean rota = Rota77App.automatic(c);
+            final boolean n99 = Store.prefs(c).getBoolean(Negocia99.PREF, false);
+            String busy = null; try { busy = Busy.status(c); } catch (Throwable ignored) { }
+
+            box.addView(item(c, d, rota ? "⏸ Pausar Rota 77" : "▶ Ligar Rota 77", rota ? "Rota está no automático" : "Rota está pausado", rota ? 0xFF2F855A : 0xFF9C4221, () -> {
+                Rota77App.setAutomatic(c, !rota); toast(c, rota ? "Rota 77 pausado" : "Rota 77 no automático"); }));
+            box.addView(item(c, d, n99 ? "⏸ Pausar 99" : "▶ Ligar 99 (aceita e negocia)", n99 ? "99 aceitando e negociando sozinho" : "99 pausada", n99 ? 0xFF2F855A : 0xFF9C4221, () -> {
+                Store.prefs(c).edit().putBoolean(Negocia99.PREF, !n99).apply(); try { Negocia99.load(c); } catch (Throwable ignored) { } toast(c, n99 ? "99 pausada" : "99 aceitando e negociando sozinho"); }));
+            if (busy != null) {
+                final String why = busy;
+                box.addView(item(c, d, "🔓 Liberar agora", why, 0xFFB7791F, () -> { Busy.release(c); toast(c, "Liberado: volta a aceitar e negociar nas duas"); }));
+            }
+            final boolean any = rota || n99;
+            box.addView(item(c, d, any ? "⏹ Pausar tudo" : "⏯ Ligar tudo", any ? "Rota e 99 param de aceitar e negociar" : "Rota e 99 no automático", 0xFF4A5568, () -> {
+                Rota77App.setAutomatic(c, !any); Store.prefs(c).edit().putBoolean(Negocia99.PREF, !any).apply(); try { Negocia99.load(c); } catch (Throwable ignored) { } toast(c, any ? "Tudo pausado" : "Rota e 99 no automático"); }));
+            box.addView(item(c, d, "📊 Abrir painel", null, 0xFF3B4CCA, () -> open(c)));
+            box.addView(item(c, d, "Fechar", null, 0xFF2D3748, () -> { }));
+
+            wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE);
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams((int) (300 * d), WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH, PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.CENTER;
+            box.setOnTouchListener((v, e) -> { if (e.getAction() == android.view.MotionEvent.ACTION_OUTSIDE) { hide(); return true; } return false; });
+            view = box; wm.addView(box, lp);
+            box.postDelayed(BubbleMenu::hide, 15000);
+        } catch (Throwable t) { open(c); }
+    }
+
+    private static View item(final Context c, float d, String label, String sub, int color, final Runnable action) {
+        LinearLayout row = new LinearLayout(c); row.setOrientation(LinearLayout.VERTICAL);
+        int ph = (int) (14 * d), pv = (int) (10 * d); row.setPadding(ph, pv, ph, pv);
+        GradientDrawable bg = new GradientDrawable(); bg.setColor(color); bg.setCornerRadius(12 * d); row.setBackground(bg);
+        TextView t = new TextView(c); t.setText(label); t.setTextColor(0xFFFFFFFF); t.setTextSize(16); row.addView(t);
+        if (sub != null) { TextView s = new TextView(c); s.setText(sub); s.setTextColor(0xCCFFFFFF); s.setTextSize(12); row.addView(s); }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = (int) (8 * d); row.setLayoutParams(lp);
+        row.setOnClickListener(v -> { try { action.run(); } catch (Throwable ignored) { } hide(); });
+        return row;
+    }
+
+    private static void toast(Context c, String s) { try { Toast.makeText(c, s, Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) { } }
+
+    public static void hide() { try { if (view != null && wm != null) wm.removeView(view); } catch (Throwable ignored) { } view = null; }
+
+    private static void open(Context c) {
+        try { Intent i = new Intent(); i.setClassName(c, "br.com.corridacerta.Painel"); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); c.startActivity(i); } catch (Throwable ignored) { }
+    }
+}

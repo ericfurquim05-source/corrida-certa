@@ -371,6 +371,7 @@ public final class Rota77Acceptor implements Runnable {
     /** 5.39: com o modo pagar o carro ligado, o Rota segue a mesma régua da 99: pagando o carro, a partir do custo do km e da corrida mínima; pago, a partir do R$/km de lucro. */
     private boolean eligible(long fare,double rate){
         long[] car=carRule();
+        if(car!=null&&Negocia99.shortOk(fare,!Double.isNaN(rate)&&rate>0?fare/100.0/rate:0,car[1]))return true; // 5.87: curta a R$2,50/km+
         if(car!=null)return fare>=car[1] && !Double.isNaN(rate) && !Double.isInfinite(rate) && Math.round(rate*100)>=(RotaNegociaPolicy.shortRuleOn&&fare<RotaNegociaPolicy.shortFareCents?Math.max(car[0],RotaNegociaPolicy.shortRateCents):car[0]); // 5.75: curta (abaixo de R$16) fora do pico só a partir de R$1,85/km
         return Rota77Policy.eligible(fare,Rota77App.minimum(service),rate,Rota77App.rateMinimum(service));
     }

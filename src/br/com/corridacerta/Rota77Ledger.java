@@ -195,6 +195,7 @@ public final class Rota77Ledger {
             if(seen<=newerThan)continue;
             String st=x.optString("state");
             boolean open="expirada".equals(st)||"manual".equals(st)||"observada".equals(st)||"tentativa".equals(st);
+            if(open && x.optString("reason").startsWith("recusou"))continue; // 5.87: oferta que o app RECUSOU não vira corrida (em 02/12 20:25 duas recusadas viraram "aceitas" e travaram a 99)
             if(open && x.optLong("price_cents",-1)>=0 && (!hasOrder || x.optString("order").isEmpty()))return x;
         }
         return null;

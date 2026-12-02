@@ -29,7 +29,7 @@ public class Negocia99PlanTest {
         // 5.27/5.43: R$7,90 em 2,6 km, abaixo do mínimo: pede R$10 (botão R$10,26, dentro de R$1 acima)
         List<String> l8=new ArrayList<>(l);l8.set(1,"R$7,90");l8.set(8,"Aceitar por R$7,90");l8.set(4,"4 min (1,5 km)");l8.set(6,"3 min (1,1 km)");
         Negocia99.minCents=1000; // 5.43: abaixo do mínimo (R$10) pede o mínimo
-        p=Negocia99.planBoxes(l8,b);if(p.kind!=1||p.cents!=1026)throw new AssertionError("corridinha "+p.kind+" "+p.cents+" "+p.why);
+        p=Negocia99.planBoxes(l8,b);if(p.kind!=3)throw new AssertionError("5.87: corridinha a R$3/km aceita "+p.kind+" "+p.cents+" "+p.why);
         Negocia99.minCents=900;
         // Solicitações com dois cartões: o de cima já paga (aceita), o de baixo é Negocia barato (lápis)
         List<String> m=Arrays.asList("Escolha uma","Negocia","R$12,00","(3 min 1,5 km) Rua A","(5 min 4,5 km) Rua B","Aceitar por R$12,00","R$12,60","R$12,96","R$13,20",
