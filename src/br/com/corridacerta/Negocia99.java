@@ -39,6 +39,7 @@ public final class Negocia99 {
                 .putInt("n99_max_raise", 100).putInt("n99_neg_floor", 110).putBoolean("n99_encaixe_on", true).putInt("n99_encaixe_rate", 165).putInt("n99_encaixe_min", 15).putInt("rota_neg_alvo", 200).putBoolean("n99_v582", true).apply();
             // 5.83 (Eric, 02/12 10:08): passageiro perto fora do pico também R$2,00/km (R$2,50 não rolou: 11 pedidos, nenhum aceito); no pico segue R$2,50
             // 5.84 (Eric, 02/12 13:38): fora do pico a meta é R$1,85/km (pedido e aceite de corrida abaixo de R$15), 99 e Rota
+            if (!p.contains(VoltaCentro.PREF_LONGE)) p.edit().putString(VoltaCentro.PREF_LONGE, VoltaCentro.DEFAULT_LONGE).putString(VoltaCentro.PREF_CENTRO, VoltaCentro.DEFAULT_CENTRO).apply(); // 5.88
             if (!p.getBoolean("n99_v584", false)) p.edit().putBoolean("n99_v583", true).putInt("n99_rate_big", 185).putInt("n99_rate_small", 185).putInt("n99_rate_near", 185).putInt("n99_fora_curta", 185).putInt("rota_neg_alvo", 185).putBoolean("n99_v584", true).apply();
             if (!p.getBoolean("n99_v583", false)) p.edit().putInt("n99_rate_near", 200).putBoolean("n99_v583", true).apply();
             rateCents = p.getInt("n99_rate_big", 190); smallRateCents = p.getInt("n99_rate_small", 210); nearRateCents = p.getInt("n99_rate_near", 230);
@@ -446,6 +447,8 @@ public final class Negocia99 {
         long shift = floor <= 0 ? shiftFloor() : 0;
         long base = Math.max(Math.max(floor, shift), rateFor(pickupKm, acceptCents));
         final boolean near = pickupKm >= 0 && pickupKm <= nearKm + 1e-9;
+        String volta = floor <= 0 ? VoltaCentro.applies(null, String.join(" \n ", lines)) : null; // 5.88: longe e voltando pro centro: aceita a partir de R$1,50/km
+        if (volta != null && acceptCents >= km * VoltaCentro.RATE_CENTS - 1e-6 && acceptCents >= Math.min(min, foraMinCents)) { int[] acc1 = accept < boxes.size() ? boxes.get(accept) : null; if (acc1 != null) { Plan t = new Plan(3, accept, acceptCents, acc1, "aceitar " + money(acceptCents) + " [" + volta + ", a partir de R$1,50/km]"); t.rateNeeded = VoltaCentro.RATE_CENTS; return t; } }
         if (floor <= 0 && shortOk(acceptCents, km, min)) { int[] acc0 = accept < boxes.size() ? boxes.get(accept) : null; if (acc0 != null) { Plan t = new Plan(3, accept, acceptCents, acc0, "aceitar " + money(acceptCents) + " [corrida curta: paga " + money(Math.round(acceptCents / km)) + "/km, a partir de R$2,50/km]"); t.rateNeeded = SHORT_OK_RATE_CENTS; return t; } }
         // 4.99: turno da manhã: aceita a partir de manhaRateCents/km (como o encaixe, só para aceitar; a negociação segue a regra normal).
         final long mr = manhaRate(acceptCents); // 5.80

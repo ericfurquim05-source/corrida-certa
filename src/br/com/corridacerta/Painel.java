@@ -931,6 +931,9 @@ public final class Painel extends Activity {
         al.addView(divider());
         al.addView(action("Bairros", count(Alertas.BAIRROS), () -> names(Alertas.BAIRROS, "Bairros", "Um nome por linha. Ex.: Conservas, Jardim do Cedro")));
         al.addView(divider());
+        al.addView(action("Longe: volta pro centro a R$1,50/km", count(VoltaCentro.PREF_LONGE), () -> names(VoltaCentro.PREF_LONGE, "Bairros longe", "Estando num desses (embarque a até 4 km), corrida que volta pro centro é aceita a partir de R$1,50/km rodado. Um por linha. Cidade inteira: Estrela (cidade)")));
+        al.addView(action("Parte central (destino da volta)", count(VoltaCentro.PREF_CENTRO), () -> names(VoltaCentro.PREF_CENTRO, "Parte central", "Destinos que contam como voltar pro centro. Um por linha (bairro ou avenida).")));
+        al.addView(divider());
         al.addView(action("Locais perigosos (nunca aceita)", count(Alertas.PERIGOSOS), () -> names(Alertas.PERIGOSOS, "Locais perigosos", "Embarque ou destino nesses bairros vai direto pro X, sem negociar. Um por linha, com a cidade entre parênteses. Ex.: Restinga (Porto Alegre)")));
         al.addView(divider());
         final boolean block = Store.prefs(this).getBoolean("alertaBloqueia", true);

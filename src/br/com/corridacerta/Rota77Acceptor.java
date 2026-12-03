@@ -261,6 +261,7 @@ public final class Rota77Acceptor implements Runnable {
         if(areaGuard(raw))return;
         // Financial flags remain in the normal offer renderer and history.
         if(!crossOk(raw))return;
+        volta=VoltaCentro.applies(service,raw); // 5.88
         if (!enabled()) {ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
         String danger=Alertas.dangerReason(raw); // 5.52: local perigoso nunca é aceito sozinho
         if(danger!=null){ledger.manual(offerId,danger);lastMessage="Manual • "+danger;return;}
@@ -369,7 +370,9 @@ public final class Rota77Acceptor implements Runnable {
         return -1;
     }
     /** 5.39: com o modo pagar o carro ligado, o Rota segue a mesma régua da 99: pagando o carro, a partir do custo do km e da corrida mínima; pago, a partir do R$/km de lucro. */
+    private String volta=null;
     private boolean eligible(long fare,double rate){
+        if(volta!=null&&fare>=Math.min(Rota77App.minimum(service),900)&&!Double.isNaN(rate)&&Math.round(rate*100)>=VoltaCentro.RATE_CENTS){lastMessage="Aceita • "+volta;return true;} // 5.88: longe e voltando pro centro: R$1,50/km
         long[] car=carRule();
         if(car!=null&&Negocia99.shortOk(fare,!Double.isNaN(rate)&&rate>0?fare/100.0/rate:0,car[1]))return true; // 5.87: curta a R$2,50/km+
         if(car!=null)return fare>=car[1] && !Double.isNaN(rate) && !Double.isInfinite(rate) && Math.round(rate*100)>=(RotaNegociaPolicy.shortRuleOn&&fare<RotaNegociaPolicy.shortFareCents?Math.max(car[0],RotaNegociaPolicy.shortRateCents):car[0]); // 5.75: curta (abaixo de R$16) fora do pico só a partir de R$1,85/km
@@ -637,6 +640,7 @@ public final class Rota77Acceptor implements Runnable {
         if(Alertas.bairroAtNight(alert)){String why="bairro depois das 18h: "+Alertas.bairroName(alert);ledger.manual(offerId,why);lastMessage="Manual • "+why;return;} // 5.68
         final boolean listed=alert!=null;
         if(!crossOk(imageRaw+"\n"+currentRaw)){trailOnce("sem ação (imagem) "+offerId+": "+lastMessage);return;}
+        volta=VoltaCentro.applies(service,imageRaw+"\n"+currentRaw); // 5.88
         if(!enabled()){ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
         if(!ledger.canAttempt(offerId)){trailOnce("sem ação (imagem) "+offerId+": oferta já tentada/encerrada no registro");return;}
         Rect rateScreen=new Rect();active.getBoundsInScreen(rateScreen);

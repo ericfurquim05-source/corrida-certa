@@ -36,3 +36,4 @@ GeoService
 GeoBoot
 UberReader
 BubbleMenu
+VoltaCentro
