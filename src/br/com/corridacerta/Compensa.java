@@ -14,7 +14,7 @@ import org.json.JSONObject;
  *  para voltar à média, e quantas já foram feitas ("1 de 4"). */
 public final class Compensa {
     private Compensa() { }
-    public static final long TARGET_CENTS = 200, SMALL_RATE_CENTS = 250; public static final double SMALL_KM = 4.0;
+    public static final long TARGET_CENTS = 210, SMALL_RATE_CENTS = 250; public static final double SMALL_KM = 4.0; // 5.91: meta R$2,10/km
     private static final Pattern KM = Pattern.compile("\\((\\d+(?:[.,]\\d+)?)\\s*(km|m)\\)");
 
     /** Resultado: saldo em centavos, corridinhas que faltam, total do episódio (para "x de N"), corridas contadas. */
