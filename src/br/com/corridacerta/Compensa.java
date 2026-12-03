@@ -69,6 +69,11 @@ public final class Compensa {
             long now = System.currentTimeMillis(); java.util.Calendar k = java.util.Calendar.getInstance(); k.setTimeInMillis(now);
             k.set(java.util.Calendar.HOUR_OF_DAY, 0); k.set(java.util.Calendar.MINUTE, 0); k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0);
             JSONObject all = Receipt99.merge(c.getFilesDir(), Rota77App.ledger(c).snapshot());
+            // 5.92: corrida da 99 salva sem km (recibo sem a viagem acompanhada): usa busca + viagem da oferta aceita/negociada antes dela
+            JSONArray a = all.optJSONArray("offers"); long prev99 = 0; List<JSONObject> r99 = new ArrayList<>();
+            if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null && "99".equals(o.optString("platform")) && "concluída".equals(o.optString("state"))) r99.add(o); }
+            Collections.sort(r99, (x, y) -> Long.compare(x.optLong("finished_at"), y.optLong("finished_at")));
+            for (JSONObject o : r99) { long fin = o.optLong("finished_at"); if (!(o.optDouble("total_km", 0) > 0)) { double[] kk = Receipt99.kmFromLog(c.getFilesDir(), fin, prev99); if (kk != null && kk[1] > 0) o.put("total_km", kk[1]); } prev99 = fin; }
             return compute(all.optJSONArray("offers"), k.getTimeInMillis());
         } catch (Throwable t) { return new Result(); }
     }
