@@ -34,7 +34,7 @@ public final class BubbleFace {
             boolean on = Rota77App.automatic(c) || Store.prefs(c).getBoolean(Negocia99.PREF, false);
             int col = !on ? GRAY : r.faltam > 0 ? AMBER : GREEN;
             v.setText(t);
-            v.setTextSize(t.length() <= 3 ? 19 : 15);
+            v.setTextSize(t.length() <= 3 ? 20 : 16);
             v.setTextColor(col);
             Drawable bg = v.getBackground();
             if (bg instanceof GradientDrawable) ((GradientDrawable) bg).setStroke(Math.round(3 * c.getResources().getDisplayMetrics().density), col);

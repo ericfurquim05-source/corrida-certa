@@ -1083,7 +1083,7 @@
     .line 128
     new-instance v0, Landroid/view/WindowManager$LayoutParams;
 
-    const/high16 v2, 0x42680000    # 58.0f (5.94: bolinha maior)
+    const/high16 v2, 0x42780000    # 62.0f (5.95: bolinha 62)
 
     invoke-direct {p0, v2}, Lbr/com/corridacerta/Overlay;->dp(F)I
 
