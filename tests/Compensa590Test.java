@@ -13,6 +13,10 @@ public class Compensa590Test {
         for (int i = 3; i <= 7; i++) o.put(ride(i * 1000, 1000, 4));
         r = Compensa.compute(o, 0);
         if (r.faltam != 0) throw new AssertionError("compensado: " + r.line());
-        System.out.println("ok 5.90 compensação: " + r.line());
+        Compensa.Result d = new Compensa.Result(); Compensa.dayTotals(d, 12221, 57); // print do Eric: R$122,21 em 57 km = 2,14
+        if (d.faltam != 0) throw new AssertionError("média do dia 2,14 está em dia: " + d.line());
+        Compensa.dayTotals(d, 10000, 57); // 1,75/km: falta R$19,70 -> 13 corridinhas
+        if (d.faltam != 13) throw new AssertionError("1,75 no dia: " + d.faltam);
+        System.out.println("ok 5.90/5.93 compensação: " + r.line());
     }
 }

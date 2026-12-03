@@ -22,7 +22,7 @@ public final class Compensa {
         public int feitas() { return Math.max(0, total - faltam); }
         public String line() {
             if (rides == 0) return "Compensação: nenhuma corrida hoje ainda";
-            String media = km > 0 ? " • média das corridas R$" + String.format(java.util.Locale.ROOT, "%.2f", incomeCents / 100.0 / km).replace('.', ',') + "/km" : "";
+            String media = km > 0 ? " • média do dia R$" + String.format(java.util.Locale.ROOT, "%.2f", incomeCents / 100.0 / km).replace('.', ',') + "/km" : "";
             if (faltam <= 0) return "Compensação em dia ✓ (+" + money(saldoCents) + ")" + media;
             return "Compensação: " + feitas() + " de " + total + " corridinhas (faltam " + faltam + " a R$2,50/km)" + media;
         }
@@ -64,6 +64,13 @@ public final class Compensa {
     /** Para o cartão da oferta: recalcula no máximo a cada 30 s. */
     public static synchronized Result cached(Context c) { long now = System.currentTimeMillis(); if (cache == null || now - cacheAt > 30_000L) { cache = today(c); cacheAt = now; } return cache; }
     public static void invalidate() { cacheAt = 0; }
+    /** Pura: ajusta o resultado para o total do dia (ganho e km rodado). */
+    public static void dayTotals(Result r, long incomeCents, double km) {
+        r.incomeCents = incomeCents; r.km = km; if (r.rides == 0) r.rides = 1;
+        r.saldoCents = incomeCents - Math.round(km * TARGET_CENTS);
+        r.faltam = r.saldoCents < 0 ? (int) Math.ceil(-r.saldoCents / (double) creditPerSmall()) : 0;
+        r.total = r.faltam == 0 ? 0 : Math.max(r.faltam, r.total);
+    }
     public static Result today(Context c) {
         try {
             long now = System.currentTimeMillis(); java.util.Calendar k = java.util.Calendar.getInstance(); k.setTimeInMillis(now);
@@ -74,7 +81,13 @@ public final class Compensa {
             if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null && "99".equals(o.optString("platform")) && "concluída".equals(o.optString("state"))) r99.add(o); }
             Collections.sort(r99, (x, y) -> Long.compare(x.optLong("finished_at"), y.optLong("finished_at")));
             for (JSONObject o : r99) { long fin = o.optLong("finished_at"); if (!(o.optDouble("total_km", 0) > 0)) { double[] kk = Receipt99.kmFromLog(c.getFilesDir(), fin, prev99); if (kk != null && kk[1] > 0) o.put("total_km", kk[1]); } prev99 = fin; }
-            return compute(all.optJSONArray("offers"), k.getTimeInMillis());
+            Result r = compute(all.optJSONArray("offers"), k.getTimeInMillis());
+            // 5.93 (Eric, 03/12 10:27): o saldo usa o MESMO número do topo do painel: ganho do dia ÷ km rodado do dia (inclui km vazio).
+            // Antes contava só corridas com km lido e dizia "faltam 2" com a média do dia em R$2,14.
+            try { String day = Rota77Ledger.day(now); JSONObject sm = EarningsSummary.range(new Rota77Finance(c.getFilesDir(), now, Rota77App.fee(c)), Rota77App.ledger(c), day, day, day);
+                long inc = sm.optLong("income_cents"); double km = sm.optDouble("km", 0);
+                if (km > 0 && inc > 0) { dayTotals(r, inc, km); } } catch (Throwable ignored) { }
+            return r;
         } catch (Throwable t) { return new Result(); }
     }
 }
