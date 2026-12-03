@@ -365,6 +365,14 @@ public final class Painel extends Activity {
         String day0 = today();
         JSONObject s0 = summary(day0, day0);
         homeHeader(s0, new WorkTime(getFilesDir()).range(s0, System.currentTimeMillis()));
+        try { // 5.90: contador de compensação (corrida grande abaixo de R$2/km × corridinhas a R$2,50/km)
+            Compensa.Result cr = Compensa.today(this); LinearLayout cc = card();
+            cc.addView(text("Compensação do dia", 13, MUTED, true));
+            cc.addView(text(cr.rides == 0 ? "Nenhuma corrida ainda" : cr.faltam > 0 ? cr.feitas() + " de " + cr.total + " corridinhas" : "Em dia ✓", 26, cr.faltam > 0 ? BAD : GOOD, true));
+            cc.addView(text(cr.line(), 13, MUTED, false));
+            cc.addView(text("Meta R$2,00/km nas corridas. Cada corrida grande abaixo disso pede corridinhas a R$2,50/km+ (≈4 km, +R$2 cada) para compensar.", 12, MUTED, false));
+            content.addView(cc);
+        } catch (Throwable ignored) { }
         boolean reading = CopilotService.instance != null;
         LinearLayout status = card();
         LinearLayout sr = row();

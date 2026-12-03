@@ -27,6 +27,7 @@ public final class BubbleMenu {
             int pad = (int) (14 * d); box.setPadding(pad, pad, pad, pad);
             GradientDrawable bg = new GradientDrawable(); bg.setColor(0xF0121826); bg.setCornerRadius(18 * d); box.setBackground(bg);
             TextView title = new TextView(c); title.setText("Corrida Certa"); title.setTextColor(0xFFFFFFFF); title.setTextSize(17); title.setPadding(0, 0, 0, (int) (8 * d)); box.addView(title);
+            try { Compensa.Result cr = Compensa.today(c); TextView cl = new TextView(c); cl.setText(cr.line()); cl.setTextColor(cr.faltam > 0 ? 0xFFFBD38D : 0xFF9AE6B4); cl.setTextSize(14); cl.setPadding(0, 0, 0, (int) (6 * d)); box.addView(cl); } catch (Throwable ignored) { } // 5.90
 
             final boolean rota = Rota77App.automatic(c);
             final boolean n99 = Store.prefs(c).getBoolean(Negocia99.PREF, false);

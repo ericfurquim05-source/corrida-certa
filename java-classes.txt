@@ -37,3 +37,4 @@ GeoBoot
 UberReader
 BubbleMenu
 VoltaCentro
+Compensa

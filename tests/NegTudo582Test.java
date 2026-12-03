@@ -16,7 +16,7 @@ public class NegTudo582Test {
         Negocia99.picoOn = true; Negocia99.peakNow = false; Negocia99.morningNow = true; Negocia99.manhaRateCents = 165; Negocia99.manhaMinCents = 900; Negocia99.tardeRateCents = 250; Negocia99.maxRaisePct = 100; Negocia99.negFloorCents = 110;
         // R$17 em 3 + 7 km (1,70/km), fora do pico: negocia pedindo ~R$20
         Negocia99.Plan p = nego("R$17,00", "3,0", "7,0", "R$17,85", "R$18,70", "R$19,55");
-        ok(p.kind == 1 || p.kind == 2, "1,70/km fora do pico negocia: " + p.kind + " " + p.why);
+        ok(p.kind == 3, "5.90: grande R$17 a 1,70/km aceita direto: " + p.kind + " " + p.why);
         // perto (1,0 km): pede R$2,50/km
         p = nego("R$12,00", "1,0", "5,0", "R$12,60", "R$13,20", "R$13,80");
         ok((p.kind == 1 || p.kind == 2) && p.cents >= 1480, "perto pede ~R$15 (2,50/km): " + p.cents + " " + p.why);
