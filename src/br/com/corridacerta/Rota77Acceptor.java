@@ -115,7 +115,7 @@ public final class Rota77Acceptor implements Runnable {
     /** 5.13: com corrida da 99 em andamento, a oferta do Rota só passa se embarcar perto do destino dela. true = segue; false = parou aqui. */
     private boolean crossOk(String raw){
         // 5.94 (03/12 16:59): com corrida do Rota em andamento não aceita outra do Rota
-        try{long now0=System.currentTimeMillis();if(Busy.enabled(service)&&Busy.inRota(service,now0)){String cur=Rota77App.order(raw),act=Rota77App.order(ledger.activeRideText(now0));if(cur.isEmpty()||!cur.equals(act)){String why="corrida do Rota 77 em andamento";ledger.manual(offerId,why);lastMessage="Manual • "+why;return false;}}}catch(Throwable ignored){}
+        try{long now0=System.currentTimeMillis();if(Busy.enabled(service)&&Busy.inRota(service,now0)&&Rota77Ledger.tripLive(ledger.activeRideLastSeen(now0),now0)){ /* 5.95 (03/12 18:23): a corrida tinha acabado às 18:22 sem a tela de avaliação; só trava se a tela da viagem apareceu no último 1,5 min */String cur=Rota77App.order(raw),act=Rota77App.order(ledger.activeRideText(now0));if(cur.isEmpty()||!cur.equals(act)){String why="corrida do Rota 77 em andamento";ledger.manual(offerId,why);lastMessage="Manual • "+why;return false;}}}catch(Throwable ignored){}
         if(!busy99())return true;
         long now=System.currentTimeMillis(); String why=Busy.in99(service.getFilesDir(),now)?"corrida da 99 em andamento":Busy.justAccepted99(now)?"acabou de aceitar uma corrida da 99":"pedido de valor na 99 aguardando o passageiro";
         ledger.manual(offerId,why);lastMessage="Manual • "+why;return false; // 5.86: sem encaixe entre apps, uma corrida por vez
