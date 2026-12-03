@@ -71,6 +71,8 @@ public final class Compensa {
         r.faltam = r.saldoCents < 0 ? (int) Math.ceil(-r.saldoCents / (double) creditPerSmall()) : 0;
         r.total = r.faltam == 0 ? 0 : Math.max(r.faltam, r.total);
     }
+    /** Pura: total do episódio ("de N"). */
+    public static int episode(int prev, int faltam) { return faltam <= 0 ? 0 : Math.max(prev, faltam); }
     public static Result today(Context c) {
         try {
             long now = System.currentTimeMillis(); java.util.Calendar k = java.util.Calendar.getInstance(); k.setTimeInMillis(now);
@@ -84,9 +86,16 @@ public final class Compensa {
             Result r = compute(all.optJSONArray("offers"), k.getTimeInMillis());
             // 5.93 (Eric, 03/12 10:27): o saldo usa o MESMO número do topo do painel: ganho do dia ÷ km rodado do dia (inclui km vazio).
             // Antes contava só corridas com km lido e dizia "faltam 2" com a média do dia em R$2,14.
+            long inc = 0; double km = 0;
             try { String day = Rota77Ledger.day(now); JSONObject sm = EarningsSummary.range(new Rota77Finance(c.getFilesDir(), now, Rota77App.fee(c)), Rota77App.ledger(c), day, day, day);
-                long inc = sm.optLong("income_cents"); double km = sm.optDouble("km", 0);
-                if (km > 0 && inc > 0) { dayTotals(r, inc, km); } } catch (Throwable ignored) { }
+                inc = sm.optLong("income_cents"); km = sm.optDouble("km", 0); } catch (Throwable ignored) { }
+            // 5.94 (Eric, 03/12 17:14): o km do resumo ficava parado no hodômetro do fim do turno (92 km com 136 rodados); usa o km ao vivo
+            // (GPS + hodômetro, o mesmo do modo carro) e o ganho ao vivo, recalculados a cada 15 s
+            try { Negocia99.load(c); if (Negocia99.carIncomeCents > 0) inc = Negocia99.carIncomeCents; km = Math.max(km, Negocia99.kmTodayUsed); } catch (Throwable ignored) { }
+            if (km > 0 && inc > 0) dayTotals(r, inc, km);
+            // 5.94: "x de N": N = quantas faltavam quando o saldo ficou negativo (sobe se piorar), guardado no dia; zera quando fica em dia
+            try { android.content.SharedPreferences p = Store.prefs(c); String key = "comp_ep_" + Rota77Ledger.day(now); int ep = episode(p.getInt(key, 0), r.faltam);
+                if (ep != p.getInt(key, 0)) p.edit().putInt(key, ep).apply(); r.total = ep; } catch (Throwable ignored) { }
             return r;
         } catch (Throwable t) { return new Result(); }
     }

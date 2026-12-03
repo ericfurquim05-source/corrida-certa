@@ -38,3 +38,4 @@ UberReader
 BubbleMenu
 VoltaCentro
 Compensa
+BubbleFace

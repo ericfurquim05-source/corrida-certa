@@ -49,7 +49,7 @@ public final class Busy {
     public static void acceptedReal99(long now) { real99At = now; }
     public static void asked99(long now) { ask99At = now; }
     public static boolean justAccepted99(long now) { return real99At > 0 && now - real99At < 180_000L && real99At > releasedAt; }
-    public static boolean pendingAsk99(long now) { return ask99At > 0 && now - ask99At < 60_000L && ask99At > releasedAt; }
+    public static boolean pendingAsk99(long now) { return ask99At > 0 && now - ask99At < 90_000L && ask99At > releasedAt; } // 5.94: 90 s (03/12 16:54: pediu na 99 e o Rota aceitou 15 s depois)
 
     static void note99(JSONObject active) {
         init99 = true;
@@ -71,7 +71,7 @@ public final class Busy {
     }
 
     /** Para o código antigo (negociação do Rota 77): pode agir? Não, se tiver corrida da 99 em andamento. */
-    public static boolean rotaAllowed(Context c) { try { long now = System.currentTimeMillis(); return !(enabled(c) && (in99(c.getFilesDir(), now) || justAccepted99(now) || pendingAsk99(now))); } catch (Throwable t) { return true; } }
+    public static boolean rotaAllowed(Context c) { try { long now = System.currentTimeMillis(); return !(enabled(c) && (in99(c.getFilesDir(), now) || justAccepted99(now) || pendingAsk99(now) || inRota(c, now))); } catch (Throwable t) { return true; } }
 
     public static boolean inRota(Context c, long now) {
         try { long s = Rota77App.ledger(c).activeRideSince(now); return s > 0 && s > releasedAt; } catch (Throwable t) { return false; }

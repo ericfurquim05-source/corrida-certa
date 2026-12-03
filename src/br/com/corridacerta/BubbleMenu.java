@@ -44,6 +44,7 @@ public final class BubbleMenu {
             final boolean any = rota || n99;
             box.addView(item(c, d, any ? "⏹ Pausar tudo" : "⏯ Ligar tudo", any ? "Rota e 99 param de aceitar e negociar" : "Rota e 99 no automático", 0xFF4A5568, () -> {
                 Rota77App.setAutomatic(c, !any); Store.prefs(c).edit().putBoolean(Negocia99.PREF, !any).apply(); try { Negocia99.load(c); } catch (Throwable ignored) { } toast(c, any ? "Tudo pausado" : "Rota e 99 no automático"); }));
+            box.addView(item(c, d, "📸 Print sem a bolinha", "Esconde a bolinha e tira o print da tela", 0xFF2C7A7B, () -> printSem(c))); // 5.94
             box.addView(item(c, d, "📊 Abrir painel", null, 0xFF3B4CCA, () -> open(c)));
             box.addView(item(c, d, "Fechar", null, 0xFF2D3748, () -> { }));
 
@@ -66,6 +67,15 @@ public final class BubbleMenu {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = (int) (8 * d); row.setLayoutParams(lp);
         row.setOnClickListener(v -> { try { action.run(); } catch (Throwable ignored) { } hide(); });
         return row;
+    }
+
+    /** 5.94 (Eric, 03/12): esconde a bolinha, espera o menu sumir e pede o print ao Android (ação do serviço de acessibilidade). */
+    static void printSem(final Context c) {
+        if (!(c instanceof AccessibilityService) || android.os.Build.VERSION.SDK_INT < 28) { toast(c, "Este Android não deixa tirar o print por aqui"); return; }
+        BubbleFace.hideFor(5000);
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            try { if (!((AccessibilityService) c).performGlobalAction(9 /* GLOBAL_ACTION_TAKE_SCREENSHOT */)) toast(c, "Não consegui tirar o print"); } catch (Throwable t) { toast(c, "Não consegui tirar o print"); }
+        }, 700);
     }
 
     private static void toast(Context c, String s) { try { Toast.makeText(c, s, Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) { } }

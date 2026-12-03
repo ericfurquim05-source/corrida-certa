@@ -274,6 +274,7 @@ public final class Negocia99 {
         if (dialogTarget <= 0 || confirmed) return;
         dialogTarget = -1;
         // 4.88: não aperta mais "voltar": quando a tela já tinha fechado, o voltar tirava você da 99 (tela inicial).
+        Busy.asked99(System.currentTimeMillis()); // 5.94: a tela fechou sem confirmar; o pedido pode ter ido mesmo assim
         log(s, why + "; deixou para você");
     }
     private static final Pattern FIELD = Pattern.compile("^r[$s]?\\s?([|)\\]!il1]?)([0-9o]{0,2})[,.]([0-9o]{1,2})$");
@@ -705,6 +706,7 @@ public final class Negocia99 {
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
             if (p.kind == 3) { Busy.acceptedReal99(now); log(s, "aceitou sozinho: " + p.why); return; }
             unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; incompleteSince = 0; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
+            Busy.asked99(now); // 5.94 (03/12 16:54): abriu o pedido de valor na 99 = o passageiro pode aceitar; trava o Rota já
             log(s, "tocou no lápis: " + p.why);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 700);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 1600);

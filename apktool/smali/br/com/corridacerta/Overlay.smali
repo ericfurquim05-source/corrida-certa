@@ -994,7 +994,7 @@
 
     iget-object v0, p0, Lbr/com/corridacerta/Overlay;->bubble:Landroid/widget/TextView;
     if-eqz v0, :bubble_not_created
-    invoke-static {v0}, Lbr/com/corridacerta/Rota77App;->bubble(Landroid/widget/TextView;)V
+    invoke-static {v0}, Lbr/com/corridacerta/BubbleFace;->apply(Landroid/widget/TextView;)V
     :bubble_not_created
     .line 115
     iget-boolean v0, p0, Lbr/com/corridacerta/Overlay;->bubbleAdded:Z
@@ -1083,7 +1083,7 @@
     .line 128
     new-instance v0, Landroid/view/WindowManager$LayoutParams;
 
-    const/high16 v2, 0x42200000    # 40.0f
+    const/high16 v2, 0x42680000    # 58.0f (5.94: bolinha maior)
 
     invoke-direct {p0, v2}, Lbr/com/corridacerta/Overlay;->dp(F)I
 
@@ -1156,7 +1156,7 @@
     .line 160
     :cond_1
     iget-object v0, p0, Lbr/com/corridacerta/Overlay;->bubble:Landroid/widget/TextView;
-    invoke-static {v0}, Lbr/com/corridacerta/Rota77App;->bubble(Landroid/widget/TextView;)V
+    invoke-static {v0}, Lbr/com/corridacerta/BubbleFace;->apply(Landroid/widget/TextView;)V
     :try_start_0
     iget-object v0, p0, Lbr/com/corridacerta/Overlay;->wm:Landroid/view/WindowManager;
 
