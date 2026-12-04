@@ -996,6 +996,32 @@ public final class Painel extends Activity {
         int days = s.optInt("days");
         c.addView(text("Custos " + money(cost) + " (carro, energia, comida e outros) • " + days + " dia(s)" + (days > 0 ? " • média " + money(income / days) + "/dia" : ""), 12, MUTED, false));
         content.addView(c);
+        if ("month".equals(mode)) projection(s, income, bal, days);
+    }
+
+    /** 5.96 (Eric, 03/12): projeção do mês na média atual. */
+    private void projection(JSONObject s, long income, long bal, int days) {
+        try {
+            String today = today(), from = s.optString("from"), to = s.optString("to");
+            if (!(from.compareTo(today) <= 0 && to.compareTo(today) >= 0) || days <= 0) return;
+            java.util.Calendar k = java.util.Calendar.getInstance();
+            int dom = k.get(java.util.Calendar.DAY_OF_MONTH), len = k.getActualMaximum(java.util.Calendar.DAY_OF_MONTH);
+            CarPlan plan = CarPlan.load(this);
+            long goal = plan != null && plan.goalCents > 0 ? plan.goalCents : 400000;
+            Projecao.Result r = Projecao.of(income, bal, days, dom, len, plan != null ? plan.daysPerWeek() : 0, goal);
+            LinearLayout c = card();
+            c.addView(text("Projeção do mês • se continuar nesta média", 13, MUTED, true));
+            c.addView(text(money(r.incomeCents), 30, INK, true));
+            LinearLayout m = row(); m.setPadding(0, dp(10), 0, 0);
+            m.addView(metric("lucro no fim do mês", money(r.profitCents), r.profitCents >= goal ? GOOD : r.profitCents >= 0 ? INK : BAD));
+            m.addView(metric("média por dia", money(r.perDayIncomeCents), INK));
+            m.addView(metric("lucro por dia", money(r.perDayProfitCents), r.perDayProfitCents >= 0 ? GOOD : BAD));
+            c.addView(m);
+            c.addView(text("Conta: " + money(r.perDayIncomeCents) + " por dia × mais " + r.workDaysLeft + " dia(s) de trabalho até o dia " + len + " (" + r.daysLeft + " dias corridos), no ritmo de dias que você está trabalhando.", 12, MUTED, false));
+            c.addView(text(r.needPerDayCents <= 0 ? "Meta de lucro de " + money(goal) + " batida ✓"
+                    : "Para a meta de " + money(goal) + " de lucro: " + money(r.needPerDayCents) + " de lucro por dia de trabalho daqui pra frente" + (r.profitCents >= goal ? " (nesta média você chega)" : " (hoje você faz " + money(r.perDayProfitCents) + ")"), 13, r.profitCents >= goal ? GOOD : WARN, true));
+            content.addView(c);
+        } catch (Throwable ignored) { }
     }
 
     /** 4.80/4.81: barras por dia com o valor de cada dia; tocar numa barra mostra ganho, km e média do dia (Histórico e Finanças). */
