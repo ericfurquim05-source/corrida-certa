@@ -255,7 +255,16 @@ public final class Painel extends Activity {
         root.addView(nav, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
         if (b != null) { tab = b.getInt("tab", 0); mode = b.getString("mode", "week"); customFrom = b.getString("from", customFrom); customTo = b.getString("to", customTo); if ("custom".equals(mode) && (customFrom == null || customTo == null)) mode = "week"; }
+        handleAction(getIntent());
     }
+
+    /** 5.97: "Lançar venda" do menu da bolinha abre direto o formulário. */
+    private void handleAction(android.content.Intent i) {
+        if (i == null || !i.getBooleanExtra("venda", false)) return;
+        i.removeExtra("venda"); tab = 2;
+        content.post(() -> { try { extraSale(); } catch (Throwable t) { fail(t); } });
+    }
+    @Override protected void onNewIntent(android.content.Intent i) { super.onNewIntent(i); setIntent(i); handleAction(i); render(); }
 
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putInt("tab", tab); out.putString("mode", mode); if (customFrom != null) { out.putString("from", customFrom); out.putString("to", customTo); } }
 
@@ -847,12 +856,141 @@ public final class Painel extends Activity {
         out.addView(divider());
         out.addView(action("Corrigir custos de dias passados", "Consumo real e aluguel de um carro antigo em dias que já passaram", this::recostFuel));
         content.addView(out);
+        extrasCard(w);
 
         if ("week".equals(mode)) weekCompare(w[0], w[1], "Esta semana x semana anterior");
         hoursHolder = column(); hoursWindow = w;
         dayListeners.add(this::fillHours);
         content.addView(hoursHolder);
         fillHours(null);
+    }
+
+    // ---------- 5.97: ganhos extras (vendas no carro) ----------
+    private static long cents(String raw) {
+        String t = raw == null ? "" : raw.trim().replace("R$", "").trim(); if (t.isEmpty()) return 0;
+        if (t.contains(",")) t = t.replace(".", "").replace(',', '.');
+        try { return Math.round(Double.parseDouble(t) * 100); } catch (Exception e) { throw new IllegalArgumentException("Confere o valor: " + raw); }
+    }
+    private static String reais(long c) { return String.format(BR, "%.2f", c / 100.0); }
+    private void extrasCard(String[] w) {
+        Extras x = new Extras(getFilesDir());
+        Extras.Sum r = Extras.sum(x.data, w[0], w[1]);
+        section("Ganhos extras (vendas no carro)");
+        LinearLayout c = card();
+        c.addView(text("Lucro das vendas no " + periodName(), 13, MUTED, true));
+        c.addView(text(money(r.profit()), 30, r.profit() >= 0 ? GOOD : BAD, true));
+        LinearLayout m = row(); m.setPadding(0, dp(10), 0, 0);
+        m.addView(metric("vendido", money(r.salesCents), INK));
+        m.addView(metric("custo", money(r.costCents), INK));
+        m.addView(metric("itens", String.valueOf(r.units), INK));
+        c.addView(m);
+        if (r.investCents > 0) {
+            c.addView(divider());
+            c.addView(line("Investido (amostras, expositor…)", "− " + money(r.investCents), BAD, false));
+            c.addView(line("Sobrou de verdade", money(r.result()), r.result() >= 0 ? GOOD : BAD, true));
+        }
+        if (!r.byProduct.isEmpty()) {
+            c.addView(divider());
+            c.addView(text("Por produto", 13, MUTED, true));
+            for (java.util.Map.Entry<String, long[]> e : r.byProduct.entrySet())
+                c.addView(line(e.getKey() + " • " + e.getValue()[0] + " un.", "+" + money(e.getValue()[2]), GOOD, false));
+        }
+        java.util.List<JSONObject> rec = Extras.recent(x.data, w[0], w[1], 6);
+        if (!rec.isEmpty()) {
+            c.addView(divider());
+            c.addView(text("Últimos lançamentos", 13, MUTED, true));
+            for (JSONObject o : rec) {
+                if (o.has("what")) c.addView(line(shortDay(o.optString("day")) + " • " + o.optString("what"), "− " + money(o.optLong("cents")), MUTED, false));
+                else c.addView(line(shortDay(o.optString("day")) + " • " + o.optInt("qty") + "× " + o.optString("product"), money(o.optLong("price_cents")), INK, false));
+            }
+        }
+        c.addView(divider());
+        c.addView(action("Lançar venda", "Escolha o produto: o custo e o preço já vêm preenchidos", this::extraSale));
+        c.addView(action("Lançar investimento", "Amostras do mostruário, expositor, estoque parado…", this::extraInvest));
+        c.addView(action("Produtos e preços", "Mudar custo e preço, criar ou apagar produto", this::extraProducts));
+        c.addView(action("Desfazer último lançamento", null, () -> {
+            try { String u = new Extras(getFilesDir()).undoLast(); Toast.makeText(this, u == null ? "Nada para desfazer" : "Desfeito: " + u, Toast.LENGTH_SHORT).show(); render(); } catch (Throwable t) { fail(t); }
+        }));
+        content.addView(c);
+    }
+
+    private void extraSale() {
+        final Extras x = new Extras(getFilesDir());
+        final JSONArray p = x.products();
+        String[] names = new String[p.length() + 1];
+        for (int i = 0; i < p.length(); i++) { JSONObject o = p.optJSONObject(i); names[i] = o.optString("name") + " — " + money(o.optLong("price_cents")); }
+        names[p.length()] = "Outro produto…";
+        new AlertDialog.Builder(this).setTitle("O que você vendeu?").setItems(names, (d, i) -> {
+            JSONObject o = i < p.length() ? p.optJSONObject(i) : null;
+            saleForm(o == null ? "" : o.optString("name"), o == null ? 0 : o.optLong("cost_cents"), o == null ? 0 : o.optLong("price_cents"));
+        }).setNegativeButton("Cancelar", null).show();
+    }
+
+    private void saleForm(String name, long cost, long price) {
+        LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
+        final EditText nm = new EditText(this); nm.setHint("Produto"); nm.setSingleLine(true); nm.setText(name);
+        if (name.isEmpty()) { box.addView(text("Produto", 13, MUTED, false)); box.addView(nm); }
+        final EditText qty = field(box, "Quantidade", "1"); qty.setKeyListener(DigitsKeyListener.getInstance("0123456789"));
+        final EditText pr = field(box, "Preço de cada (R$)", price > 0 ? reais(price) : "");
+        final EditText co = field(box, "Custo de cada (R$)", cost > 0 ? reais(cost) : "");
+        final EditText day = field(box, "Dia (dia/mês)", shortDay(today()));
+        day.setInputType(InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE); day.setKeyListener(DigitsKeyListener.getInstance("0123456789/"));
+        new AlertDialog.Builder(this).setTitle(name.isEmpty() ? "Venda" : name).setView(box).setPositiveButton("Lançar", (d, w) -> {
+            try {
+                String n = nm.getText().toString().trim(); if (n.isEmpty()) throw new IllegalArgumentException("Diga o nome do produto");
+                int q = Integer.parseInt(qty.getText().toString().trim());
+                long up = cents(pr.getText().toString()), uc = cents(co.getText().toString().isEmpty() ? "0" : co.getText().toString());
+                Extras x = new Extras(getFilesDir());
+                if (name.isEmpty()) x.setProduct(n, uc, up);
+                String dd = dayFrom(day.getText().toString());
+                x.addSale(dd, n, q, up, uc, System.currentTimeMillis());
+                Toast.makeText(this, q + "× " + n + ": " + money(up * q) + " (lucro " + money((up - uc) * q) + ")", Toast.LENGTH_SHORT).show();
+                render();
+            } catch (Throwable t) { fail(t); }
+        }).setNegativeButton("Cancelar", null).show();
+    }
+
+    private void extraInvest() {
+        LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
+        box.addView(text("O que foi", 13, MUTED, false));
+        final EditText what = new EditText(this); what.setHint("ex.: 7 amostras de perfume"); what.setSingleLine(true); box.addView(what);
+        final EditText val = field(box, "Valor (R$)", "");
+        final EditText day = field(box, "Dia (dia/mês)", shortDay(today()));
+        day.setInputType(InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE); day.setKeyListener(DigitsKeyListener.getInstance("0123456789/"));
+        new AlertDialog.Builder(this).setTitle("Investimento").setView(box).setPositiveButton("Lançar", (d, w) -> {
+            try {
+                String wt = what.getText().toString().trim(); if (wt.isEmpty()) wt = "Investimento";
+                long c = cents(val.getText().toString());
+                new Extras(getFilesDir()).addInvest(dayFrom(day.getText().toString()), wt, c, System.currentTimeMillis());
+                Toast.makeText(this, money(c) + " lançado", Toast.LENGTH_SHORT).show(); render();
+            } catch (Throwable t) { fail(t); }
+        }).setNegativeButton("Cancelar", null).show();
+    }
+
+    private void extraProducts() {
+        final JSONArray p = new Extras(getFilesDir()).products();
+        String[] names = new String[p.length() + 1];
+        for (int i = 0; i < p.length(); i++) { JSONObject o = p.optJSONObject(i); names[i] = o.optString("name") + " • custo " + money(o.optLong("cost_cents")) + " • vende " + money(o.optLong("price_cents")); }
+        names[p.length()] = "+ Novo produto";
+        new AlertDialog.Builder(this).setTitle("Produtos e preços").setItems(names, (d, i) -> {
+            JSONObject o = i < p.length() ? p.optJSONObject(i) : null;
+            LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
+            box.addView(text("Produto", 13, MUTED, false));
+            final EditText nm = new EditText(this); nm.setSingleLine(true); nm.setText(o == null ? "" : o.optString("name")); box.addView(nm);
+            final EditText co = field(box, "Custo de cada (R$)", o == null ? "" : reais(o.optLong("cost_cents")));
+            final EditText pr = field(box, "Preço de venda (R$)", o == null ? "" : reais(o.optLong("price_cents")));
+            AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(o == null ? "Novo produto" : "Editar produto").setView(box).setPositiveButton("Salvar", (d2, w2) -> {
+                try {
+                    String n = nm.getText().toString().trim(); if (n.isEmpty()) throw new IllegalArgumentException("Diga o nome do produto");
+                    Extras x = new Extras(getFilesDir());
+                    if (o != null && !n.equalsIgnoreCase(o.optString("name"))) x.removeProduct(o.optString("name"));
+                    x.setProduct(n, cents(co.getText().toString().isEmpty() ? "0" : co.getText().toString()), cents(pr.getText().toString()));
+                    Toast.makeText(this, "Salvo", Toast.LENGTH_SHORT).show(); render();
+                } catch (Throwable t) { fail(t); }
+            }).setNegativeButton("Cancelar", null);
+            if (o != null) b.setNeutralButton("Apagar", (d2, w2) -> { try { new Extras(getFilesDir()).removeProduct(o.optString("name")); render(); } catch (Throwable t) { fail(t); } });
+            b.show();
+        }).setNegativeButton("Fechar", null).show();
     }
 
     // ---------- Ajustes ----------
