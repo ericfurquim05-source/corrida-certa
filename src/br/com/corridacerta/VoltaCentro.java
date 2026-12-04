@@ -60,6 +60,25 @@ public final class VoltaCentro {
         return "volta pro centro: " + from + " → " + to;
     }
 
+    /** 5.100 (Eric, 04/12 19:40): destino num bairro longe (mesma lista do "longe") = a volta vem mais barata e às vezes demora;
+     *  fora do pico só aceita a partir de R$1,90/km (a corrida grande a R$1,50 não vale para esses destinos). */
+    public static final String PREF_LONGE_RATE = "destino_longe_rate", PREF_LONGE_ON = "destino_longe_on";
+    public static final long LONGE_RATE_CENTS = 190;
+    /** Pura (testável): nome do bairro longe do destino, ou null. */
+    public static String farDestination(String raw, String longe) {
+        String[] s = split(raw); if (s == null) return null;
+        return hit(s[1], longe);
+    }
+    /** Piso em centavos/km para esta oferta (0 = não se aplica). */
+    public static long longeFloor(Context c, String raw) {
+        try {
+            if (c == null) c = CopilotService.instance; if (c == null) return 0;
+            android.content.SharedPreferences p = Store.prefs(c);
+            if (!p.getBoolean(PREF_LONGE_ON, true)) return 0;
+            return farDestination(raw, p.getString(PREF_LONGE, DEFAULT_LONGE)) != null ? p.getLong(PREF_LONGE_RATE, LONGE_RATE_CENTS) : 0;
+        } catch (Throwable t) { return 0; }
+    }
+
     public static String applies(Context c, String raw) {
         try {
             if (c == null) c = CopilotService.instance; if (c == null) return null;

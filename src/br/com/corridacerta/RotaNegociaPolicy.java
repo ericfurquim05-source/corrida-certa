@@ -15,7 +15,9 @@ public final class RotaNegociaPolicy {
  public static volatile boolean shortRuleOn=false; public static volatile long shortFareCents=1500,shortRateCents=200,minFareCents=0; // 5.76 (Eric, 13:33): R$1,50/km só a partir de R$15; abaixo de R$15, R$2,00/km
  static long wantFor(long fare){return Math.max(acceptFor(fare),negTargetCents);}
  static long acceptFor(long fare){long a=acceptNow();return shortRuleOn&&fare>=0&&fare<shortFareCents?Math.max(a,shortRateCents):a;}
- static long acceptNow(){long own=Math.max(acceptRateCents,ROTA_FLOOR_CENTS);return carRateCents>0?Math.max(carRateCents,own):own;}
+ static long acceptNow(){long own=Math.max(acceptRateCents,ROTA_FLOOR_CENTS);own=Math.max(own,longeCents);return carRateCents>0?Math.max(carRateCents,own):own;}
+ /** 5.100: piso do destino longe da oferta atual (0 = não se aplica). */
+ public static volatile long longeCents=0;
  public static void floor(android.content.Context c){try{android.content.SharedPreferences p=Store.prefs(c);if(p.getInt("rotaFloorVersion",0)<1||p.getLong("rota77RateMinCents",0)<ROTA_FLOOR_CENTS)p.edit().putInt("rotaFloorVersion",1).putLong("rota77RateMinCents",Math.max(ROTA_FLOOR_CENTS,p.getLong("rota77RateMinCents",0))).apply();if(acceptRateCents<ROTA_FLOOR_CENTS)acceptRateCents=ROTA_FLOOR_CENTS;if(p.getInt("rotaMinVersion",0)<1){if(p.getLong("rota77MinFareCents",0)<1000)p.edit().putLong("rota77MinFareCents",1000).apply();p.edit().putInt("rotaMinVersion",1).apply();}}catch(Throwable ignored){} /* 5.15: corrida mínima do Rota 77 em R$10 (uma vez; depois você muda à vontade) */}
  /** 4.45: menor R$/km que a negociação pede (Meu carro e meta; padrão R$1,70 quando o carro foi cadastrado). */
  public static volatile long negotiateMinCents=0;

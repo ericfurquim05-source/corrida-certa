@@ -48,6 +48,7 @@ public final class RotaNegociator {
   boolean special=Rota77Policy.manualArea(raw);
   if(VoltaCentro.applies(s,normal)!=null&&fare>=km.doubleValue()*VoltaCentro.RATE_CENTS){status="Rota: "+VoltaCentro.applies(s,normal)+" (aceita sem negociar)";blocked=false;return;} // 5.88
   if(!Busy.rotaAllowed(s)){status="Rota: uma corrida por vez (corrida em andamento ou pedido na 99 aguardando)";return;} // 5.86
+  {long lg=Negocia99.peakNow&&!Negocia99.idleNow?0:VoltaCentro.longeFloor(s,normal);RotaNegociaPolicy.longeCents=lg;if(lg>0&&!(Negocia99.peakNow&&!Negocia99.idleNow))RotaNegociaPolicy.negTargetCents=Math.max(RotaNegociaPolicy.negTargetCents,lg);} // 5.100: destino longe
   boolean need=RotaNegociaPolicy.needs(fare,km,special);try{String k2=fare+"|"+km;if(!k2.equals(lastSeen)){lastSeen=k2;Trail.log(s.getFilesDir(),"rota negocia","Negocia visto: R$"+RotaNegociaPolicy.input(fare)+" em "+km+" km • "+(need?"vai propor R$"+RotaNegociaPolicy.input(RotaNegociaPolicy.target(km,special,Rota77App.minimum(s),Rota77App.rateMinimum(s),fare)):"não precisa (já paga a regra)"));}}catch(Throwable ignored){} // 5.80
   if(!need)return;
   blocked=true;

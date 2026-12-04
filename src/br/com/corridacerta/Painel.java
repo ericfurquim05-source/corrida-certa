@@ -1096,6 +1096,16 @@ public final class Painel extends Activity {
         al.addView(action("Bairros", count(Alertas.BAIRROS), () -> names(Alertas.BAIRROS, "Bairros", "Um nome por linha. Ex.: Conservas, Jardim do Cedro")));
         al.addView(divider());
         al.addView(action("Longe: volta pro centro a R$1,50/km", count(VoltaCentro.PREF_LONGE), () -> names(VoltaCentro.PREF_LONGE, "Bairros longe", "Estando num desses (embarque a até 4 km), corrida que volta pro centro é aceita a partir de R$1,50/km rodado. Um por linha. Cidade inteira: Estrela (cidade)")));
+        al.addView(action("Destino longe: fora do pico a partir de R$" + cents(Store.prefs(this).getLong(VoltaCentro.PREF_LONGE_RATE, VoltaCentro.LONGE_RATE_CENTS)) + "/km",
+                (Store.prefs(this).getBoolean(VoltaCentro.PREF_LONGE_ON, true) ? "Ligado" : "Desligado") + " • corrida que te leva para um bairro da lista de longe; a grande a R$1,50 não vale para esses destinos. No pico continua R$2,50.", () -> { // 5.100
+            LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
+            final android.widget.CheckBox on = new android.widget.CheckBox(this); on.setText("Ligado"); on.setChecked(Store.prefs(this).getBoolean(VoltaCentro.PREF_LONGE_ON, true)); box.addView(on);
+            final EditText r = field(box, "A partir de (R$/km)", cents(Store.prefs(this).getLong(VoltaCentro.PREF_LONGE_RATE, VoltaCentro.LONGE_RATE_CENTS)));
+            new AlertDialog.Builder(this).setTitle("Destino em bairro longe").setView(box).setPositiveButton("Salvar", (d, w) -> {
+                try { long v = Math.round(km(r.getText().toString()) * 100); if (v < 150 || v > 400) throw new IllegalArgumentException("Use entre 1,50 e 4,00");
+                    Store.prefs(this).edit().putBoolean(VoltaCentro.PREF_LONGE_ON, on.isChecked()).putLong(VoltaCentro.PREF_LONGE_RATE, v).apply(); render(); } catch (Throwable t) { fail(t); }
+            }).setNegativeButton("Cancelar", null).show();
+        }));
         al.addView(action("Parte central (destino da volta)", count(VoltaCentro.PREF_CENTRO), () -> names(VoltaCentro.PREF_CENTRO, "Parte central", "Destinos que contam como voltar pro centro. Um por linha (bairro ou avenida).")));
         al.addView(divider());
         al.addView(action("Locais perigosos (nunca aceita)", count(Alertas.PERIGOSOS), () -> names(Alertas.PERIGOSOS, "Locais perigosos", "Embarque ou destino nesses bairros vai direto pro X, sem negociar. Um por linha, com a cidade entre parênteses. Ex.: Restinga (Porto Alegre)")));

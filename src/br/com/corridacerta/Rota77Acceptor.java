@@ -264,6 +264,7 @@ public final class Rota77Acceptor implements Runnable {
         // Financial flags remain in the normal offer renderer and history.
         if(!crossOk(raw))return;
         volta=VoltaCentro.applies(service,raw); // 5.88
+        longe=VoltaCentro.longeFloor(service,raw); // 5.100
         if (!enabled()) {ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
         String danger=Alertas.dangerReason(raw); // 5.52: local perigoso nunca é aceito sozinho
         if(danger!=null){ledger.manual(offerId,danger);lastMessage="Manual • "+danger;return;}
@@ -373,6 +374,7 @@ public final class Rota77Acceptor implements Runnable {
     }
     /** 5.39: com o modo pagar o carro ligado, o Rota segue a mesma régua da 99: pagando o carro, a partir do custo do km e da corrida mínima; pago, a partir do R$/km de lucro. */
     private String volta=null;
+    private long longe=0; // 5.100: destino em bairro longe -> fora do pico a partir de R$1,90/km
     private boolean eligible(long fare,double rate){
         if(volta!=null&&fare>=Math.min(Rota77App.minimum(service),900)&&!Double.isNaN(rate)&&Math.round(rate*100)>=VoltaCentro.RATE_CENTS){lastMessage="Aceita • "+volta;return true;} // 5.88: longe e voltando pro centro: R$1,50/km
         long[] car=carRule();
@@ -389,9 +391,10 @@ public final class Rota77Acceptor implements Runnable {
         if(carLoadedAt==0)refreshCar();
         if(Negocia99.picoOn){ // 5.66/5.82: pico R$2,50/km e R$12; fora do pico R$1,65/km (R$15+) ou R$2,00/km; parado 15 min vale o de fora do pico
             boolean peak=Negocia99.peakNow&&!Negocia99.idleNow;
-            long r=peak?Negocia99.picoRateCents:Negocia99.foraRateCents,m=Rota77App.minimum(service);
+            long lg=peak?0:longe; // 5.100: destino longe fora do pico: R$1,90/km (nem a grande a R$1,50 vale)
+            long r=Math.max(peak?Negocia99.picoRateCents:Negocia99.foraRateCents,lg),m=Rota77App.minimum(service);
             m=peak?Math.max(m,Negocia99.picoMinCents):Math.min(m,Negocia99.foraMinCents);
-            RotaNegociaPolicy.carRateCents=r;RotaNegociaPolicy.shortRuleOn=!peak;RotaNegociaPolicy.minFareCents=m;RotaNegociaPolicy.shortFareCents=Negocia99.foraLongFareCents;RotaNegociaPolicy.shortRateCents=Negocia99.foraShortRateCents;RotaNegociaPolicy.negTargetCents=Negocia99.idleNow?0:(peak?Negocia99.picoRateCents:Negocia99.rotaNegTargetCents);return new long[]{r,m}; // 5.82: parado 15 min aceita direto o que paga o aceite
+            RotaNegociaPolicy.carRateCents=r;RotaNegociaPolicy.shortRuleOn=!peak;RotaNegociaPolicy.minFareCents=m;RotaNegociaPolicy.shortFareCents=Negocia99.foraLongFareCents;RotaNegociaPolicy.shortRateCents=Math.max(Negocia99.foraShortRateCents,lg);RotaNegociaPolicy.longeCents=lg;RotaNegociaPolicy.negTargetCents=Negocia99.idleNow?0:(peak?Negocia99.picoRateCents:Math.max(Negocia99.rotaNegTargetCents,lg));return new long[]{r,m}; // 5.82: parado 15 min aceita direto o que paga o aceite
         }
         if(!Negocia99.carModeOn){RotaNegociaPolicy.carRateCents=0;return null;}
         long r=Negocia99.carPaid?Negocia99.tardeRateCents:Math.max(Negocia99.payRateCents,Negocia99.MIN_RATE_CENTS);
@@ -404,7 +407,7 @@ public final class Rota77Acceptor implements Runnable {
         if(fare<0)return "preço não confirmado";
         if(Double.isNaN(rate) || Double.isInfinite(rate))return "R$/km não confirmado; piso obrigatório de R$1,50/km";
         long[] car=carRule();
-        if(car!=null)return fare<car[1]?"abaixo da corrida mínima de R$"+RotaNegociaPolicy.input(car[1])+(Negocia99.carPaid?" (carro pago)":" (pagando o carro)"):"abaixo de R$"+RotaNegociaPolicy.input(car[0])+"/km"+(Negocia99.carPaid?" (carro pago)":" (pagando o carro)");
+        if(car!=null)return fare<car[1]?"abaixo da corrida mínima de R$"+RotaNegociaPolicy.input(car[1])+(Negocia99.carPaid?" (carro pago)":" (pagando o carro)"):"abaixo de R$"+RotaNegociaPolicy.input(car[0])+"/km"+(RotaNegociaPolicy.longeCents>0?" (destino em bairro longe)":Negocia99.carPaid?" (carro pago)":" (pagando o carro)");
         if(rate<1.50)return "abaixo do piso obrigatório de R$1,50/km";
         return fare<Rota77App.minimum(service)?"valor abaixo do mínimo automático":"taxa abaixo do mínimo automático";
     }
@@ -643,6 +646,7 @@ public final class Rota77Acceptor implements Runnable {
         final boolean listed=alert!=null;
         if(!crossOk(imageRaw+"\n"+currentRaw)){trailOnce("sem ação (imagem) "+offerId+": "+lastMessage);return;}
         volta=VoltaCentro.applies(service,imageRaw+"\n"+currentRaw); // 5.88
+        longe=VoltaCentro.longeFloor(service,imageRaw+"\n"+currentRaw); // 5.100
         if(!enabled()){ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
         if(!ledger.canAttempt(offerId)){trailOnce("sem ação (imagem) "+offerId+": oferta já tentada/encerrada no registro");return;}
         Rect rateScreen=new Rect();active.getBoundsInScreen(rateScreen);
