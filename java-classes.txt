@@ -42,3 +42,4 @@ BubbleFace
 Projecao
 Extras
 Updater
+Recargas

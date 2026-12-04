@@ -260,6 +260,7 @@ public final class Painel extends Activity {
 
     /** 5.97: "Lançar venda" do menu da bolinha abre direto o formulário. */
     private void handleAction(android.content.Intent i) {
+        if (i != null && i.getBooleanExtra("recarga", false)) { i.removeExtra("recarga"); tab = 2; content.post(() -> { try { rechargeForm(); } catch (Throwable t) { fail(t); } }); return; }
         if (i != null && i.getBooleanExtra("atualizar", false)) { i.removeExtra("atualizar"); content.post(() -> Updater.install(this)); return; }
         if (i == null || !i.getBooleanExtra("venda", false)) return;
         i.removeExtra("venda"); tab = 2;
@@ -845,7 +846,8 @@ public final class Painel extends Activity {
 
         section("Custos");
         LinearLayout out = card();
-        out.addView(line("Gasolina", money(s.optLong("fuel_cents")), INK, false));
+        CarPlan cpE = CarPlan.load(this); boolean ev = cpE != null && "eletrico".equals(cpE.energy); // 5.101
+        out.addView(line(ev ? "Energia (estimada pelos km)" : "Gasolina", money(s.optLong("fuel_cents")), INK, false));
         out.addView(line("Aluguel do carro", money(s.optLong("rent_cents")), INK, false));
         out.addView(line("Mensalidade Rota 77", money(s.optLong("fee_cents")), INK, false));
         out.addView(line("Extras", money(s.optLong("extra_cents")), INK, false));
@@ -859,6 +861,7 @@ public final class Painel extends Activity {
         out.addView(action("Corrigir custos de dias passados", "Consumo real e aluguel de um carro antigo em dias que já passaram", this::recostFuel));
         content.addView(out);
         extrasCard(w);
+        rechargeCard(w, s);
 
         if ("week".equals(mode)) weekCompare(w[0], w[1], "Esta semana x semana anterior");
         hoursHolder = column(); hoursWindow = w;
@@ -875,6 +878,62 @@ public final class Painel extends Activity {
         String n = Updater.notes(this); if (!n.isEmpty()) c.addView(text(n, 13, MUTED, false));
         c.addView(action("Atualizar agora", "Baixa e instala; o Android pede para confirmar", () -> Updater.install(this)));
         content.addView(c);
+    }
+
+    // ---------- 5.101: recargas (gasto real com energia) ----------
+    private void rechargeCard(String[] w, JSONObject s) {
+        Recargas r = new Recargas(getFilesDir());
+        Recargas.Sum t = Recargas.sum(r.data, w[0], w[1]);
+        section("Recargas (gasto real)");
+        LinearLayout c = card();
+        c.addView(text("Gasto com recarga no " + periodName(), 13, MUTED, true));
+        c.addView(text(money(t.cents), 30, INK, true));
+        double km = s.optDouble("km", 0);
+        LinearLayout m = row(); m.setPadding(0, dp(10), 0, 0);
+        m.addView(metric("recargas", String.valueOf(t.count), INK));
+        m.addView(metric("por km rodado", km > 0 && t.cents > 0 ? money(Math.round(t.cents / km)) : "—", INK));
+        m.addView(metric("por kWh", t.kwh > 0 ? money(Math.round(t.centsWithKwh / t.kwh)) : "—", INK));
+        c.addView(m);
+        long est = s.optLong("fuel_cents");
+        if (est > 0 && t.cents > 0) {
+            long diff = t.cents - est;
+            c.addView(text("Energia estimada pelos km: " + money(est) + (Math.abs(diff) < 500 ? " • bate com o gasto real" : diff > 0 ? " • você gastou " + money(diff) + " a mais que a estimativa" : " • você gastou " + money(-diff) + " a menos que a estimativa"), 12, MUTED, false));
+            c.addView(text("Recarga de um dia pode servir para rodar no outro: compare semana ou mês.", 11, MUTED, false));
+        }
+        java.util.List<JSONObject> rec = Recargas.recent(r.data, w[0], w[1], 6);
+        if (!rec.isEmpty()) {
+            c.addView(divider());
+            for (JSONObject o : rec) { double k = Recargas.kwh(o);
+                c.addView(line(shortDay(o.optString("day")) + (o.has("from_pct") ? " • " + o.optInt("from_pct") + "% → " + o.optInt("to_pct") + "%" : "") + (!Double.isNaN(k) ? String.format(BR, " • %.1f kWh", k) : "") + (o.has("where") && !o.optString("where").contains("importado") ? " • " + o.optString("where") : ""), money(o.optLong("cents")), INK, false)); }
+        }
+        c.addView(divider());
+        c.addView(action("Lançar recarga", "Quanto pagou; a % da bateria antes e depois é opcional", this::rechargeForm));
+        c.addView(action("Desfazer última recarga", null, () -> {
+            try { String u = new Recargas(getFilesDir()).undoLast(); Toast.makeText(this, u == null ? "Nada para desfazer" : "Desfeita: " + u, Toast.LENGTH_SHORT).show(); render(); } catch (Throwable e) { fail(e); }
+        }));
+        content.addView(c);
+    }
+
+    private void rechargeForm() {
+        LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
+        final EditText val = field(box, "Quanto pagou (R$)", "");
+        final EditText a = field(box, "Bateria antes (%) — opcional", ""); a.setKeyListener(DigitsKeyListener.getInstance("0123456789"));
+        final EditText b = field(box, "Bateria depois (%) — opcional", ""); b.setKeyListener(DigitsKeyListener.getInstance("0123456789"));
+        final EditText kw = field(box, "kWh (se aparecer no app do carregador) — opcional", "");
+        box.addView(text("Onde", 13, MUTED, false));
+        final EditText wh = new EditText(this); wh.setHint("ex.: M49, Tupi centro"); wh.setSingleLine(true); box.addView(wh);
+        final EditText day = field(box, "Dia (dia/mês)", shortDay(today()));
+        day.setInputType(InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE); day.setKeyListener(DigitsKeyListener.getInstance("0123456789/"));
+        new AlertDialog.Builder(this).setTitle("Recarga").setView(box).setPositiveButton("Lançar", (d, w) -> {
+            try {
+                long c = cents(val.getText().toString());
+                int fa = a.getText().toString().trim().isEmpty() ? -1 : Integer.parseInt(a.getText().toString().trim());
+                int fb = b.getText().toString().trim().isEmpty() ? -1 : Integer.parseInt(b.getText().toString().trim());
+                double k = kw.getText().toString().trim().isEmpty() ? 0 : cents(kw.getText().toString()) / 100.0;
+                new Recargas(getFilesDir()).add(dayFrom(day.getText().toString()), c, k, fa, fb, wh.getText().toString(), System.currentTimeMillis());
+                Toast.makeText(this, "Recarga de " + money(c) + " lançada", Toast.LENGTH_SHORT).show(); render();
+            } catch (Throwable t) { fail(t); }
+        }).setNegativeButton("Cancelar", null).show();
     }
 
     // ---------- 5.97: ganhos extras (vendas no carro) ----------
