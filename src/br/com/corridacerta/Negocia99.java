@@ -132,7 +132,7 @@ public final class Negocia99 {
     static String xBelowTxt() { return peakStrict() ? "pico: oferta abaixo de R$" + String.format(java.util.Locale.ROOT, "%.2f", picoNegFromCents / 100.0).replace('.', ',') + "/km não negocia" : "oferta abaixo de R$1,10/km (a 99 nem mostra o R$/km)"; }
     /** 5.87 (Eric, 02/12 20:32): corrida abaixo da mínima (R$10) que paga R$2,50/km rodado ou mais aceita direto (a partir de R$6), sem negociar:
      *  em 02/12 dezenas de corridinhas a R$2-3/km se perderam tentando subir para a mínima. */
-    public static final long SHORT_OK_MIN_CENTS = 800, SHORT_OK_RATE_CENTS = 250; // 5.90: corridinha a partir de R$8
+    public static final long SHORT_OK_MIN_CENTS = 700, SHORT_OK_RATE_CENTS = 250; // 5.98 (Eric, 04/12): corridinha a partir de R$7 (a mínima do Rota é R$7,67)
     static boolean shortOk(long offer, double km, long min) { return offer >= SHORT_OK_MIN_CENTS && offer < min && km > 0 && offer >= km * SHORT_OK_RATE_CENTS - 1e-6; }
     public static long encaixeRateCents = 160, lastRideEnd; public static int encaixeIdleMin = 10; public static double encaixeBuscaKm = 1.5;
     private static long encaixeCheckedAt;

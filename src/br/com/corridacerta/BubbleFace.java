@@ -50,6 +50,16 @@ public final class BubbleFace {
         }
     }
 
+    /** 5.98 (Eric, 04/12): fora do Rota a bolinha sumia; na 99 ela também fica (com o contador). */
+    public static void outsideRide(CopilotService s, Overlay o) {
+        if (o == null) return;
+        try {
+            android.view.accessibility.AccessibilityNodeInfo r = Rota77Acceptor.negotiationRoot(s);
+            boolean on99 = r != null && Receipt99Reader.is99(r.getPackageName()) && Store.prefs(s).getBoolean("bubble", true);
+            if (on99) o.showBubble(); else o.hideBubble();
+        } catch (Throwable t) { try { o.hideBubble(); } catch (Throwable ignored) { } }
+    }
+
     /** Esconde a bolinha por 'ms' (para tirar print sem ela). */
     public static void hideFor(long ms) {
         final TextView v = ref.get(); if (v == null) return;

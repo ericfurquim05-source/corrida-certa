@@ -1518,8 +1518,10 @@
     move-object/from16 v0, p0
     iget-object v1, v0, Lbr/com/corridacerta/CopilotService;->overlay:Lbr/com/corridacerta/Overlay;
     if-eqz v1, :inactive_return
-    invoke-virtual {v1}, Lbr/com/corridacerta/Overlay;->hide()V
-    invoke-virtual {v1}, Lbr/com/corridacerta/Overlay;->hideBubble()V
+        invoke-virtual {v1}, Lbr/com/corridacerta/Overlay;->hide()V
+
+    invoke-static {v0, v1}, Lbr/com/corridacerta/BubbleFace;->outsideRide(Lbr/com/corridacerta/CopilotService;Lbr/com/corridacerta/Overlay;)V
+
     :inactive_return
     return-void
     :live_ride_foreground
