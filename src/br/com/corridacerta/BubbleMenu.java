@@ -44,6 +44,7 @@ public final class BubbleMenu {
             final boolean any = rota || n99;
             box.addView(item(c, d, any ? "⏹ Pausar tudo" : "⏯ Ligar tudo", any ? "Rota e 99 param de aceitar e negociar" : "Rota e 99 no automático", 0xFF4A5568, () -> {
                 Rota77App.setAutomatic(c, !any); Store.prefs(c).edit().putBoolean(Negocia99.PREF, !any).apply(); try { Negocia99.load(c); } catch (Throwable ignored) { } toast(c, any ? "Tudo pausado" : "Rota e 99 no automático"); }));
+            if (Updater.available(c)) box.addView(item(c, d, "⬆ Atualizar para " + Updater.name(c), "Versão nova do Corrida Certa", 0xFF3B4CCA, () -> openPainel(c, "atualizar"))); // 5.99
             box.addView(item(c, d, "🛍 Lançar venda", "Bala, perfume… custo e preço já preenchidos", 0xFF805AD5, () -> openSale(c))); // 5.97
             box.addView(item(c, d, "📸 Print sem a bolinha", "Esconde a bolinha e tira o print da tela", 0xFF2C7A7B, () -> printSem(c))); // 5.94
             box.addView(item(c, d, "📊 Abrir painel", null, 0xFF3B4CCA, () -> open(c)));
@@ -83,6 +84,9 @@ public final class BubbleMenu {
 
     public static void hide() { try { if (view != null && wm != null) wm.removeView(view); } catch (Throwable ignored) { } view = null; }
 
+    private static void openPainel(Context c, String extra) {
+        try { Intent i = new Intent(); i.setClassName(c, "br.com.corridacerta.Painel"); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP); i.putExtra(extra, true); c.startActivity(i); } catch (Throwable ignored) { }
+    }
     private static void openSale(Context c) {
         try { Intent i = new Intent(); i.setClassName(c, "br.com.corridacerta.Painel"); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP); i.putExtra("venda", true); c.startActivity(i); } catch (Throwable ignored) { }
     }

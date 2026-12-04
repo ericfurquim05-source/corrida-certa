@@ -55,3 +55,9 @@ A tentativa de correção 4.20 foi interrompida pelo usuário e NÃO faz parte d
 Nenhuma alteração adicional no aplicativo foi feita para gerar esta entrega; apenas foram adicionadas estas instruções.
 
 O usuário autorizou transferir o projeto e a chave para que você continue a manutenção.
+
+== 5.99: atualização pelo próprio app ==
+O app lê https://raw.githubusercontent.com/ericfurquim05-source/corrida-certa-apk/main/version.json
+({"versionCode":N,"versionName":"X","url":"https://github.com/ericfurquim05-source/corrida-certa-apk/releases/download/vX/CorridaCerta.apk","notes":"..."}).
+A cada versão: depois do CI, crie a release vX no repositório público corrida-certa-apk com o APK como CorridaCerta.apk
+e atualize version.json (versionCode/versionName/url/notes). O código continua só no repositório privado.

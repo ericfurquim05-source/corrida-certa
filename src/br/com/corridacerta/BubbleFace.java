@@ -44,7 +44,7 @@ public final class BubbleFace {
             looping = new WeakReference<>(v);
             v.postDelayed(new Runnable() { @Override public void run() {
                 if (looping.get() != v) return;
-                try { Compensa.invalidate(); apply(v); } catch (Throwable ignored) { }
+                try { Compensa.invalidate(); apply(v); Updater.maybeCheck(v.getContext(), Updater.EVERY_MS); } catch (Throwable ignored) { }
                 v.postDelayed(this, EVERY_MS);
             } }, EVERY_MS);
         }

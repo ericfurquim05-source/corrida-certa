@@ -260,6 +260,7 @@ public final class Painel extends Activity {
 
     /** 5.97: "Lançar venda" do menu da bolinha abre direto o formulário. */
     private void handleAction(android.content.Intent i) {
+        if (i != null && i.getBooleanExtra("atualizar", false)) { i.removeExtra("atualizar"); content.post(() -> Updater.install(this)); return; }
         if (i == null || !i.getBooleanExtra("venda", false)) return;
         i.removeExtra("venda"); tab = 2;
         content.post(() -> { try { extraSale(); } catch (Throwable t) { fail(t); } });
@@ -268,7 +269,7 @@ public final class Painel extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putInt("tab", tab); out.putString("mode", mode); if (customFrom != null) { out.putString("from", customFrom); out.putString("to", customTo); } }
 
-    @Override protected void onResume() { super.onResume(); GeoService.ensure(this); Geo.syncFile(this); try { if (book().fixEnergy20261126()) android.widget.Toast.makeText(this, "Energia corrigida desde 19/11: R$0,28 por km", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } Alertas.dangerDefaults(this); /* 5.52 */ try { Store.prefs(this).edit().putLong("rota77MonthlyFeeCents", 0).apply(); } catch (Throwable ignored) { } try { if (book().fixRotaFeeUndo20261201()) android.widget.Toast.makeText(this, "Rota: sem mensalidade e sem taxa (o valor que toca já é líquido)", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { if (book().fix99Period20261129()) { Receipt99 r99 = new Receipt99(getFilesDir()); org.json.JSONObject tt = r99.snapshot().optJSONObject("daily_totals"); long now0 = System.currentTimeMillis(); for (String d : new String[]{"2026-11-14", "2026-11-20", "2026-11-25"}) { org.json.JSONObject m = tt == null ? null : tt.optJSONObject(d); if (m != null) r99.dailyTotal(d, m.optLong("cents"), now0); } android.widget.Toast.makeText(this, "99 de novembro acertada: R$3.942,55", android.widget.Toast.LENGTH_LONG).show(); } } catch (Throwable ignored) { } try { if (book().fixRent20261129()) android.widget.Toast.makeText(this, "Aluguel tirado de 23, 24 e 25/11 (carro sem diária)", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { if (book().fixOdo20261129()) android.widget.Toast.makeText(this, "Km corrigido: 28/11 = 309 km (59.516 → 59.825). Hoje começa em 59.825", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { RotaNegociaPolicy.floor(this); FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); Alertas.defaults(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
+    @Override protected void onResume() { super.onResume(); Updater.maybeCheck(this, 10 * 60_000L); GeoService.ensure(this); Geo.syncFile(this); try { if (book().fixEnergy20261126()) android.widget.Toast.makeText(this, "Energia corrigida desde 19/11: R$0,28 por km", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } Alertas.dangerDefaults(this); /* 5.52 */ try { Store.prefs(this).edit().putLong("rota77MonthlyFeeCents", 0).apply(); } catch (Throwable ignored) { } try { if (book().fixRotaFeeUndo20261201()) android.widget.Toast.makeText(this, "Rota: sem mensalidade e sem taxa (o valor que toca já é líquido)", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { if (book().fix99Period20261129()) { Receipt99 r99 = new Receipt99(getFilesDir()); org.json.JSONObject tt = r99.snapshot().optJSONObject("daily_totals"); long now0 = System.currentTimeMillis(); for (String d : new String[]{"2026-11-14", "2026-11-20", "2026-11-25"}) { org.json.JSONObject m = tt == null ? null : tt.optJSONObject(d); if (m != null) r99.dailyTotal(d, m.optLong("cents"), now0); } android.widget.Toast.makeText(this, "99 de novembro acertada: R$3.942,55", android.widget.Toast.LENGTH_LONG).show(); } } catch (Throwable ignored) { } try { if (book().fixRent20261129()) android.widget.Toast.makeText(this, "Aluguel tirado de 23, 24 e 25/11 (carro sem diária)", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { if (book().fixOdo20261129()) android.widget.Toast.makeText(this, "Km corrigido: 28/11 = 309 km (59.516 → 59.825). Hoje começa em 59.825", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { RotaNegociaPolicy.floor(this); FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); Alertas.defaults(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
 
     /** 5.06: quem quer saber do dia tocado no gráfico (negociações, horários). Limpo a cada tela. */
     private final List<java.util.function.Consumer<String>> dayListeners = new ArrayList<>();
@@ -374,6 +375,7 @@ public final class Painel extends Activity {
         String day0 = today();
         JSONObject s0 = summary(day0, day0);
         homeHeader(s0, new WorkTime(getFilesDir()).range(s0, System.currentTimeMillis()));
+        updateCard();
         try { // 5.90: contador de compensação (corrida grande abaixo de R$2/km × corridinhas a R$2,50/km)
             Compensa.Result cr = Compensa.today(this); LinearLayout cc = card();
             cc.addView(text("Compensação do dia", 13, MUTED, true));
@@ -865,6 +867,16 @@ public final class Painel extends Activity {
         fillHours(null);
     }
 
+    /** 5.99: aviso de versão nova no topo do Início. */
+    private void updateCard() {
+        if (!Updater.available(this)) return;
+        LinearLayout c = card(); c.setBackground(round(0xffeef2ff, 20));
+        c.addView(text("Versão nova: " + Updater.name(this), 17, INK, true));
+        String n = Updater.notes(this); if (!n.isEmpty()) c.addView(text(n, 13, MUTED, false));
+        c.addView(action("Atualizar agora", "Baixa e instala; o Android pede para confirmar", () -> Updater.install(this)));
+        content.addView(c);
+    }
+
     // ---------- 5.97: ganhos extras (vendas no carro) ----------
     private static long cents(String raw) {
         String t = raw == null ? "" : raw.trim().replace("R$", "").trim(); if (t.isEmpty()) return 0;
@@ -997,6 +1009,12 @@ public final class Painel extends Activity {
     private void settings() {
         header("Ajustes", "Corrida Certa " + Diag.VERSION);
         content.addView(autoCard());
+        LinearLayout up = card(); // 5.99
+        up.addView(action(Updater.available(this) ? "Atualizar para a versão " + Updater.name(this) : "Procurar atualização", "Você está na versão " + Diag.VERSION + ". O app avisa sozinho quando sai versão nova.", () -> {
+            if (Updater.available(this)) Updater.install(this);
+            else { Store.prefs(this).edit().putLong("upd_at", 0).apply(); Updater.maybeCheck(this, 0); Toast.makeText(this, "Procurando…", Toast.LENGTH_SHORT).show(); content.postDelayed(this::render, 4000); }
+        }));
+        content.addView(up);
         section("99");
         LinearLayout n99 = card();
         final boolean on99 = Store.prefs(this).getBoolean("on_99", true);
