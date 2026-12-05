@@ -559,7 +559,9 @@ public final class Painel extends Activity {
         LinearLayout box = ruleBox("No horário de pico o pessoal paga mais: o app só aceita sozinho a partir do R$/km e da corrida mínima do pico. Fora do pico aceita mais barato para não ficar parado. Vale para 99, Rota 77 e o cartão da Uber. Abaixo de R$1,50/km o Rota continua recusando.");
         final EditText on = field(box, "Ligado? (1 = sim, 0 = não)", Negocia99.picoOn ? "1" : "0");
         final EditText hours = field(box, "Horários de pico (ex.: 06:30-09:00,11:00-14:00,17:00-20:00)", Negocia99.picos);
-        final EditText pr = field(box, "Pico: só a partir de (R$/km)", cents(Negocia99.picoRateCents));
+        final EditText pr = field(box, "Pico: só a partir de (R$/km)", cents(Negocia99.picoBaseCents));
+        final EditText pn = field(box, "Último pico da noite (dom a qui): a partir de (R$/km)", cents(Negocia99.picoNoiteCents));
+        final EditText pf = field(box, "Último pico da noite na sexta e no sábado (R$/km)", cents(Negocia99.picoFdsCents));
         final EditText pm = field(box, "Pico: corrida mínima (R$)", cents(Negocia99.picoMinCents));
         final EditText fr = field(box, "Fora do pico: corrida grande a partir de (R$/km)", cents(Negocia99.foraRateCents));
         final EditText fl = field(box, "Fora do pico: corrida grande é a partir de (R$)", cents(Negocia99.foraLongFareCents));
@@ -569,8 +571,10 @@ public final class Painel extends Activity {
             int o = Integer.parseInt(on.getText().toString().trim()); String h = hours.getText().toString().trim().replace(" ", "");
             long a = centsOf(pr), b = centsOf(pm), c = centsOf(fr), d = centsOf(fm);
             if ((o != 0 && o != 1) || !Negocia99.validPicos(h) || a < 100 || a > 2000 || c < Negocia99.MIN_RATE_CENTS || c > 2000 || b < 500 || b > 5000 || d < 500 || d > 5000) throw new IllegalArgumentException("Confere os horários (HH:MM-HH:MM separados por vírgula) e os valores (fora do pico a partir de R$1,55/km)");
+            long na = centsOf(pn), fa = centsOf(pf); if (na < 150 || na > 2000 || fa < 150 || fa > 2000) throw new IllegalArgumentException("Confere os valores da noite");
+            Store.prefs(this).edit().putInt("n99_pico_noite", (int) na).putInt("n99_pico_fds", (int) fa).apply(); // 5.102
             Store.prefs(this).edit().putBoolean("n99_pico_on", o == 1).putString("n99_picos", h).putInt("n99_pico_rate", (int) a).putInt("n99_pico_min", (int) b).putInt("n99_fora_rate", (int) c).putInt("n99_fora_min", (int) d).putInt("n99_fora_longo", (int) Math.max(500, Math.min(10000, centsOf(fl)))).putInt("n99_fora_curta", (int) Math.max(c, Math.min(2000, centsOf(fs)))).apply();
-        }, "n99_pico_on", "n99_picos", "n99_pico_rate", "n99_pico_min", "n99_fora_rate", "n99_fora_min", "n99_fora_longo", "n99_fora_curta");
+        }, "n99_pico_on", "n99_picos", "n99_pico_rate", "n99_pico_noite", "n99_pico_fds", "n99_pico_min", "n99_fora_rate", "n99_fora_min", "n99_fora_longo", "n99_fora_curta");
     }
 
     private void rulesShifts() {

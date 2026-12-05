@@ -107,8 +107,9 @@ public final class Negocia99 {
             if (!p.getBoolean("n99_v570", false)) { android.content.SharedPreferences.Editor ed = p.edit().putBoolean("n99_v570", true); String old = p.getString("n99_picos", ""); if (old.isEmpty() || "06:30-09:00,11:00-13:30,17:00-19:30".equals(old) || "06:30-09:00,11:00-14:00,17:00-20:00".equals(old)) ed.putString("n99_picos", DEFAULT_PICOS); ed.apply(); }
             picoOn = p.getBoolean("n99_pico_on", true); picos = p.getString("n99_picos", DEFAULT_PICOS);
             picoNegFloorCents = p.getInt("n99_pico_neg", 200);
-            picoRateCents = p.getInt("n99_pico_rate", 250); picoMinCents = p.getInt("n99_pico_min", 1200); foraRateCents = Math.max(p.getInt("n99_fora_rate", 150), MIN_RATE_CENTS); foraLongFareCents = p.getInt("n99_fora_longo", 1500); foraShortRateCents = p.getInt("n99_fora_curta", 200); rotaNegTargetCents = p.getInt("rota_neg_alvo", 200); foraMinCents = p.getInt("n99_fora_min", 900);
-            java.util.Calendar cal = java.util.Calendar.getInstance(); peakNow = inPeak(picos, cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE));
+            picoBaseCents = p.getInt("n99_pico_rate", 250); picoNoiteCents = p.getInt("n99_pico_noite", 220); picoFdsCents = p.getInt("n99_pico_fds", 250); picoRateCents = picoBaseCents; picoMinCents = p.getInt("n99_pico_min", 1200); foraRateCents = Math.max(p.getInt("n99_fora_rate", 150), MIN_RATE_CENTS); foraLongFareCents = p.getInt("n99_fora_longo", 1500); foraShortRateCents = p.getInt("n99_fora_curta", 200); rotaNegTargetCents = p.getInt("rota_neg_alvo", 200); foraMinCents = p.getInt("n99_fora_min", 900);
+            java.util.Calendar cal = java.util.Calendar.getInstance(); int mod = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE); peakNow = inPeak(picos, mod);
+            if (peakNow) picoRateCents = peakRateFor(picos, mod, cal.get(java.util.Calendar.DAY_OF_WEEK), picoBaseCents, picoNoiteCents, picoFdsCents); // 5.102: último pico da noite
             if (picoOn) { turnosOn = true; morningNow = !peakNow; manhaRateCents = foraRateCents; manhaMinCents = foraMinCents; tardeRateCents = picoRateCents; if (peakNow) minCents = Math.max(minCents, picoMinCents); }
             RotaNegociaPolicy.carRateCents = picoOn ? (peakNow ? picoRateCents : foraRateCents) : carModeOn ? (carPaid ? tardeRateCents : payRateCents) : 0; // 5.39: Rota 77 na mesma régua
         } catch (Throwable ignored) { }
@@ -155,6 +156,27 @@ public final class Negocia99 {
     public static long foraLongFareCents = 1500, foraShortRateCents = 200, rotaNegTargetCents = 200;
     static long manhaRate(long offerCents) { return picoOn && !peakNow && offerCents >= 0 && offerCents < foraLongFareCents ? Math.max(manhaRateCents, foraShortRateCents) : manhaRateCents; }
     /** Minuto do dia (0..1439) está dentro de algum intervalo "HH:MM-HH:MM,..."? */
+    /** 5.102 (Eric, 04/12 21:17): o último pico (o que começa às 20h ou depois) usa o R$/km da noite (R$2,20) de domingo a quinta
+     *  e o de fim de semana na sexta e no sábado (padrão R$2,50); os outros picos usam o R$/km do pico. */
+    public static long picoBaseCents = 250, picoNoiteCents = 220, picoFdsCents = 250;
+    public static boolean nightWindow(String spec, int minuteOfDay) {
+        if (spec == null) return false;
+        for (String part : spec.split("[,;]")) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\s*(\\d{1,2})(?:[:h](\\d{2}))?\\s*-\\s*(\\d{1,2})(?:[:h](\\d{2}))?\\s*").matcher(part);
+            if (!m.matches()) continue;
+            int a = Integer.parseInt(m.group(1)) * 60 + (m.group(2) == null ? 0 : Integer.parseInt(m.group(2)));
+            int b = Integer.parseInt(m.group(3)) * 60 + (m.group(4) == null ? 0 : Integer.parseInt(m.group(4)));
+            boolean in = a <= b ? (minuteOfDay >= a && minuteOfDay < b) : (minuteOfDay >= a || minuteOfDay < b);
+            if (in) return a >= 20 * 60;
+        }
+        return false;
+    }
+    /** Pura (testável): R$/km do pico em que está agora. dayOfWeek = Calendar.DAY_OF_WEEK (6 = sexta, 7 = sábado). */
+    public static long peakRateFor(String spec, int minuteOfDay, int dayOfWeek, long base, long noite, long fds) {
+        if (!nightWindow(spec, minuteOfDay)) return base;
+        boolean fim = dayOfWeek == java.util.Calendar.FRIDAY || dayOfWeek == java.util.Calendar.SATURDAY;
+        return fim ? fds : noite;
+    }
     public static boolean inPeak(String spec, int minuteOfDay) {
         if (spec == null) return false;
         for (String part : spec.split("[,;]")) {
