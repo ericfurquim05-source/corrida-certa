@@ -17,16 +17,23 @@ import android.widget.Toast;
 public final class BubbleMenu {
     private BubbleMenu() { }
     private static View view; private static WindowManager wm;
+    /** 5.114 (Eric, 05/12 17:31): o menu ficava preso na tela. Fecha sozinho em 12 s, com timer fora do menu, e rola se for maior que a tela. */
+    static final long AUTO_CLOSE_MS = 12000;
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final Runnable CLOSE = BubbleMenu::hide;
 
     public static void show(final Context c) {
         try {
             if (!(c instanceof AccessibilityService)) { open(c); return; }
-            hide();
+            if (view != null) { hide(); return; } // tocar na bolinha com o menu aberto fecha o menu
             final float d = c.getResources().getDisplayMetrics().density;
             LinearLayout box = new LinearLayout(c); box.setOrientation(LinearLayout.VERTICAL);
             int pad = (int) (14 * d); box.setPadding(pad, pad, pad, pad);
             GradientDrawable bg = new GradientDrawable(); bg.setColor(0xF0121826); bg.setCornerRadius(18 * d); box.setBackground(bg);
-            TextView title = new TextView(c); title.setText("Corrida Certa"); title.setTextColor(0xFFFFFFFF); title.setTextSize(17); title.setPadding(0, 0, 0, (int) (8 * d)); box.addView(title);
+            LinearLayout head = new LinearLayout(c); head.setOrientation(LinearLayout.HORIZONTAL); head.setGravity(Gravity.CENTER_VERTICAL);
+            TextView title = new TextView(c); title.setText("Corrida Certa"); title.setTextColor(0xFFFFFFFF); title.setTextSize(17); head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView x = new TextView(c); x.setText("✕"); x.setTextColor(0xFFFFFFFF); x.setTextSize(22); x.setPadding((int) (14 * d), (int) (4 * d), (int) (6 * d), (int) (4 * d)); x.setOnClickListener(v -> hide()); head.addView(x);
+            head.setPadding(0, 0, 0, (int) (8 * d)); box.addView(head);
             try { Compensa.Result cr = Compensa.today(c); TextView cl = new TextView(c); cl.setText(cr.line()); cl.setTextColor(cr.faltam > 0 ? 0xFFFBD38D : 0xFF9AE6B4); cl.setTextSize(14); cl.setPadding(0, 0, 0, (int) (6 * d)); box.addView(cl); } catch (Throwable ignored) { } // 5.90
 
             final boolean rota = Rota77App.automatic(c);
@@ -55,9 +62,14 @@ public final class BubbleMenu {
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams((int) (300 * d), WindowManager.LayoutParams.WRAP_CONTENT,
                     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH, PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.CENTER;
-            box.setOnTouchListener((v, e) -> { if (e.getAction() == android.view.MotionEvent.ACTION_OUTSIDE) { hide(); return true; } return false; });
-            view = box; wm.addView(box, lp);
-            box.postDelayed(BubbleMenu::hide, 15000);
+            lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+            android.widget.ScrollView sv = new android.widget.ScrollView(c); sv.addView(box); sv.setBackground(null);
+            int maxH = (int) (c.getResources().getDisplayMetrics().heightPixels * 0.75);
+            box.measure(View.MeasureSpec.makeMeasureSpec((int) (300 * d), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            if (box.getMeasuredHeight() > maxH) lp.height = maxH;
+            sv.setOnTouchListener((v, e) -> { MAIN.removeCallbacks(CLOSE); MAIN.postDelayed(CLOSE, AUTO_CLOSE_MS); if (e.getAction() == android.view.MotionEvent.ACTION_OUTSIDE) { hide(); return true; } return false; });
+            view = sv; wm.addView(sv, lp);
+            MAIN.removeCallbacks(CLOSE); MAIN.postDelayed(CLOSE, AUTO_CLOSE_MS);
         } catch (Throwable t) { open(c); }
     }
 
@@ -83,7 +95,13 @@ public final class BubbleMenu {
 
     private static void toast(Context c, String s) { try { Toast.makeText(c, s, Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) { } }
 
-    public static void hide() { try { if (view != null && wm != null) wm.removeView(view); } catch (Throwable ignored) { } view = null; }
+    public static void hide() {
+        MAIN.removeCallbacks(CLOSE);
+        View v = view; view = null; if (v == null) return;
+        try { if (wm != null) { wm.removeViewImmediate(v); return; } } catch (Throwable ignored) { }
+        try { v.setVisibility(View.GONE); } catch (Throwable ignored) { } // se o Android não deixar remover, pelo menos some e não segura toque
+        try { if (wm != null) wm.removeView(v); } catch (Throwable ignored) { }
+    }
 
     private static void openPainel(Context c, String extra) {
         try { Intent i = new Intent(); i.setClassName(c, "br.com.corridacerta.Painel"); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP); i.putExtra(extra, true); c.startActivity(i); } catch (Throwable ignored) { }

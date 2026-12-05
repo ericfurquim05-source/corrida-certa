@@ -369,8 +369,9 @@ public final class Negocia99 {
     private static final java.util.Map<String, String> listedWhy = new java.util.HashMap<>();
     /** 5.21: oferta que não pode entrar durante a corrida do Rota vai pro X na hora (antes ficava na tela até expirar). */
     public static final String ROTA_WHY = "corrida do Rota 77 em andamento";
+    static boolean hasFixedAccept(List<String> lines) { for (String l : lines) if (FIXED_ACCEPT.matcher(Receipt99.normalized(l).trim()).matches()) return true; return false; }
     /** 5.17: botão de aceitar da oferta de valor fixo: "Aceitar", "Aceitar corrida" ou "Aceitar R$ 9,50". */
-    static final java.util.regex.Pattern FIXED_ACCEPT = java.util.regex.Pattern.compile("aceitar(?: corrida| viagem)?(?: r\\$ ?\\d{1,3}(?:[.,]\\d{2})?)?");
+    static final java.util.regex.Pattern FIXED_ACCEPT = java.util.regex.Pattern.compile("aceitar(?: a| esta| essa| proxima| a proxima)?(?: corrida| viagem)?(?: r\\$ ?\\d{1,3}(?:[.,]\\d{2})?)?"); // 5.114: também "Aceitar próxima corrida"
     public static boolean xReason(String why) { return why != null && (XREASON.matcher(why).lookingAt() || why.startsWith(LIST_WHY) || why.startsWith(ROTA_WHY)); }
     public static final class Plan {
         public final int kind; // 0 nada, 1 tocar botão de valor, 2 tocar lápis, 3 aceitar
@@ -451,7 +452,10 @@ public final class Negocia99 {
         if (accept < 0) {
             // 4.96: oferta de valor fixo ("Pgto. no app", sem Negocia) sem o botão lido: valor = o R$ grande do cartão.
             // Se ficar abaixo da regra, é recusada no X (ver consider); se paga a regra, fica para você aceitar.
-            if (!negocia && (all.contains("nao afeta a ta") || all.contains("pgto") || all.contains("dinheiro") || all.contains("prioritario") || all.contains("embarque distante") || all.contains("espera longa"))) {
+            // 5.114 (Eric, 05/12 16:56 e 17:04: R$10,66 a R$4,26/km e R$9,49 a R$3,65/km no meio de uma corrida da 99, pagas no cartão: viu e não fez nada).
+            // Antes só reconhecia valor fixo com "dinheiro", "pgto"…; agora também cartão, pix e qualquer cartão com botão "Aceitar" sem "por R$".
+            if (!negocia && (all.contains("nao afeta a ta") || all.contains("pgto") || all.contains("dinheiro") || all.contains("prioritario") || all.contains("embarque distante") || all.contains("espera longa")
+                    || all.contains("cartao") || all.contains("pix") || all.contains("sequencia") || hasFixedAccept(lines))) {
                 long price = -1; int priceIdx = -1;
                 for (int i = 0; i < lines.size(); i++) { String t = Receipt99.normalized(lines.get(i)).trim(); Matcher m = CHIP.matcher(t); if (m.find()) { price = cents(m.group(1)); priceIdx = i; break; } }
                 double[] lg = Receipt99.distances(all);
@@ -777,7 +781,7 @@ public final class Negocia99 {
                     if ((pass == 0) != (c.kind == 3)) continue; // primeiro aceita o que já paga, depois negocia os outros
                     p = c; break;
                 }
-            for (Plan c : plans) if (c.kind == 0 && !why.containsKey(c.key) && all.contains("aceitar por")) { why.put(c.key, now); log(s, "não negociou: " + c.why); }
+            for (Plan c : plans) if (c.kind == 0 && !why.containsKey(c.key) && (all.contains("aceitar") || c.offerCents > 0)) { why.put(c.key, now); log(s, "não negociou: " + c.why); } // 5.114: valor fixo também deixa o motivo
             if (p == null) {
                 // 4.90/4.96: oferta que não vale negociar, ou de valor fixo (sem Negocia) abaixo da regra, é recusada no "X Não afeta a TA" na primeira leitura, para a próxima vir logo.
                 if (dismissOn && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= STALE_MS && plans.size() == 1 && plans.get(0).kind == 0
