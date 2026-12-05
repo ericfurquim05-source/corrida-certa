@@ -516,7 +516,17 @@ public final class Negocia99 {
         }
         return r;
     }
+    /** 5.109 (Eric, 05/12 07:09): margem no pico. R$18,58 a R$2,36/km ficou "para analisar" por 4 centavos; R$9,74 a R$3,93/km ficou
+     *  abaixo da mínima de R$10 por 26 centavos. No pico aceita a partir de R$0,08/km abaixo da regra e R$0,80 abaixo da mínima. */
+    public static final long TOL_RATE_CENTS = 8, TOL_MIN_CENTS = 80;
+    public static boolean peakMarginOk(long cents, double km, long picoRate, long picoMin) {
+        return km > 0 && cents >= picoMin - TOL_MIN_CENTS && cents >= km * (picoRate - TOL_RATE_CENTS) - 1e-6;
+    }
     static Plan planRestBase(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double pickupKm, double km, boolean negocia, long floor, long min) {
+        if (floor <= 0 && peakNow && !idleNow && peakMarginOk(acceptCents, km, picoRateCents, picoMinCents)) {
+            int[] accM = accept < boxes.size() ? boxes.get(accept) : null;
+            if (accM != null) { Plan t = new Plan(3, accept, acceptCents, accM, "aceitar " + money(acceptCents) + " [pico com margem: a partir de " + money(picoRateCents - TOL_RATE_CENTS) + "/km e " + money(picoMinCents - TOL_MIN_CENTS) + "]"); t.rateNeeded = picoRateCents - TOL_RATE_CENTS; return t; }
+        }
         min = nearMin(pickupKm, min);
         long shift = floor <= 0 ? shiftFloor() : 0;
         long base = Math.max(Math.max(floor, shift), rateFor(pickupKm, acceptCents));
