@@ -376,9 +376,10 @@ public final class Rota77Acceptor implements Runnable {
     private String volta=null;
     private long longe=0; // 5.100: destino em bairro longe -> fora do pico a partir de R$1,90/km
     private boolean eligible(long fare,double rate){
-        if(volta!=null&&fare>=Math.min(Rota77App.minimum(service),900)&&!Double.isNaN(rate)&&Math.round(rate*100)>=VoltaCentro.voltaRateCents){lastMessage="Aceita • "+volta;return true;} // 5.88: longe e voltando pro centro: R$1,50/km
+        boolean pk=Negocia99.picoOn&&Negocia99.peakNow&&!Negocia99.idleNow; // 5.110: no pico vale só a regra do pico (volta e curta ficam pra fora do pico)
+        if(!pk&&volta!=null&&fare>=Math.min(Rota77App.minimum(service),900)&&!Double.isNaN(rate)&&Math.round(rate*100)>=VoltaCentro.voltaRateCents){lastMessage="Aceita • "+volta;return true;} // 5.88: longe e voltando pro centro: R$1,50/km
         long[] car=carRule();
-        if(car!=null&&Negocia99.shortOk(fare,!Double.isNaN(rate)&&rate>0?fare/100.0/rate:0,car[1]))return true; // 5.87: curta a R$2,50/km+
+        if(!pk&&car!=null&&Negocia99.shortOk(fare,!Double.isNaN(rate)&&rate>0?fare/100.0/rate:0,car[1]))return true; // 5.87: curta a R$2,50/km+
         if(car!=null)return fare>=car[1] && !Double.isNaN(rate) && !Double.isInfinite(rate) && Math.round(rate*100)>=(RotaNegociaPolicy.shortRuleOn&&fare<RotaNegociaPolicy.shortFareCents?Math.max(car[0],RotaNegociaPolicy.shortRateCents):car[0]); // 5.75: curta (abaixo de R$16) fora do pico só a partir de R$1,85/km
         return Rota77Policy.eligible(fare,Rota77App.minimum(service),rate,Rota77App.rateMinimum(service));
     }

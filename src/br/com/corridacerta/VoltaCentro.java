@@ -73,9 +73,12 @@ public final class VoltaCentro {
         return hit(s[1], longe);
     }
     /** Piso em centavos/km para esta oferta (0 = não se aplica). */
+    /** Simulação (testes): sem Android, usa as listas padrão. */
+    public static boolean simDefaults = false;
     public static long longeFloor(Context c, String raw) {
         try {
-            if (c == null) c = CopilotService.instance; if (c == null) return 0;
+            if (c == null) c = CopilotService.instance;
+            if (c == null) return simDefaults && farDestination(raw, DEFAULT_LONGE) != null ? LONGE_RATE_CENTS : 0;
             android.content.SharedPreferences p = Store.prefs(c);
             if (!p.getBoolean(PREF_LONGE_ON, true)) return 0;
             return farDestination(raw, p.getString(PREF_LONGE, DEFAULT_LONGE)) != null ? p.getLong(PREF_LONGE_RATE, LONGE_RATE_CENTS) : 0;
@@ -84,7 +87,7 @@ public final class VoltaCentro {
 
     public static String applies(Context c, String raw) {
         try {
-            if (c == null) c = CopilotService.instance; if (c == null) return null;
+            if (c == null) c = CopilotService.instance; if (c == null) return simDefaults ? match(raw, DEFAULT_LONGE, DEFAULT_CENTRO) : null;
             android.content.SharedPreferences p = Store.prefs(c);
             if (!p.getBoolean(PREF_ON, true)) return null;
             return match(raw, p.getString(PREF_LONGE, DEFAULT_LONGE), p.getString(PREF_CENTRO, DEFAULT_CENTRO));
