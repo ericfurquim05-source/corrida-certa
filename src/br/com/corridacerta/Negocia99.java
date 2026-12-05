@@ -95,11 +95,13 @@ public final class Negocia99 {
                     if (man != null) { long cut = man.optLong("saved_at"), seen = 0, after = 0; org.json.JSONArray oa = jn.getJSONArray("offers"); for (int q = 0; q < oa.length(); q++) { org.json.JSONObject o = oa.getJSONObject(q); long at = o.optLong("finished_at"); if (!today.equals(Rota77Ledger.day(at))) continue; seen += o.optLong("paid_cents"); if (at > cut) after += o.optLong("paid_cents"); }
                         long off = man.optLong("cents") + after; if (off > seen) carIncomeCents += off - seen; } } catch (Throwable ignored) { }
                 carRefresh(c, p, now);
-                inTrip = new Receipt99(c.getFilesDir()).snapshot().optJSONObject("active") != null;
+                org.json.JSONObject rs = new Receipt99(c.getFilesDir()).snapshot();
+                inTrip = rs.optJSONObject("active") != null;
+                act99At = activity99(rs);
             }
             // 5.34: no modo pagar o carro o "parado 10+ min a partir de R$1,50" não vale (26/11 22:13 e 22:19: aceitou R$1,51/km com o carro já pago)
             if (idleBaseDay != dayKey(now)) { idleBaseDay = dayKey(now); idleBaseAt = now; }
-            idleNow = !inTrip && !rotaRideNow(c, now) && now - Math.max(lastRideEnd, idleBaseAt) >= encaixeIdleMin * 60_000L; // 5.82: parado 15 min (vale também no modo carro)
+            idleNow = !inTrip && !rotaRideNow(c, now) && now - Math.max(Math.max(lastRideEnd, idleBaseAt), Math.max(act99At, askTapAt)) >= encaixeIdleMin * 60_000L; // 5.82: parado 15 min (vale também no modo carro)
             // 5.31: modo pagar o carro: até o carro do dia (aluguel + energia já gasta) estar pago, aceita a partir do custo do km
             // + margem do km vazio e da corrida mínima; depois de pago, só a partir do R$/km de lucro. Substitui os turnos.
             if (carModeOn) { turnosOn = true; morningNow = !carPaid; manhaRateCents = Math.max(payRateCents, MIN_RATE_CENTS); manhaMinCents = p.getInt("n99_min_pagando", 1000); tardeRateCents = Math.max(p.getInt("n99_rate_lucro", 185), MIN_RATE_CENTS); }
@@ -136,12 +138,14 @@ public final class Negocia99 {
     /** 5.82: abaixo disso (a 99 nem mostra o R$/km) vai direto pro X; acima, sempre tenta negociar. */
     public static final long X_BELOW_CENTS = 110;
     /** 5.89 (Eric, 03/12 06:40): no pico, na 99 só negocia oferta de R$1,80/km rodado pra cima (inclusive passageiro perto); abaixo disso X direto, pra não perder tempo. */
-    public static long picoNegFromCents = 180;
+    public static long picoNegFromCents = 170; // 5.112 (Eric, 05/12 08:35): no pico só negocia a partir de R$1,70/km; abaixo é X
     static boolean peakStrict() { return picoOn && peakNow && !idleNow; }
+    /** 5.112: a trava de negociação do pico vale sempre no pico, parado ou não (08:03 de 05/12: achou que estava parado e negociou R$1,24/km). */
+    static boolean peakNeg() { return picoOn && peakNow; }
     /** 5.104 (Eric, 04/12 21:38): meio-termo. Oferta que iria pro X mas paga a partir de R$1,50/km (e R$8+) fica na tela para ele
      *  analisar, com o cartão e a voz; o X automático fica só para o que é ruim de verdade. */
     public static boolean analisaOn = true, maiorPerto = true; public static long analisaFromCents = 150;
-    public static boolean analisa(long offerCents, double km) { return analisaOn && offerCents >= 800 && km > 0 && offerCents >= km * analisaFromCents - 1e-6; }
+    public static boolean analisa(long offerCents, double km) { return analisaOn && offerCents >= 800 && km > 0 && offerCents >= km * Math.max(analisaFromCents, peakNeg() ? xBelow() : 0) - 1e-6; } // 5.112: no pico abaixo de R$1,70/km não fica na tela, vai pro X
     private static final java.util.Map<String, Long> analisaDito = new java.util.HashMap<>();
     /** Deixa para analisar (não toca X) e fala uma vez por oferta. */
     static boolean leaveForAnalysis(CopilotService s, List<String> lines, String key, long now) {
@@ -160,10 +164,22 @@ public final class Negocia99 {
     /** 5.108 (Eric, 05/12 07:03: pediu R$10,71 numa de R$9,74 a R$3,93/km e 5 s depois tocou X por causa de outra oferta da lista):
      *  depois de pedir valor, não toca X por 25 s; o passageiro está respondendo. */
     static volatile long askTapAt = 0;
+    /** 5.112 (Eric, 05/12 08:03): corrida da 99 que o app não viu começar não contava como trabalho e ele se achava "parado". Última coisa da 99
+     *  (recibo, avaliação, pedido de valor, corrida em andamento) zera o relógio de parado. Pura (testável). */
+    static volatile long act99At = 0;
+    public static long activity99(org.json.JSONObject snap) {
+        if (snap == null) return 0; long t = 0;
+        org.json.JSONObject o;
+        if ((o = snap.optJSONObject("last_receipt")) != null) t = Math.max(t, Math.max(o.optLong("at"), o.optLong("seen")));
+        if ((o = snap.optJSONObject("pending_rating")) != null) t = Math.max(t, o.optLong("at"));
+        if ((o = snap.optJSONObject("active")) != null) t = Math.max(t, Math.max(o.optLong("confirmed_at"), o.optLong("trip_seen_at")));
+        org.json.JSONArray n = snap.optJSONArray("negs"); if (n != null && n.length() > 0) t = Math.max(t, n.optJSONObject(n.length() - 1).optLong("at"));
+        return t;
+    }
     public static final long NO_X_AFTER_ASK_MS = 25_000L;
     public static boolean xBlockedAfterAsk(long now, long askAt) { return askAt > 0 && now - askAt >= 0 && now - askAt < NO_X_AFTER_ASK_MS; }
-    static long xBelow() { return peakStrict() ? picoNegFromCents : X_BELOW_CENTS; }
-    static String xBelowTxt() { return peakStrict() ? "pico: oferta abaixo de R$" + String.format(java.util.Locale.ROOT, "%.2f", picoNegFromCents / 100.0).replace('.', ',') + "/km não negocia" : "oferta abaixo de R$1,10/km (a 99 nem mostra o R$/km)"; }
+    static long xBelow() { return peakNeg() ? picoNegFromCents : X_BELOW_CENTS; }
+    static String xBelowTxt() { return peakNeg() ? "pico: oferta abaixo de R$" + String.format(java.util.Locale.ROOT, "%.2f", picoNegFromCents / 100.0).replace('.', ',') + "/km não negocia" : "oferta abaixo de R$1,10/km (a 99 nem mostra o R$/km)"; }
     /** 5.87 (Eric, 02/12 20:32): corrida abaixo da mínima (R$10) que paga R$2,50/km rodado ou mais aceita direto (a partir de R$6), sem negociar:
      *  em 02/12 dezenas de corridinhas a R$2-3/km se perderam tentando subir para a mínima. */
     public static final long SHORT_OK_MIN_CENTS = 700, SHORT_OK_RATE_CENTS = 250; // 5.98 (Eric, 04/12): corridinha a partir de R$7 (a mínima do Rota é R$7,67)
@@ -261,7 +277,7 @@ public final class Negocia99 {
      * 5.05: o app com certeza vai mandar essa oferta pro X (não aceita e nem negocia)? Mesma conta do plano, sem a tela.
      * Usado para não mostrar o cartão de oferta que vai ser recusada (antes escondia de R$1,50 a 1,79/km, que ainda são negociadas).
      */
-    public static boolean willDismiss(long offerCents, double pickupKm, double km) { if (!peakStrict() && shortOk(offerCents, km, minNow())) return false; /* 5.87 */
+    public static boolean willDismiss(long offerCents, double pickupKm, double km) { if (peakNeg() && offerCents > 0 && km > 0 && offerCents < km * xBelow() - 1e-6) return true; /* 5.112: pico abaixo de R$1,70/km é X (só chamado quando o plano não aceitou) */ if (!peakStrict() && shortOk(offerCents, km, minNow())) return false; /* 5.87 */
         if (offerCents <= 0 || !(km > 0)) return false;
         long mn = nearMin(pickupKm, minCents); // 5.24
         long want = Math.max(mn, target(km, Math.max(shiftFloor(), rateFor(pickupKm, offerCents))));
@@ -269,9 +285,9 @@ public final class Negocia99 {
         if (turnosOn && morningNow) low = Math.min(low, Math.max(nearMin(pickupKm, minNow()), target(km, manhaRate(offerCents))));
         if (encaixe(pickupKm) && !peakStrict()) low = Math.min(low, Math.max(mn, target(km, encaixeRateCents))); // 5.110: no pico o encaixe não vale
         if (offerCents >= low) return false;
-        if ((peakStrict() || !(pickupKm >= 0 && pickupKm <= nearKm + 1e-9)) && offerCents < km * xBelow() - 1e-6) return true; // 5.80: abaixo de R$1,50/km nem a mínima se pede
+        if ((peakNeg() || !(pickupKm >= 0 && pickupKm <= nearKm + 1e-9)) && offerCents < km * xBelow() - 1e-6) return true; // 5.80: abaixo de R$1,50/km nem a mínima se pede
         long sa = smallTarget(offerCents, km, mn); if (sa > 0 && sa <= maxAsk(offerCents) && sa > offerCents) return false; // 5.43/5.47 abaixo do mínimo pede o mínimo (e o R$/km)
-        if ((peakStrict() || !(pickupKm >= 0 && pickupKm <= nearKm + 1e-9)) && offerCents < km * xBelow() - 1e-6) return true; // 5.73
+        if ((peakNeg() || !(pickupKm >= 0 && pickupKm <= nearKm + 1e-9)) && offerCents < km * xBelow() - 1e-6) return true; // 5.73
         long cap = Math.min(maxAsk(offerCents), raiseCap(offerCents));
         if (pickupKm >= 0 && pickupKm <= nearKm + 1e-9) cap = Math.max(cap, Math.min(minCents, maxAsk(offerCents)));
         if (cap < mn && mn - cap <= MIN_TOLERANCE_CENTS && maxAsk(offerCents) >= mn) cap = mn; // 5.26
@@ -509,7 +525,7 @@ public final class Negocia99 {
     static Plan planRest(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double pickupKm, double km, boolean negocia, long floor, long min) {
         Plan r = planRestBase(lines, boxes, accept, acceptCents, pickupKm, km, negocia, floor, min);
         boolean near = pickupKm >= 0 && pickupKm <= nearKm + 1e-9;
-        if (maiorPerto && negocia && floor <= 0 && (near || inTrip) && acceptCents >= km * X_BELOW_CENTS - 1e-6) {
+        if (maiorPerto && negocia && floor <= 0 && (near || inTrip) && acceptCents >= km * xBelow() - 1e-6) {
             Plan hp = highestChip(lines, boxes, accept, acceptCents);
             if (hp != null && !chipOk(hp.cents, km, peakNow && !idleNow, picoRateCents, picoMinCents)) hp = null; // 5.107 (05/12 06:49): no pico só se o botão pagar a regra do pico
             if (hp != null && (r.kind == 3 || r.kind == 0 || (r.kind == 1 && r.cents < hp.cents) || (r.kind == 2 && (inTrip || r.cents <= hp.cents)))) { hp.rateNeeded = r.rateNeeded; return hp; }
@@ -598,12 +614,12 @@ public final class Negocia99 {
         if (!negocia) return new Plan(0, -1, -1, null, "abaixo da regra e sem Negocia");
         // 5.43 (pedido do Eric, 28/11): abaixo do mínimo (R$10) pede sempre o mínimo, passando por cima do teto de % e do R$/km mínimo de negociação.
         // Se a regra normal pede mais que R$10 (corrida mais longa) e cabe no teto, pede esse valor maior.
-        if ((peakStrict() || !near) && acceptCents < km * xBelow() - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: " + xBelowTxt()); // 5.80: vale também para corrida abaixo da mínima
+        if ((peakNeg() || !near) && acceptCents < km * xBelow() - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: " + xBelowTxt()); // 5.80: vale também para corrida abaixo da mínima
         long sa = smallTarget(acceptCents, km, min), cap;
         final boolean small = sa > 0 && sa <= maxAsk(acceptCents) && sa > acceptCents && min <= minCents; // lista/mercado mantém a conta dela
         if (small) { cap = Math.max(sa, Math.min(want, Math.min(maxAsk(acceptCents), raiseCap(acceptCents)))); want = cap; } else {
             // 4.78: a 99 só deixa pedir até o dobro da oferta do passageiro (R$9,77 → no máximo R$19,5).
-            if ((peakStrict() || !near) && acceptCents < km * xBelow() - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: " + xBelowTxt()); // 5.73: sem teto de %, oferta muito baixa vai pro X
+            if ((peakNeg() || !near) && acceptCents < km * xBelow() - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: " + xBelowTxt()); // 5.73: sem teto de %, oferta muito baixa vai pro X
             cap = maxAsk(acceptCents);
             if (cap < min) return new Plan(0, -1, -1, null, "nem o dobro (" + money(cap) + ") chega no mínimo de " + money(min));
             // 5.22 (dados até 25/11: pedidos acima de +35% nunca foram aceitos): o teto de % vale sempre, perto também,

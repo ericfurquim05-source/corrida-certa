@@ -15,7 +15,7 @@ public class Simula5110Test {
         Negocia99.foraRateCents = 150; Negocia99.foraMinCents = 900; Negocia99.foraLongFareCents = 1500; Negocia99.foraShortRateCents = 185;
         Negocia99.rateCents = 185; Negocia99.smallRateCents = 185; Negocia99.nearRateCents = 185; Negocia99.smallBelowCents = 1500; Negocia99.nearKm = 1.5;
         Negocia99.minCents = 900; Negocia99.nearMinCents = 900; Negocia99.negFloorCents = 110; Negocia99.maxRaisePct = 100;
-        Negocia99.encaixeOn = true; Negocia99.encaixeRateCents = 165; Negocia99.picoNegFromCents = 180; Negocia99.picoMinCents = 1000;
+        Negocia99.encaixeOn = true; Negocia99.encaixeRateCents = 165; Negocia99.picoNegFromCents = 170; Negocia99.picoMinCents = 1000;
         Negocia99.analisaOn = true; Negocia99.analisaFromCents = 150; Negocia99.maiorPerto = true;
         Negocia99.idleNow = idle; Negocia99.inTrip = trip;
         boolean peak = !mode.equals("fora");
@@ -37,7 +37,7 @@ public class Simula5110Test {
         String[] modes = {"dia", "noite", "fds", "fora", "fora", "fora"};
         for (int n = 0; n < N; n++) {
             String mode = modes[r.nextInt(modes.length)];
-            boolean idle = mode.equals("fora") && r.nextInt(5) == 0, trip = r.nextInt(4) == 0;
+            boolean idle = r.nextInt(5) == 0, trip = r.nextInt(4) == 0;
             config(mode, idle, trip);
             if (r.nextInt(3) == 0) { Negocia99.picoMinCents = 1200; Negocia99.nearMinCents = 900; if (!mode.equals("fora")) Negocia99.minCents = 1200; }
             long pm = Negocia99.picoMinCents;
@@ -88,6 +88,9 @@ public class Simula5110Test {
             if (!peak && volta && rate >= 1.60 && offer >= 900 && p.kind == 0) why.add("volta pro centro a " + String.format(Locale.ROOT, "%.2f", rate) + " não aceita");
             // R10: volta pro centro no pico não pode passar por cima da regra do pico
             if (peak && !idle && volta && p.kind == 3 && offer < kmT * (pr - 8) - 1e-6) why.add("pico: aceitou pela volta pro centro abaixo da regra do pico");
+            // R14 (5.112, Eric 05/12 08:35): no pico (parado ou não) só negocia oferta a partir de R$1,70/km; abaixo é X
+            if (peak && (p.kind == 1 || p.kind == 2) && offer < kmT * 170 - 1e-6) why.add("pico: negociou abaixo de R$1,70/km");
+            if (peak && p.kind == 0 && !(dismiss && !leave) && offer < kmT * 170 - 1e-6) why.add("pico: abaixo de R$1,70/km e não foi pro X (" + act + ")");
             // R12: oferta boa tem que ser aceita (ou, perto/em corrida, pedir o botão mais caro que ainda paga a regra)
             boolean nearOrTrip = pick <= 1.5 || trip;
             boolean good = peak && !idle ? offer >= kmT * (pr - 8) - 1e-6 && offer >= pm - 80
