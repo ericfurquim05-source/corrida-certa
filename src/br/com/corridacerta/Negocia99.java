@@ -506,6 +506,7 @@ public final class Negocia99 {
         boolean near = pickupKm >= 0 && pickupKm <= nearKm + 1e-9;
         if (maiorPerto && negocia && floor <= 0 && (near || inTrip) && acceptCents >= km * X_BELOW_CENTS - 1e-6) {
             Plan hp = highestChip(lines, boxes, accept, acceptCents);
+            if (hp != null && !chipOk(hp.cents, km, peakNow && !idleNow, picoRateCents, picoMinCents)) hp = null; // 5.107 (05/12 06:49): no pico só se o botão pagar a regra do pico
             if (hp != null && (r.kind == 3 || r.kind == 0 || (r.kind == 1 && r.cents < hp.cents) || (r.kind == 2 && (inTrip || r.cents <= hp.cents)))) { hp.rateNeeded = r.rateNeeded; return hp; }
         }
         return r;
@@ -561,6 +562,11 @@ public final class Negocia99 {
         found.sort((x, y) -> Long.compare(x[0], y[0]));
         if (found.size() > 3) found = new ArrayList<>(found.subList(0, 3));
         return found;
+    }
+    /** Pura (testável): 5.107 (Eric, 05/12 06:49: no pico das 6h30 pediu R$9,11 numa de R$8,28 em 5,2 km = R$1,75/km). No pico o botão
+     *  mais caro só vale se pagar o R$/km e a mínima do pico; fora do pico vale sempre (é o melhor que dá sem lápis). */
+    public static boolean chipOk(long chipCents, double km, boolean peak, long picoRate, long picoMin) {
+        return !peak || (chipCents >= picoMin && km > 0 && chipCents >= km * picoRate - 1e-6);
     }
     /** Pura (testável): o botão de valor mais caro, se for maior que a oferta. */
     static Plan highestChip(List<String> lines, List<int[]> boxes, int accept, long acceptCents) {
