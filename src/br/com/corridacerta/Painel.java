@@ -1158,7 +1158,15 @@ public final class Painel extends Activity {
         al.addView(divider());
         al.addView(action("Bairros", count(Alertas.BAIRROS), () -> names(Alertas.BAIRROS, "Bairros", "Um nome por linha. Ex.: Conservas, Jardim do Cedro")));
         al.addView(divider());
-        al.addView(action("Longe: volta pro centro a R$1,50/km", count(VoltaCentro.PREF_LONGE), () -> names(VoltaCentro.PREF_LONGE, "Bairros longe", "Estando num desses (embarque a até 4 km), corrida que volta pro centro é aceita a partir de R$1,50/km rodado. Um por linha. Cidade inteira: Estrela (cidade)")));
+        al.addView(action("Longe: volta pro centro a R$" + cents(VoltaCentro.voltaRateCents) + "/km", count(VoltaCentro.PREF_LONGE), () -> names(VoltaCentro.PREF_LONGE, "Bairros longe", "Estando num desses (embarque a até 4 km), corrida que volta pro centro é aceita a partir de R$" + cents(VoltaCentro.voltaRateCents) + "/km rodado. Um por linha. Cidade inteira: Estrela (cidade)")));
+        al.addView(action("R$/km da volta pro centro", "Agora: a partir de R$" + cents(VoltaCentro.voltaRateCents) + "/km (busca + viagem)", () -> { // 5.103
+            LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
+            final EditText r = field(box, "A partir de (R$/km)", cents(VoltaCentro.voltaRateCents));
+            new AlertDialog.Builder(this).setTitle("Volta pro centro").setView(box).setPositiveButton("Salvar", (d, w) -> {
+                try { long v = Math.round(km(r.getText().toString()) * 100); if (v < 150 || v > 400) throw new IllegalArgumentException("Use entre 1,50 e 4,00");
+                    Store.prefs(this).edit().putLong(VoltaCentro.PREF_RATE, v).apply(); VoltaCentro.voltaRateCents = v; render(); } catch (Throwable t) { fail(t); }
+            }).setNegativeButton("Cancelar", null).show();
+        }));
         al.addView(action("Destino longe: fora do pico a partir de R$" + cents(Store.prefs(this).getLong(VoltaCentro.PREF_LONGE_RATE, VoltaCentro.LONGE_RATE_CENTS)) + "/km",
                 (Store.prefs(this).getBoolean(VoltaCentro.PREF_LONGE_ON, true) ? "Ligado" : "Desligado") + " • corrida que te leva para um bairro da lista de longe; a grande a R$1,50 não vale para esses destinos. No pico continua R$2,50.", () -> { // 5.100
             LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);

@@ -13,8 +13,11 @@ public final class VoltaCentro {
     private VoltaCentro() { }
     public static final String PREF_LONGE = "volta_longe", PREF_CENTRO = "volta_centro", PREF_ON = "volta_on";
     public static final String DEFAULT_LONGE = "Floresta\nPlanalto\nCentenário\nConventos\nOlarias\nImigrantes\nCampestre\nNações\nMoinhos d'Água\nSão Bento\nEstrela (cidade)\nArroio do Meio (cidade)";
-    public static final String DEFAULT_CENTRO = "Centro\nAmericano\nSão Cristóvão\nFlorestal\nAv. Benjamin Constant";
-    public static final long RATE_CENTS = 150, MAX_PICKUP_KM_X10 = 40;
+    public static final String DEFAULT_CENTRO = "Centro\nAmericano\nSão Cristóvão\nFlorestal\nAv. Benjamin Constant\nMontanha\nMoinhos\nUniversitário\nCarneiros"; // 5.103: + Montanha, Moinhos, Universitário, Carneiros
+    public static final long RATE_CENTS = 160, MAX_PICKUP_KM_X10 = 40; // 5.103 (Eric, 04/12 21:25): volta pro centro a partir de R$1,60/km
+    public static final String PREF_RATE = "volta_rate";
+    /** R$/km da volta pro centro (Ajustes); load() do Negocia99 atualiza. */
+    public static volatile long voltaRateCents = RATE_CENTS;
     private static final Pattern KM = Pattern.compile("\\((?:\\d+\\s*min\\s*)?(\\d+(?:[.,]\\d+)?)\\s*(km|m)\\)");
     private static final Pattern CUT = Pattern.compile("77promo|r\\$|aceitar|negocia|recusar|mapa do google|perfil essencial|corridas");
 

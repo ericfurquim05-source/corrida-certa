@@ -40,6 +40,13 @@ public final class Negocia99 {
             // 5.83 (Eric, 02/12 10:08): passageiro perto fora do pico também R$2,00/km (R$2,50 não rolou: 11 pedidos, nenhum aceito); no pico segue R$2,50
             // 5.84 (Eric, 02/12 13:38): fora do pico a meta é R$1,85/km (pedido e aceite de corrida abaixo de R$15), 99 e Rota
             if (!p.contains(VoltaCentro.PREF_LONGE)) p.edit().putString(VoltaCentro.PREF_LONGE, VoltaCentro.DEFAULT_LONGE).putString(VoltaCentro.PREF_CENTRO, VoltaCentro.DEFAULT_CENTRO).apply(); // 5.88
+            if (!p.getBoolean("n99_v5103", false)) { // 5.103 (Eric, 04/12 21:25): picos do dia R$2,40, noite dom–qui R$2,20, sexta e sábado R$2,70; volta pro centro R$1,60 e parte central maior
+                android.content.SharedPreferences.Editor e = p.edit().putInt("n99_pico_rate", 240).putInt("n99_pico_noite", 220).putInt("n99_pico_fds", 270).putLong(VoltaCentro.PREF_RATE, VoltaCentro.RATE_CENTS).putBoolean("n99_v5103", true);
+                String cen = p.getString(VoltaCentro.PREF_CENTRO, null);
+                if (cen != null) { StringBuilder b = new StringBuilder(cen.trim()); for (String n : new String[]{"Montanha", "Moinhos", "Universitário", "Carneiros"}) if (!java.text.Normalizer.normalize(cen, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase().matches("(?s).*(^|\\n)\\s*" + java.text.Normalizer.normalize(n, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase() + "\\s*($|\\n).*")) b.append('\n').append(n); e.putString(VoltaCentro.PREF_CENTRO, b.toString()); }
+                e.apply();
+            }
+            VoltaCentro.voltaRateCents = p.getLong(VoltaCentro.PREF_RATE, VoltaCentro.RATE_CENTS);
             if (!p.getBoolean("n99_v590", false)) p.edit().putInt("n99_fora_rate", 150).putBoolean("n99_v590", true).apply(); // 5.90: grande a partir de R$1,50/km
             if (!p.getBoolean("n99_v584", false)) p.edit().putBoolean("n99_v583", true).putInt("n99_rate_big", 185).putInt("n99_rate_small", 185).putInt("n99_rate_near", 185).putInt("n99_fora_curta", 185).putInt("rota_neg_alvo", 185).putBoolean("n99_v584", true).apply();
             if (!p.getBoolean("n99_v583", false)) p.edit().putInt("n99_rate_near", 200).putBoolean("n99_v583", true).apply();
@@ -107,7 +114,7 @@ public final class Negocia99 {
             if (!p.getBoolean("n99_v570", false)) { android.content.SharedPreferences.Editor ed = p.edit().putBoolean("n99_v570", true); String old = p.getString("n99_picos", ""); if (old.isEmpty() || "06:30-09:00,11:00-13:30,17:00-19:30".equals(old) || "06:30-09:00,11:00-14:00,17:00-20:00".equals(old)) ed.putString("n99_picos", DEFAULT_PICOS); ed.apply(); }
             picoOn = p.getBoolean("n99_pico_on", true); picos = p.getString("n99_picos", DEFAULT_PICOS);
             picoNegFloorCents = p.getInt("n99_pico_neg", 200);
-            picoBaseCents = p.getInt("n99_pico_rate", 250); picoNoiteCents = p.getInt("n99_pico_noite", 220); picoFdsCents = p.getInt("n99_pico_fds", 250); picoRateCents = picoBaseCents; picoMinCents = p.getInt("n99_pico_min", 1200); foraRateCents = Math.max(p.getInt("n99_fora_rate", 150), MIN_RATE_CENTS); foraLongFareCents = p.getInt("n99_fora_longo", 1500); foraShortRateCents = p.getInt("n99_fora_curta", 200); rotaNegTargetCents = p.getInt("rota_neg_alvo", 200); foraMinCents = p.getInt("n99_fora_min", 900);
+            picoBaseCents = p.getInt("n99_pico_rate", 240); picoNoiteCents = p.getInt("n99_pico_noite", 220); picoFdsCents = p.getInt("n99_pico_fds", 270); picoRateCents = picoBaseCents; picoMinCents = p.getInt("n99_pico_min", 1200); foraRateCents = Math.max(p.getInt("n99_fora_rate", 150), MIN_RATE_CENTS); foraLongFareCents = p.getInt("n99_fora_longo", 1500); foraShortRateCents = p.getInt("n99_fora_curta", 200); rotaNegTargetCents = p.getInt("rota_neg_alvo", 200); foraMinCents = p.getInt("n99_fora_min", 900);
             java.util.Calendar cal = java.util.Calendar.getInstance(); int mod = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE); peakNow = inPeak(picos, mod);
             if (peakNow) picoRateCents = peakRateFor(picos, mod, cal.get(java.util.Calendar.DAY_OF_WEEK), picoBaseCents, picoNoiteCents, picoFdsCents); // 5.102: último pico da noite
             if (picoOn) { turnosOn = true; morningNow = !peakNow; manhaRateCents = foraRateCents; manhaMinCents = foraMinCents; tardeRateCents = picoRateCents; if (peakNow) minCents = Math.max(minCents, picoMinCents); }
@@ -477,7 +484,7 @@ public final class Negocia99 {
         long base = Math.max(Math.max(floor, shift), rateFor(pickupKm, acceptCents));
         final boolean near = pickupKm >= 0 && pickupKm <= nearKm + 1e-9;
         String volta = floor <= 0 ? VoltaCentro.applies(null, String.join(" \n ", lines)) : null; // 5.88: longe e voltando pro centro: aceita a partir de R$1,50/km
-        if (volta != null && acceptCents >= km * VoltaCentro.RATE_CENTS - 1e-6 && acceptCents >= Math.min(min, foraMinCents)) { int[] acc1 = accept < boxes.size() ? boxes.get(accept) : null; if (acc1 != null) { Plan t = new Plan(3, accept, acceptCents, acc1, "aceitar " + money(acceptCents) + " [" + volta + ", a partir de R$1,50/km]"); t.rateNeeded = VoltaCentro.RATE_CENTS; return t; } }
+        if (volta != null && acceptCents >= km * VoltaCentro.voltaRateCents - 1e-6 && acceptCents >= Math.min(min, foraMinCents)) { int[] acc1 = accept < boxes.size() ? boxes.get(accept) : null; if (acc1 != null) { Plan t = new Plan(3, accept, acceptCents, acc1, "aceitar " + money(acceptCents) + " [" + volta + ", a partir de " + money(VoltaCentro.voltaRateCents) + "/km]"); t.rateNeeded = VoltaCentro.voltaRateCents; return t; } }
         if (floor <= 0 && shortOk(acceptCents, km, min)) { int[] acc0 = accept < boxes.size() ? boxes.get(accept) : null; if (acc0 != null) { Plan t = new Plan(3, accept, acceptCents, acc0, "aceitar " + money(acceptCents) + " [corrida curta: paga " + money(Math.round(acceptCents / km)) + "/km, a partir de R$2,50/km]"); t.rateNeeded = SHORT_OK_RATE_CENTS; return t; } }
         // 4.99: turno da manhã: aceita a partir de manhaRateCents/km (como o encaixe, só para aceitar; a negociação segue a regra normal).
         final long longe = floor <= 0 && !(peakNow && !idleNow) ? VoltaCentro.longeFloor(null, String.join(" \n ", lines)) : 0; // 5.100: destino em bairro longe: R$1,90/km
