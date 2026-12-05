@@ -141,6 +141,20 @@ public final class Painel extends Activity {
         return r;
     }
 
+    /** 5.106: gasto pessoal do dia com categoria (entra nos custos do dia). */
+    private void foodCost(final String cat, String title, String hint) {
+        LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
+        final EditText value = field(box, "Valor (R$)", "");
+        final EditText day = field(box, "Dia (dia/mês)", shortDay(today()));
+        day.setInputType(InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE); day.setKeyListener(DigitsKeyListener.getInstance("0123456789/"));
+        final EditText note = new EditText(this); note.setHint("O que foi (ex.: " + hint + ")"); note.setSingleLine(true); box.addView(note);
+        new AlertDialog.Builder(this).setTitle(title).setView(box).setPositiveButton("Lançar", (d, w) -> {
+            try { String dd = dayFrom(day.getText().toString()); long cents = Math.round(km(value.getText().toString()) * 100);
+                book().addExtra(dd, cents, note.getText().toString().trim().isEmpty() ? hint : note.getText().toString(), cat);
+                Toast.makeText(this, money(cents) + " lançado em " + shortDay(dd), Toast.LENGTH_SHORT).show(); render(); } catch (Throwable t) { fail(t); }
+        }).setNegativeButton("Cancelar", null).show();
+    }
+
     /** 4.52: gasto avulso num dia (entra nos custos e no lucro daquele dia). */
     private void extraCost() {
         LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
@@ -271,11 +285,21 @@ public final class Painel extends Activity {
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putInt("tab", tab); out.putString("mode", mode); if (customFrom != null) { out.putString("from", customFrom); out.putString("to", customTo); } }
 
     /** 5.105: fecha o dia 04/12 (pedido do Eric às 00:16 de 05/12). */
+    /** 5.106: tira a alimentação estimada (R$/dia) de "Meu carro": agora ele lança o que gastou de verdade. */
+    private void semComidaEstimada() {
+        try { android.content.SharedPreferences p = Store.prefs(this); if (p.getBoolean("fix_food_20261205", false)) return;
+            java.util.List<CarPlan> cars = CarPlan.all(this); for (CarPlan k : cars) k.dailyCostCents = 0;
+            if (!cars.isEmpty()) CarPlan.saveAll(this, cars, CarPlan.activeIndex(this));
+            p.edit().putLong("car_daily_cost", 0).putBoolean("fix_food_20261205", true).apply();
+            if (!p.getBoolean("fix_dia_20261204", false)) return; book().fixGastos20261204();
+        } catch (Throwable ignored) { }
+    }
     private void fechaDia20261204() {
         try {
             android.content.SharedPreferences p = Store.prefs(this);
             if (p.getBoolean("fix_dia_20261204", false)) return;
             Rota77App.ledger(this).fixNight20261205();
+            book().fixGastos20261204(); // 5.106
             book().fixOdo20261205();
             long now = System.currentTimeMillis(), six = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT) {{ setTimeZone(java.util.TimeZone.getTimeZone("America/Sao_Paulo")); }}.parse("2026-12-05 06:00").getTime();
             float g = p.getFloat("gps_km_2026-12-05", 0f);
@@ -284,7 +308,7 @@ public final class Painel extends Activity {
             Toast.makeText(this, "Dia 04/12 fechado: hodômetro 61.599 e a corrida da madrugada no dia 04", Toast.LENGTH_LONG).show();
         } catch (Throwable ignored) { }
     }
-    @Override protected void onResume() { super.onResume(); fechaDia20261204(); Updater.maybeCheck(this, 10 * 60_000L); GeoService.ensure(this); Geo.syncFile(this); try { if (book().fixEnergy20261126()) android.widget.Toast.makeText(this, "Energia corrigida desde 19/11: R$0,28 por km", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } Alertas.dangerDefaults(this); /* 5.52 */ try { Store.prefs(this).edit().putLong("rota77MonthlyFeeCents", 0).apply(); } catch (Throwable ignored) { } try { if (book().fixRotaFeeUndo20261201()) android.widget.Toast.makeText(this, "Rota: sem mensalidade e sem taxa (o valor que toca já é líquido)", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { if (book().fix99Period20261129()) { Receipt99 r99 = new Receipt99(getFilesDir()); org.json.JSONObject tt = r99.snapshot().optJSONObject("daily_totals"); long now0 = System.currentTimeMillis(); for (String d : new String[]{"2026-11-14", "2026-11-20", "2026-11-25"}) { org.json.JSONObject m = tt == null ? null : tt.optJSONObject(d); if (m != null) r99.dailyTotal(d, m.optLong("cents"), now0); } android.widget.Toast.makeText(this, "99 de novembro acertada: R$3.942,55", android.widget.Toast.LENGTH_LONG).show(); } } catch (Throwable ignored) { } try { if (book().fixRent20261129()) android.widget.Toast.makeText(this, "Aluguel tirado de 23, 24 e 25/11 (carro sem diária)", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { if (book().fixOdo20261129()) android.widget.Toast.makeText(this, "Km corrigido: 28/11 = 309 km (59.516 → 59.825). Hoje começa em 59.825", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { RotaNegociaPolicy.floor(this); FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); Alertas.defaults(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
+    @Override protected void onResume() { super.onResume(); fechaDia20261204(); semComidaEstimada(); Updater.maybeCheck(this, 10 * 60_000L); GeoService.ensure(this); Geo.syncFile(this); try { if (book().fixEnergy20261126()) android.widget.Toast.makeText(this, "Energia corrigida desde 19/11: R$0,28 por km", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } Alertas.dangerDefaults(this); /* 5.52 */ try { Store.prefs(this).edit().putLong("rota77MonthlyFeeCents", 0).apply(); } catch (Throwable ignored) { } try { if (book().fixRotaFeeUndo20261201()) android.widget.Toast.makeText(this, "Rota: sem mensalidade e sem taxa (o valor que toca já é líquido)", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { if (book().fix99Period20261129()) { Receipt99 r99 = new Receipt99(getFilesDir()); org.json.JSONObject tt = r99.snapshot().optJSONObject("daily_totals"); long now0 = System.currentTimeMillis(); for (String d : new String[]{"2026-11-14", "2026-11-20", "2026-11-25"}) { org.json.JSONObject m = tt == null ? null : tt.optJSONObject(d); if (m != null) r99.dailyTotal(d, m.optLong("cents"), now0); } android.widget.Toast.makeText(this, "99 de novembro acertada: R$3.942,55", android.widget.Toast.LENGTH_LONG).show(); } } catch (Throwable ignored) { } try { if (book().fixRent20261129()) android.widget.Toast.makeText(this, "Aluguel tirado de 23, 24 e 25/11 (carro sem diária)", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { if (book().fixOdo20261129()) android.widget.Toast.makeText(this, "Km corrigido: 28/11 = 309 km (59.516 → 59.825). Hoje começa em 59.825", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { RotaNegociaPolicy.floor(this); FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); Alertas.defaults(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
 
     /** 5.06: quem quer saber do dia tocado no gráfico (negociações, horários). Limpo a cada tela. */
     private final List<java.util.function.Consumer<String>> dayListeners = new ArrayList<>();
@@ -875,6 +899,11 @@ public final class Painel extends Activity {
         out.addView(line("Custo do carro por km", moneyOr(EarningsSummary.carPerKm(s)), INK, false));
         out.addView(divider());
         out.addView(action("Lançar gasto extra", "Multa, lavagem, conserto, caução… em qualquer dia", this::extraCost));
+        out.addView(action("Lançar alimentação", "O que você gastou comendo no dia (almoço, janta, lanche)", () -> foodCost("alimentacao", "Alimentação", "almoço"))); // 5.106
+        out.addView(action("Lançar energético / água", "Bala energética, água de coco, bebida", () -> foodCost("energetico", "Energético / água", "bala energética")));
+        try { JSONObject bc = book().extrasByCat(w[0], w[1]); long fo = bc.optLong("alimentacao"), en = bc.optLong("energetico");
+            if (fo > 0 || en > 0) { out.addView(divider()); out.addView(text("Gastos pessoais no " + periodName(), 13, MUTED, true));
+                if (fo > 0) out.addView(line("Alimentação", money(fo), INK, false)); if (en > 0) out.addView(line("Energético / água", money(en), INK, false)); } } catch (Throwable ignored) { }
         out.addView(divider());
         out.addView(action("Corrigir custos de dias passados", "Consumo real e aluguel de um carro antigo em dias que já passaram", this::recostFuel));
         content.addView(out);

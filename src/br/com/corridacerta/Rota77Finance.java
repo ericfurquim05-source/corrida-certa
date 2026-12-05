@@ -32,6 +32,15 @@ public final class Rota77Finance{
   JSONArray ps=data.optJSONArray("periods");if(ps!=null)for(int i=0;i<ps.length();i++){JSONObject q=ps.getJSONObject(i);if(q.optString("start").compareTo(from)<0||q.optString("end").compareTo(to)>0)continue;double km=q.optDouble("km",0);if(km<=0)continue;long fuel=Math.round(km*priceCents/kmPerUnit),old=q.optLong("fuel_cents");long cost=q.optLong("cost_cents")-old+fuel;q.put("fuel_cents",fuel).put("cost_cents",cost).put("after_fuel_cents",q.optLong("income_cents")-fuel).put("balance_cents",q.optLong("income_cents")-cost).put("fuel_note","gasolina refeita com "+kmPerUnit+" km por litro");n++;}
   save();return n;}
  /** 4.52: gastos avulsos de um dia (multa, lavagem, conserto…), somados aos custos daquele dia. */
+ /** 5.106 (Eric, 05/12 00:34): gasto do dia com categoria (alimentação, energético…); entra nos custos do dia como os outros gastos. */
+ public synchronized void addExtra(String day,long cents,String note,String cat){addExtra(day,cents,note);if(cat!=null&&!cat.isEmpty()){JSONArray list=data.getJSONObject("extras").getJSONArray(day);list.getJSONObject(list.length()-1).put("cat",cat);save();}}
+ /** Pura (testável): soma por categoria dos gastos do dia entre from e to ("" = sem categoria). */
+ public synchronized JSONObject extrasByCat(String from,String to){JSONObject out=new JSONObject();JSONObject all=data.optJSONObject("extras");if(all==null)return out;
+  for(java.util.Iterator<String> it=all.keys();it.hasNext();){String d=it.next();if(d.compareTo(from)<0||d.compareTo(to)>0)continue;JSONArray l=all.optJSONArray(d);if(l==null)continue;
+   for(int i=0;i<l.length();i++){JSONObject x=l.optJSONObject(i);if(x==null)continue;String c=x.optString("cat","");try{out.put(c,out.optLong(c)+x.optLong("cents"));}catch(Exception ignored){}}}
+  return out;}
+ /** 5.106: gastos de 04/12 que o Eric passou (almoço e janta R$25; bala energética R$125). Uma vez só. */
+ public synchronized boolean fixGastos20261204(){if(data.optBoolean("fix_gastos_20261204"))return false;addExtra("2026-12-04",2500,"almoço e janta","alimentacao");addExtra("2026-12-04",12500,"bala energética","energetico");data.put("fix_gastos_20261204",true);save();return true;}
  public synchronized void addExtra(String day,long cents,String note){time(day);if(cents<=0)throw new IllegalArgumentException("Valor precisa ser maior que zero");JSONObject all=data.optJSONObject("extras");if(all==null){all=new JSONObject();data.put("extras",all);}JSONArray list=all.optJSONArray(day);if(list==null){list=new JSONArray();all.put(day,list);}list.put(new JSONObject().put("cents",cents).put("note",note==null?"":note.trim()).put("at",System.currentTimeMillis()));save();}
  public synchronized long extras(String day){JSONObject all=data.optJSONObject("extras");JSONArray list=all==null?null:all.optJSONArray(day);long n=0;if(list!=null)for(int i=0;i<list.length();i++)n+=list.getJSONObject(i).optLong("cents");return n;}
  public synchronized JSONArray extrasList(String day){JSONObject all=data.optJSONObject("extras");JSONArray list=all==null?null:all.optJSONArray(day);return new JSONArray(list==null?"[]":list.toString());}
