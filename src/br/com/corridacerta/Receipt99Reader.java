@@ -156,15 +156,13 @@ public final class Receipt99Reader {
                 java.util.Set<String> before = finished(book.snapshot());
                 org.json.JSONObject prBefore = book.snapshot().optJSONObject("pending_rating");
                 book.observe(text, now);
-                // 4.57: avaliação vista sem valor (corrida não acompanhada): pergunta quanto ganhou.
-                org.json.JSONObject prAfter = book.snapshot().optJSONObject("pending_rating");
-                if (prAfter != null && (prBefore == null || prBefore.optLong("at") != prAfter.optLong("at")) && CopilotService.instance != null)
-                    Confirm99.askValue(CopilotService.instance);
+                // 5.111 (Eric, 05/12): o aviso "Quanto você ganhou?" travava a tela e perguntava o que o app já sabia. Não pergunta mais nada:
+                // a corrida é salva sozinha (Receipt99.guessRide); sem nenhuma pista, o total do dia vem do painel "Seus ganhos" da 99.
                 org.json.JSONArray all = book.snapshot().optJSONArray("offers");
                 if (all != null) for (int i = 0; i < all.length(); i++) {
                     org.json.JSONObject o = all.optJSONObject(i);
                     if (o != null && o.has("finished_at") && !before.contains(o.optString("id")) && o.optLong("paid_cents") > 0 && CopilotService.instance != null)
-                        Confirm99.ask(CopilotService.instance, o.optString("id"), o.optLong("paid_cents"));
+                        announce(o.optLong("paid_cents"), o.optBoolean("estimated"));
                 }
                 String next = book.snapshot().optString("status", "Aguardando conclusão 99");
                 if (!next.equals(status)) Trail.log(dir, "99", next);
@@ -175,6 +173,11 @@ public final class Receipt99Reader {
                 Trail.log(dir, "99", "falha ao registrar leitura: " + e);
             }
         });
+    }
+
+    /** 5.111: em vez da caixa "Você fez a corrida?", só fala que salvou (sem tocar na tela). */
+    private static void announce(final long cents, final boolean estimated) {
+        handler.post(() -> { try { Voz.say(CopilotService.instance, "Corrida da 99 salva, " + Voz.reais(cents)); } catch (Throwable ignored) { } });
     }
 
     private static java.util.Set<String> finished(org.json.JSONObject snap) {

@@ -31,10 +31,12 @@ for t in $TESTS; do
   javac -encoding UTF-8 -nowarn -cp "out/tools/json.jar:out/testlib:$AJ" -d out/tests "tests/$t.java"
   java -cp "out/tools/json.jar:out/testlib:out/tests:$AJ" "$t"
 done
-# Demais testes antigos: rodam para informação; alguns dependem do ambiente anterior.
+# 5.111 (Eric, 05/12: "preciso que não aconteça erro"): TODOS os testes e simulações são obrigatórios. Se um falhar, não sai APK.
+FAILED=""
 for f in tests/*.java; do t="$(basename "$f" .java)"; case " $TESTS " in *" $t "*) continue;; esac
-  if javac -encoding UTF-8 -nowarn -cp "out/tools/json.jar:out/testlib:$AJ" -d out/tests "$f" 2>/dev/null && java -cp "out/tools/json.jar:out/testlib:out/tests:$AJ" "$t" >out/tests/$t.log 2>&1; then echo "ok (extra) $t: $(tail -1 out/tests/$t.log)"; else echo "AVISO (extra) $t não passou neste ambiente"; fi
+  if javac -encoding UTF-8 -nowarn -cp "out/tools/json.jar:out/testlib:$AJ" -d out/tests "$f" && java -Dfile.encoding=UTF-8 -cp "out/tools/json.jar:out/testlib:out/tests:$AJ" "$t" >out/tests/$t.log 2>&1; then echo "ok $t: $(tail -1 out/tests/$t.log)"; else echo "FALHOU $t:"; tail -30 out/tests/$t.log; FAILED="$FAILED $t"; fi
 done
+if [ -n "$FAILED" ]; then echo "== TESTES FALHARAM:$FAILED — APK NÃO GERADO"; exit 1; fi
 
 echo "== 3. Converte as classes Java do app (java-classes.txt) em dex"
 CLASSES=()
