@@ -157,6 +157,11 @@ public final class Negocia99 {
         }
         return true;
     }
+    /** 5.108 (Eric, 05/12 07:03: pediu R$10,71 numa de R$9,74 a R$3,93/km e 5 s depois tocou X por causa de outra oferta da lista):
+     *  depois de pedir valor, não toca X por 25 s; o passageiro está respondendo. */
+    static volatile long askTapAt = 0;
+    public static final long NO_X_AFTER_ASK_MS = 25_000L;
+    public static boolean xBlockedAfterAsk(long now, long askAt) { return askAt > 0 && now - askAt >= 0 && now - askAt < NO_X_AFTER_ASK_MS; }
     static long xBelow() { return peakStrict() ? picoNegFromCents : X_BELOW_CENTS; }
     static String xBelowTxt() { return peakStrict() ? "pico: oferta abaixo de R$" + String.format(java.util.Locale.ROOT, "%.2f", picoNegFromCents / 100.0).replace('.', ',') + "/km não negocia" : "oferta abaixo de R$1,10/km (a 99 nem mostra o R$/km)"; }
     /** 5.87 (Eric, 02/12 20:32): corrida abaixo da mínima (R$10) que paga R$2,50/km rodado ou mais aceita direto (a partir de R$6), sem negociar:
@@ -659,6 +664,7 @@ public final class Negocia99 {
         Rect xr = null; android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
         for (int i = 0; i < lines.size() && i < boxes.size(); i++) { Rect r = boxes.get(i); String t = Receipt99.normalized(lines.get(i)).trim(); if (r != null && (t.contains("nao afeta a ta") || ((t.equals("x") || t.equals("×")) && r.centerX() > dm.widthPixels * 0.7))) { xr = r; break; } }
         if (xr == null || !xAllowed(key, now)) return;
+        if (xBlockedAfterAsk(now, askTapAt)) return; // 5.108
         if (leaveForAnalysis(s, lines, key, now)) return; // 5.104
         xMark(key, now); tap(s, xr); log(s, "recusou no X (rápido) em " + xr.centerX() + "," + xr.centerY() + ": " + money(offer) + " em " + String.format(new Locale("pt", "BR"), "%.1f", km) + " km (" + money(Math.round(offer / km)) + "/km)");
     }
@@ -747,6 +753,7 @@ public final class Negocia99 {
                 if (dismissOn && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= STALE_MS && plans.size() == 1 && plans.get(0).kind == 0
                         && xReason(plans.get(0).why)
                         && xAllowed("x|" + plans.get(0).key, now)
+                        && !xBlockedAfterAsk(now, askTapAt)
                         && !leaveForAnalysis(s, lines, plans.get(0).key, now)) { // 4.98: abaixo da regra vai pro X mesmo com alerta de bairro/mercado; 5.104: meio-termo fica para analisar
                     android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
                     Rect xr = null;
@@ -801,11 +808,11 @@ public final class Negocia99 {
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
             OfferLog99.mark(s.getFilesDir(), p.key, p.kind == 3 ? OfferLog99.ACEITOU : OfferLog99.NEGOCIOU, now);
             Busy.accepted99(p.text, now);
-            if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
+            if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); askTapAt = now; noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
             if (p.kind == 3) { Busy.acceptedReal99(now); log(s, "aceitou sozinho: " + p.why); Voz.say(s, "Corrida aceita na 99, " + Voz.reais(p.cents)); return; }
             unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; incompleteSince = 0; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
             Busy.asked99(now); // 5.94 (03/12 16:54): abriu o pedido de valor na 99 = o passageiro pode aceitar; trava o Rota já
-            log(s, "tocou no lápis: " + p.why);
+            askTapAt = now; log(s, "tocou no lápis: " + p.why);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 700);
             main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 1600);
             // Leituras extras da tela enquanto o diálogo está aberto (a 99 quase não avisa mudanças).
