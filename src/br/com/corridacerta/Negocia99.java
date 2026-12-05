@@ -40,6 +40,7 @@ public final class Negocia99 {
             // 5.83 (Eric, 02/12 10:08): passageiro perto fora do pico também R$2,00/km (R$2,50 não rolou: 11 pedidos, nenhum aceito); no pico segue R$2,50
             // 5.84 (Eric, 02/12 13:38): fora do pico a meta é R$1,85/km (pedido e aceite de corrida abaixo de R$15), 99 e Rota
             if (!p.contains(VoltaCentro.PREF_LONGE)) p.edit().putString(VoltaCentro.PREF_LONGE, VoltaCentro.DEFAULT_LONGE).putString(VoltaCentro.PREF_CENTRO, VoltaCentro.DEFAULT_CENTRO).apply(); // 5.88
+            if (!p.getBoolean("n99_v5113", false)) p.edit().putInt("n99_fora_curta", 170).putBoolean("n99_v5113", true).apply(); // 5.113 (Eric, 05/12 11:11): fora do pico aceita a partir de R$1,70/km
             if (!p.getBoolean("n99_v5104", false)) p.edit().putInt("n99_pico_min", 1000).putBoolean("n99_v5104", true).apply(); // 5.104 (Eric, 04/12 21:40): mínima do pico R$10
             analisaOn = p.getBoolean("n99_analisa", true); analisaFromCents = p.getInt("n99_analisa_de", 150); maiorPerto = p.getBoolean("n99_maior_perto", true);
             if (!p.getBoolean("n99_v5103", false)) { // 5.103 (Eric, 04/12 21:25): picos do dia R$2,40, noite dom–qui R$2,20, sexta e sábado R$2,70; volta pro centro R$1,60 e parte central maior
@@ -519,6 +520,8 @@ public final class Negocia99 {
     }
     /** 5.24: corrida com passageiro perto: o mínimo é este (R$10), mesmo com o mínimo geral mais alto. */
     public static long nearMinCents = 1000;
+    /** 5.113: a partir deste R$/km a corrida é boa: aceita direto, sem pedir mais (perto ou em corrida). */
+    public static final long GOOD_RATE_CENTS = 250;
     static long nearMin(double pickupKm, long min) { return !peakStrict() && pickupKm >= 0 && pickupKm <= nearKm + 1e-9 && nearMinCents > 0 && min <= minCents ? Math.min(min, nearMinCents) : min; } // lista de bairros/mercados mantém o mínimo dela
     /** 5.104 (Eric, 04/12 21:38): passageiro perto ou oferta no meio de outra corrida: nunca aceita no primeiro preço; pede a opção mais cara
      *  (a 3ª). Só fica com o lápis quando ele pediria mais que o botão mais caro (e não está em corrida, onde não tem lápis). */
@@ -528,6 +531,7 @@ public final class Negocia99 {
         if (maiorPerto && negocia && floor <= 0 && (near || inTrip) && acceptCents >= km * xBelow() - 1e-6) {
             Plan hp = highestChip(lines, boxes, accept, acceptCents);
             if (hp != null && !chipOk(hp.cents, km, peakNow && !idleNow, picoRateCents, picoMinCents)) hp = null; // 5.107 (05/12 06:49): no pico só se o botão pagar a regra do pico
+            if (r.kind == 3 && acceptCents >= km * GOOD_RATE_CENTS - 1e-6) hp = null; // 5.113 (Eric, 05/12 11:08: R$21,42 a R$2,64/km virou pedido de R$23,56 e perdeu): pagando R$2,50/km ou mais, aceita direto
             if (hp != null && (r.kind == 3 || r.kind == 0 || (r.kind == 1 && r.cents < hp.cents) || (r.kind == 2 && (inTrip || r.cents <= hp.cents)))) { hp.rateNeeded = r.rateNeeded; return hp; }
         }
         return r;
@@ -559,7 +563,8 @@ public final class Negocia99 {
             int[] acc = accept < boxes.size() ? boxes.get(accept) : null;
             if (acceptCents >= wantM && acc != null) {
                 // 5.53 (Eric, 29/11): passageiro perto com Negocia abaixo do R$/km de perto (R$2,30): primeiro negocia até lá; só aceita direto se não der para pedir
-                boolean bigOk = acceptCents >= foraLongFareCents && acceptCents >= km * Math.max(foraRateCents, longe) - 1e-6; // 5.90: grande (R$15+) a partir de R$1,50/km aceita direto; o contador de compensação pede as corridinhas depois
+                boolean bigOk = (acceptCents >= foraLongFareCents && acceptCents >= km * Math.max(foraRateCents, longe) - 1e-6)
+                        || (!(maiorPerto && near) && acceptCents < foraLongFareCents && acceptCents >= Math.max(min, target(km, Math.max(foraShortRateCents, longe)))); /* perto continua pedindo mais (5.104) */ // 5.113 (Eric, 05/12 11:11): menor que R$15 a partir de R$1,70/km também aceita direto // 5.90: grande (R$15+) a partir de R$1,50/km aceita direto; o contador de compensação pede as corridinhas depois
                 if (negocia && !idleNow && !bigOk && acceptCents < Math.max(min, target(km, base))) { Plan n = planRest2(lines, boxes, accept, acceptCents, km, true, base, min, near); if (n.kind == 1 || n.kind == 2) { n.rateNeeded = base; return n; } } // 5.82: fora do pico negocia TUDO (R$2,00/km, perto R$2,50); aceita direto só sem Negocia ou parado 15 min
                 Plan t = new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " [fora do pico: a partir de " + money(mr) + "/km e " + money(Math.min(min, manhaMinCents)) + "]"); t.rateNeeded = mr; return t; }
         }
@@ -729,10 +734,9 @@ public final class Negocia99 {
                 if (listedWhy.size() > 60) listedWhy.keySet().retainAll(listed.keySet());
                 if (listed.size() > 60) listed.values().removeIf(t -> now - t > 120_000L);
                 if (done.containsKey(c.key) || !onList) continue;
-                // 5.37: mercado vai direto pro X; bairro da lista negocia mais caro (R$14 e R$2,80/km, até o teto)
+                // 5.113 (Eric, 05/12 11:11: "tem corrida pagando R$3/km"): mercado não vai mais direto pro X; igual ao bairro da lista, aceita/negocia com a regra da lista (R$2,20/km e R$10, ou a do pico se for maior)
                 boolean market = lw != null && lw.startsWith("Mercado") && mk == 1;
                 if (!market && Alertas.bairroAtNight(lw)) { Plan x = new Plan(0, -1, -1, null, LIST_WHY + " (bairro depois das 18h: " + Alertas.bairroName(lw) + ")"); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); continue; } // 5.68
-                if (market) { Plan x = new Plan(0, -1, -1, null, LIST_WHY + " (mercado: " + lw.substring(lw.indexOf(':') + 1).split("•")[0].trim() + ")"); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); continue; }
                 Plan m = c.replan(Math.max(Alertas.rateCents(), picoOn && peakNow ? picoRateCents : 0), Math.max(minCents, Alertas.minCents())); // 5.68: no pico vale o maior
                 if (m == null) { // 5.01: sem como refazer a conta, local da lista nunca é aceito nem negociado com a regra normal
                     if (c.kind != 0) { done.put(c.key, now); log(s, "não negociou: local da lista sem leitura completa"); }

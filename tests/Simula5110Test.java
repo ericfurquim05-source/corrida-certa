@@ -12,7 +12,7 @@ public class Simula5110Test {
     static void config(String mode, boolean idle, boolean trip) {
         // espelha o load() com as regras atuais (5.103–5.109)
         Negocia99.picoOn = true; Negocia99.turnosOn = true; Negocia99.carModeOn = true; Negocia99.carPaid = false;
-        Negocia99.foraRateCents = 150; Negocia99.foraMinCents = 900; Negocia99.foraLongFareCents = 1500; Negocia99.foraShortRateCents = 185;
+        Negocia99.foraRateCents = 150; Negocia99.foraMinCents = 900; Negocia99.foraLongFareCents = 1500; Negocia99.foraShortRateCents = 170;
         Negocia99.rateCents = 185; Negocia99.smallRateCents = 185; Negocia99.nearRateCents = 185; Negocia99.smallBelowCents = 1500; Negocia99.nearKm = 1.5;
         Negocia99.minCents = 900; Negocia99.nearMinCents = 900; Negocia99.negFloorCents = 110; Negocia99.maxRaisePct = 100;
         Negocia99.encaixeOn = true; Negocia99.encaixeRateCents = 165; Negocia99.picoNegFromCents = 170; Negocia99.picoMinCents = 1000;
@@ -77,12 +77,12 @@ public class Simula5110Test {
             if ((p.kind == 1 || p.kind == 2) && (p.cents <= offer || p.cents > offer * 2 + 1)) why.add("pedido fora de [oferta, dobro]");
             // R5: fora do pico, destino longe só a partir de R$1,90/km
             if (p.kind == 3 && !peak && far && !volta && rate < 1.90 - 1e-9 && !shortOk) why.add("destino longe aceito abaixo de R$1,90/km");
-            // R6: fora do pico, corrida abaixo de R$15 só a partir de R$1,85 (ou corridinha, volta, parado)
-            if (p.kind == 3 && !peak && !far && !volta && !idle && offer < 1500 && rate < 1.85 - 1e-9 && !shortOk) why.add("fora do pico: <R$15 aceito abaixo de R$1,85");
+            // R6: fora do pico, corrida abaixo de R$15 só a partir de R$1,70 (5.113) (ou corridinha, volta, parado)
+            if (p.kind == 3 && !peak && !far && !volta && !idle && offer < 1500 && rate < 1.70 - 1e-9 && !shortOk) why.add("fora do pico: <R$15 aceito abaixo de R$1,70");
             // R7: fora do pico, grande (R$15+) só a partir de R$1,50
             if (p.kind == 3 && !peak && offer >= 1500 && rate < 1.50 - 1e-9) why.add("grande aceita abaixo de R$1,50");
             // R8: X só no que é ruim: nunca numa oferta que a regra aceita
-            boolean meets = peak && !idle ? offer >= kmT * (pr - 8) - 1e-6 && offer >= pm - 80 : peak ? false : (far && !volta ? rate >= 1.90 : offer >= 1500 ? rate >= 1.50 : rate >= 1.85) && offer >= 900;
+            boolean meets = peak && !idle ? offer >= kmT * (pr - 8) - 1e-6 && offer >= pm - 80 : peak ? false : (far && !volta ? rate >= 1.90 : offer >= 1500 ? rate >= 1.50 : rate >= 1.70) && offer >= 900;
             if (dismiss && !leave && meets) why.add("X numa oferta que paga a regra");
             // R9: volta pro centro fora do pico: a partir de R$1,60 aceita
             if (!peak && volta && rate >= 1.60 && offer >= 900 && p.kind == 0) why.add("volta pro centro a " + String.format(Locale.ROOT, "%.2f", rate) + " não aceita");
@@ -94,8 +94,9 @@ public class Simula5110Test {
             // R12: oferta boa tem que ser aceita (ou, perto/em corrida, pedir o botão mais caro que ainda paga a regra)
             boolean nearOrTrip = pick <= 1.5 || trip;
             boolean good = peak && !idle ? offer >= kmT * (pr - 8) - 1e-6 && offer >= pm - 80
-                    : !peak && !idle && (far && !volta ? rate >= 1.90 : offer >= 1500 ? rate >= 1.50 : rate >= 1.85) && offer >= 900;
+                    : !peak && !idle && (far && !volta ? rate >= 1.90 : offer >= 1500 ? rate >= 1.50 : rate >= 1.70) && offer >= 900;
             if (good && p.kind != 3 && !(p.kind == 1 && nearOrTrip)) why.add("oferta boa não aceita");
+            if (good && rate >= 2.50 && p.kind != 3) why.add("R$2,50/km ou mais e não aceitou direto (" + act + ")"); // 5.113
             // R13: nada feito (sem aceitar, pedir nem X) só se for para analisar
             if (p.kind == 0 && !dismiss) why.add("ficou parada sem decisão (" + p.why + ")");
             if (!why.isEmpty()) { bad++; if (fails.size() < 60) fails.add(String.format(Locale.ROOT, "#%d %s%s%s %s em %s+%s km (%.2f/km) %s→%s: %s | %s | %s", n, mode, idle ? " parado" : "", trip ? " em-corrida" : "", money(offer), km(pick), km(trp), rate, from, to, act, String.join("; ", why), p.why)); }
