@@ -26,7 +26,7 @@ public class Neg547Test {
         if (p.kind == 0 || p.cents < 1500 || p.cents > 1550) throw new AssertionError("9,77 pede 15: " + p.kind + " " + p.cents + " " + p.why);
         // R$7,08 longe: nem o dobro chega em R$15 -> X; perto (até 1,7 km) o mínimo é R$10 (regra de perto) -> pede R$10
         if (nego("R$7,08", "2,5", "2,0").kind != 0) throw new AssertionError("7,08 longe X");
-        Negocia99.Plan q = nego("R$7,08", "1,2", "2,0"); if (q.kind == 0 || q.cents < 1000 || q.cents > 1060) throw new AssertionError("7,08 perto pede R$10: " + q.cents + " " + q.why);
+        Negocia99.Plan q = nego("R$7,08", "1,2", "2,0"); if (q.kind == 0 || q.cents < 1000) throw new AssertionError("7,08 perto pede R$10 ou mais (5.104: a opção mais cara): " + q.cents + " " + q.why);
         // aceita: R$20 em 9 km (R$2,22/km) sim; R$20 em 14 km (R$1,43/km) não aceita direto
         if (nego("R$20,00", "2,0", "7,0").kind != 3) throw new AssertionError("20 em 9 km aceita");
         if (nego("R$20,00", "3,0", "11,0").kind == 3) throw new AssertionError("20 em 14 km não aceita");

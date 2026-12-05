@@ -40,6 +40,8 @@ public final class Negocia99 {
             // 5.83 (Eric, 02/12 10:08): passageiro perto fora do pico também R$2,00/km (R$2,50 não rolou: 11 pedidos, nenhum aceito); no pico segue R$2,50
             // 5.84 (Eric, 02/12 13:38): fora do pico a meta é R$1,85/km (pedido e aceite de corrida abaixo de R$15), 99 e Rota
             if (!p.contains(VoltaCentro.PREF_LONGE)) p.edit().putString(VoltaCentro.PREF_LONGE, VoltaCentro.DEFAULT_LONGE).putString(VoltaCentro.PREF_CENTRO, VoltaCentro.DEFAULT_CENTRO).apply(); // 5.88
+            if (!p.getBoolean("n99_v5104", false)) p.edit().putInt("n99_pico_min", 1000).putBoolean("n99_v5104", true).apply(); // 5.104 (Eric, 04/12 21:40): mínima do pico R$10
+            analisaOn = p.getBoolean("n99_analisa", true); analisaFromCents = p.getInt("n99_analisa_de", 150); maiorPerto = p.getBoolean("n99_maior_perto", true);
             if (!p.getBoolean("n99_v5103", false)) { // 5.103 (Eric, 04/12 21:25): picos do dia R$2,40, noite dom–qui R$2,20, sexta e sábado R$2,70; volta pro centro R$1,60 e parte central maior
                 android.content.SharedPreferences.Editor e = p.edit().putInt("n99_pico_rate", 240).putInt("n99_pico_noite", 220).putInt("n99_pico_fds", 270).putLong(VoltaCentro.PREF_RATE, VoltaCentro.RATE_CENTS).putBoolean("n99_v5103", true);
                 String cen = p.getString(VoltaCentro.PREF_CENTRO, null);
@@ -136,6 +138,25 @@ public final class Negocia99 {
     /** 5.89 (Eric, 03/12 06:40): no pico, na 99 só negocia oferta de R$1,80/km rodado pra cima (inclusive passageiro perto); abaixo disso X direto, pra não perder tempo. */
     public static long picoNegFromCents = 180;
     static boolean peakStrict() { return picoOn && peakNow && !idleNow; }
+    /** 5.104 (Eric, 04/12 21:38): meio-termo. Oferta que iria pro X mas paga a partir de R$1,50/km (e R$8+) fica na tela para ele
+     *  analisar, com o cartão e a voz; o X automático fica só para o que é ruim de verdade. */
+    public static boolean analisaOn = true, maiorPerto = true; public static long analisaFromCents = 150;
+    public static boolean analisa(long offerCents, double km) { return analisaOn && offerCents >= 800 && km > 0 && offerCents >= km * analisaFromCents - 1e-6; }
+    private static final java.util.Map<String, Long> analisaDito = new java.util.HashMap<>();
+    /** Deixa para analisar (não toca X) e fala uma vez por oferta. */
+    static boolean leaveForAnalysis(CopilotService s, List<String> lines, String key, long now) {
+        double[] f = Receipt99.offerFacts(String.join(" \n ", lines));
+        if (f == null || f[0] <= 0 || !(f[1] + f[2] > 0)) return false;
+        long offer = Math.round(f[0] * 100); double km = f[1] + f[2];
+        if (!analisa(offer, km)) return false;
+        Long t = analisaDito.get(key);
+        if (t == null || now - t > 60_000L) {
+            analisaDito.put(key, now); if (analisaDito.size() > 50) analisaDito.clear();
+            log(s, "deixou para você analisar: " + money(offer) + " em " + String.format(new Locale("pt", "BR"), "%.1f", km) + " km (" + money(Math.round(offer / km)) + "/km)");
+            Voz.say(s, "Analise a corrida da 99: " + Voz.reais(offer) + ", " + Voz.reais(Math.round(offer / km)) + " o quilômetro");
+        }
+        return true;
+    }
     static long xBelow() { return peakStrict() ? picoNegFromCents : X_BELOW_CENTS; }
     static String xBelowTxt() { return peakStrict() ? "pico: oferta abaixo de R$" + String.format(java.util.Locale.ROOT, "%.2f", picoNegFromCents / 100.0).replace('.', ',') + "/km não negocia" : "oferta abaixo de R$1,10/km (a 99 nem mostra o R$/km)"; }
     /** 5.87 (Eric, 02/12 20:32): corrida abaixo da mínima (R$10) que paga R$2,50/km rodado ou mais aceita direto (a partir de R$6), sem negociar:
@@ -478,7 +499,18 @@ public final class Negocia99 {
     /** 5.24: corrida com passageiro perto: o mínimo é este (R$10), mesmo com o mínimo geral mais alto. */
     public static long nearMinCents = 1000;
     static long nearMin(double pickupKm, long min) { return pickupKm >= 0 && pickupKm <= nearKm + 1e-9 && nearMinCents > 0 && min <= minCents ? Math.min(min, nearMinCents) : min; } // lista de bairros/mercados mantém o mínimo dela
+    /** 5.104 (Eric, 04/12 21:38): passageiro perto ou oferta no meio de outra corrida: nunca aceita no primeiro preço; pede a opção mais cara
+     *  (a 3ª). Só fica com o lápis quando ele pediria mais que o botão mais caro (e não está em corrida, onde não tem lápis). */
     static Plan planRest(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double pickupKm, double km, boolean negocia, long floor, long min) {
+        Plan r = planRestBase(lines, boxes, accept, acceptCents, pickupKm, km, negocia, floor, min);
+        boolean near = pickupKm >= 0 && pickupKm <= nearKm + 1e-9;
+        if (maiorPerto && negocia && floor <= 0 && (near || inTrip) && acceptCents >= km * X_BELOW_CENTS - 1e-6) {
+            Plan hp = highestChip(lines, boxes, accept, acceptCents);
+            if (hp != null && (r.kind == 3 || r.kind == 0 || (r.kind == 1 && r.cents < hp.cents) || (r.kind == 2 && (inTrip || r.cents <= hp.cents)))) { hp.rateNeeded = r.rateNeeded; return hp; }
+        }
+        return r;
+    }
+    static Plan planRestBase(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double pickupKm, double km, boolean negocia, long floor, long min) {
         min = nearMin(pickupKm, min);
         long shift = floor <= 0 ? shiftFloor() : 0;
         long base = Math.max(Math.max(floor, shift), rateFor(pickupKm, acceptCents));
@@ -509,6 +541,33 @@ public final class Negocia99 {
         }
         Plan out = planRest2(lines, boxes, accept, acceptCents, km, negocia, base, min, near); out.rateNeeded = base;
         return out;
+    }
+    /** Pura: os botões de valor logo abaixo do "Aceitar por" ({centro x, centro y, centavos, linha}), da esquerda para a direita. */
+    static List<long[]> chipsOf(List<String> lines, List<int[]> boxes, int accept) {
+        List<long[]> found = new ArrayList<>();
+        int[] ab = accept < boxes.size() ? boxes.get(accept) : null; if (ab == null) return found;
+        int ah = Math.max(ab[3] - ab[1], 20);
+        for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
+            int[] bx = boxes.get(i); if (bx == null || i == accept) continue;
+            int dy = cy(bx) - cy(ab);
+            if (dy <= ah / 2 || dy > ah * 4 + 60) continue;
+            String t = Receipt99.normalized(lines.get(i)).trim();
+            Matcher m = MONEY.matcher(t); List<Long> vals = new ArrayList<>();
+            while (m.find()) vals.add(cents(m.group(1)));
+            if (vals.isEmpty() || !MONEY.matcher(t).replaceAll("").replaceAll("[\\s|.,;:]", "").isEmpty()) continue;
+            int w = (bx[2] - bx[0]) / vals.size();
+            for (int k = 0; k < vals.size(); k++) found.add(new long[]{bx[0] + w * k + w / 2, cy(bx), vals.get(k), i});
+        }
+        found.sort((x, y) -> Long.compare(x[0], y[0]));
+        if (found.size() > 3) found = new ArrayList<>(found.subList(0, 3));
+        return found;
+    }
+    /** Pura (testável): o botão de valor mais caro, se for maior que a oferta. */
+    static Plan highestChip(List<String> lines, List<int[]> boxes, int accept, long acceptCents) {
+        long[] best = null;
+        for (long[] f : chipsOf(lines, boxes, accept)) if (best == null || f[2] > best[2]) best = f;
+        if (best == null || best[2] <= acceptCents) return null;
+        return new Plan(1, (int) best[3], best[2], new int[]{(int) best[0] - 10, (int) best[1] - 10, (int) best[0] + 10, (int) best[1] + 10}, "botão " + money(best[2]) + " (perto ou em corrida: pede sempre a opção mais cara)");
     }
     static Plan planRest2(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double km, boolean negocia, long rate, long min) { return planRest2(lines, boxes, accept, acceptCents, km, negocia, rate, min, false); }
     static Plan planRest2(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double km, boolean negocia, long rate, long min, boolean near) {
@@ -594,6 +653,7 @@ public final class Negocia99 {
         Rect xr = null; android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
         for (int i = 0; i < lines.size() && i < boxes.size(); i++) { Rect r = boxes.get(i); String t = Receipt99.normalized(lines.get(i)).trim(); if (r != null && (t.contains("nao afeta a ta") || ((t.equals("x") || t.equals("×")) && r.centerX() > dm.widthPixels * 0.7))) { xr = r; break; } }
         if (xr == null || !xAllowed(key, now)) return;
+        if (leaveForAnalysis(s, lines, key, now)) return; // 5.104
         xMark(key, now); tap(s, xr); log(s, "recusou no X (rápido) em " + xr.centerX() + "," + xr.centerY() + ": " + money(offer) + " em " + String.format(new Locale("pt", "BR"), "%.1f", km) + " km (" + money(Math.round(offer / km)) + "/km)");
     }
 
@@ -680,7 +740,8 @@ public final class Negocia99 {
                 // 4.90/4.96: oferta que não vale negociar, ou de valor fixo (sem Negocia) abaixo da regra, é recusada no "X Não afeta a TA" na primeira leitura, para a próxima vir logo.
                 if (dismissOn && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= STALE_MS && plans.size() == 1 && plans.get(0).kind == 0
                         && xReason(plans.get(0).why)
-                        && xAllowed("x|" + plans.get(0).key, now)) { // 4.98: abaixo da regra vai pro X mesmo com alerta de bairro/mercado
+                        && xAllowed("x|" + plans.get(0).key, now)
+                        && !leaveForAnalysis(s, lines, plans.get(0).key, now)) { // 4.98: abaixo da regra vai pro X mesmo com alerta de bairro/mercado; 5.104: meio-termo fica para analisar
                     android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
                     Rect xr = null;
                     for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
@@ -735,7 +796,7 @@ public final class Negocia99 {
             OfferLog99.mark(s.getFilesDir(), p.key, p.kind == 3 ? OfferLog99.ACEITOU : OfferLog99.NEGOCIOU, now);
             Busy.accepted99(p.text, now);
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
-            if (p.kind == 3) { Busy.acceptedReal99(now); log(s, "aceitou sozinho: " + p.why); return; }
+            if (p.kind == 3) { Busy.acceptedReal99(now); log(s, "aceitou sozinho: " + p.why); Voz.say(s, "Corrida aceita na 99, " + Voz.reais(p.cents)); return; }
             unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; incompleteSince = 0; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
             Busy.asked99(now); // 5.94 (03/12 16:54): abriu o pedido de valor na 99 = o passageiro pode aceitar; trava o Rota já
             log(s, "tocou no lápis: " + p.why);

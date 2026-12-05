@@ -452,6 +452,7 @@ public final class Rota77Acceptor implements Runnable {
             else ledger.actionResult(offerId,System.currentTimeMillis(),"accessibility_action_accepted");
         }
         ledger.attempt(offerId,System.currentTimeMillis(),fare,checkedRate,"accessibility");
+        if(fare>0)Voz.say(service,"Corrida aceita no Rota, "+Voz.reais(fare)); // 5.104
         return done;
     }
     private boolean tap(Rect rect, int windowId) {
@@ -672,7 +673,8 @@ public final class Rota77Acceptor implements Runnable {
         if(listed && !Alertas.passes(fare,rate,Alertas.minCents(),Alertas.rateCents())){ledger.manual(offerId,listedReason(alert));lastMessage="Manual • "+listedReason(alert);trail("manual (imagem) "+offerId+": "+listedReason(alert));return;}
         if(windowChanged){lastMessage="Oferta lida; atualizando imagem antes do aceite";pendingUrgent=true;return;}
         if(gate.allows(offerId,SystemClock.uptimeMillis())) {
-            ledger.attempt(offerId,System.currentTimeMillis(),fare,rate,"image");gate.attempted(SystemClock.uptimeMillis());
+            ledger.attempt(offerId,System.currentTimeMillis(),fare,rate,"image");if(fare>0)Voz.say(service,"Corrida aceita no Rota, "+Voz.reais(fare)); // 5.104
+gate.attempted(SystemClock.uptimeMillis());
             if(tap(button,windowId))sent(key,"image");
         }
     }
