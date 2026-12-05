@@ -19,6 +19,13 @@ public final class Rota77Ledger {
         else try {data=read(file);}catch(Exception e){try{data=read(backup);recoveredBackup=true;}catch(Exception bad){throw new IllegalStateException("Não foi possível ler os registros. Dados preservados para recuperação.",bad);}}
         recoverActions(new File(directory,"rota77_events.jsonl"));
     }
+    /** 5.105 (Eric, 05/12 00:16): corridas do Rota que começaram em 04/12 e terminaram na madrugada de 05/12 (até 6h) contam em 04/12. */
+    public synchronized int fixNight20261205(){if(data.optBoolean("fix_noite_20261205"))return 0;int n=0;
+        long a=dayStart("2026-12-05"),b=a+6*3600_000L,last=a-1000;JSONArray offers=data.getJSONArray("offers");
+        for(int i=0;i<offers.length();i++){JSONObject o=offers.optJSONObject(i);if(o==null)continue;String st=o.optString("state");if(!("finalizada".equals(st)||"concluída".equals(st)))continue;
+            for(String k:new String[]{"finished_at","completed_at"}){long t=o.optLong(k);if(t>=a&&t<b){o.put(k+"_real",t).put(k,last);n++;}}}
+        data.put("fix_noite_20261205",true);save();if(n>0)log("corridas da madrugada de 05/12 lançadas em 04/12: "+n);return n;}
+    private static long dayStart(String day){try{SimpleDateFormat f=new SimpleDateFormat("yyyy-MM-dd",Locale.ROOT);f.setTimeZone(TimeZone.getTimeZone("America/Sao_Paulo"));return f.parse(day).getTime();}catch(Exception e){throw new IllegalStateException(e);}}
     public synchronized boolean claimAcceptSound(String id,long now){JSONObject o=offer(id);if(o==null || !"aceita".equals(o.optString("state")) || !o.has("click_sent_at") || o.optInt("attempts")==0 || o.has("accept_sound_at") || now-o.optLong("confirmed_at")>5000 || now-o.optLong("click_sent_at")>45000)return false;o.put("accept_sound_at",now);save();return true;}
     private static long morningTime(String hm){try{SimpleDateFormat f=new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.ROOT);f.setTimeZone(TimeZone.getTimeZone("America/Sao_Paulo"));return f.parse("2026-11-10 "+hm).getTime();}catch(Exception e){throw new IllegalStateException(e);}}
     public synchronized void importRequestedMorning(){
@@ -248,7 +255,7 @@ public final class Rota77Ledger {
         if((order==null || order.isEmpty()) && active!=null && !terminal(active.optString("state")) && current!=null && !active.optString("id").equals(current.optString("id")) && current.has("click_sent_at") && !terminal(current.optString("state"))){if(!data.optBoolean("trip_ambiguous"))log("viagem ambígua: duas corridas possíveis sem OS na tela");data.put("trip_ambiguous",true);save();return;}
         if(order!=null && !order.isEmpty())data.remove("trip_ambiguous");
         if(active!=null && !terminal(active.optString("state")) && (order==null || order.isEmpty() || order.equals(active.optString("order")))){active.put("trip_seen_at",now);if(now-active.optLong("trip_saved_at")>30000){active.put("trip_saved_at",now);save();}return;}
-        String id=confirm(order,now);if(id.isEmpty()){String m="tela de viagem sem oferta vinculável"+(noOrder?"":" (OS "+order+")");if(!m.equals(lastUnlinked)||now-lastUnlinkedAt>300_000){lastUnlinked=m;lastUnlinkedAt=now;log(m);}return;} /* 5.80: sem repetir a cada segundo */JSONObject o=offer(id);o.put("trip_seen_at",now);data.put("active_trip",id);data.remove("trip_ambiguous");save();log("viagem ativa: "+brief(o));
+        String id=confirm(order,now);if(id.isEmpty()){String m="tela de viagem sem oferta vinculável"+(noOrder?"":" (OS "+order+")");boolean logIt=noOrder?now-lastUnlinkedAt>300_000:(!m.equals(lastUnlinked)||now-lastUnlinkedAt>300_000);if(logIt){if(!noOrder)lastUnlinked=m;lastUnlinkedAt=now;log(m);}return;} /* 5.105: com e sem número da OS alternando logava 100x por minuto */ /* 5.80: sem repetir a cada segundo */JSONObject o=offer(id);o.put("trip_seen_at",now);data.put("active_trip",id);data.remove("trip_ambiguous");save();log("viagem ativa: "+brief(o));
     }
     public synchronized String finishScreen(String order,long now,String source){
         JSONObject o=offer(data.optString("active_trip"));String link="OS";

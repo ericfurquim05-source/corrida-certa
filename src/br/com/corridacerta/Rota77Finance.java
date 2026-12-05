@@ -53,6 +53,12 @@ public final class Rota77Finance{
  /** 5.30: energia real do elétrico (cargas de 19 a 25/11: R$361,15 em 1.277 km = R$0,28/km): R$1,69/kWh e 6,0 km/kWh de 19/11 em diante. Uma vez só. */
  /** 5.48 (pedido do Eric, 29/11 00:25): 28/11 foi de 59.516 a 59.825 = 309 km (estava 298 e sem hodômetro); 29/11 começa em 59.825
   *  (o dia 29 tinha sido salvo zerado depois da meia-noite: some, para a receita de hoje entrar sozinha); km/kWh 7,4 que ficou com data de 2028 passa a valer de 29/11. */
+ /** 5.105 (Eric, 05/12 00:16): fechou o dia 04/12 com o hodômetro em 61.599 (a corrida da madrugada vai para 04/12); 05/12 começa do zero em 61.599. */
+ public synchronized boolean fixOdo20261205(){if(data.optBoolean("fix_odo_20261205"))return false;JSONObject all=data.optJSONObject("odometers");if(all==null){all=new JSONObject();data.put("odometers",all);}
+  JSONObject d4=all.optJSONObject("2026-12-04");if(d4==null){d4=new JSONObject().put("start",61303.0);all.put("2026-12-04",d4);}if(d4.optDouble("end",0)<61599.0)d4.put("end",61599.0);
+  JSONObject days=data.optJSONObject("days");if(days!=null){JSONObject r4=days.optJSONObject("2026-12-04");if(r4!=null&&d4.has("start"))r4.put("km",61599.0-d4.optDouble("start"));}
+  JSONObject d5=all.optJSONObject("2026-12-05");if(d5==null||!d5.has("end")){if(d5==null){d5=new JSONObject();all.put("2026-12-05",d5);}if(!d5.has("start")||d5.optDouble("start")<61599.0)d5.put("start",61599.0);}
+  data.put("fix_odo_20261205",true);save();return true;}
  public synchronized boolean fixOdo20261129(){if(data.optBoolean("fix_odo_20261129"))return false;JSONObject days=data.getJSONObject("days");JSONObject all=data.optJSONObject("odometers");if(all==null){all=new JSONObject();data.put("odometers",all);}
   all.put("2026-11-28",new JSONObject().put("start",59516.0).put("end",59825.0));JSONObject d28=days.optJSONObject("2026-11-28");if(d28!=null)d28.put("km",309.0);
   JSONObject d29=days.optJSONObject("2026-11-29");if(d29!=null&&d29.optLong("rota_cents")==0&&d29.optLong("other99_cents")==0&&d29.optLong("other_income_cents")==0&&d29.optLong("extra_cents")==0&&d29.optDouble("km",0)<=0)days.remove("2026-11-29");

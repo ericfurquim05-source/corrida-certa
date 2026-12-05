@@ -8,7 +8,7 @@ public class Bolinha594Test {
         if (!"✓".equals(BubbleFace.label(r))) throw new AssertionError("em dia: " + r.line());
         Compensa.Result s = new Compensa.Result(); Compensa.dayTotals(s, 26000, 136.77); // 1,90/km: falta R$27,22 -> 18
         s.total = Compensa.episode(0, s.faltam);
-        if (!("0/" + s.faltam).equals(BubbleFace.label(s)) || s.faltam != 18) throw new AssertionError("0/18: " + BubbleFace.label(s));
+        if (!"-27".equals(BubbleFace.label(s)) || s.faltam != 18) throw new AssertionError("5.105: com 18 corridinhas mostra -27 (reais): " + BubbleFace.label(s));
         // episódio: começa em 6, piora para 8, melhora (mantém 8), zera em dia
         int ep = Compensa.episode(0, 6); ep = Compensa.episode(ep, 8); ep = Compensa.episode(ep, 5);
         if (ep != 8) throw new AssertionError("de 8: " + ep);

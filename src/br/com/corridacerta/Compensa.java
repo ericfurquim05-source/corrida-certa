@@ -14,6 +14,8 @@ import org.json.JSONObject;
  *  para voltar à média, e quantas já foram feitas ("1 de 4"). */
 public final class Compensa {
     private Compensa() { }
+    /** 5.105: acima disso o contador mostra quanto falta em reais em vez de corridinhas. */
+    public static final int MANY = 12;
     public static final long TARGET_CENTS = 210, SMALL_RATE_CENTS = 250; public static final double SMALL_KM = 4.0; // 5.91: meta R$2,10/km
     private static final Pattern KM = Pattern.compile("\\((\\d+(?:[.,]\\d+)?)\\s*(km|m)\\)");
 
@@ -24,6 +26,7 @@ public final class Compensa {
             if (rides == 0) return "Compensação: nenhuma corrida hoje ainda";
             String media = km > 0 ? " • média do dia R$" + String.format(java.util.Locale.ROOT, "%.2f", incomeCents / 100.0 / km).replace('.', ',') + "/km" : "";
             if (faltam <= 0) return "Compensação em dia ✓ (+" + money(saldoCents) + ")" + media;
+            if (faltam > MANY) return "Média abaixo de R$2,10/km: faltam " + money(-saldoCents) + " no dia" + media; // 5.105: "48 de 82 corridinhas" não ajudava
             return "Compensação: " + feitas() + " de " + total + " corridinhas (faltam " + faltam + " a R$2,50/km)" + media;
         }
     }

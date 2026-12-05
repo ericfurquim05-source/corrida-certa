@@ -21,6 +21,7 @@ public final class BubbleFace {
     public static String label(Compensa.Result r) {
         if (r == null || r.rides == 0) return "R$";
         if (r.faltam <= 0) return "✓";
+        if (r.faltam > Compensa.MANY) return "-" + Math.round(-r.saldoCents / 100.0); // 5.105: faltam R$30 -> "-30"
         return r.feitas() + "/" + r.total;
     }
 
