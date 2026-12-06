@@ -41,6 +41,13 @@ public final class Rota77Finance{
   return out;}
  /** 5.106: gastos de 04/12 que o Eric passou (almoço e janta R$25; bala energética R$125). Uma vez só. */
  public synchronized boolean fixGastos20261204(){if(data.optBoolean("fix_gastos_20261204"))return false;addExtra("2026-12-04",2500,"almoço e janta","alimentacao");addExtra("2026-12-04",12500,"bala energética","energetico");data.put("fix_gastos_20261204",true);save();return true;}
+ /** 5.117 (Eric, 06/12: "gesto duplicado"): 03/12 tinha R$40 lançado duas vezes em 2 s (toque duplo) e 04/12 tinha o energético de R$125
+  *  duas vezes (o lançado por ele + o da correção 5.106). Tira só as cópias. Uma vez só. */
+ public synchronized boolean fixDup20261206(){if(data.optBoolean("fix_dup_20261206"))return false;int n=0;JSONObject all=data.optJSONObject("extras");
+  if(all!=null){JSONArray l3=all.optJSONArray("2026-12-03");if(l3!=null)for(int i=l3.length()-1;i>0;i--){JSONObject a=l3.optJSONObject(i),b=l3.optJSONObject(i-1);if(a!=null&&b!=null&&a.optLong("cents")==b.optLong("cents")&&Math.abs(a.optLong("at")-b.optLong("at"))<5000){l3.remove(i);n++;}}
+   JSONArray l4=all.optJSONArray("2026-12-04");if(l4!=null){boolean tagged=false;for(int i=0;i<l4.length();i++){JSONObject a=l4.optJSONObject(i);if(a!=null&&a.optLong("cents")==12500&&"energetico".equals(a.optString("cat")))tagged=true;}
+    if(tagged)for(int i=l4.length()-1;i>=0;i--){JSONObject a=l4.optJSONObject(i);if(a!=null&&a.optLong("cents")==12500&&!a.has("cat")&&a.optString("note").toLowerCase().startsWith("energ")){l4.remove(i);n++;break;}}}}
+  data.put("fix_dup_20261206",true);save();return n>0;}
  public synchronized void addExtra(String day,long cents,String note){time(day);if(cents<=0)throw new IllegalArgumentException("Valor precisa ser maior que zero");JSONObject all=data.optJSONObject("extras");if(all==null){all=new JSONObject();data.put("extras",all);}JSONArray list=all.optJSONArray(day);if(list==null){list=new JSONArray();all.put(day,list);}list.put(new JSONObject().put("cents",cents).put("note",note==null?"":note.trim()).put("at",System.currentTimeMillis()));save();}
  public synchronized long extras(String day){JSONObject all=data.optJSONObject("extras");JSONArray list=all==null?null:all.optJSONArray(day);long n=0;if(list!=null)for(int i=0;i<list.length();i++)n+=list.getJSONObject(i).optLong("cents");return n;}
  public synchronized JSONArray extrasList(String day){JSONObject all=data.optJSONObject("extras");JSONArray list=all==null?null:all.optJSONArray(day);return new JSONArray(list==null?"[]":list.toString());}
