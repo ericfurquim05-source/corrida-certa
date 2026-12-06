@@ -395,7 +395,8 @@ public final class Rota77Acceptor implements Runnable {
             long lg=peak?0:longe; // 5.100: destino longe fora do pico: R$1,90/km (nem a grande a R$1,50 vale)
             long r=Math.max(peak?Negocia99.picoRateCents:Negocia99.foraRateCents,lg),m=Rota77App.minimum(service);
             m=peak?Math.max(m,Negocia99.picoMinCents):Math.min(m,Negocia99.foraMinCents);
-            if(peak){r-=Negocia99.TOL_RATE_CENTS;m-=Negocia99.TOL_MIN_CENTS;} // 5.109: margem no pico (R$0,08/km e R$0,80)
+            if(peak){r-=Negocia99.TOL_RATE_CENTS;m-=Negocia99.TOL_MIN_CENTS;}
+            if(!peak&&Negocia99.idleNow&&Negocia99.encaixeOn)r=Math.min(r,Math.max(Negocia99.encaixeRateCents,lg)); // 5.118: parado 10 min, R$15+ a partir de R$1,45/km (como na 99) // 5.109: margem no pico (R$0,08/km e R$0,80)
             RotaNegociaPolicy.carRateCents=r;RotaNegociaPolicy.shortRuleOn=!peak;RotaNegociaPolicy.minFareCents=m;RotaNegociaPolicy.shortFareCents=Negocia99.foraLongFareCents;RotaNegociaPolicy.shortRateCents=Math.max(Negocia99.foraShortRateCents,lg);RotaNegociaPolicy.longeCents=lg;RotaNegociaPolicy.negTargetCents=Negocia99.idleNow?0:(peak?Negocia99.picoRateCents:Math.max(Negocia99.rotaNegTargetCents,lg));return new long[]{r,m}; // 5.82: parado 15 min aceita direto o que paga o aceite
         }
         if(!Negocia99.carModeOn){RotaNegociaPolicy.carRateCents=0;return null;}

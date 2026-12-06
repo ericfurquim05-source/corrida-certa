@@ -40,6 +40,10 @@ public final class Negocia99 {
             // 5.83 (Eric, 02/12 10:08): passageiro perto fora do pico também R$2,00/km (R$2,50 não rolou: 11 pedidos, nenhum aceito); no pico segue R$2,50
             // 5.84 (Eric, 02/12 13:38): fora do pico a meta é R$1,85/km (pedido e aceite de corrida abaixo de R$15), 99 e Rota
             if (!p.contains(VoltaCentro.PREF_LONGE)) p.edit().putString(VoltaCentro.PREF_LONGE, VoltaCentro.DEFAULT_LONGE).putString(VoltaCentro.PREF_CENTRO, VoltaCentro.DEFAULT_CENTRO).apply(); // 5.88
+            if (!p.getBoolean("n99_v5118", false)) { // 5.118 (Eric, 06/12: "tem que sobrar 3.000 depois de todas as contas"): parado 10 min aceita R$15+ a partir de R$1,45/km; meta de lucro R$7.400/mês
+                p.edit().putBoolean("n99_encaixe_on", true).putInt("n99_encaixe_rate", 145).putInt("n99_encaixe_min", 10).putBoolean("n99_v5118", true).apply();
+                try { java.util.List<CarPlan> cl = CarPlan.all(c); int ci = CarPlan.activeIndex(c); if (ci >= 0) { cl.get(ci).goalCents = GOAL_5118; CarPlan.saveAll(c, cl, ci); } else p.edit().putLong("car_goal", GOAL_5118).apply(); } catch (Throwable ignored) { }
+            }
             if (!p.getBoolean("n99_v5113", false)) p.edit().putInt("n99_fora_curta", 170).putBoolean("n99_v5113", true).apply(); // 5.113 (Eric, 05/12 11:11): fora do pico aceita a partir de R$1,70/km
             if (!p.getBoolean("n99_v5104", false)) p.edit().putInt("n99_pico_min", 1000).putBoolean("n99_v5104", true).apply(); // 5.104 (Eric, 04/12 21:40): mínima do pico R$10
             analisaOn = p.getBoolean("n99_analisa", true); analisaFromCents = p.getInt("n99_analisa_de", 150); maiorPerto = p.getBoolean("n99_maior_perto", true);
@@ -185,6 +189,8 @@ public final class Negocia99 {
      *  em 02/12 dezenas de corridinhas a R$2-3/km se perderam tentando subir para a mínima. */
     public static final long SHORT_OK_MIN_CENTS = 700, SHORT_OK_RATE_CENTS = 250; // 5.98 (Eric, 04/12): corridinha a partir de R$7 (a mínima do Rota é R$7,67)
     static boolean shortOk(long offer, double km, long min) { return offer >= SHORT_OK_MIN_CENTS && offer < min && km > 0 && offer >= km * SHORT_OK_RATE_CENTS - 1e-6; }
+    /** 5.118: R$3.000 de sobra + custo de vida (R$5.090) − comida da rua que já é lançada no app (~R$750). */
+    public static final long GOAL_5118 = 740000;
     public static long encaixeRateCents = 160, lastRideEnd; public static int encaixeIdleMin = 10; public static double encaixeBuscaKm = 1.5;
     private static long encaixeCheckedAt;
     /**
@@ -463,6 +469,8 @@ public final class Negocia99 {
                     double km = lg[0] + lg[1];
                     if (price < km * 60) return new Plan(0, -1, -1, null, "km lido parece errado (" + String.format(Locale.ROOT, "%.1f", km) + " km)");
                     long fr = Math.max(shiftFloor(), rateFor(lg[0], price)); if (turnosOn && morningNow) fr = Math.min(fr, manhaRate(price)); // 4.99: turnos (5.80: curta abaixo de R$15 = R$2,00/km)
+                    if (!peakStrict()) { long lgf = VoltaCentro.longeFloor(null, String.join(" \n ", lines)); fr = Math.max(fr, lgf); // 5.118: destino longe vale no valor fixo também
+                        if (encaixe(lg[0]) && price >= foraLongFareCents) fr = Math.min(fr, Math.max(encaixeRateCents, lgf)); } // 5.118: parado 10 min, R$15+ a partir de R$1,45/km
                     long want = Math.max(minNow(), target(km, fr));
                     // 5.17: valor fixo que paga a regra: aceita sozinho tocando no botão "Aceitar" (sem "por R$")
                     if (price >= want || shortOk(price, km, minNow())) { // 5.87: curta a R$2,50/km+ também
