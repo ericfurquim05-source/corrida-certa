@@ -33,6 +33,8 @@ public final class RotaNegociaPolicy {
   *  Aceita a partir de R$1,80/km. Oferta de R$1,50 a 1,79/km: propõe chegar a R$1,80/km. Abaixo de R$1,50/km: nem propõe (quase ninguém aceita). */
  static volatile long lastFare=-1;
  public static final long NEGOTIATE_FROM_CENTS=110 /* 5.82: só recusa abaixo de R$1,10/km; acima sempre tenta negociar */;
+    /** 5.119: a partir de quanto vale negociar agora (pico: R$1,70/km; fora: R$1,10/km). */
+    public static long negotiateFromNow(){return Negocia99.picoOn&&Negocia99.peakNow?Math.max(NEGOTIATE_FROM_CENTS,Negocia99.picoNegFromCents):NEGOTIATE_FROM_CENTS;}
  public static boolean needs(long fare,BigDecimal km,boolean special){lastFare=fare;if(fare<0 || km==null || km.signum()<=0)return false;boolean pk=Negocia99.picoOn&&Negocia99.peakNow;if(!pk&&fare>=600&&fare<minFareCents&&fare>=km.doubleValue()*250)return false; /* 5.87: curta que paga R$2,50/km+ aceita direto */long need=km.multiply(BigDecimal.valueOf(special?220:wantFor(fare))).longValue();if(fare>=need&&fare>=minFareCents)return false;return fare>=km.multiply(BigDecimal.valueOf(pk?Math.max(NEGOTIATE_FROM_CENTS,Negocia99.picoNegFromCents):NEGOTIATE_FROM_CENTS)).longValue();} /* 5.112 (Eric, 05/12): no pico só negocia a partir de R$1,70/km */
  public static long amount(String raw){try{return new BigDecimal(raw.replace("R$","").trim().replace(',','.')).movePointRight(2).longValueExact();}catch(Exception e){return -1;}}
  public static String input(long cents){return BigDecimal.valueOf(cents,2).toPlainString().replace('.',',');}
