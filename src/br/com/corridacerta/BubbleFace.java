@@ -25,21 +25,30 @@ public final class BubbleFace {
         return r.feitas() + "/" + r.total;
     }
 
+    /** 5.115 (Eric, 05/12 21:20): a 99 ficou pausada horas sem ninguém notar. Pura (testável): texto da bolinha quando algo está pausado. */
+    public static String paused(boolean rotaOn, boolean n99On) {
+        if (!rotaOn && !n99On) return "⏸";
+        if (!n99On) return "⏸99";
+        if (!rotaOn) return "⏸R";
+        return null;
+    }
+
     public static void apply(final TextView v) {
         if (v == null) return;
         ref = new WeakReference<>(v);
         try {
             Context c = v.getContext();
             Compensa.Result r = Compensa.cached(c);
-            String t = label(r);
-            boolean on = Rota77App.automatic(c) || Store.prefs(c).getBoolean(Negocia99.PREF, false);
+            boolean rotaOn = Rota77App.automatic(c), n99On = Store.prefs(c).getBoolean(Negocia99.PREF, false);
+            boolean on = rotaOn && n99On; // 5.115: qualquer um pausado deixa a bolinha cinza com o nome do pausado
+            String t = paused(rotaOn, n99On); if (t == null) t = label(r);
             int col = !on ? GRAY : r.faltam > 0 ? AMBER : GREEN;
             v.setText(t);
             v.setTextSize(t.length() <= 3 ? 20 : 16);
             v.setTextColor(col);
             Drawable bg = v.getBackground();
             if (bg instanceof GradientDrawable) ((GradientDrawable) bg).setStroke(Math.round(3 * c.getResources().getDisplayMetrics().density), col);
-            v.setContentDescription(r.line() + (on ? "" : " • robôs pausados") + ". Toque para abrir o menu.");
+            v.setContentDescription(r.line() + (on ? "" : (!n99On ? " • 99 pausada" : "") + (!rotaOn ? " • Rota pausado" : "")) + ". Toque para abrir o menu.");
         } catch (Throwable ignored) { }
         if (looping.get() != v) {
             looping = new WeakReference<>(v);
@@ -60,6 +69,9 @@ public final class BubbleFace {
             if (on99) o.showBubble(); else o.hideBubble();
         } catch (Throwable t) { try { o.hideBubble(); } catch (Throwable ignored) { } }
     }
+
+    /** 5.115: atualiza na hora (depois de pausar/ligar pelo menu). */
+    public static void refresh() { final TextView v = ref.get(); if (v != null) try { v.post(() -> apply(v)); } catch (Throwable ignored) { } }
 
     /** Esconde a bolinha por 'ms' (para tirar print sem ela). */
     public static void hideFor(long ms) {

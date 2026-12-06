@@ -704,9 +704,26 @@ public final class Negocia99 {
         xMark(key, now); tap(s, xr); log(s, "recusou no X (rápido) em " + xr.centerX() + "," + xr.centerY() + ": " + money(offer) + " em " + String.format(new Locale("pt", "BR"), "%.1f", km) + " km (" + money(Math.round(offer / km)) + "/km)");
     }
 
+    /** 5.115 (Eric, 05/12 21:20: "por que não tá recusando as da 99?"): a 99 estava pausada desde ~18:31 e nada avisava.
+     *  Oferta da 99 com a 99 pausada: anota no diagnóstico e a voz avisa (no máximo a cada 5 min). */
+    static long pausedSaidAt = 0; static final long PAUSED_SAY_MS = 5 * 60_000L;
+    public static boolean pausedWarnDue(long now, long lastSaid) { return now - lastSaid >= PAUSED_SAY_MS; }
+    static void pausedOffer(CopilotService s, List<String> lines) {
+        try {
+            String all = Receipt99.normalized(String.join(" ", lines));
+            if (!all.contains("aceitar")) return;
+            long now = System.currentTimeMillis();
+            if (!pausedWarnDue(now, pausedSaidAt)) return;
+            pausedSaidAt = now;
+            log(s, "oferta na tela, mas a 99 está PAUSADA (menu da bolinha ou painel): não aceita, não negocia, não aperta X");
+            Voz.say(s, "A noventa e nove está pausada");
+        } catch (Throwable ignored) { }
+    }
+
     static synchronized void consider(CopilotService s, List<String> lines, List<Rect> boxes, long shotAt) {
         try {
-            if (s == null || !enabled(s)) return;
+            if (s == null) return;
+            if (!enabled(s)) { pausedOffer(s, lines); return; }
             long now = System.currentTimeMillis();
             if (now - shotAt > 4000) { String ra = Receipt99.normalized(String.join(" ", lines)); if (ra.contains("aceitar") || ra.contains("prioritario")) reread(s); return; } // 5.19: celular lento: lê de novo enquanto a oferta está na tela
             String all = Receipt99.normalized(String.join(" ", lines));

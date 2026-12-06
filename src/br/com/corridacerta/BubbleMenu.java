@@ -41,16 +41,16 @@ public final class BubbleMenu {
             String busy = null; try { busy = Busy.status(c); } catch (Throwable ignored) { }
 
             box.addView(item(c, d, rota ? "⏸ Pausar Rota 77" : "▶ Ligar Rota 77", rota ? "Rota está no automático" : "Rota está pausado", rota ? 0xFF2F855A : 0xFF9C4221, () -> {
-                Rota77App.setAutomatic(c, !rota); toast(c, rota ? "Rota 77 pausado" : "Rota 77 no automático"); }));
+                Rota77App.setAutomatic(c, !rota); toast(c, rota ? "Rota 77 pausado" : "Rota 77 no automático"); said(c, rota ? "Rota pausado" : "Rota ligado", rota ? "Rota PAUSADO pelo menu da bolinha" : "Rota ligado pelo menu da bolinha"); }));
             box.addView(item(c, d, n99 ? "⏸ Pausar 99" : "▶ Ligar 99 (aceita e negocia)", n99 ? "99 aceitando e negociando sozinho" : "99 pausada", n99 ? 0xFF2F855A : 0xFF9C4221, () -> {
-                Store.prefs(c).edit().putBoolean(Negocia99.PREF, !n99).apply(); try { Negocia99.load(c); } catch (Throwable ignored) { } toast(c, n99 ? "99 pausada" : "99 aceitando e negociando sozinho"); }));
+                Store.prefs(c).edit().putBoolean(Negocia99.PREF, !n99).apply(); try { Negocia99.load(c); } catch (Throwable ignored) { } toast(c, n99 ? "99 pausada" : "99 aceitando e negociando sozinho"); said(c, n99 ? "Noventa e nove pausada" : "Noventa e nove ligada", n99 ? "99 PAUSADA pelo menu da bolinha" : "99 ligada pelo menu da bolinha"); }));
             if (busy != null) {
                 final String why = busy;
                 box.addView(item(c, d, "🔓 Liberar agora", why, 0xFFB7791F, () -> { Busy.release(c); toast(c, "Liberado: volta a aceitar e negociar nas duas"); }));
             }
             final boolean any = rota || n99;
             box.addView(item(c, d, any ? "⏹ Pausar tudo" : "⏯ Ligar tudo", any ? "Rota e 99 param de aceitar e negociar" : "Rota e 99 no automático", 0xFF4A5568, () -> {
-                Rota77App.setAutomatic(c, !any); Store.prefs(c).edit().putBoolean(Negocia99.PREF, !any).apply(); try { Negocia99.load(c); } catch (Throwable ignored) { } toast(c, any ? "Tudo pausado" : "Rota e 99 no automático"); }));
+                Rota77App.setAutomatic(c, !any); Store.prefs(c).edit().putBoolean(Negocia99.PREF, !any).apply(); try { Negocia99.load(c); } catch (Throwable ignored) { } toast(c, any ? "Tudo pausado" : "Rota e 99 no automático"); said(c, any ? "Tudo pausado" : "Rota e noventa e nove ligados", any ? "Rota e 99 PAUSADOS pelo menu da bolinha" : "Rota e 99 ligados pelo menu da bolinha"); }));
             if (Updater.available(c)) box.addView(item(c, d, "⬆ Atualizar para " + Updater.name(c), "Versão nova do Corrida Certa", 0xFF3B4CCA, () -> openPainel(c, "atualizar"))); // 5.99
             box.addView(item(c, d, "⚡ Lançar recarga", "Quanto pagou pra carregar o carro", 0xFF2B6CB0, () -> openPainel(c, "recarga"))); // 5.101
             box.addView(item(c, d, "🛍 Lançar venda", "Bala, perfume… custo e preço já preenchidos", 0xFF805AD5, () -> openSale(c))); // 5.97
@@ -91,6 +91,13 @@ public final class BubbleMenu {
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
             try { if (!((AccessibilityService) c).performGlobalAction(9 /* GLOBAL_ACTION_TAKE_SCREENSHOT */)) toast(c, "Não consegui tirar o print"); } catch (Throwable t) { toast(c, "Não consegui tirar o print"); }
         }, 700);
+    }
+
+    /** 5.115: pausar/ligar fala e fica no diagnóstico (antes não deixava rastro). */
+    private static void said(Context c, String voice, String logLine) {
+        try { Voz.say(c, voice); } catch (Throwable ignored) { }
+        try { Trail.log(c.getFilesDir(), "menu", logLine); } catch (Throwable ignored) { }
+        try { BubbleFace.refresh(); } catch (Throwable ignored) { }
     }
 
     private static void toast(Context c, String s) { try { Toast.makeText(c, s, Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) { } }
