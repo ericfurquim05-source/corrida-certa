@@ -34,7 +34,7 @@ public final class BubbleMenu {
             TextView title = new TextView(c); title.setText("Corrida Certa"); title.setTextColor(0xFFFFFFFF); title.setTextSize(17); head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
             TextView x = new TextView(c); x.setText("✕"); x.setTextColor(0xFFFFFFFF); x.setTextSize(22); x.setPadding((int) (14 * d), (int) (4 * d), (int) (6 * d), (int) (4 * d)); x.setOnClickListener(v -> hide()); head.addView(x);
             head.setPadding(0, 0, 0, (int) (8 * d)); box.addView(head);
-            try { Compensa.Result cr = Compensa.today(c); TextView cl = new TextView(c); cl.setText(cr.line()); cl.setTextColor(cr.faltam > 0 ? 0xFFFBD38D : 0xFF9AE6B4); cl.setTextSize(14); cl.setPadding(0, 0, 0, (int) (6 * d)); box.addView(cl); } catch (Throwable ignored) { } // 5.90
+            try { Compensa.Result cr = Compensa.cached(c); if (cr == null) throw new IllegalStateException(); TextView cl = new TextView(c); cl.setText(cr.line()); cl.setTextColor(cr.faltam > 0 ? 0xFFFBD38D : 0xFF9AE6B4); cl.setTextSize(14); cl.setPadding(0, 0, 0, (int) (6 * d)); box.addView(cl); } catch (Throwable ignored) { } // 5.90
 
             final boolean rota = Rota77App.automatic(c);
             final boolean n99 = Store.prefs(c).getBoolean(Negocia99.PREF, false);

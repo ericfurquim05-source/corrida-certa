@@ -65,7 +65,24 @@ public final class Compensa {
 
     private static Result cache; private static long cacheAt;
     /** Para o cartão da oferta: recalcula no máximo a cada 30 s. */
-    public static synchronized Result cached(Context c) { long now = System.currentTimeMillis(); if (cache == null || now - cacheAt > 30_000L) { cache = today(c); cacheAt = now; } return cache; }
+    /** 5.116: na thread da tela nunca calcula (travava o A17): devolve o último resultado e calcula em segundo plano. */
+    private static final java.util.concurrent.ExecutorService BG = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static volatile boolean computing;
+    static boolean onMain() { try { return android.os.Looper.myLooper() == android.os.Looper.getMainLooper(); } catch (Throwable t) { return false; } }
+    public static synchronized Result cached(Context c) {
+        long now = System.currentTimeMillis();
+        if (cache == null || now - cacheAt > 30_000L) {
+            if (onMain()) { refreshAsync(c); return cache; }
+            cache = today(c); cacheAt = now;
+        }
+        return cache;
+    }
+    static void refreshAsync(Context c) {
+        if (computing || c == null) return; computing = true;
+        final Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
+        try { BG.execute(() -> { try { Result r = today(app); synchronized (Compensa.class) { cache = r; cacheAt = System.currentTimeMillis(); } BubbleFace.refresh(); } catch (Throwable ignored) { } finally { computing = false; } }); }
+        catch (Throwable t) { computing = false; }
+    }
     public static void invalidate() { cacheAt = 0; }
     /** Pura: ajusta o resultado para o total do dia (ganho e km rodado). */
     public static void dayTotals(Result r, long incomeCents, double km) {
@@ -80,7 +97,7 @@ public final class Compensa {
         try {
             long now = System.currentTimeMillis(); java.util.Calendar k = java.util.Calendar.getInstance(); k.setTimeInMillis(now);
             k.set(java.util.Calendar.HOUR_OF_DAY, 0); k.set(java.util.Calendar.MINUTE, 0); k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0);
-            JSONObject all = Receipt99.merge(c.getFilesDir(), Rota77App.ledger(c).snapshot());
+            JSONObject all = Receipt99.merge(c.getFilesDir(), Rota77App.ledger(c).snapshotRecent(k.getTimeInMillis() - 36 * 3600_000L)); // 5.116: só o recente
             // 5.92: corrida da 99 salva sem km (recibo sem a viagem acompanhada): usa busca + viagem da oferta aceita/negociada antes dela
             JSONArray a = all.optJSONArray("offers"); long prev99 = 0; List<JSONObject> r99 = new ArrayList<>();
             if (a != null) for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null && "99".equals(o.optString("platform")) && "concluída".equals(o.optString("state"))) r99.add(o); }

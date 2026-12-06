@@ -86,7 +86,7 @@ public final class Negocia99 {
                 encaixeCheckedAt = now;
                 java.util.Calendar k = java.util.Calendar.getInstance(); k.setTimeInMillis(now);
                 k.set(java.util.Calendar.HOUR_OF_DAY, 0); k.set(java.util.Calendar.MINUTE, 0); k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0);
-                DayTimeline.Day d = DayTimeline.build(Receipt99.merge(c.getFilesDir(), Rota77App.ledger(c).snapshot()), k.getTimeInMillis());
+                DayTimeline.Day d = DayTimeline.build(Receipt99.merge(c.getFilesDir(), Rota77App.ledger(c).snapshotRecent(k.getTimeInMillis() - 36 * 3600_000L)), k.getTimeInMillis()); // 5.116: só o recente
                 lastRideEnd = d.lastEnd;
                 carIncomeCents = d.incomeCents;
                 // 5.78 (Eric, 01/12 14:01): quando o total do Rota foi conferido por ele (valor oficial), vale o oficial + o que veio depois, não só as corridas que o app viu

@@ -42,13 +42,13 @@ public final class BubbleFace {
             boolean rotaOn = Rota77App.automatic(c), n99On = Store.prefs(c).getBoolean(Negocia99.PREF, false);
             boolean on = rotaOn && n99On; // 5.115: qualquer um pausado deixa a bolinha cinza com o nome do pausado
             String t = paused(rotaOn, n99On); if (t == null) t = label(r);
-            int col = !on ? GRAY : r.faltam > 0 ? AMBER : GREEN;
+            int col = !on ? GRAY : (r != null && r.faltam > 0) ? AMBER : GREEN;
             v.setText(t);
             v.setTextSize(t.length() <= 3 ? 20 : 16);
             v.setTextColor(col);
             Drawable bg = v.getBackground();
             if (bg instanceof GradientDrawable) ((GradientDrawable) bg).setStroke(Math.round(3 * c.getResources().getDisplayMetrics().density), col);
-            v.setContentDescription(r.line() + (on ? "" : (!n99On ? " • 99 pausada" : "") + (!rotaOn ? " • Rota pausado" : "")) + ". Toque para abrir o menu.");
+            v.setContentDescription((r == null ? "Calculando" : r.line()) + (on ? "" : (!n99On ? " • 99 pausada" : "") + (!rotaOn ? " • Rota pausado" : "")) + ". Toque para abrir o menu.");
         } catch (Throwable ignored) { }
         if (looping.get() != v) {
             looping = new WeakReference<>(v);

@@ -104,6 +104,15 @@ public final class Rota77Ledger {
     public static String day(long time){return new SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(new Date(time));}
     public static String month(long time){return new SimpleDateFormat("yyyy-MM",Locale.ROOT).format(new Date(time));}
     public synchronized JSONObject snapshot(){return new JSONObject(data.toString());}
+    /** 5.116 (Eric, 05/12 21:46: "o app tá pesando, aparece mau funcionamento"): cópia só com as ofertas que tiveram algo a partir de 'from'.
+     *  O histórico inteiro (1.700 ofertas, 1,2 MB) era copiado a cada 15–30 s só para as contas do dia. */
+    public synchronized JSONObject snapshotRecent(long from){try{JSONObject out=new JSONObject();java.util.Iterator<String> it=data.keys();
+        while(it.hasNext()){String k=it.next();Object v=data.opt(k);
+            if("offers".equals(k)&&v instanceof JSONArray){JSONArray a=(JSONArray)v,b=new JSONArray();for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);if(o!=null&&lastTime(o)>=from)b.put(new JSONObject(o.toString()));}out.put(k,b);}
+            else if(v instanceof JSONObject)out.put(k,new JSONObject(v.toString()));else if(v instanceof JSONArray)out.put(k,new JSONArray(v.toString()));else out.put(k,v);}
+        return out;}catch(Exception e){return snapshot();}}
+    /** Pura: o último horário (ms) que aparece na oferta. */
+    public static long lastTime(JSONObject o){long t=0;java.util.Iterator<String> it=o.keys();while(it.hasNext()){Object v=o.opt(it.next());if(v instanceof Number){long x=((Number)v).longValue();if(x>1_500_000_000_000L&&x>t)t=x;}}return t;}
     /** 5.13: texto da oferta da corrida do Rota 77 em andamento (embarque e destino), ou "". */
     public synchronized String activeRideText(long now){long since=activeRideSince(now);if(since<=0)return "";JSONArray a=data.optJSONArray("offers");if(a==null)return "";for(int i=a.length()-1;i>=0&&i>=a.length()-40;i--){JSONObject o=a.optJSONObject(i);if(o!=null&&o.optLong("confirmed_at")==since)return o.optString("fingerprint");}return "";}
     /** 5.08: hora do aceite da corrida do Rota 77 em andamento (aceita, sem fim, com a tela da viagem vista há pouco), ou 0. */
