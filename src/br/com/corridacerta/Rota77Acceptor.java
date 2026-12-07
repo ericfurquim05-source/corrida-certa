@@ -264,7 +264,7 @@ public final class Rota77Acceptor implements Runnable {
         // Financial flags remain in the normal offer renderer and history.
         if(!crossOk(raw))return;
         volta=VoltaCentro.applies(service,raw); // 5.88
-        longe=VoltaCentro.longeFloor(service,raw); // 5.100
+        lastRaw=raw; longe=VoltaCentro.longeFloor(service,raw); centroName=VoltaCentro.centralName(service,raw); centro=centroName==null?0:VoltaCentro.centralFloor(service,raw); // 5.100 / 5.124
         if (!enabled()) {ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
         String danger=Alertas.dangerReason(raw); // 5.52: local perigoso nunca é aceito sozinho
         if(danger!=null){ledger.manual(offerId,danger);lastMessage="Manual • "+danger;return;}
@@ -374,6 +374,10 @@ public final class Rota77Acceptor implements Runnable {
     }
     /** 5.39: com o modo pagar o carro ligado, o Rota segue a mesma régua da 99: pagando o carro, a partir do custo do km e da corrida mínima; pago, a partir do R$/km de lucro. */
     private String volta=null;
+    private long centro=0; private String centroName;
+    /** 5.124: motivo falado quando o lugar decidiu ("de São Bento pro Centro" / "termina em Hidráulica"). */
+    private String placeSpoken(){try{String v=VoltaCentro.applies(service,lastRaw==null?"":lastRaw);String sp=VoltaCentro.spoken(v);if(!sp.isEmpty())return ", "+sp;if(centroName!=null&&!Negocia99.peakNow)return ", termina em "+centroName;}catch(Throwable ignored){}return "";}
+    private String lastRaw; // 5.124: destino central fora do pico, R$1,60/km
     private long longe=0; // 5.100: destino em bairro longe -> fora do pico a partir de R$1,90/km
     private boolean eligible(long fare,double rate){
         boolean pk=Negocia99.picoOn&&Negocia99.peakNow&&!Negocia99.idleNow; // 5.110: no pico vale só a regra do pico (volta e curta ficam pra fora do pico)
@@ -396,8 +400,9 @@ public final class Rota77Acceptor implements Runnable {
             long r=Math.max(peak?Negocia99.picoRateCents:Negocia99.foraRateCents,lg),m=Rota77App.minimum(service);
             m=peak?Math.max(m,Negocia99.picoMinCents):Math.min(m,Negocia99.foraMinCents);
             if(peak){r-=Negocia99.TOL_RATE_CENTS;m-=Negocia99.TOL_MIN_CENTS;}
-            if(!peak&&Negocia99.idleNow&&Negocia99.encaixeOn)r=Math.min(r,Math.max(Negocia99.encaixeRateCents,lg)); // 5.118: parado 10 min, R$15+ a partir de R$1,45/km (como na 99) // 5.109: margem no pico (R$0,08/km e R$0,80)
-            RotaNegociaPolicy.carRateCents=r;RotaNegociaPolicy.shortRuleOn=!peak;RotaNegociaPolicy.minFareCents=m;RotaNegociaPolicy.shortFareCents=Negocia99.foraLongFareCents;RotaNegociaPolicy.shortRateCents=Math.max(Negocia99.foraShortRateCents,lg);RotaNegociaPolicy.longeCents=lg;RotaNegociaPolicy.negTargetCents=Negocia99.idleNow?0:(peak?Negocia99.picoRateCents:Math.max(Negocia99.rotaNegTargetCents,lg));return new long[]{r,m}; // 5.82: parado 15 min aceita direto o que paga o aceite
+            if(!peak&&Negocia99.idleNow&&Negocia99.encaixeOn)r=Math.min(r,Math.max(Negocia99.encaixeRateCents,lg));
+            long ct=peak||lg>0?0:centro; if(ct>0)r=Math.min(r,Math.max(ct,Negocia99.foraRateCents)); // 5.124 // 5.118: parado 10 min, R$15+ a partir de R$1,45/km (como na 99) // 5.109: margem no pico (R$0,08/km e R$0,80)
+            RotaNegociaPolicy.carRateCents=r;RotaNegociaPolicy.shortRuleOn=!peak;RotaNegociaPolicy.minFareCents=m;RotaNegociaPolicy.shortFareCents=Negocia99.foraLongFareCents;RotaNegociaPolicy.shortRateCents=Math.max(ct>0?Math.min(Negocia99.foraShortRateCents,ct):Negocia99.foraShortRateCents,lg);RotaNegociaPolicy.longeCents=lg;RotaNegociaPolicy.negTargetCents=Negocia99.idleNow?0:(peak?Negocia99.picoRateCents:Math.max(Negocia99.rotaNegTargetCents,lg));return new long[]{r,m}; // 5.82: parado 15 min aceita direto o que paga o aceite
         }
         if(!Negocia99.carModeOn){RotaNegociaPolicy.carRateCents=0;return null;}
         long r=Negocia99.carPaid?Negocia99.tardeRateCents:Math.max(Negocia99.payRateCents,Negocia99.MIN_RATE_CENTS);
@@ -455,7 +460,7 @@ public final class Rota77Acceptor implements Runnable {
             else ledger.actionResult(offerId,System.currentTimeMillis(),"accessibility_action_accepted");
         }
         ledger.attempt(offerId,System.currentTimeMillis(),fare,checkedRate,"accessibility");
-        if(fare>0)Voz.say(service,"Corrida aceita no Rota, "+Voz.reais(fare)); // 5.104
+        if(fare>0)Voz.say(service,"Corrida aceita no Rota, "+Voz.reais(fare)+placeSpoken()); // 5.104
         return done;
     }
     private boolean tap(Rect rect, int windowId) {
@@ -650,7 +655,7 @@ public final class Rota77Acceptor implements Runnable {
         final boolean listed=alert!=null;
         if(!crossOk(imageRaw+"\n"+currentRaw)){trailOnce("sem ação (imagem) "+offerId+": "+lastMessage);return;}
         volta=VoltaCentro.applies(service,imageRaw+"\n"+currentRaw); // 5.88
-        longe=VoltaCentro.longeFloor(service,imageRaw+"\n"+currentRaw); // 5.100
+        longe=VoltaCentro.longeFloor(service,imageRaw+"\n"+currentRaw); centroName=VoltaCentro.centralName(service,imageRaw+"\n"+currentRaw); centro=centroName==null?0:VoltaCentro.centralFloor(service,imageRaw+"\n"+currentRaw); // 5.100 / 5.124
         if(!enabled()){ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
         if(!ledger.canAttempt(offerId)){trailOnce("sem ação (imagem) "+offerId+": oferta já tentada/encerrada no registro");return;}
         Rect rateScreen=new Rect();active.getBoundsInScreen(rateScreen);
@@ -676,7 +681,7 @@ public final class Rota77Acceptor implements Runnable {
         if(listed && !Alertas.passes(fare,rate,Alertas.minCents(),Alertas.rateCents())){ledger.manual(offerId,listedReason(alert));lastMessage="Manual • "+listedReason(alert);trail("manual (imagem) "+offerId+": "+listedReason(alert));return;}
         if(windowChanged){lastMessage="Oferta lida; atualizando imagem antes do aceite";pendingUrgent=true;return;}
         if(gate.allows(offerId,SystemClock.uptimeMillis())) {
-            ledger.attempt(offerId,System.currentTimeMillis(),fare,rate,"image");if(fare>0)Voz.say(service,"Corrida aceita no Rota, "+Voz.reais(fare)); // 5.104
+            ledger.attempt(offerId,System.currentTimeMillis(),fare,rate,"image");if(fare>0)Voz.say(service,"Corrida aceita no Rota, "+Voz.reais(fare)+placeSpoken()); // 5.104
 gate.attempted(SystemClock.uptimeMillis());
             if(tap(button,windowId))sent(key,"image");
         }

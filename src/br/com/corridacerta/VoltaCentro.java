@@ -12,8 +12,8 @@ import java.util.regex.Pattern;
 public final class VoltaCentro {
     private VoltaCentro() { }
     public static final String PREF_LONGE = "volta_longe", PREF_CENTRO = "volta_centro", PREF_ON = "volta_on";
-    public static final String DEFAULT_LONGE = "Floresta\nPlanalto\nCentenário\nConventos\nOlarias\nImigrantes\nCampestre\nNações\nMoinhos d'Água\nSão Bento\nEstrela (cidade)\nArroio do Meio (cidade)";
-    public static final String DEFAULT_CENTRO = "Centro\nAmericano\nSão Cristóvão\nFlorestal\nAv. Benjamin Constant\nMontanha\nMoinhos\nUniversitário\nCarneiros"; // 5.103: + Montanha, Moinhos, Universitário, Carneiros
+    public static final String DEFAULT_LONGE = "Floresta\nPlanalto\nCentenário\nConventos\nOlarias\nImigrantes\nCampestre\nNações\nMoinhos d'Água\nSão Bento\nSanto Antônio\nJardim do Cedro\nEstrela (cidade)\nArroio do Meio (cidade)"; // 5.124: + Santo Antônio, Jardim do Cedro
+    public static final String DEFAULT_CENTRO = "Centro\nAmericano\nSão Cristóvão\nFlorestal\nAv. Benjamin Constant\nMontanha\nMoinhos\nUniversitário\nCarneiros\nHidráulica"; // 5.124: + Hidráulica // 5.103: + Montanha, Moinhos, Universitário, Carneiros
     public static final long RATE_CENTS = 160, MAX_PICKUP_KM_X10 = 40; // 5.103 (Eric, 04/12 21:25): volta pro centro a partir de R$1,60/km
     public static final String PREF_RATE = "volta_rate";
     /** R$/km da volta pro centro (Ajustes); load() do Negocia99 atualiza. */
@@ -105,6 +105,43 @@ public final class VoltaCentro {
 
     /** Pura (testável): o endereço do GPS cai num bairro/cidade da lista "longe"? */
     public static String hereFar(String hereText, String longe) { if (hereText == null || hereText.isEmpty()) return null; return hit(norm(hereText), longe); }
+
+    /** 5.124 (Eric, 07/12: "vou lá em São Bento e volto pra Hidráulica, tô dentro do centro: é corrida boa"): o que conta é onde termina.
+     *  Fora do pico, destino central aceita a partir de R$1,60/km (até corrida pequena), venha de onde vier. */
+    public static final String PREF_CENTRO_RATE = "centro_rate"; public static final long CENTRO_RATE_CENTS = 160;
+    /** Pura (testável): nome do bairro central do destino (e destino não é longe), ou null. */
+    public static String centralDestination(String raw, String centro, String longe) {
+        String[] s = split(raw); if (s == null) return null;
+        if (hit(s[1], longe) != null) return null;
+        return hit(s[1], centro);
+    }
+    public static String centralName(Context c, String raw) {
+        try {
+            if (c == null) c = CopilotService.instance;
+            if (c == null) return simDefaults ? centralDestination(raw, DEFAULT_CENTRO, DEFAULT_LONGE) : null;
+            android.content.SharedPreferences p = Store.prefs(c);
+            return centralDestination(raw, p.getString(PREF_CENTRO, DEFAULT_CENTRO), p.getString(PREF_LONGE, DEFAULT_LONGE));
+        } catch (Throwable t) { return null; }
+    }
+    public static long centralFloor(Context c, String raw) {
+        if (centralName(c, raw) == null) return 0;
+        try { if (c == null) c = CopilotService.instance; return c == null ? CENTRO_RATE_CENTS : Store.prefs(c).getLong(PREF_CENTRO_RATE, CENTRO_RATE_CENTS); } catch (Throwable t) { return CENTRO_RATE_CENTS; }
+    }
+    /** Pura: o motivo falado ("de São Bento pro Centro"), ou "" se o aceite não veio da regra de lugar. */
+    public static String spoken(String why) {
+        if (why == null) return "";
+        java.util.regex.Matcher m = Pattern.compile("volta pro centro: (?:você está em )?(.+?) → ([^\\]\\[]+)").matcher(why);
+        if (m.find()) return "de " + m.group(1).trim() + " pro " + m.group(2).trim();
+        m = Pattern.compile("termina em ([^\\]\\[•]+)").matcher(why);
+        if (m.find()) return "termina em " + m.group(1).trim();
+        return "";
+    }
+    /** Põe na lista guardada os nomes novos que ainda não estão lá (não tira nada que o Eric escreveu). */
+    public static String withNames(String stored, String... names) {
+        String s = stored == null ? "" : stored; String n = norm(s);
+        for (String x : names) if (hit(n, x) == null) s = s.isEmpty() ? x : s + "\n" + x;
+        return s;
+    }
 
     public static String applies(Context c, String raw) {
         try {

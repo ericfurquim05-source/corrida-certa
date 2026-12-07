@@ -40,6 +40,8 @@ public final class Negocia99 {
             // 5.83 (Eric, 02/12 10:08): passageiro perto fora do pico também R$2,00/km (R$2,50 não rolou: 11 pedidos, nenhum aceito); no pico segue R$2,50
             // 5.84 (Eric, 02/12 13:38): fora do pico a meta é R$1,85/km (pedido e aceite de corrida abaixo de R$15), 99 e Rota
             if (!p.contains(VoltaCentro.PREF_LONGE)) p.edit().putString(VoltaCentro.PREF_LONGE, VoltaCentro.DEFAULT_LONGE).putString(VoltaCentro.PREF_CENTRO, VoltaCentro.DEFAULT_CENTRO).apply(); // 5.88
+            if (!p.getBoolean("n99_v5124", false)) p.edit().putString(VoltaCentro.PREF_LONGE, VoltaCentro.withNames(p.getString(VoltaCentro.PREF_LONGE, VoltaCentro.DEFAULT_LONGE), "Santo Antônio", "Jardim do Cedro", "Nações"))
+                    .putString(VoltaCentro.PREF_CENTRO, VoltaCentro.withNames(p.getString(VoltaCentro.PREF_CENTRO, VoltaCentro.DEFAULT_CENTRO), "Hidráulica")).putBoolean("n99_v5124", true).apply(); // 5.124
             if (!p.getBoolean("n99_v5123", false)) p.edit().putLong(VoltaCentro.PREF_RATE, 140).putBoolean("n99_v5123", true).apply(); // 5.123 (Eric, 07/12): longe, voltar pro centro a partir de R$1,40/km vale mais que esperar
             if (!p.getBoolean("n99_v5120", false)) p.edit().putFloat("hourGreen", 90f).putFloat("hourYellow", 60f).putBoolean("n99_v5120", true).apply(); // 5.120 (Eric, 07/12: "olhar por hora"): R$/hora do cartão verde de R$90, amarelo de R$60 (tempo só da corrida)
             if (!p.getBoolean("n99_v5118", false)) { // 5.118 (Eric, 06/12: "tem que sobrar 3.000 depois de todas as contas"): parado 10 min aceita R$15+ a partir de R$1,45/km; meta de lucro R$7.400/mês
@@ -470,8 +472,10 @@ public final class Negocia99 {
                 if (price > 0 && lg != null && lg[0] + lg[1] > 0 && lg[0] + lg[1] < 200) {
                     double km = lg[0] + lg[1];
                     if (price < km * 60) return new Plan(0, -1, -1, null, "km lido parece errado (" + String.format(Locale.ROOT, "%.1f", km) + " km)");
+                    String fixedCentral = null;
                     long fr = Math.max(shiftFloor(), rateFor(lg[0], price)); if (turnosOn && morningNow) fr = Math.min(fr, manhaRate(price)); // 4.99: turnos (5.80: curta abaixo de R$15 = R$2,00/km)
                     if (!peakStrict()) { long lgf = VoltaCentro.longeFloor(null, String.join(" \n ", lines)); fr = Math.max(fr, lgf); // 5.118: destino longe vale no valor fixo também
+                        long cf = lgf > 0 ? 0 : VoltaCentro.centralFloor(null, String.join(" \n ", lines)); if (cf > 0 && cf < fr) { fr = Math.max(cf, foraRateCents); fixedCentral = VoltaCentro.centralName(null, String.join(" \n ", lines)); } // 5.124: destino central
                         if (encaixe(lg[0]) && price >= foraLongFareCents) fr = Math.min(fr, Math.max(encaixeRateCents, lgf)); } // 5.118: parado 10 min, R$15+ a partir de R$1,45/km
                     long want = Math.max(minNow(), target(km, fr));
                     // 5.17: valor fixo que paga a regra: aceita sozinho tocando no botão "Aceitar" (sem "por R$")
@@ -479,7 +483,7 @@ public final class Negocia99 {
                         for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
                             String t = Receipt99.normalized(lines.get(i)).trim();
                             if (boxes.get(i) != null && FIXED_ACCEPT.matcher(t).matches()) {
-                                Plan a = new Plan(3, i, price, boxes.get(i), "aceitar valor fixo " + money(price) + " (" + String.format(new Locale("pt", "BR"), "%.2f", price / 100.0 / km) + "/km)");
+                                Plan a = new Plan(3, i, price, boxes.get(i), "aceitar valor fixo " + money(price) + " (" + String.format(new Locale("pt", "BR"), "%.2f", price / 100.0 / km) + "/km)" + (fixedCentral != null && price < km * 170 ? " • termina em " + fixedCentral : ""));
                                 a.key = price + "|" + Math.round(lg[0] * 10) + "|" + Math.round(km * 10); a.offerCents = price; a.km = km; a.pickupKm = lg[0]; a.rateNeeded = fr;
                                 return a;
                             }
@@ -571,16 +575,18 @@ public final class Negocia99 {
         // 4.99: turno da manhã: aceita a partir de manhaRateCents/km (como o encaixe, só para aceitar; a negociação segue a regra normal).
         final long longe = floor <= 0 && !(peakNow && !idleNow) ? VoltaCentro.longeFloor(null, String.join(" \n ", lines)) : 0; // 5.100: destino em bairro longe: R$1,90/km
         if (longe > 0) base = Math.max(base, longe);
-        final long mr = Math.max(manhaRate(acceptCents), longe); // 5.80
+        final long ctr = longe <= 0 && floor <= 0 && !(peakNow && !idleNow) ? VoltaCentro.centralFloor(null, String.join(" \n ", lines)) : 0; // 5.124: destino central fora do pico, R$1,60/km
+        final long mr = ctr > 0 ? Math.min(Math.max(manhaRate(acceptCents), longe), Math.max(ctr, manhaRateCents)) : Math.max(manhaRate(acceptCents), longe); // 5.80
         if (floor <= 0 && turnosOn && morningNow && mr < base && !(encaixe(pickupKm) && encaixeRateCents <= mr)) {
             long wantM = Math.max(Math.min(min, manhaMinCents), target(km, mr));
             int[] acc = accept < boxes.size() ? boxes.get(accept) : null;
             if (acceptCents >= wantM && acc != null) {
                 // 5.53 (Eric, 29/11): passageiro perto com Negocia abaixo do R$/km de perto (R$2,30): primeiro negocia até lá; só aceita direto se não der para pedir
                 boolean bigOk = (acceptCents >= foraLongFareCents && acceptCents >= km * Math.max(foraRateCents, longe) - 1e-6)
-                        || (!(maiorPerto && near) && acceptCents < foraLongFareCents && acceptCents >= Math.max(min, target(km, Math.max(foraShortRateCents, longe)))); /* perto continua pedindo mais (5.104) */ // 5.113 (Eric, 05/12 11:11): menor que R$15 a partir de R$1,70/km também aceita direto // 5.90: grande (R$15+) a partir de R$1,50/km aceita direto; o contador de compensação pede as corridinhas depois
+                        || (!(maiorPerto && near) && acceptCents < foraLongFareCents && acceptCents >= Math.max(min, target(km, Math.max(ctr > 0 ? Math.min(foraShortRateCents, ctr) : foraShortRateCents, longe)))); /* perto continua pedindo mais (5.104) */ // 5.113 (Eric, 05/12 11:11): menor que R$15 a partir de R$1,70/km também aceita direto // 5.90: grande (R$15+) a partir de R$1,50/km aceita direto; o contador de compensação pede as corridinhas depois
                 if (negocia && !idleNow && !bigOk && acceptCents < Math.max(min, target(km, base))) { Plan n = planRest2(lines, boxes, accept, acceptCents, km, true, base, min, near); if (n.kind == 1 || n.kind == 2) { n.rateNeeded = base; return n; } } // 5.82: fora do pico negocia TUDO (R$2,00/km, perto R$2,50); aceita direto só sem Negocia ou parado 15 min
-                Plan t = new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " [fora do pico: a partir de " + money(mr) + "/km e " + money(Math.min(min, manhaMinCents)) + "]"); t.rateNeeded = mr; return t; }
+                String tn = ctr > 0 && acceptCents < km * Math.max(manhaRate(acceptCents), longe) - 1e-6 ? " • termina em " + VoltaCentro.centralName(null, String.join(" \n ", lines)) : "";
+                Plan t = new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " [fora do pico: a partir de " + money(mr) + "/km e " + money(Math.min(min, manhaMinCents)) + "]" + tn); t.rateNeeded = mr; return t; }
         }
         // 4.93: o encaixe só deixa ACEITAR mais barato. Para negociar vale sempre a regra normal
         // (antes o encaixe baixava o pedido: passageiro a 470 m, ia pedir R$2,80/km e pediu R$1,80/km).
@@ -870,7 +876,7 @@ public final class Negocia99 {
             OfferLog99.mark(s.getFilesDir(), p.key, p.kind == 3 ? OfferLog99.ACEITOU : OfferLog99.NEGOCIOU, now);
             Busy.accepted99(p.text, now);
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); askTapAt = now; noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
-            if (p.kind == 3) { Busy.acceptedReal99(now); VoltaCentro.noteAccepted(s, String.join(" \n ", lines), now); log(s, "aceitou sozinho: " + p.why); Voz.say(s, "Corrida aceita na 99, " + Voz.reais(p.cents)); return; }
+            if (p.kind == 3) { Busy.acceptedReal99(now); VoltaCentro.noteAccepted(s, String.join(" \n ", lines), now); log(s, "aceitou sozinho: " + p.why); String sp = VoltaCentro.spoken(p.why); Voz.say(s, "Corrida aceita na 99, " + Voz.reais(p.cents) + (sp.isEmpty() ? "" : ", " + sp)); return; }
             unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; incompleteSince = 0; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
             Busy.asked99(now); // 5.94 (03/12 16:54): abriu o pedido de valor na 99 = o passageiro pode aceitar; trava o Rota já
             askTapAt = now; log(s, "tocou no lápis: " + p.why);
