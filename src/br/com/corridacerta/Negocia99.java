@@ -704,7 +704,10 @@ public final class Negocia99 {
         for (int k = 0; k < found.size(); k++) chips.add(k);
         // 4.86: sem os botões de valor lidos não toca: a posição "estimada" do lápis usava a caixa do texto
         // "Aceitar por" (não do botão) e caía nos botões de valor ou fora da tela.
-        if (chips.size() < 2) return new Plan(0, -1, -1, null, "botões de valor não lidos");
+        // 5.129 (Eric, 07/12 16:28: oferta de R$7,22 virou pedido de R$7,94): a leitura pegou só 2 dos 3 botões de valor ("rs758rs7, 80 rs794"),
+        // e o lápis calculado "depois do último botão" caiu em cima do 3º botão, que manda o valor na hora. A 99 sempre mostra 3 botões:
+        // sem ler os 3, não toca no lápis.
+        if (chips.size() < 3) return new Plan(0, -1, -1, null, "botões de valor não lidos (" + chips.size() + " de 3)");
         long[] fa = found.get(found.size() - 2), fb = found.get(found.size() - 1);
         int[] a = {(int) fa[0] - 10, (int) fa[1] - 10, (int) fa[0] + 10, (int) fa[1] + 10}, b = {(int) fb[0] - 10, (int) fb[1] - 10, (int) fb[0] + 10, (int) fb[1] + 10};
         if (Math.abs(cy(a) - cy(b)) > Math.max(a[3] - a[1], 20)) return new Plan(0, -1, -1, null, "botões fora de linha");
