@@ -308,7 +308,7 @@ public final class Painel extends Activity {
             Toast.makeText(this, "Dia 04/12 fechado: hodômetro 61.599 e a corrida da madrugada no dia 04", Toast.LENGTH_LONG).show();
         } catch (Throwable ignored) { }
     }
-    @Override protected void onResume() { super.onResume(); fechaDia20261204(); try { book().fixDup20261206(); } catch (Throwable ignored) { } // 5.117
+    @Override protected void onResume() { super.onResume(); fechaDia20261204(); try { book().fixDup20261206(); } catch (Throwable ignored) { } try { book().fixPessoal20261206(); } catch (Throwable ignored) { } // 5.128 // 5.117
         semComidaEstimada(); Updater.maybeCheck(this, 10 * 60_000L); GeoService.ensure(this); Geo.syncFile(this); try { if (book().fixEnergy20261126()) android.widget.Toast.makeText(this, "Energia corrigida desde 19/11: R$0,28 por km", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } Alertas.dangerDefaults(this); /* 5.52 */ try { Store.prefs(this).edit().putLong("rota77MonthlyFeeCents", 0).apply(); } catch (Throwable ignored) { } try { if (book().fixRotaFeeUndo20261201()) android.widget.Toast.makeText(this, "Rota: sem mensalidade e sem taxa (o valor que toca já é líquido)", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { if (book().fix99Period20261129()) { Receipt99 r99 = new Receipt99(getFilesDir()); org.json.JSONObject tt = r99.snapshot().optJSONObject("daily_totals"); long now0 = System.currentTimeMillis(); for (String d : new String[]{"2026-11-14", "2026-11-20", "2026-11-25"}) { org.json.JSONObject m = tt == null ? null : tt.optJSONObject(d); if (m != null) r99.dailyTotal(d, m.optLong("cents"), now0); } android.widget.Toast.makeText(this, "99 de novembro acertada: R$3.942,55", android.widget.Toast.LENGTH_LONG).show(); } } catch (Throwable ignored) { } try { if (book().fixRent20261129()) android.widget.Toast.makeText(this, "Aluguel tirado de 23, 24 e 25/11 (carro sem diária)", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { if (book().fixOdo20261129()) android.widget.Toast.makeText(this, "Km corrigido: 28/11 = 309 km (59.516 → 59.825). Hoje começa em 59.825", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { RotaNegociaPolicy.floor(this); FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); Alertas.defaults(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
 
     /** 5.06: quem quer saber do dia tocado no gráfico (negociações, horários). Limpo a cada tela. */
@@ -687,9 +687,13 @@ public final class Painel extends Activity {
         final EditText end = field(box, isToday ? "Odômetro agora / no fim do dia (km)" : "Odômetro no fim do dia (km)", od.has("end") && !onlyTotal ? num(od.optDouble("end"), 1).replace(".", "") : "");
         box.addView(text("Não anotou o odômetro? Coloque só o total rodado no dia:", 13, MUTED, false));
         final EditText total = field(box, "Km rodados no dia", onlyTotal ? num(od.optDouble("end"), 1).replace(".", "") : "");
+        double pk0 = 0; try { pk0 = book().personalKm(day); } catch (Throwable ignored) { }
+        box.addView(text("Km de uso pessoal (passeio, viagem): ficam fora da média e da meta", 13, MUTED, false));
+        final EditText personal = field(box, "Km de uso pessoal", pk0 > 0 ? num(pk0, 0).replace(".", "") : "");
         new AlertDialog.Builder(this).setTitle("Km rodados • " + (isToday ? "hoje" : shortDay(day))).setView(box)
             .setPositiveButton("Salvar", (d, w) -> {
                 try {
+                    String pt = personal.getText().toString().trim(); book().personalKm(day, pt.isEmpty() ? 0 : km(pt)); // 5.128
                     String t = total.getText().toString().trim();
                     if (!t.isEmpty() && start.getText().toString().trim().isEmpty()) {
                         double k = km(t);
