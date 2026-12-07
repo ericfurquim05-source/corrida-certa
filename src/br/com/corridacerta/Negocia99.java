@@ -40,6 +40,7 @@ public final class Negocia99 {
             // 5.83 (Eric, 02/12 10:08): passageiro perto fora do pico também R$2,00/km (R$2,50 não rolou: 11 pedidos, nenhum aceito); no pico segue R$2,50
             // 5.84 (Eric, 02/12 13:38): fora do pico a meta é R$1,85/km (pedido e aceite de corrida abaixo de R$15), 99 e Rota
             if (!p.contains(VoltaCentro.PREF_LONGE)) p.edit().putString(VoltaCentro.PREF_LONGE, VoltaCentro.DEFAULT_LONGE).putString(VoltaCentro.PREF_CENTRO, VoltaCentro.DEFAULT_CENTRO).apply(); // 5.88
+            if (!p.getBoolean("n99_v5125", false)) { try { Rota77App.ledger(c).repairShort20261207(System.currentTimeMillis()); } catch (Throwable ignored) { } p.edit().putBoolean("n99_v5125", true).apply(); } // 5.125
             if (!p.getBoolean("n99_v5124", false)) p.edit().putString(VoltaCentro.PREF_LONGE, VoltaCentro.withNames(p.getString(VoltaCentro.PREF_LONGE, VoltaCentro.DEFAULT_LONGE), "Santo Antônio", "Jardim do Cedro", "Nações"))
                     .putString(VoltaCentro.PREF_CENTRO, VoltaCentro.withNames(p.getString(VoltaCentro.PREF_CENTRO, VoltaCentro.DEFAULT_CENTRO), "Hidráulica")).putBoolean("n99_v5124", true).apply(); // 5.124
             if (!p.getBoolean("n99_v5123", false)) p.edit().putLong(VoltaCentro.PREF_RATE, 140).putBoolean("n99_v5123", true).apply(); // 5.123 (Eric, 07/12): longe, voltar pro centro a partir de R$1,40/km vale mais que esperar

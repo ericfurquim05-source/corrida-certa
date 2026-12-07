@@ -229,7 +229,15 @@ public final class Rota77Ledger {
      * 4.43: viagem vista por pelo menos 1 min e outra corrida só começou 10 min ou mais depois do aceite: conta como feita.
      * (Com o mapa na frente, a tela de viagem do Rota some e o acompanhamento parava antes dos 4 min.)
      */
-    private static boolean travelled(JSONObject o,long now){long start=o.optLong("confirmed_at"),last=o.optLong("trip_seen_at");return travelled(o) || (start>0 && !o.has("canceled_at") && last-start>=60000 && now-start>=600000);}
+    private static boolean travelled(JSONObject o,long now){long start=o.optLong("confirmed_at"),last=o.optLong("trip_seen_at");return travelled(o) || (start>0 && !o.has("canceled_at") && last-start>=60000 && now-start>=minRideMs(o));}
+    /** 5.125 (Eric, 07/12: R$14,13 de 06:28 feita em 8 min ficou fora do histórico): tempo mínimo para contar a corrida sem avaliação vista =
+     *  metade do tempo esperado (km totais × 2,4 min/km), entre 4 e 10 min. Pura. */
+    public static long minRideMs(JSONObject o){long p=o.optLong("price_cents"),r=o.optLong("rate_cents");double km=p>0&&r>0?p/(double)r:0;long exp=Math.round(km*2.4*60000);return Math.max(240000L,Math.min(600000L,exp/2));}
+    /** 5.125: refaz "sem conclusão" dos últimos 3 dias com a regra nova (viagem vista ≥ 1 min e tempo até a próxima ≥ minRideMs). */
+    public synchronized int repairShort20261207(long now){if(data.optBoolean("repair_short_20261207"))return 0;JSONArray all=data.getJSONArray("offers");int n=0;
+        for(int i=0;i<all.length();i++){JSONObject o=all.getJSONObject(i);long ab=o.optLong("abandoned_at");if(!"sem conclusão".equals(o.optString("state"))||ab<=0||now-ab>3*86400000L)continue;
+            try{if(travelled(o,ab)){finishUnseen(o,"corrigida 5.125: corrida curta, viagem vista e outra aceita depois");n++;}}catch(Exception ignored){}}
+        data.put("repair_short_20261207",true);if(n>0)save();return n;}
     private void finishUnseen(JSONObject old,String why){long last=old.optLong("trip_seen_at");old.put("finished_at",last).put("finish_source","viagem acompanhada").put("finish_link","viagem vista por "+Math.round((last-old.optLong("confirmed_at"))/60000.0)+" min; avaliação não vista ("+why+")").put("state","finalizada").put("reason","viagem acompanhada até o fim; a tela de avaliação não foi vista");old.remove("abandoned_at");}
     /** Conserta corridas marcadas "sem conclusão" pelas versões até 4.33 que tinham viagem acompanhada. Devolve quantas mudaram. */
     public synchronized int repairAbandoned(){JSONArray all=data.getJSONArray("offers");int n=0;for(int i=0;i<all.length();i++){JSONObject o=all.getJSONObject(i);if("sem conclusão".equals(o.optString("state")) && o.has("abandoned_at") && travelled(o,o.optLong("abandoned_at"))){finishUnseen(o,"corrigida depois");log("FINALIZADA (correção): "+brief(o));n++;}}if(n>0)save();return n;}
