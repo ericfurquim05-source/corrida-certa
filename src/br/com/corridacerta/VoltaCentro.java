@@ -143,6 +143,14 @@ public final class VoltaCentro {
         return s;
     }
 
+    /** 5.132: nome do bairro (ou cidade) do destino, para falar; null se não der para ler. Usa as listas (com acento) e depois o texto depois do "-". */
+    private static final Pattern DEST = Pattern.compile("-\\s*([a-z][a-z ]{2,30}?)\\s*(?:,|$)");
+    public static String destName(String raw) {
+        String[] s = split(raw); if (s == null) return null;
+        String h = hit(s[1], DEFAULT_CENTRO + "\n" + DEFAULT_LONGE + "\nSanto André\nBom Pastor\nBela Vista\nIgrejinha\nConservas\nJardim do Cedro"); if (h != null) return h;
+        Matcher m = DEST.matcher(s[1].trim()); String last = null; while (m.find()) last = m.group(1).trim();
+        return last == null || last.equals("lajeado") ? null : last;
+    }
     public static String applies(Context c, String raw) {
         try {
             long now = System.currentTimeMillis();

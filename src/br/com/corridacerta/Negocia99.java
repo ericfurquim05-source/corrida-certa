@@ -920,9 +920,9 @@ public final class Negocia99 {
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
             OfferLog99.mark(s.getFilesDir(), p.key, p.kind == 3 ? OfferLog99.ACEITOU : OfferLog99.NEGOCIOU, now);
             Busy.accepted99(p.text, now);
-            if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); askTapAt = now; noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
+            if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); sayAsk(s, p.cents, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); askTapAt = now; noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
             if (p.kind == 3) { Busy.acceptedReal99(now); VoltaCentro.noteAccepted(s, String.join(" \n ", lines), now); log(s, "aceitou sozinho: " + p.why); String sp = VoltaCentro.spoken(p.why); Voz.say(s, "Corrida aceita na 99, " + Voz.reais(p.cents) + (sp.isEmpty() ? "" : ", " + sp)); return; }
-            acceptBox = acceptBox(lines, boxes);
+            acceptBox = acceptBox(lines, boxes); dialogText = p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text;
             unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; incompleteSince = 0; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
             Busy.asked99(now); // 5.94 (03/12 16:54): abriu o pedido de valor na 99 = o passageiro pode aceitar; trava o Rota já
             askTapAt = now; log(s, "tocou no lápis: " + p.why);
@@ -1023,7 +1023,7 @@ public final class Negocia99 {
             // 4.94: só confirma com o valor LIDO na tela. Contando toques ele achou que estava em R$14,10 e a 99 mandou
             // R$11,62 (toques perdidos). Sem leitura, espera a próxima; se não conseguir ler, deixa para você.
             if (!"lido".equals(how)) { if (++unreadConfirm <= 5) { settleUntil = now + 600; return; } giveUp(s, "não conseguiu ler o valor antes de confirmar (contou " + money(current) + ")"); return; }
-            long real = dialogOffer > 0 ? dialogOffer + 50L * plusNet : current; tap(s, boxes.get(ok)); confirmed = true; log(s, "pediu " + money(real) + " (" + how + ")"); noteAsk(s, dialogOffer, real, dialogPickup, dialogKm, how); dialogTarget = -1; return;
+            long real = dialogOffer > 0 ? dialogOffer + 50L * plusNet : current; tap(s, boxes.get(ok)); confirmed = true; log(s, "pediu " + money(real) + " (" + how + ")"); noteAsk(s, dialogOffer, real, dialogPickup, dialogKm, how); sayAsk(s, real, dialogText); dialogTarget = -1; return;
         }
         if (plusTaps >= 60) { giveUp(s, "não conseguiu pôr " + money(dialogTarget) + " (na tela " + money(current) + ")"); return; }
         boolean up = current < dialogTarget;
@@ -1036,7 +1036,7 @@ public final class Negocia99 {
         final Rect p = boxes.get(btn);
         // 5.126 (Eric, 07/12 11:57: aceitou R$6,25 no pico): o "+0,5" fica em cima de onde estava o "Aceitar por". Se a tela "Sua oferta"
         // fecha no meio da rajada, o toque seguinte cai no Aceitar. Nesse caso: um toque por vez, só com leitura da tela de menos de 1 s.
-        final boolean danger = underAccept(p.centerY(), acceptBox);
+        final boolean danger = true; // 5.132 (Eric, 07/12 17:22: o "+0,5" estava em 930,1120 e a corrida de R$14,44 foi aceita): sempre um toque por vez, com leitura da tela de menos de 1 s
         if (danger) { n = 1; if (System.currentTimeMillis() - now > FRESH_MS) { settleUntil = 0; return; } }
         final long target = dialogTarget; final int step = up ? 1 : -1;
         log(s, "na tela " + money(current) + " (" + how + "), alvo " + money(dialogTarget) + ": " + n + " toque(s) no " + (up ? "+0,5" : "-0,5") + " em " + p.centerX() + "," + p.centerY());
@@ -1048,6 +1048,13 @@ public final class Negocia99 {
             }
         }, 400L * k);
         settleUntil = now + 400L * n + (danger ? 300 : 900);
+    }
+    /** 5.132 (Eric, 07/12 17:45: "negociou e não falou nada; tem que falar o valor e o destino"). */
+    private static String dialogText = "";
+    public static volatile String lastAskDest = ""; public static volatile long lastAskAt;
+    static void sayAsk(CopilotService s, long cents, String raw) {
+        try { String d = VoltaCentro.destName(raw); lastAskDest = d == null ? "" : d; lastAskAt = System.currentTimeMillis();
+            Voz.say(s, "Pedi " + Voz.reais(cents) + " na 99" + (d == null ? "" : ", pra " + d)); } catch (Throwable ignored) { }
     }
     /** 5.126: faixa vertical [topo, base] do botão "Aceitar por" quando o app tocou no lápis (null = não leu). */
     private static int[] acceptBox;
