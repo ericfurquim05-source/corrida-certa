@@ -11,6 +11,7 @@ public class Seguro5126Test {
         if (Negocia99.underAccept(1100, aceitar)) throw new AssertionError("+0,5 longe do Aceitar não é perigoso");
         if (Negocia99.FRESH_MS > 1000) throw new AssertionError("leitura tem que ser de menos de 1 s");
         if (Negocia99.GOAL_5126 != 620000) throw new AssertionError("meta 5.126: R$6.200 (sobrar R$1.800)");
+        if (Negocia99.GOAL_5127 != 659000) throw new AssertionError("meta 5.127: R$6.590 (1.800 + 4.790)");
         System.out.println("ok 5.126 toque seguro no +0,5 e meta R$6.200");
     }
 }
