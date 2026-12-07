@@ -52,6 +52,8 @@ public final class OfferCard {
         double m = profit / price;
         return m >= 0.65 ? 2 : m >= 0.50 ? 1 : 0;
     }
+    /** 5.120: R$ por hora de corrida (busca + viagem); NaN se faltar tempo ou valor. */
+    public static double perHour(Offer o) { if (o == null) return Double.NaN; double min = o.pickupMin + o.tripMin; return min > 0 && o.price > 0 ? o.price / (min / 60.0) : Double.NaN; }
     public static int hourBand(double perHour, double green, double yellow) {
         if (Double.isNaN(perHour)) return -1;
         return perHour >= green ? 2 : perHour >= yellow ? 1 : 0;
