@@ -447,8 +447,10 @@ public final class Rota77Acceptor implements Runnable {
         CharSequence label=Rota77Policy.isAccept(t)?t:Rota77Policy.isAccept(dsc)?dsc:null;
         long now=label==null?-1:Rota77Policy.buttonFareCents(label.toString());
         if(now>=0 && fare>=0 && now!=fare)return false;
+        if(busy99()){lastMessage="Uma corrida por vez • corrida ou pedido da 99 em andamento";trail("não aceitou "+(fare>=0?String.format(java.util.Locale.ROOT,"R$%d,%02d",fare/100,fare%100):"")+": corrida ou pedido da 99 em andamento");return false;} // 5.133: última trava antes do toque
         if(!ledger.canAttempt(offerId) || !gate.allows(offerId,SystemClock.uptimeMillis()))return false;
         gate.attempted(SystemClock.uptimeMillis());
+        trail("aceitou "+(fare>=0?String.format(java.util.Locale.ROOT,"R$%d,%02d",fare/100,fare%100):"valor não lido")+(Double.isNaN(checkedRate)?"":String.format(java.util.Locale.ROOT," a R$%.2f/km",checkedRate))+" • "+lastMessage); // 5.133: o aceite rápido não aparecia no diagnóstico
         boolean retry=ledger.attempts(offerId)>=1;
         boolean done=false;
         // If ACTION_CLICK was acknowledged but the same offer remains, try a real tap.

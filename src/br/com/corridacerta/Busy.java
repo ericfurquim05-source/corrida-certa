@@ -48,8 +48,18 @@ public final class Busy {
     private static volatile long real99At, ask99At;
     public static void acceptedReal99(long now) { real99At = now; }
     public static void asked99(long now) { ask99At = now; }
+    /** 5.133 (Eric, 07/12 19:08: pediu R$11,11 na 99, o passageiro aceitou, e às 19:15 o Rota aceitou outra por cima):
+     *  depois de um pedido, o Rota fica travado até a 99 mostrar outra oferta (o pedido não pegou), a corrida da 99 aparecer
+     *  (aí vale a corrida em andamento) ou 25 min. Antes eram só 90 s, e a tela da viagem da 99 pode não aparecer (navegação por cima). */
+    static final long ASK_MAX_MS = 25 * 60_000L, ASK_MIN_MS = 20_000L;
+    private static volatile long askOffer, askAsked, askFreeAt;
+    public static void askValues(long offer, long asked) { askOffer = offer; askAsked = asked; }
+    /** Outra oferta da 99 na tela depois do pedido = o pedido não virou corrida. */
+    public static void saw99Price(long cents, long now) {
+        if (ask99At > 0 && now - ask99At > ASK_MIN_MS && cents > 0 && Math.abs(cents - askOffer) > 5 && Math.abs(cents - askAsked) > 5) askFreeAt = now;
+    }
     public static boolean justAccepted99(long now) { return real99At > 0 && now - real99At < 180_000L && real99At > releasedAt; }
-    public static boolean pendingAsk99(long now) { return ask99At > 0 && now - ask99At < 90_000L && ask99At > releasedAt; } // 5.94: 90 s (03/12 16:54: pediu na 99 e o Rota aceitou 15 s depois)
+    public static boolean pendingAsk99(long now) { return ask99At > 0 && now - ask99At < ASK_MAX_MS && ask99At > releasedAt && askFreeAt < ask99At; } // 5.94: 90 s (03/12 16:54: pediu na 99 e o Rota aceitou 15 s depois)
 
     static void note99(JSONObject active) {
         init99 = true;
@@ -60,6 +70,7 @@ public final class Busy {
             if (!ride99Text.isEmpty()) Geo.prefetch(ride99Text);
         }
         ride99Since = since;
+        if (since > 0 && ask99At > 0 && since >= ask99At - 5000) askFreeAt = Math.max(askFreeAt, since); // 5.133: o pedido virou a corrida em andamento: daqui em diante vale o in99
         ride99Seen = active == null ? 0 : Math.max(ride99Since, active.optLong("trip_seen_at"));
     }
 
