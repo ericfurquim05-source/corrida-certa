@@ -381,7 +381,7 @@ public final class Rota77Acceptor implements Runnable {
     private long longe=0; // 5.100: destino em bairro longe -> fora do pico a partir de R$1,90/km
     private boolean eligible(long fare,double rate){
         boolean pk=Negocia99.picoOn&&Negocia99.peakNow&&!Negocia99.idleNow; // 5.110: no pico vale só a regra do pico (volta e curta ficam pra fora do pico)
-        if(!pk&&volta!=null&&fare>=Math.min(Rota77App.minimum(service),900)&&!Double.isNaN(rate)&&Math.round(rate*100)>=VoltaCentro.voltaRateCents){lastMessage="Aceita • "+volta;return true;} // 5.88: longe e voltando pro centro: R$1,50/km
+        if(!pk&&volta!=null&&fare>=Negocia99.foraMinCents&&!Double.isNaN(rate)&&Math.round(rate*100)>=VoltaCentro.voltaRateCents){lastMessage="Aceita • "+volta;return true;} // 5.88: longe e voltando pro centro: R$1,50/km
         long[] car=carRule();
         if(!pk&&car!=null&&Negocia99.shortOk(fare,!Double.isNaN(rate)&&rate>0?fare/100.0/rate:0,car[1]))return true; // 5.87: curta a R$2,50/km+
         if(car!=null)return fare>=car[1] && !Double.isNaN(rate) && !Double.isInfinite(rate) && Math.round(rate*100)>=(RotaNegociaPolicy.shortRuleOn&&fare<RotaNegociaPolicy.shortFareCents?Math.max(car[0],RotaNegociaPolicy.shortRateCents):car[0]); // 5.75: curta (abaixo de R$16) fora do pico só a partir de R$1,85/km
@@ -398,7 +398,7 @@ public final class Rota77Acceptor implements Runnable {
             boolean peak=Negocia99.peakNow&&!Negocia99.idleNow;
             long lg=peak?0:longe; // 5.100: destino longe fora do pico: R$1,90/km (nem a grande a R$1,50 vale)
             long r=Math.max(peak?Negocia99.picoRateCents:Negocia99.foraRateCents,lg),m=Rota77App.minimum(service);
-            m=peak?Math.max(m,Negocia99.picoMinCents):Math.min(m,Negocia99.foraMinCents);
+            m=Negocia99.rotaMinCents(peak,m); // 5.130 (Eric, 07/12 17:00: aceitou R$7,23 a ~R$2/km): fora do pico a mínima é a do app (R$8,50), não a do Rota (R$7); abaixo dela só a curta a R$2,50/km+
             if(peak){r-=Negocia99.TOL_RATE_CENTS;m-=Negocia99.TOL_MIN_CENTS;}
             if(!peak&&Negocia99.idleNow&&Negocia99.encaixeOn)r=Math.min(r,Math.max(Negocia99.encaixeRateCents,lg));
             long ct=peak||lg>0?0:centro; if(ct>0)r=Math.min(r,Math.max(ct,Negocia99.foraRateCents)); // 5.124 // 5.118: parado 10 min, R$15+ a partir de R$1,45/km (como na 99) // 5.109: margem no pico (R$0,08/km e R$0,80)

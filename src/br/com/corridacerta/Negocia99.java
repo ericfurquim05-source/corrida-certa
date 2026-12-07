@@ -40,6 +40,7 @@ public final class Negocia99 {
             // 5.83 (Eric, 02/12 10:08): passageiro perto fora do pico também R$2,00/km (R$2,50 não rolou: 11 pedidos, nenhum aceito); no pico segue R$2,50
             // 5.84 (Eric, 02/12 13:38): fora do pico a meta é R$1,85/km (pedido e aceite de corrida abaixo de R$15), 99 e Rota
             if (!p.contains(VoltaCentro.PREF_LONGE)) p.edit().putString(VoltaCentro.PREF_LONGE, VoltaCentro.DEFAULT_LONGE).putString(VoltaCentro.PREF_CENTRO, VoltaCentro.DEFAULT_CENTRO).apply(); // 5.88
+            if (!p.getBoolean("n99_v5130", false)) p.edit().putInt("n99_fora_min", (int) FORA_MIN_5130).putBoolean("n99_v5130", true).apply(); // 5.130 (Eric, 07/12 17:00): mínima R$8,50 na 99 e no Rota; abaixo só a R$2,50/km+
             if (!p.getBoolean("n99_v5127", false)) { // 5.127 (Eric, 07/12 12:47): comida R$1.200/mês, quase toda de casa: entra inteira no custo de vida
                 try { java.util.List<CarPlan> cl = CarPlan.all(c); int ci = CarPlan.activeIndex(c); if (ci >= 0) { cl.get(ci).goalCents = GOAL_5127; CarPlan.saveAll(c, cl, ci); } else p.edit().putLong("car_goal", GOAL_5127).apply(); } catch (Throwable ignored) { }
                 p.edit().putBoolean("n99_v5127", true).putBoolean("n99_v5126", true).apply();
@@ -208,6 +209,10 @@ public final class Negocia99 {
     public static final long GOAL_5126 = 620000;
     /** 5.127: R$1.800 de sobra + custo de vida R$4.790 (comida R$1.200 em vez de R$1.500, toda contada aqui; não desconta mais a comida lançada no app). */
     public static final long GOAL_5127 = 659000;
+    /** 5.130: corrida mínima fora do pico (99 e Rota). Abaixo disso só a curta a R$2,50/km ou mais. */
+    public static final long FORA_MIN_5130 = 850;
+    /** Pura: corrida mínima do Rota agora (pico: a maior entre a do Rota e a do pico; fora: a do app, mesmo que a do Rota seja menor). */
+    public static long rotaMinCents(boolean peak, long rotaMin) { return peak ? Math.max(rotaMin, picoMinCents) : foraMinCents; }
     public static long encaixeRateCents = 160, lastRideEnd; public static int encaixeIdleMin = 10; public static double encaixeBuscaKm = 1.5;
     private static long encaixeCheckedAt;
     /**
