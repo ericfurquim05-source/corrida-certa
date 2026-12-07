@@ -25,6 +25,7 @@ import org.json.JSONObject;
 public final class OfferCard {
     private OfferCard() {}
 
+    static final int PURPLE = 0xff7c3aed;
     static final int GREEN = 0xff16a34a, YELLOW = 0xfffacc15, RED = 0xffdc2626, GREY = 0xff94a3b8, INK = 0xff0f172a, MUTED = 0xff64748b;
     private static double fuelCache = Double.NaN;
     private static long fuelAt;
@@ -54,6 +55,10 @@ public final class OfferCard {
     }
     /** 5.120: R$ por hora de corrida (busca + viagem); NaN se faltar tempo ou valor. */
     public static double perHour(Offer o) { if (o == null) return Double.NaN; double min = o.pickupMin + o.tripMin; return min > 0 && o.price > 0 ? o.price / (min / 60.0) : Double.NaN; }
+    /** 5.121 (Eric, 07/12: "cartão roxo"): corrida top = paga o R$/km verde E o R$/hora verde. Só ela fica roxa; o resto que não é ruim fica amarelo. */
+    public static boolean top(Offer o, double hourGreen) { double ph = perHour(o); return FareColors.band(o) == 2 && !Double.isNaN(ph) && ph >= hourGreen; }
+    /** Cor da borda: roxo (top), amarelo (dá pra pensar), vermelho (ruim), cinza (leitura incompleta). */
+    public static int edge(Offer o, double hourGreen) { int band = FareColors.band(o); if (band < 0) return GREY; if (top(o, hourGreen)) return PURPLE; return band == 0 ? RED : YELLOW; }
     public static int hourBand(double perHour, double green, double yellow) {
         if (Double.isNaN(perHour)) return -1;
         return perHour >= green ? 2 : perHour >= yellow ? 1 : 0;
@@ -70,7 +75,9 @@ public final class OfferCard {
         if (!readable(o)) { root.setVisibility(View.GONE); root.removeAllViews(); return; }
         root.setVisibility(View.VISIBLE);
         int band = FareColors.band(o);
-        int edge = bar(band);
+        double hgTop = Store.prefs(c).getFloat("hourGreen", 90f);
+        boolean isTop = top(o, hgTop);
+        int edge = edge(o, hgTop); // 5.121: roxo só para a corrida top
         GradientDrawable outer = new GradientDrawable(); outer.setColor(edge); outer.setCornerRadius(20 * d);
         GradientDrawable inner = new GradientDrawable(); inner.setColor(Color.WHITE); inner.setCornerRadius(17 * d);
         LayerDrawable bg = new LayerDrawable(new Drawable[]{outer, inner});
@@ -81,8 +88,8 @@ public final class OfferCard {
 
         double km = o.totalKm(), min = o.pickupMin + o.tripMin;
         LinearLayout head = new LinearLayout(c); head.setOrientation(LinearLayout.HORIZONTAL); head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView badge = text(c, "77", 13, INK, true);
-        GradientDrawable b = new GradientDrawable(); b.setColor(0xfffacc15); b.setCornerRadius(12 * d); badge.setBackground(b);
+        TextView badge = text(c, isTop ? "TOP" : "77", 13, isTop ? Color.WHITE : INK, true);
+        GradientDrawable b = new GradientDrawable(); b.setColor(isTop ? PURPLE : 0xfffacc15); b.setCornerRadius(12 * d); badge.setBackground(b);
         badge.setPadding(Math.round(7 * d), Math.round(2 * d), Math.round(7 * d), Math.round(2 * d));
         if (!"rota77".equals(o.platform)) badge.setText("99".equals(o.platform) ? "99" : o.platform == null ? "?" : o.platform.toUpperCase(Locale.ROOT));
         head.addView(badge);
