@@ -243,7 +243,7 @@ public final class Rota77Acceptor implements Runnable {
                 if(Rota77Policy.isTrip(screen)) {
                     ledger.trackTrip(Rota77App.order(screen.toString()),System.currentTimeMillis());
                     String confirmed=ledger.confirm(Rota77App.order(screen.toString()),System.currentTimeMillis());
-                    if(!confirmed.isEmpty()){acceptSound(confirmed);if(!sentId.isEmpty())confirm();lastMessage="Aceite identificado na tela • conclusão ainda não informada";}
+                    if(!confirmed.isEmpty()){try{VoltaCentro.noteAccepted(service,ledger.fingerprintOf(confirmed),System.currentTimeMillis());}catch(Throwable ignored){} /* 5.122 */acceptSound(confirmed);if(!sentId.isEmpty())confirm();lastMessage="Aceite identificado na tela • conclusão ainda não informada";}
                 }
                 ledger.gone(System.currentTimeMillis());
                 // OCR still checks final screens when native text exposes only trip controls.

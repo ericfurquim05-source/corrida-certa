@@ -869,7 +869,7 @@ public final class Negocia99 {
             OfferLog99.mark(s.getFilesDir(), p.key, p.kind == 3 ? OfferLog99.ACEITOU : OfferLog99.NEGOCIOU, now);
             Busy.accepted99(p.text, now);
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); askTapAt = now; noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
-            if (p.kind == 3) { Busy.acceptedReal99(now); log(s, "aceitou sozinho: " + p.why); Voz.say(s, "Corrida aceita na 99, " + Voz.reais(p.cents)); return; }
+            if (p.kind == 3) { Busy.acceptedReal99(now); VoltaCentro.noteAccepted(s, String.join(" \n ", lines), now); log(s, "aceitou sozinho: " + p.why); Voz.say(s, "Corrida aceita na 99, " + Voz.reais(p.cents)); return; }
             unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; incompleteSince = 0; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
             Busy.asked99(now); // 5.94 (03/12 16:54): abriu o pedido de valor na 99 = o passageiro pode aceitar; trava o Rota já
             askTapAt = now; log(s, "tocou no lápis: " + p.why);

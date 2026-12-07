@@ -85,12 +85,31 @@ public final class VoltaCentro {
         } catch (Throwable t) { return 0; }
     }
 
+    /** 5.122 (Eric, 07/12: "quando eu tô num bairro longe ele tem que identificar"): onde o último passageiro aceito ia descer, se era bairro longe.
+     *  Por até 90 min depois do aceite, a próxima oferta com busca curta conta como "volta" mesmo que o embarque seja num bairro fora da lista. */
+    public static volatile String lastFarDrop; public static volatile long lastFarDropAt;
+    public static final long FAR_DROP_MS = 90 * 60_000L;
+    public static void noteAccepted(Context c, String raw, long now) {
+        try { String l = DEFAULT_LONGE; if (c != null) l = Store.prefs(c).getString(PREF_LONGE, DEFAULT_LONGE); String f = farDestination(raw, l); lastFarDrop = f; lastFarDropAt = f == null ? 0 : now; } catch (Throwable ignored) { }
+    }
+    /** Pura (testável): como match, mas aceitando o "deixei alguém em X há pouco" como lugar de partida. */
+    public static String match(String raw, String longe, String centro, String recentFar, long recentAt, long now) {
+        String m = match(raw, longe, centro); if (m != null) return m;
+        if (recentFar == null || recentAt <= 0 || now - recentAt > FAR_DROP_MS) return null;
+        String[] s = split(raw); if (s == null) return null;
+        double pick = Double.parseDouble(s[2]); if (pick < 0 || pick * 10 > MAX_PICKUP_KM_X10) return null;
+        if (hit(s[1], longe) != null) return null;
+        String to = hit(s[1], centro); if (to == null) return null;
+        return "volta pro centro: deixou passageiro em " + recentFar + " → " + to;
+    }
+
     public static String applies(Context c, String raw) {
         try {
-            if (c == null) c = CopilotService.instance; if (c == null) return simDefaults ? match(raw, DEFAULT_LONGE, DEFAULT_CENTRO) : null;
+            long now = System.currentTimeMillis();
+            if (c == null) c = CopilotService.instance; if (c == null) return simDefaults ? match(raw, DEFAULT_LONGE, DEFAULT_CENTRO, lastFarDrop, lastFarDropAt, now) : null;
             android.content.SharedPreferences p = Store.prefs(c);
             if (!p.getBoolean(PREF_ON, true)) return null;
-            return match(raw, p.getString(PREF_LONGE, DEFAULT_LONGE), p.getString(PREF_CENTRO, DEFAULT_CENTRO));
+            return match(raw, p.getString(PREF_LONGE, DEFAULT_LONGE), p.getString(PREF_CENTRO, DEFAULT_CENTRO), lastFarDrop, lastFarDropAt, now);
         } catch (Throwable t) { return null; }
     }
 }

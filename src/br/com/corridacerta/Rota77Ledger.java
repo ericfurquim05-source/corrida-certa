@@ -124,6 +124,8 @@ public final class Rota77Ledger {
     /** 5.47: quanto tempo a corrida do Rota deve durar (busca + viagem a ~3 min/km + 8 min de embarque), entre 12 e 60 min.
      *  Antes ficava "em andamento" até 25 min depois da última tela de viagem: em 28/11 uma corrida de 1,7 km travou a 99 por 25 min. */
     public static long rideMinutes(String text){double km=0;java.util.regex.Matcher m=java.util.regex.Pattern.compile("\\((\\d+(?:[.,]\\d+)?)\\s*(km|m)\\)").matcher(text==null?"":text.toLowerCase(Locale.ROOT));while(m.find()){double v=Double.parseDouble(m.group(1).replace(',','.'));km+="m".equals(m.group(2))?v/1000:v;}if(km<=0)return 25;return Math.max(12,Math.min(60,Math.round(km*3+8)));}
+    /** 5.122: texto lido da oferta (com os endereços). */
+    public synchronized String fingerprintOf(String id){try{JSONObject o=offer(id);return o==null?"":o.optString("fingerprint");}catch(Exception e){return "";}}
     private JSONObject offer(String id){JSONArray a=data.getJSONArray("offers");for(int i=a.length()-1;i>=0;i--)if(id.equals(a.getJSONObject(i).optString("id")))return a.getJSONObject(i);return null;}
     private JSONObject shift(String id){JSONArray a=data.getJSONArray("shifts");for(int i=a.length()-1;i>=0;i--)if(id.equals(a.getJSONObject(i).optString("id")))return a.getJSONObject(i);return null;}
     public synchronized JSONObject activeShift(){JSONObject s=shift(data.optString("active_shift"));return s==null?null:new JSONObject(s.toString());}
