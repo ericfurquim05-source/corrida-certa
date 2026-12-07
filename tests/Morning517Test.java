@@ -13,7 +13,7 @@ public class Morning517Test {
         Negocia99.idleNow = false; Negocia99.inTrip = false; Negocia99.turnosOn = true; Negocia99.morningNow = true; Negocia99.manhaRateCents = 150; Negocia99.manhaMinCents = 960;
         // R$9,80 • busca 0,9 • viagem 4,3 (1,87/km): de manhã aceita
         Negocia99.Plan p = fixed("R$9,80", "0,9", "4,3", "Aceitar");
-        if (p.kind != 3) throw new AssertionError("9,80 de manhã: " + p.why);
+        if (p.kind == 3) throw new AssertionError("5.131: 9,80 a R$1,88/km é corridinha, não aceita: " + p.why);
         // sem botão achado: não toca, fica para você
         p = fixed("R$9,80", "0,9", "4,3", null);
         if (p.kind != 0 || !p.why.contains("aceite você")) throw new AssertionError("sem botão: " + p.why);
@@ -29,7 +29,7 @@ public class Morning517Test {
         if (p.kind == 3) throw new AssertionError("9,80 de tarde não aceita");
         // o cartão escondido bate com a regra da manhã
         Negocia99.morningNow = true;
-        if (Negocia99.willDismiss(980, 0.9, 5.2)) throw new AssertionError("9,80 não é escondido de manhã");
+        if (!Negocia99.willDismiss(980, 0.9, 5.2)) throw new AssertionError("5.131: 9,80 a R$1,88/km é corridinha: vai pro X");
         if (!Negocia99.willDismiss(840, 1.2, 4.8) && false) throw new AssertionError();
         System.out.println("ok manhã 5.17");
     }

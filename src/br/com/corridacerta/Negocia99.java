@@ -164,7 +164,7 @@ public final class Negocia99 {
     /** 5.104 (Eric, 04/12 21:38): meio-termo. Oferta que iria pro X mas paga a partir de R$1,50/km (e R$8+) fica na tela para ele
      *  analisar, com o cartão e a voz; o X automático fica só para o que é ruim de verdade. */
     public static boolean analisaOn = true, maiorPerto = true; public static long analisaFromCents = 150;
-    public static boolean analisa(long offerCents, double km) { return analisaOn && offerCents >= 800 && km > 0 && offerCents >= km * Math.max(analisaFromCents, peakNeg() ? xBelow() : 0) - 1e-6; } // 5.112: no pico abaixo de R$1,70/km não fica na tela, vai pro X
+    public static boolean analisa(long offerCents, double km) { return analisaOn && !curtaRuim(offerCents, km) && offerCents >= 800 && km > 0 && offerCents >= km * Math.max(analisaFromCents, peakNeg() ? xBelow() : 0) - 1e-6; } // 5.112: no pico abaixo de R$1,70/km não fica na tela, vai pro X
     private static final java.util.Map<String, Long> analisaDito = new java.util.HashMap<>();
     /** Deixa para analisar (não toca X) e fala uma vez por oferta. */
     static boolean leaveForAnalysis(CopilotService s, List<String> lines, String key, long now) {
@@ -201,7 +201,7 @@ public final class Negocia99 {
     static String xBelowTxt() { return peakNeg() ? "pico: oferta abaixo de R$" + String.format(java.util.Locale.ROOT, "%.2f", picoNegFromCents / 100.0).replace('.', ',') + "/km não negocia" : "oferta abaixo de R$1,10/km (a 99 nem mostra o R$/km)"; }
     /** 5.87 (Eric, 02/12 20:32): corrida abaixo da mínima (R$10) que paga R$2,50/km rodado ou mais aceita direto (a partir de R$6), sem negociar:
      *  em 02/12 dezenas de corridinhas a R$2-3/km se perderam tentando subir para a mínima. */
-    public static final long SHORT_OK_MIN_CENTS = 700, SHORT_OK_RATE_CENTS = 250; // 5.98 (Eric, 04/12): corridinha a partir de R$7 (a mínima do Rota é R$7,67)
+    public static final long SHORT_OK_MIN_CENTS = 850, SHORT_OK_RATE_CENTS = 270; // 5.131: corridinha só a partir de R$8,50 e R$2,70/km (antes R$7 e R$2,50) // 5.98 (Eric, 04/12): corridinha a partir de R$7 (a mínima do Rota é R$7,67)
     static boolean shortOk(long offer, double km, long min) { return offer >= SHORT_OK_MIN_CENTS && offer < min && km > 0 && offer >= km * SHORT_OK_RATE_CENTS - 1e-6; }
     /** 5.118: R$3.000 de sobra + custo de vida (R$5.090) − comida da rua que já é lançada no app (~R$750). */
     public static final long GOAL_5118 = 740000;
@@ -211,6 +211,27 @@ public final class Negocia99 {
     public static final long GOAL_5127 = 659000;
     /** 5.130: corrida mínima fora do pico (99 e Rota). Abaixo disso só a curta a R$2,50/km ou mais. */
     public static final long FORA_MIN_5130 = 850;
+    /** 5.131 (Eric, 07/12 17:06: "abaixo de 8,50 não precisa nem aceitar; corridinha tem que pagar R$2,70, R$2,80, até R$3/km"):
+     *  em qualquer horário, nada abaixo de R$8,50; e corrida de até R$10 só a partir de R$2,70/km. Vale para aceitar, para o botão e para o lápis. */
+    public static final long CURTA_MIN_CENTS = 850, CURTA_FARE_CENTS = 1000, CURTA_RATE_CENTS = 270;
+    /** Pura: esse valor por esses km é corridinha que não paga? */
+    public static boolean curtaRuim(long cents, double km) { return cents > 0 && cents < CURTA_FARE_CENTS && (cents < CURTA_MIN_CENTS || (km > 0 && cents < km * CURTA_RATE_CENTS - 1e-6)); }
+    /** Pura: quanto pedir numa corridinha para pagar a regra (R$8,50 e R$2,70/km), arredondado para cima em 10 centavos. */
+    public static long curtaNeed(double km) { return Math.max(CURTA_MIN_CENTS, (long) Math.ceil(km * CURTA_RATE_CENTS / 10.0 - 1e-9) * 10); }
+    /** 5.131: passa o plano pela regra da corridinha: aceite/botão que não paga vira X; lápis sobe o pedido (até o dobro) ou vira X. */
+    static Plan curtaGate(Plan p, long offer) {
+        if (p == null || !(p.km > 0)) return p;
+        boolean x = false; long ask = -1;
+        if ((p.kind == 3 || p.kind == 1) && curtaRuim(p.cents, p.km)) x = true;
+        else if (p.kind == 0 && !xReason(p.why) && offer > 0 && curtaRuim(offer, p.km) && curtaNeed(p.km) > offer * 2) { x = true; }
+        else if (p.kind == 2 && curtaRuim(p.cents, p.km)) { long need = curtaNeed(p.km); if (offer > 0 && need > offer * 2) x = true; else ask = need; }
+        if (!x && ask < 0) return p;
+        long shown = p.kind == 0 ? offer : p.cents; double r = shown / 100.0 / p.km;
+        Plan q = x ? new Plan(0, -1, -1, null, "corridinha: " + money(shown) + " a " + String.format(new Locale("pt", "BR"), "R$%.2f", r) + "/km (abaixo de R$8,50 ou de R$2,70/km)")
+                   : new Plan(2, p.line, ask, p.box, p.why + " • corridinha: pede " + money(ask) + " (R$2,70/km)");
+        q.key = p.key; q.text = p.text; q.km = p.km; q.pickupKm = p.pickupKm; q.offerCents = p.offerCents; q.rateNeeded = p.rateNeeded;
+        return q;
+    }
     /** Pura: corrida mínima do Rota agora (pico: a maior entre a do Rota e a do pico; fora: a do app, mesmo que a do Rota seja menor). */
     public static long rotaMinCents(boolean peak, long rotaMin) { return peak ? Math.max(rotaMin, picoMinCents) : foraMinCents; }
     public static long encaixeRateCents = 160, lastRideEnd; public static int encaixeIdleMin = 10; public static double encaixeBuscaKm = 1.5;
@@ -306,14 +327,14 @@ public final class Negocia99 {
      * 5.05: o app com certeza vai mandar essa oferta pro X (não aceita e nem negocia)? Mesma conta do plano, sem a tela.
      * Usado para não mostrar o cartão de oferta que vai ser recusada (antes escondia de R$1,50 a 1,79/km, que ainda são negociadas).
      */
-    public static boolean willDismiss(long offerCents, double pickupKm, double km) { if (peakNeg() && offerCents > 0 && km > 0 && offerCents < km * xBelow() - 1e-6) return true; /* 5.112: pico abaixo de R$1,70/km é X (só chamado quando o plano não aceitou) */ if (!peakStrict() && shortOk(offerCents, km, minNow())) return false; /* 5.87 */
+    public static boolean willDismiss(long offerCents, double pickupKm, double km) { if (curtaRuim(offerCents, km) && curtaNeed(km) > offerCents * 2) return true; /* 5.131: corridinha que nem com o dobro paga R$8,50 e R$2,70/km */ if (peakNeg() && offerCents > 0 && km > 0 && offerCents < km * xBelow() - 1e-6) return true; /* 5.112: pico abaixo de R$1,70/km é X (só chamado quando o plano não aceitou) */ if (!peakStrict() && shortOk(offerCents, km, minNow())) return false; /* 5.87 */
         if (offerCents <= 0 || !(km > 0)) return false;
         long mn = nearMin(pickupKm, minCents); // 5.24
         long want = Math.max(mn, target(km, Math.max(shiftFloor(), rateFor(pickupKm, offerCents))));
         long low = want;
         if (turnosOn && morningNow) low = Math.min(low, Math.max(nearMin(pickupKm, minNow()), target(km, manhaRate(offerCents))));
         if (encaixe(pickupKm) && !peakStrict()) low = Math.min(low, Math.max(mn, target(km, encaixeRateCents))); // 5.110: no pico o encaixe não vale
-        if (offerCents >= low) return false;
+        if (offerCents >= low) return curtaRuim(offerCents, km); // 5.131: a regra aceitaria, mas é corridinha que não paga: X
         if ((peakNeg() || !(pickupKm >= 0 && pickupKm <= nearKm + 1e-9)) && offerCents < km * xBelow() - 1e-6) return true; // 5.80: abaixo de R$1,50/km nem a mínima se pede
         long sa = smallTarget(offerCents, km, mn); if (sa > 0 && sa <= maxAsk(offerCents) && sa > offerCents) return false; // 5.43/5.47 abaixo do mínimo pede o mínimo (e o R$/km)
         if ((peakNeg() || !(pickupKm >= 0 && pickupKm <= nearKm + 1e-9)) && offerCents < km * xBelow() - 1e-6) return true; // 5.73
@@ -400,7 +421,7 @@ public final class Negocia99 {
     static boolean hasFixedAccept(List<String> lines) { for (String l : lines) if (FIXED_ACCEPT.matcher(Receipt99.normalized(l).trim()).matches()) return true; return false; }
     /** 5.17: botão de aceitar da oferta de valor fixo: "Aceitar", "Aceitar corrida" ou "Aceitar R$ 9,50". */
     static final java.util.regex.Pattern FIXED_ACCEPT = java.util.regex.Pattern.compile("aceitar(?: a| esta| essa| proxima| a proxima)?(?: corrida| viagem)?(?: r\\$ ?\\d{1,3}(?:[.,]\\d{2})?)?"); // 5.114: também "Aceitar próxima corrida"
-    public static boolean xReason(String why) { return why != null && (XREASON.matcher(why).lookingAt() || why.startsWith(LIST_WHY) || why.startsWith(ROTA_WHY)); }
+    public static boolean xReason(String why) { return why != null && (why.startsWith("corridinha:") || XREASON.matcher(why).lookingAt() || why.startsWith(LIST_WHY) || why.startsWith(ROTA_WHY)); }
     public static final class Plan {
         public final int kind; // 0 nada, 1 tocar botão de valor, 2 tocar lápis, 3 aceitar
         public final int line; public final long cents; public final int[] box; public final String why; public String key = "", text = ""; public double km = -1, pickupKm = -1;
@@ -421,7 +442,7 @@ public final class Negocia99 {
         List<Integer> accepts = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) if (ACCEPT_ANY.matcher(Receipt99.normalized(lines.get(i))).find()) accepts.add(i);
         List<Plan> out = new ArrayList<>();
-        if (accepts.size() <= 1) { Plan p = planBoxes(lines, boxes); if (p.key.isEmpty()) p.key = cardKey(lines); p.text = cardText(lines, boxes); out.add(p); return out; }
+        if (accepts.size() <= 1) { Plan p = planBoxes(lines, boxes); if (p.key.isEmpty()) p.key = cardKey(lines); p.text = cardText(lines, boxes); out.add(curtaGate(p, p.offerCents)); return out; }
         for (int i : accepts) if (i >= boxes.size() || boxes.get(i) == null) { out.add(new Plan(0, -1, -1, null, "cartões sem posição")); return out; }
         accepts.sort((x, y) -> Integer.compare(cy(boxes.get(x)), cy(boxes.get(y))));
         for (int k = 0; k < accepts.size(); k++) {
@@ -430,7 +451,7 @@ public final class Negocia99 {
             int bottom = cy(ab) + ah * 2;
             List<String> cl = new ArrayList<>(); List<int[]> cb = new ArrayList<>();
             for (int i = 0; i < lines.size() && i < boxes.size(); i++) { int[] b = boxes.get(i); if (b == null) continue; int y = cy(b); if (y > top && y <= bottom) { cl.add(lines.get(i)); cb.add(b); } }
-            Plan p = planBoxes(cl, cb); if (p.key.isEmpty()) p.key = cardKey(cl); p.text = String.join(" ", cl); out.add(p);
+            Plan p = planBoxes(cl, cb); if (p.key.isEmpty()) p.key = cardKey(cl); p.text = String.join(" ", cl); out.add(curtaGate(p, p.offerCents));
         }
         return out;
     }
@@ -566,6 +587,7 @@ public final class Negocia99 {
         boolean near = pickupKm >= 0 && pickupKm <= nearKm + 1e-9;
         if (maiorPerto && negocia && floor <= 0 && (near || inTrip) && acceptCents >= km * xBelow() - 1e-6) {
             Plan hp = highestChip(lines, boxes, accept, acceptCents);
+            if (hp != null && curtaRuim(hp.cents, km)) hp = null; // 5.131: o maior botão não paga a corridinha: fica o plano normal (lápis com R$8,50 e R$2,70/km, ou X)
             if (hp != null && !chipOk(hp.cents, km, peakNow && !idleNow, picoRateCents, picoMinCents)) hp = null; // 5.107 (05/12 06:49): no pico só se o botão pagar a regra do pico
             if (r.kind == 3 && acceptCents >= km * GOOD_RATE_CENTS - 1e-6) hp = null; // 5.113 (Eric, 05/12 11:08: R$21,42 a R$2,64/km virou pedido de R$23,56 e perdeu): pagando R$2,50/km ou mais, aceita direto
             if (hp != null && (r.kind == 3 || r.kind == 0 || (r.kind == 1 && r.cents < hp.cents) || (r.kind == 2 && (inTrip || r.cents <= hp.cents)))) { hp.rateNeeded = r.rateNeeded; return hp; }
@@ -653,7 +675,7 @@ public final class Negocia99 {
     static Plan planRest2(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double km, boolean negocia, long rate, long min, boolean near) {
         long want = Math.max(min, target(km, rate));
         int[] acc = accept < boxes.size() ? boxes.get(accept) : null;
-        if (acceptCents >= want) return acc == null ? new Plan(0, -1, -1, null, "botão de aceitar sem posição") : new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " (paga " + money(rate) + "/km e " + money(min) + " ou mais)");
+        if (acceptCents >= want && !curtaRuim(acceptCents, km)) return acc == null ? new Plan(0, -1, -1, null, "botão de aceitar sem posição") : new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " (paga " + money(rate) + "/km e " + money(min) + " ou mais)");
         if (!negocia) return new Plan(0, -1, -1, null, "abaixo da regra e sem Negocia");
         // 5.43 (pedido do Eric, 28/11): abaixo do mínimo (R$10) pede sempre o mínimo, passando por cima do teto de % e do R$/km mínimo de negociação.
         // Se a regra normal pede mais que R$10 (corrida mais longa) e cabe no teto, pede esse valor maior.
@@ -682,6 +704,8 @@ public final class Negocia99 {
         }
         final boolean capped = want > cap;
         if (capped) want = cap;
+        // 5.131: corridinha: o pedido tem que pagar R$8,50 e R$2,70/km; se nem o dobro chega, X
+        if (curtaRuim(want, km)) { long need = curtaNeed(km); if (need > acceptCents * 2) return new Plan(0, -1, -1, null, "corridinha: " + money(acceptCents) + " a " + String.format(new Locale("pt", "BR"), "R$%.2f", acceptCents / 100.0 / km) + "/km (nem o dobro paga R$8,50 e R$2,70/km)"); want = need; }
         // 4.62: botões de valor achados pela posição (logo abaixo do "Aceitar por"), não pela ordem da leitura,
         // que às vezes vem antes do botão. Uma linha com dois ou três valores juntos é dividida em partes iguais.
         int[] ab = accept < boxes.size() ? boxes.get(accept) : null;

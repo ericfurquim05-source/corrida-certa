@@ -13,7 +13,7 @@ public class Small527Test {
         // 28/11 06:42: R$6,24, busca 3,9 + 2,4 = 6,3 km: antes X ("nem com +25%"), agora pede R$10
         if (!Negocia99.willDismiss(624, 3.9, 6.3)) throw new AssertionError("5.80: 0,99/km vai pro X");
         if (Negocia99.willDismiss(708, 1.5, 4.8)) throw new AssertionError("5.82: 1,47/km negocia");
-        if (Negocia99.willDismiss(627, 2.3, 4.8)) throw new AssertionError("5.82: 1,31/km negocia");
+        if (!Negocia99.willDismiss(627, 2.3, 4.8)) throw new AssertionError("5.131: nem o dobro (R$12,54) paga R$2,70/km em 4,8 km -> X");
         // a 99 só deixa pedir até o dobro: R$4,80 não chega em R$10
         if (!Negocia99.willDismiss(480, 1.0, 2.0)) throw new AssertionError("4,80: dobro 9,60 < 10 -> X");
         System.out.println("ok padrão R$10 5.43");

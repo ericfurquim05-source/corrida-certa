@@ -12,7 +12,7 @@ public class Simula5110Test {
     static void config(String mode, boolean idle, boolean trip) {
         // espelha o load() com as regras atuais (5.103–5.109)
         Negocia99.picoOn = true; Negocia99.turnosOn = true; Negocia99.carModeOn = true; Negocia99.carPaid = false;
-        Negocia99.foraRateCents = 150; Negocia99.foraMinCents = 900; Negocia99.foraLongFareCents = 1500; Negocia99.foraShortRateCents = 170;
+        Negocia99.foraRateCents = 150; Negocia99.foraMinCents = 850; Negocia99.foraLongFareCents = 1500; Negocia99.foraShortRateCents = 170;
         Negocia99.rateCents = 185; Negocia99.smallRateCents = 185; Negocia99.nearRateCents = 185; Negocia99.smallBelowCents = 1500; Negocia99.nearKm = 1.5;
         Negocia99.minCents = 900; Negocia99.nearMinCents = 900; Negocia99.negFloorCents = 110; Negocia99.maxRaisePct = 100;
         Negocia99.encaixeOn = true; Negocia99.encaixeRateCents = 165; Negocia99.picoNegFromCents = 170; Negocia99.picoMinCents = 1000;
@@ -55,7 +55,7 @@ public class Simula5110Test {
             l.add(money(c1)); l.add(money(c2)); l.add(money(c3));
             List<int[]> b = new ArrayList<>(); for (int i = 0; i < l.size(); i++) b.add(i < 8 ? new int[]{0, i * 100, 800, i * 100 + 60} : new int[]{(i - 8) * 260, 900, (i - 8) * 260 + 220, 960});
             Negocia99.Plan p = Negocia99.planAll(l, b).get(0);
-            boolean dismiss = p.kind == 0 && Negocia99.willDismiss(offer, pick, kmT);
+            boolean dismiss = p.kind == 0 && (Negocia99.willDismiss(offer, pick, kmT) || Negocia99.xReason(p.why)); // o app manda pro X pelo motivo do plano também
             boolean leave = dismiss && Negocia99.analisa(offer, kmT);
             String act = p.kind == 3 ? "aceita" : p.kind == 1 || p.kind == 2 ? "pede " + money(p.cents) : leave ? "analisar" : dismiss ? "X" : "nada";
             kinds.merge(p.kind == 3 ? "aceita" : p.kind == 1 || p.kind == 2 ? "pede" : leave ? "analisar" : dismiss ? "X" : "nada", 1, Integer::sum);
@@ -66,7 +66,11 @@ public class Simula5110Test {
             boolean ctrDest = Arrays.asList(CENTRO).contains(to) && !far; // 5.124: destino central fora do pico a partir de R$1,60
             double smallRule = ctrDest ? 1.60 : 1.70;
             boolean shortOk = offer >= 700 && offer < (peak ? 1000 : 900) && offer >= kmT * 250 - 1e-6;
+            boolean curta = Negocia99.curtaRuim(offer, kmT); // 5.131
             List<String> why = new ArrayList<>();
+            // R15 (5.131): corridinha (abaixo de R$8,50, ou até R$10 abaixo de R$2,70/km) nunca é aceita; pedido também tem que pagar isso
+            if (p.kind == 3 && curta) why.add("aceitou corridinha");
+            if ((p.kind == 1 || p.kind == 2) && Negocia99.curtaRuim(p.cents, kmT)) why.add("pediu corridinha " + money(p.cents));
             // R1: nunca aceita abaixo de R$1,10/km
             if (p.kind == 3 && rate < 1.10) why.add("aceitou abaixo de R$1,10/km");
             // R2: no pico só aceita com a regra do pico (com margem) ou corridinha a R$2,50+
@@ -74,7 +78,7 @@ public class Simula5110Test {
             // R3: no pico, pedido por botão só se pagar a regra do pico
             if (p.kind == 1 && peak && !idle && (p.cents < kmT * pr - 1e-6 || p.cents < pm)) why.add("pico: pediu botão abaixo da regra");
             if (p.kind == 2 && peak && !idle && p.cents < pm) why.add("pico: pediu no lápis abaixo da mínima");
-            if (p.kind == 3 && !peak && offer < 900 && !shortOk) why.add("fora do pico: aceitou abaixo de R$9");
+            if (p.kind == 3 && !peak && offer < 850) why.add("fora do pico: aceitou abaixo de R$8,50");
             // R4: pedido sempre acima da oferta e no máximo o dobro
             if ((p.kind == 1 || p.kind == 2) && (p.cents <= offer || p.cents > offer * 2 + 1)) why.add("pedido fora de [oferta, dobro]");
             // R5: fora do pico, destino longe só a partir de R$1,90/km
@@ -84,10 +88,10 @@ public class Simula5110Test {
             // R7: fora do pico, grande (R$15+) só a partir de R$1,50
             if (p.kind == 3 && !peak && offer >= 1500 && rate < 1.50 - 1e-9) why.add("grande aceita abaixo de R$1,50");
             // R8: X só no que é ruim: nunca numa oferta que a regra aceita
-            boolean meets = peak && !idle ? offer >= kmT * (pr - 8) - 1e-6 && offer >= pm - 80 : peak ? false : (far && !volta ? rate >= 1.90 : offer >= 1500 ? rate >= 1.50 : rate >= smallRule) && offer >= 900;
+            boolean meets = !curta && (peak && !idle ? offer >= kmT * (pr - 8) - 1e-6 && offer >= pm - 80 : peak ? false : (far && !volta ? rate >= 1.90 : offer >= 1500 ? rate >= 1.50 : rate >= smallRule) && offer >= 850);
             if (dismiss && !leave && meets) why.add("X numa oferta que paga a regra");
             // R9: volta pro centro fora do pico: a partir de R$1,60 aceita
-            if (!peak && volta && rate >= 1.60 && offer >= 900 && p.kind == 0) why.add("volta pro centro a " + String.format(Locale.ROOT, "%.2f", rate) + " não aceita");
+            if (!peak && volta && !curta && rate >= 1.60 && offer >= 850 && p.kind == 0) why.add("volta pro centro a " + String.format(Locale.ROOT, "%.2f", rate) + " não aceita");
             // R10: volta pro centro no pico não pode passar por cima da regra do pico
             if (peak && !idle && volta && p.kind == 3 && offer < kmT * (pr - 8) - 1e-6) why.add("pico: aceitou pela volta pro centro abaixo da regra do pico");
             // R14 (5.112, Eric 05/12 08:35): no pico (parado ou não) só negocia oferta a partir de R$1,70/km; abaixo é X
@@ -95,8 +99,8 @@ public class Simula5110Test {
             if (peak && p.kind == 0 && !(dismiss && !leave) && offer < kmT * 170 - 1e-6) why.add("pico: abaixo de R$1,70/km e não foi pro X (" + act + ")");
             // R12: oferta boa tem que ser aceita (ou, perto/em corrida, pedir o botão mais caro que ainda paga a regra)
             boolean nearOrTrip = pick <= 1.5 || trip;
-            boolean good = peak && !idle ? offer >= kmT * (pr - 8) - 1e-6 && offer >= pm - 80
-                    : !peak && !idle && (far && !volta ? rate >= 1.90 : offer >= 1500 ? rate >= 1.50 : rate >= smallRule) && offer >= 900;
+            boolean good = !curta && (peak && !idle ? offer >= kmT * (pr - 8) - 1e-6 && offer >= pm - 80
+                    : !peak && !idle && (far && !volta ? rate >= 1.90 : offer >= 1500 ? rate >= 1.50 : rate >= smallRule) && offer >= 850);
             if (good && p.kind != 3 && !(p.kind == 1 && nearOrTrip)) why.add("oferta boa não aceita");
             if (good && rate >= 2.50 && p.kind != 3) why.add("R$2,50/km ou mais e não aceitou direto (" + act + ")"); // 5.113
             // R13: nada feito (sem aceitar, pedir nem X) só se for para analisar

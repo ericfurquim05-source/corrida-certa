@@ -14,7 +14,7 @@ public final class RotaNegociaPolicy {
  public static volatile long negTargetCents=0;
  public static volatile boolean shortRuleOn=false; public static volatile long shortFareCents=1500,shortRateCents=200,minFareCents=0; // 5.76 (Eric, 13:33): R$1,50/km só a partir de R$15; abaixo de R$15, R$2,00/km
  static long wantFor(long fare){return Math.max(acceptFor(fare),negTargetCents);}
- static long acceptFor(long fare){long a=acceptNow();return shortRuleOn&&fare>=0&&fare<shortFareCents?Math.max(a,shortRateCents):a;}
+ static long acceptFor(long fare){long a=acceptNow();if(fare>=0&&fare<Negocia99.CURTA_FARE_CENTS)a=Math.max(a,Negocia99.CURTA_RATE_CENTS);/* 5.131: corridinha até R$10 só a R$2,70/km */return shortRuleOn&&fare>=0&&fare<shortFareCents?Math.max(a,shortRateCents):a;}
  static long acceptNow(){long own=Math.max(acceptRateCents,ROTA_FLOOR_CENTS);own=Math.max(own,longeCents);return carRateCents>0?Math.max(carRateCents,own):own;}
  /** 5.100: piso do destino longe da oferta atual (0 = não se aplica). */
  public static volatile long longeCents=0;

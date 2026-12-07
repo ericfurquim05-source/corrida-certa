@@ -380,6 +380,7 @@ public final class Rota77Acceptor implements Runnable {
     private String lastRaw; // 5.124: destino central fora do pico, R$1,60/km
     private long longe=0; // 5.100: destino em bairro longe -> fora do pico a partir de R$1,90/km
     private boolean eligible(long fare,double rate){
+        if(Negocia99.curtaRuim(fare,!Double.isNaN(rate)&&rate>0?fare/100.0/rate:0)||(fare>=0&&fare<Negocia99.CURTA_MIN_CENTS)){lastMessage="Recusa • corridinha abaixo de R$8,50 ou de R$2,70/km";return false;} // 5.131
         boolean pk=Negocia99.picoOn&&Negocia99.peakNow&&!Negocia99.idleNow; // 5.110: no pico vale só a regra do pico (volta e curta ficam pra fora do pico)
         if(!pk&&volta!=null&&fare>=Negocia99.foraMinCents&&!Double.isNaN(rate)&&Math.round(rate*100)>=VoltaCentro.voltaRateCents){lastMessage="Aceita • "+volta;return true;} // 5.88: longe e voltando pro centro: R$1,50/km
         long[] car=carRule();
