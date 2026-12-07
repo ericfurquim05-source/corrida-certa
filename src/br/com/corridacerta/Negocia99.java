@@ -40,6 +40,10 @@ public final class Negocia99 {
             // 5.83 (Eric, 02/12 10:08): passageiro perto fora do pico também R$2,00/km (R$2,50 não rolou: 11 pedidos, nenhum aceito); no pico segue R$2,50
             // 5.84 (Eric, 02/12 13:38): fora do pico a meta é R$1,85/km (pedido e aceite de corrida abaixo de R$15), 99 e Rota
             if (!p.contains(VoltaCentro.PREF_LONGE)) p.edit().putString(VoltaCentro.PREF_LONGE, VoltaCentro.DEFAULT_LONGE).putString(VoltaCentro.PREF_CENTRO, VoltaCentro.DEFAULT_CENTRO).apply(); // 5.88
+            if (!p.getBoolean("n99_v5126", false)) { // 5.126 (Eric, 07/12 12:06: "250 km, sobrar 1.800 por mês"): meta de lucro R$6.200/mês
+                try { java.util.List<CarPlan> cl = CarPlan.all(c); int ci = CarPlan.activeIndex(c); if (ci >= 0) { cl.get(ci).goalCents = GOAL_5126; CarPlan.saveAll(c, cl, ci); } else p.edit().putLong("car_goal", GOAL_5126).apply(); } catch (Throwable ignored) { }
+                p.edit().putBoolean("n99_v5126", true).apply();
+            }
             if (!p.getBoolean("n99_v5125", false)) { try { Rota77App.ledger(c).repairShort20261207(System.currentTimeMillis()); } catch (Throwable ignored) { } p.edit().putBoolean("n99_v5125", true).apply(); } // 5.125
             if (!p.getBoolean("n99_v5124", false)) p.edit().putString(VoltaCentro.PREF_LONGE, VoltaCentro.withNames(p.getString(VoltaCentro.PREF_LONGE, VoltaCentro.DEFAULT_LONGE), "Santo Antônio", "Jardim do Cedro", "Nações"))
                     .putString(VoltaCentro.PREF_CENTRO, VoltaCentro.withNames(p.getString(VoltaCentro.PREF_CENTRO, VoltaCentro.DEFAULT_CENTRO), "Hidráulica")).putBoolean("n99_v5124", true).apply(); // 5.124
@@ -196,6 +200,8 @@ public final class Negocia99 {
     static boolean shortOk(long offer, double km, long min) { return offer >= SHORT_OK_MIN_CENTS && offer < min && km > 0 && offer >= km * SHORT_OK_RATE_CENTS - 1e-6; }
     /** 5.118: R$3.000 de sobra + custo de vida (R$5.090) − comida da rua que já é lançada no app (~R$750). */
     public static final long GOAL_5118 = 740000;
+    /** 5.126: R$1.800 de sobra (rodando ~250 km/dia) + custo de vida R$5.090 − comida da rua já lançada (~R$690). */
+    public static final long GOAL_5126 = 620000;
     public static long encaixeRateCents = 160, lastRideEnd; public static int encaixeIdleMin = 10; public static double encaixeBuscaKm = 1.5;
     private static long encaixeCheckedAt;
     /**
@@ -358,7 +364,7 @@ public final class Negocia99 {
         dialogTarget = -1;
         // 4.88: não aperta mais "voltar": quando a tela já tinha fechado, o voltar tirava você da 99 (tela inicial).
         Busy.asked99(System.currentTimeMillis()); // 5.94: a tela fechou sem confirmar; o pedido pode ter ido mesmo assim
-        log(s, why + "; deixou para você");
+        log(s, why + (plusTaps > 0 ? " depois de " + plusTaps + " toque(s) no +0,5, sem confirmar" : "") + "; deixou para você");
     }
     private static final Pattern FIELD = Pattern.compile("^r[$s]?\\s?([|)\\]!il1]?)([0-9o]{0,2})[,.]([0-9o]{1,2})$");
     private static boolean confirmed, dialogLogged, fieldLogged; private static long incompleteSince;
@@ -878,6 +884,7 @@ public final class Negocia99 {
             Busy.accepted99(p.text, now);
             if (p.kind == 1) { log(s, "tocou no valor " + money(p.cents)); askTapAt = now; noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
             if (p.kind == 3) { Busy.acceptedReal99(now); VoltaCentro.noteAccepted(s, String.join(" \n ", lines), now); log(s, "aceitou sozinho: " + p.why); String sp = VoltaCentro.spoken(p.why); Voz.say(s, "Corrida aceita na 99, " + Voz.reais(p.cents) + (sp.isEmpty() ? "" : ", " + sp)); return; }
+            acceptBox = acceptBox(lines, boxes);
             unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; incompleteSince = 0; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
             Busy.asked99(now); // 5.94 (03/12 16:54): abriu o pedido de valor na 99 = o passageiro pode aceitar; trava o Rota já
             askTapAt = now; log(s, "tocou no lápis: " + p.why);
@@ -934,7 +941,7 @@ public final class Negocia99 {
      */
     private static void dialog(CopilotService s, List<String> lines, List<Rect> boxes, long now) {
         if (confirmed) return;
-        { String all = Receipt99.normalized(String.join(" ", lines)); if (all.contains("sua oferta") || all.contains("confirmar oferta") || all.contains("pedir mais pode")) dialogSeenAt = System.currentTimeMillis(); else { dialogGoneAt = System.currentTimeMillis(); if (dialogGoneAt - Math.max(dialogSeenAt, dialogOpenedAt) > 4000) giveUp(s, "a tela Sua oferta fechou"); return; } }
+        { String all = Receipt99.normalized(String.join(" ", lines)); if (all.contains("sua oferta") || all.contains("confirmar oferta") || all.contains("pedir mais pode")) dialogSeenAt = Math.max(dialogSeenAt, now); else { dialogGoneAt = Math.max(dialogGoneAt, now); if (dialogGoneAt - Math.max(dialogSeenAt, dialogOpenedAt) > 4000) giveUp(s, "a tela Sua oferta fechou"); return; } }
         int plus = -1, minus = -1, ok = -1, keyOk = -1; List<Integer> values = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             String t = Receipt99.normalized(lines.get(i)).trim();
@@ -989,16 +996,34 @@ public final class Negocia99 {
         // Antes, uma rajada de até 23 toques continuava depois que a tela fechava e podia cair no "Aceitar por".
         int n = (int) Math.min(Math.min(4, 60 - plusTaps), Math.max(1, (gap + 49) / 50));
         final Rect p = boxes.get(btn);
+        // 5.126 (Eric, 07/12 11:57: aceitou R$6,25 no pico): o "+0,5" fica em cima de onde estava o "Aceitar por". Se a tela "Sua oferta"
+        // fecha no meio da rajada, o toque seguinte cai no Aceitar. Nesse caso: um toque por vez, só com leitura da tela de menos de 1 s.
+        final boolean danger = underAccept(p.centerY(), acceptBox);
+        if (danger) { n = 1; if (System.currentTimeMillis() - now > FRESH_MS) { settleUntil = 0; return; } }
         final long target = dialogTarget; final int step = up ? 1 : -1;
         log(s, "na tela " + money(current) + " (" + how + "), alvo " + money(dialogTarget) + ": " + n + " toque(s) no " + (up ? "+0,5" : "-0,5") + " em " + p.centerX() + "," + p.centerY());
         for (int k = 0; k < n; k++) main().postDelayed(() -> {
             synchronized (Negocia99.class) {
                 long t = System.currentTimeMillis();
-                if (dialogTarget != target || confirmed || t - dialogSeenAt > 2500 || dialogGoneAt > dialogSeenAt) { if (!abortLogged) { abortLogged = true; log(s, "a tela Sua oferta sumiu; parou de tocar"); } return; }
+                if (dialogTarget != target || confirmed || t - dialogSeenAt > (danger ? FRESH_MS : 2500) || dialogGoneAt > dialogSeenAt) { if (!abortLogged) { abortLogged = true; log(s, "a tela Sua oferta sumiu; parou de tocar"); } return; }
                 tap(s, p); plusTaps++; plusNet += step;
             }
         }, 400L * k);
-        settleUntil = now + 400L * n + 900;
+        settleUntil = now + 400L * n + (danger ? 300 : 900);
+    }
+    /** 5.126: faixa vertical [topo, base] do botão "Aceitar por" quando o app tocou no lápis (null = não leu). */
+    private static int[] acceptBox;
+    public static final long FRESH_MS = 1000;
+    static int[] acceptBox(List<String> lines, List<Rect> boxes) {
+        int[] u = null;
+        for (int i = 0; i < lines.size() && i < boxes.size(); i++) { Rect r = boxes.get(i); if (r != null && ACCEPT_ANY.matcher(Receipt99.normalized(lines.get(i))).find()) { if (u == null) u = new int[]{r.top, r.bottom}; else { u[0] = Math.min(u[0], r.top); u[1] = Math.max(u[1], r.bottom); } } }
+        return u;
+    }
+    /** Pura: um toque na altura y cairia no "Aceitar por" se a tela fechasse? Sem saber onde ele estava, considera que sim. */
+    public static boolean underAccept(int y, int[] accept) {
+        if (accept == null) return true;
+        int cy = (accept[0] + accept[1]) / 2, h = Math.max(0, accept[1] - accept[0]);
+        return Math.abs(cy - y) < Math.max(80, h * 2);
     }
 
     private static long stableRead = -1;
