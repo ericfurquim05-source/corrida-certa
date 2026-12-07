@@ -40,6 +40,7 @@ public final class Negocia99 {
             // 5.83 (Eric, 02/12 10:08): passageiro perto fora do pico também R$2,00/km (R$2,50 não rolou: 11 pedidos, nenhum aceito); no pico segue R$2,50
             // 5.84 (Eric, 02/12 13:38): fora do pico a meta é R$1,85/km (pedido e aceite de corrida abaixo de R$15), 99 e Rota
             if (!p.contains(VoltaCentro.PREF_LONGE)) p.edit().putString(VoltaCentro.PREF_LONGE, VoltaCentro.DEFAULT_LONGE).putString(VoltaCentro.PREF_CENTRO, VoltaCentro.DEFAULT_CENTRO).apply(); // 5.88
+            if (!p.getBoolean("n99_v5123", false)) p.edit().putLong(VoltaCentro.PREF_RATE, 140).putBoolean("n99_v5123", true).apply(); // 5.123 (Eric, 07/12): longe, voltar pro centro a partir de R$1,40/km vale mais que esperar
             if (!p.getBoolean("n99_v5120", false)) p.edit().putFloat("hourGreen", 90f).putFloat("hourYellow", 60f).putBoolean("n99_v5120", true).apply(); // 5.120 (Eric, 07/12: "olhar por hora"): R$/hora do cartão verde de R$90, amarelo de R$60 (tempo só da corrida)
             if (!p.getBoolean("n99_v5118", false)) { // 5.118 (Eric, 06/12: "tem que sobrar 3.000 depois de todas as contas"): parado 10 min aceita R$15+ a partir de R$1,45/km; meta de lucro R$7.400/mês
                 p.edit().putBoolean("n99_encaixe_on", true).putInt("n99_encaixe_rate", 145).putInt("n99_encaixe_min", 10).putBoolean("n99_v5118", true).apply();

@@ -100,8 +100,11 @@ public final class VoltaCentro {
         double pick = Double.parseDouble(s[2]); if (pick < 0 || pick * 10 > MAX_PICKUP_KM_X10) return null;
         if (hit(s[1], longe) != null) return null;
         String to = hit(s[1], centro); if (to == null) return null;
-        return "volta pro centro: deixou passageiro em " + recentFar + " → " + to;
+        return "volta pro centro: você está em " + recentFar + " → " + to;
     }
+
+    /** Pura (testável): o endereço do GPS cai num bairro/cidade da lista "longe"? */
+    public static String hereFar(String hereText, String longe) { if (hereText == null || hereText.isEmpty()) return null; return hit(norm(hereText), longe); }
 
     public static String applies(Context c, String raw) {
         try {
@@ -109,7 +112,11 @@ public final class VoltaCentro {
             if (c == null) c = CopilotService.instance; if (c == null) return simDefaults ? match(raw, DEFAULT_LONGE, DEFAULT_CENTRO, lastFarDrop, lastFarDropAt, now) : null;
             android.content.SharedPreferences p = Store.prefs(c);
             if (!p.getBoolean(PREF_ON, true)) return null;
-            return match(raw, p.getString(PREF_LONGE, DEFAULT_LONGE), p.getString(PREF_CENTRO, DEFAULT_CENTRO), lastFarDrop, lastFarDropAt, now);
+            String longe = p.getString(PREF_LONGE, DEFAULT_LONGE);
+            // 5.123: o GPS manda. Se o endereço do GPS é recente, vale onde o carro está (longe ou não); senão, onde deixou o último passageiro.
+            String far = lastFarDrop; long at = lastFarDropAt;
+            if (Geo.hereFresh()) { far = hereFar(Geo.hereText, longe); at = far == null ? 0 : now; }
+            return match(raw, longe, p.getString(PREF_CENTRO, DEFAULT_CENTRO), far, at, now);
         } catch (Throwable t) { return null; }
     }
 }

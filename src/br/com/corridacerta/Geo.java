@@ -38,6 +38,7 @@ public final class Geo {
         if (l == null) return;
         long now = System.currentTimeMillis();
         lat = l.getLatitude(); lon = l.getLongitude(); fixAt = now;
+        maybeBairro(c, now); // 5.123
         // só o GPS soma km (a posição pela rede pula de um lado pro outro e inventaria km)
         if (!android.location.LocationManager.GPS_PROVIDER.equals(l.getProvider())) return;
         boolean stopped = l.hasSpeed() && l.getSpeed() < 1.0f; // menos de 3,6 km/h
@@ -137,6 +138,32 @@ public final class Geo {
         } catch (Throwable t) { return 0; }
     }
     public static double kmToday(Context c) { try { return Store.prefs(c).getFloat("gps_km_" + Rota77Ledger.day(System.currentTimeMillis()), 0f); } catch (Throwable t) { return 0; } }
+    /** 5.123 (Eric, 07/12: "a localização tem que ser coerente de onde eu estou"): bairro e cidade onde o carro está, pelo endereço do GPS
+     *  (o mesmo Geocoder do Android), no máximo a cada 20 s, ou 60 s se não andou 300 m. */
+    public static volatile String hereText = ""; public static volatile long hereAt; private static volatile double hLat = Double.NaN, hLon = Double.NaN; private static volatile boolean hPending;
+    static void maybeBairro(Context c, long now) {
+        if (hPending || c == null) return;
+        if (hereAt > 0 && now - hereAt < 20_000L) return;
+        if (hereAt > 0 && now - hereAt < 60_000L && !Double.isNaN(hLat) && distKm(hLat, hLon, lat, lon) < 0.3) return;
+        hPending = true; final double la = lat, lo = lon; final Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
+        try { IO.execute(() -> {
+            try {
+                if (Geocoder.isPresent()) {
+                    List<Address> a = new Geocoder(app, new Locale("pt", "BR")).getFromLocation(la, lo, 1);
+                    if (a != null && !a.isEmpty()) { Address x = a.get(0); StringBuilder b = new StringBuilder();
+                        if (x.getSubLocality() != null) b.append(x.getSubLocality()).append(", ");
+                        if (x.getLocality() != null) b.append(x.getLocality()).append(", ");
+                        else if (x.getSubAdminArea() != null) b.append(x.getSubAdminArea()).append(", ");
+                        if (x.getAddressLine(0) != null) b.append(x.getAddressLine(0));
+                        hereText = b.toString(); }
+                }
+            } catch (Throwable ignored) { }
+            finally { hLat = la; hLon = lo; hereAt = System.currentTimeMillis(); hPending = false; }
+        }); } catch (Throwable t) { hPending = false; }
+    }
+    /** O endereço do GPS é recente (5 min) e o GPS está vivo? */
+    public static boolean hereFresh() { return live() && hereText != null && !hereText.isEmpty() && System.currentTimeMillis() - hereAt < 5 * 60_000L; }
+
     public static boolean live() { return !Double.isNaN(lat) && System.currentTimeMillis() - fixAt < 5 * 60_000L; }
 
     public static double distKm(double a1, double o1, double a2, double o2) {
