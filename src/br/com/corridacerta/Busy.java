@@ -17,7 +17,7 @@ public final class Busy {
     public static boolean enabled(Context c) {
         try {
             if (releasedAt < 0) releasedAt = Store.prefs(c).getLong("pausa_liberada", 0);
-            return Store.prefs(c).getBoolean("pausa_cruzada", true);
+            return true; // 5.149 (Eric, 08/12 20:39: "aceitando 2 corridas ao mesmo tempo, isso nunca pode acontecer. Nunca."): a trava estava desligada (botão de um toque no Ajustes). Agora não desliga mais.
         } catch (Throwable t) { return true; }
     }
 
@@ -62,7 +62,9 @@ public final class Busy {
     public static void askValues(long offer, long asked) { askOffer = offer; askAsked = asked; }
     /** Outra oferta da 99 na tela depois do pedido = o pedido não virou corrida. */
     public static void saw99Price(long cents, long now) {
-        if (ask99At > 0 && now - ask99At > ASK_MIN_MS && cents > 0 && Math.abs(cents - askOffer) > 5 && Math.abs(cents - askAsked) > 5) askFreeAt = now;
+        // 5.149: o valor que ficou no pedido pode passar um pouco do alvo (toques de +R$0,50: alvo R$10,00, pediu R$10,43); entre a oferta e o pedido + R$1,50 é a mesma corrida
+        long lo = Math.min(askOffer, askAsked) - 5, hi = Math.max(askOffer, askAsked) + 150;
+        if (ask99At > 0 && now - ask99At > ASK_MIN_MS && cents > 0 && (cents < lo || cents > hi)) askFreeAt = now;
     }
     public static boolean justAccepted99(long now) { return real99At > 0 && now - real99At < 180_000L && real99At > releasedAt; }
     public static boolean pendingAsk99(long now) { return ask99At > 0 && now - ask99At < ASK_MAX_MS && ask99At > releasedAt && askFreeAt < ask99At; } // 5.94: 90 s (03/12 16:54: pediu na 99 e o Rota aceitou 15 s depois)

@@ -1049,7 +1049,7 @@ public final class Negocia99 {
                 if (confirmed || dialogTarget != want) return;
                 AccessibilityNodeInfo r = s.getRootInActiveWindow();
                 AccessibilityNodeInfo ok = r == null ? null : find(r, false, new String[]{"confirmar", "enviar"});
-                if (ok != null && ok.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { confirmed = true; dialogTarget = -1; log(s, "pediu " + money(want) + " (campo)"); }
+                if (ok != null && ok.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { confirmed = true; dialogTarget = -1; Busy.askValues(dialogOffer, want); log(s, "pediu " + money(want) + " (campo)"); }
             }
         }, 400);
     }
@@ -1121,7 +1121,7 @@ public final class Negocia99 {
             // 4.94: só confirma com o valor LIDO na tela. Contando toques ele achou que estava em R$14,10 e a 99 mandou
             // R$11,62 (toques perdidos). Sem leitura, espera a próxima; se não conseguir ler, deixa para você.
             if (!"lido".equals(how)) { if (++unreadConfirm <= 5) { settleUntil = now + 600; return; } giveUp(s, "não conseguiu ler o valor antes de confirmar (contou " + money(current) + ")"); return; }
-            long real = dialogOffer > 0 ? dialogOffer + 50L * plusNet : current; tap(s, boxes.get(ok)); confirmed = true; log(s, "pediu " + money(real) + " (" + how + ")"); noteAsk(s, dialogOffer, real, dialogPickup, dialogKm, how); sayRide(s, real, dialogKm, dialogText); dialogTarget = -1; return;
+            long real = dialogOffer > 0 ? dialogOffer + 50L * plusNet : current; tap(s, boxes.get(ok)); confirmed = true; Busy.askValues(dialogOffer, Math.max(real, dialogTarget)); log(s, "pediu " + money(real) + " (" + how + ")"); noteAsk(s, dialogOffer, real, dialogPickup, dialogKm, how); sayRide(s, real, dialogKm, dialogText); dialogTarget = -1; return;
         }
         if (plusTaps >= 60) { giveUp(s, "não conseguiu pôr " + money(dialogTarget) + " (na tela " + money(current) + ")"); return; }
         boolean up = current < dialogTarget;

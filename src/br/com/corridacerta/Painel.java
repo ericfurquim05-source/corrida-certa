@@ -1230,10 +1230,10 @@ public final class Painel extends Activity {
         Negocia99.load(this);
         n99.addView(divider());
         final boolean cross = Busy.enabled(this);
-        n99.addView(action(cross ? "Uma corrida por vez: ligado" : "Uma corrida por vez: desligado", cross
-                ? "Fazendo corrida do Rota 77, a 99 não aceita nem negocia sozinha (e o contrário também). Volta sozinho quando a corrida termina. Toque para desligar."
-                : "Toque para pausar o automático de uma plataforma enquanto você faz corrida da outra",
-                () -> { Store.prefs(this).edit().putBoolean("pausa_cruzada", !cross).apply(); render(); }));
+        LinearLayout one = column(); one.setPadding(0, dp(10), 0, dp(10)); // 5.149: sempre ligado, sem botão (desligou sem querer e aceitou duas corridas juntas)
+        one.addView(text("Uma corrida por vez: sempre ligado", 16, INK, true));
+        one.addView(text("Fazendo corrida (ou com pedido aberto) numa plataforma, a outra não aceita nem negocia sozinha. Só o encaixe chegando no destino passa.", 13, MUTED, false));
+        n99.addView(one);
         // 5.36: GPS (km do dia) separado do encaixe entre apps (antes o mesmo botão desligava os dois)
         n99.addView(divider());
         final boolean geo = Geo.enabled(this) && GeoService.permitted(this);

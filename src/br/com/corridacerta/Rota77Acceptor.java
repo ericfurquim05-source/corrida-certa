@@ -304,6 +304,7 @@ public final class Rota77Acceptor implements Runnable {
                 continue;
             }
             eligibleSeen=true;
+            if(!lastMessage.startsWith("Aceita"))lastMessage="Aceita • passou na regra do km"; /* 5.149: o diagnóstico mostrava o motivo da oferta anterior ("Recusou") */
             if (click(button,fare,rate)) { clickSent=true; sent(key, "accessibility"); break; }
         }
         if(Rota77Policy.needsImageFallback(missingFare,eligibleSeen,clickSent))screenshot(root.getWindowId(),true);
