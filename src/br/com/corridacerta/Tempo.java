@@ -6,7 +6,8 @@ import java.util.regex.Pattern;
 
 /** 5.136 (Eric, 07/12 21:21: "o tempo agora é mais importante que o km; o tempo tem que pagar bem"). Escolheu: R$1,00 por minuto,
  *  sempre (pico e fora), e só o tempo decide. Vale na 99 e no Rota, com o minuto que a própria plataforma mostra (busca + viagem).
- *  Continuam: a corrida mínima (R$8,50; R$10 no pico), o piso de destino em bairro longe (fora do pico) e o piso de segurança de R$1,10/km.
+ *  Continuam: a corrida mínima (R$8,50; R$10 no pico), o piso de destino em bairro longe e o piso de segurança de R$1,10/km.
+ *  5.137 (Eric, 07/12 21:34: "bairro longe tem que passar no tempo e no km, 1,90 no mínimo, até no pico"): o piso de bairro longe vale sempre.
  *  Abaixo de R$1,00/min: a partir de R$0,65/min negocia pedindo o valor do tempo; abaixo disso vai pro X/Recusar. */
 public final class Tempo {
     private Tempo() { }

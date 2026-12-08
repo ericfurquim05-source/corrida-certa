@@ -520,7 +520,7 @@ public final class Negocia99 {
                         if (encaixe(lg[0]) && price >= foraLongFareCents) fr = Math.min(fr, Math.max(encaixeRateCents, lgf)); } // 5.118: parado 10 min, R$15+ a partir de R$1,45/km
                     long want = Math.max(minNow(), target(km, fr));
                     double[] tlf = Tempo.on ? Tempo.legs(String.join(" \n ", lines)) : null; // 5.136: valor fixo pela regra por tempo
-                    if (tlf != null) want = Tempo.need(tlf[0] + tlf[1], km, minNow(), peakStrict() ? 0 : VoltaCentro.longeFloor(null, String.join(" \n ", lines)));
+                    if (tlf != null) want = Tempo.need(tlf[0] + tlf[1], km, minNow(), VoltaCentro.longeFloor(null, String.join(" \n ", lines))); // 5.137: bairro longe sempre
                     // 5.17: valor fixo que paga a regra: aceita sozinho tocando no botão "Aceitar" (sem "por R$")
                     if (price >= want || (tlf == null && shortOk(price, km, minNow()))) { // 5.87: curta a R$2,50/km+ também (5.136: não na regra por tempo)
                         for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
@@ -577,7 +577,7 @@ public final class Negocia99 {
      *  pedindo o valor do tempo (botão de valor que chegue lá, senão o lápis). Abaixo de R$0,65/min, sem Negocia ou nem o dobro chegando: X. */
     static Plan timePlan(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double km, double[] tl, boolean negocia) {
         double min = tl[0] + tl[1]; String joined = String.join(" \n ", lines);
-        long need = Tempo.need(min, km, minNow(), peakStrict() ? 0 : VoltaCentro.longeFloor(null, joined));
+        long need = Tempo.need(min, km, minNow(), VoltaCentro.longeFloor(null, joined)); // 5.137: bairro longe tem que passar no tempo e no km (R$1,90/km), até no pico
         String info = Tempo.brief(acceptCents, min);
         int[] acc = accept < boxes.size() ? boxes.get(accept) : null;
         if (acceptCents >= need) return acc == null ? new Plan(0, -1, -1, null, "botão de aceitar sem posição") : new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " [tempo: " + info + "; pede " + money(need) + "]");
@@ -812,7 +812,7 @@ public final class Negocia99 {
         boolean fixed = !Receipt99.normalized(String.join(" ", lines)).contains("negocia"); // 5.77: valor fixo (sem Negocia) abaixo da regra também vai pro X
         boolean below = offer < Math.max(minNow(), target(km, turnosOn && morningNow ? manhaRate(offer) : Math.max(shiftFloor(), rateCents))) && !shortOk(offer, km, minNow());
         double[] tlx = Tempo.on ? Tempo.legs(String.join(" \n ", lines)) : null; // 5.136: regra por tempo
-        if (tlx != null) { double mn = tlx[0] + tlx[1]; long nd = Tempo.need(mn, km, minNow(), peakStrict() ? 0 : VoltaCentro.longeFloor(null, String.join(" \n ", lines)));
+        if (tlx != null) { double mn = tlx[0] + tlx[1]; long nd = Tempo.need(mn, km, minNow(), VoltaCentro.longeFloor(null, String.join(" \n ", lines))); // 5.137: bairro longe sempre
             if (!(!Tempo.worthAsking(offer, mn) || nd > maxAsk(offer) || (fixed && offer < nd))) return; }
         else if (!(willDismiss(offer, pick, km) || offer < km * xBelow() - 1e-6 || (fixed && below))) return; // só o que a regra manda pro X
         Rect xr = null; android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();

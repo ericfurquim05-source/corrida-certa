@@ -64,10 +64,17 @@ public class Tempo5136Test {
             if (!peak && p.kind != 3) throw new AssertionError("fora do pico R$9 em 7 min aceita: " + p.why);
             if (peak && (p.kind == 3 || p.kind == 0 || p.cents < 1000)) throw new AssertionError("pico R$9: pede R$10: " + p.why);
         }
-        // destino longe fora do pico: R$1,90/km continua
-        config(false);
-        Negocia99.Plan f = card(1200, 3, 1.5, 7, 5.0, "Olarias", true);
-        if (f.kind == 3 || f.cents < 1235) throw new AssertionError("destino longe R$12 em 6,5 km: pede R$12,35+: " + f.kind + " " + m(f.cents) + " " + f.why);
+        // destino longe: tem que passar no tempo e no km (R$1,90/km), fora e dentro do pico (5.137)
+        for (boolean peak : new boolean[]{false, true}) {
+            config(peak);
+            Negocia99.Plan f = card(1200, 3, 1.5, 7, 5.0, "Olarias", true);
+            if (f.kind == 3 || f.cents < 1235) throw new AssertionError((peak ? "pico" : "fora") + ": destino longe R$12 em 6,5 km: pede R$12,35+: " + f.kind + " " + m(f.cents) + " " + f.why);
+            // Centenário do Eric: R$15 em 10,5 km e 15 min paga o tempo, mas no km só R$1,43: pede R$19,95 (R$1,90/km)
+            f = card(1500, 5, 3.0, 10, 7.5, "Centenário", true);
+            if (f.kind == 3 || f.cents < 1995) throw new AssertionError((peak ? "pico" : "fora") + ": Centenário R$15 em 10,5 km tem que pedir R$19,95+: " + f.kind + " " + m(f.cents) + " " + f.why);
+            f = card(2000, 5, 3.0, 10, 7.5, "Centenário", true);
+            if (f.kind != 3) throw new AssertionError((peak ? "pico" : "fora") + ": Centenário R$20 em 10,5 km (R$1,90/km e R$1,33/min) aceita: " + f.why);
+        }
 
         // 3) simulação: nunca aceita nem pede abaixo do que o tempo pede; X só no que nem R$0,65/min paga (ou nem o dobro chega)
         Random r = new Random(5136); int bad = 0; Map<String, Integer> kinds = new TreeMap<>(); List<String> fails = new ArrayList<>();
@@ -80,7 +87,7 @@ public class Tempo5136Test {
             String dest = r.nextInt(4) == 0 ? "Olarias" : "Americano";
             Negocia99.Plan p = card(offer, pm, pk, tm, tk, dest, true);
             double min = pm + tm, km = pk + tk;
-            long need = Tempo.need(min, km, peak ? 1000 : 850, !peak && dest.equals("Olarias") ? 190 : 0);
+            long need = Tempo.need(min, km, peak ? 1000 : 850, dest.equals("Olarias") ? 190 : 0); // 5.137: bairro longe sempre, até no pico
             String act = p.kind == 3 ? "aceita" : p.kind == 1 ? "botão" : p.kind == 2 ? "lápis" : Negocia99.xReason(p.why) ? "X" : "nada";
             kinds.merge(act, 1, Integer::sum);
             List<String> why = new ArrayList<>();
