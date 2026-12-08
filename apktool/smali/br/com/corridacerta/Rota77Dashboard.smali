@@ -15,21 +15,21 @@
 
 
 # static fields
-.field private static final BG:I = -0xb0907
+.field private static final BG:I = -0xf5f5f4
 
-.field private static final CARD:I = -0x1
+.field private static final CARD:I = -0xeaeae8
 
-.field private static final GREEN:I = -0xf788a4
+.field private static final GREEN:I = -0x2b50c9
 
-.field private static final HERO:I = -0xebd4c6
+.field private static final HERO:I = -0xe4e8f2
 
-.field private static final INK:I = -0xe8d1ca
+.field private static final INK:I = -0xb0f1a
 
-.field private static final MUTED:I = -0x9c8b86
+.field private static final MUTED:I = -0x626774
 
-.field private static final RED:I = -0x47c3ca
+.field private static final RED:I = -0x78e8f
 
-.field private static final SOFT:I = -0x190e13
+.field private static final SOFT:I = -0xe1e1dd
 
 
 # instance fields
@@ -149,7 +149,7 @@
     .locals 5
 
     .line 21
-    const v0, -0xf788a4
+    const v0, -0x2b50c9
 
     const/4 v1, 0x1
 
@@ -191,7 +191,7 @@
 
     invoke-virtual {p2, v1, v2, v3, v4}, Landroid/widget/TextView;->setPadding(IIII)V
 
-    const v1, -0x190e13
+    const v1, -0xe1e1dd
 
     const/16 v2, 0xe
 
@@ -322,7 +322,7 @@
 
     const/16 v1, 0x16
 
-    const/4 v2, -0x1
+    const v2, -0xeaeae8
 
     invoke-direct {p0, v2, v1}, Lbr/com/corridacerta/Rota77Dashboard;->shape(II)Landroid/graphics/drawable/GradientDrawable;
 
@@ -1422,7 +1422,7 @@
 
     invoke-virtual {v0, v2, v3, v4, v1}, Landroid/widget/LinearLayout;->setPadding(IIII)V
 
-    const v1, -0xb0907
+    const v1, -0xf5f5f4
 
     invoke-virtual {v0, v1}, Landroid/widget/LinearLayout;->setBackgroundColor(I)V
 
@@ -1449,7 +1449,7 @@
 
     const/16 v1, 0xe
 
-    const v2, -0xe8d1ca
+    const v2, -0xb0f1a
 
     invoke-direct {p0, p2, v1, v2, v0}, Lbr/com/corridacerta/Rota77Dashboard;->text(Ljava/lang/String;IIZ)Landroid/widget/TextView;
 
@@ -1463,11 +1463,11 @@
 
     invoke-virtual {p2, v2}, Landroid/widget/EditText;->setTextColor(I)V
 
-    const v0, -0x9c8b86
+    const v0, -0x626774
 
     invoke-virtual {p2, v0}, Landroid/widget/EditText;->setHintTextColor(I)V
 
-    const v0, -0xb0907
+    const v0, -0xf5f5f4
 
     const/16 v1, 0xc
 
@@ -1569,7 +1569,7 @@
 
     const/4 v6, -0x2
 
-    const v7, -0x9c8b86
+    const v7, -0x626774
 
     const/16 v8, 0xc
 
@@ -1577,7 +1577,7 @@
 
     const/high16 v10, 0x42400000    # 48.0f
 
-    const v11, -0xf788a4
+    const v11, -0x2b50c9
 
     const/16 v12, 0x11
 
@@ -1791,12 +1791,12 @@
 
     if-eqz v10, :cond_4
 
-    const v10, -0x190e13
+    const v10, -0xe1e1dd
 
     goto :goto_2
 
     :cond_4
-    const/4 v10, -0x1
+    const v10, -0xeaeae8
 
     :goto_2
     invoke-direct {p0, v10, v8}, Lbr/com/corridacerta/Rota77Dashboard;->shape(II)Landroid/graphics/drawable/GradientDrawable;
@@ -1842,7 +1842,7 @@
 
     move-result-object v0
 
-    const/4 v1, -0x1
+    const v1, -0xeaeae8
 
     invoke-virtual {v0, v1}, Landroid/widget/LinearLayout;->setBackgroundColor(I)V
 
@@ -1955,7 +1955,7 @@
 
     move-result-object v2
 
-    const v3, -0xebd4c6
+    const v3, -0xe4e8f2
 
     const/16 v4, 0x18
 
@@ -2050,7 +2050,7 @@
 
     const/16 v7, 0xe
 
-    const v9, -0x9c8b86
+    const v9, -0x626774
 
     invoke-direct {v0, v3, v7, v9, v8}, Lbr/com/corridacerta/Rota77Dashboard;->text(Ljava/lang/String;IIZ)Landroid/widget/TextView;
 
@@ -2062,7 +2062,7 @@
 
     const/16 v3, 0x1e
 
-    const v7, -0xf788a4
+    const v7, -0x2b50c9
 
     invoke-direct {v0, v5, v3, v7, v6}, Lbr/com/corridacerta/Rota77Dashboard;->text(Ljava/lang/String;IIZ)Landroid/widget/TextView;
 
@@ -2569,7 +2569,7 @@
 
     const/16 v1, 0xe
 
-    const v2, -0x9c8b86
+    const v2, -0x626774
 
     const/4 v3, 0x0
 
@@ -2577,7 +2577,7 @@
 
     move-result-object p2
 
-    const v1, -0xe8d1ca
+    const v1, -0xb0f1a
 
     const/4 v2, 0x1
 
@@ -2789,7 +2789,7 @@
     .locals 3
 
     .line 20
-    const v0, -0x9c8b86
+    const v0, -0x626774
 
     const/4 v1, 0x0
 
@@ -2880,7 +2880,7 @@
 
     const/16 v4, 0x12
 
-    const v5, -0xe8d1ca
+    const v5, -0xb0f1a
 
     const/4 v6, 0x1
 
@@ -2932,7 +2932,7 @@
 
     const/16 v5, 0xd
 
-    const v7, -0xf788a4
+    const v7, -0x2b50c9
 
     invoke-direct {v0, v4, v5, v7, v6}, Lbr/com/corridacerta/Rota77Dashboard;->text(Ljava/lang/String;IIZ)Landroid/widget/TextView;
 
@@ -3132,7 +3132,7 @@
 
     const/16 v7, 0xe
 
-    const v8, -0xf788a4
+    const v8, -0x2b50c9
 
     invoke-direct {v0, v4, v7, v8, v6}, Lbr/com/corridacerta/Rota77Dashboard;->text(Ljava/lang/String;IIZ)Landroid/widget/TextView;
 
@@ -3307,7 +3307,7 @@
     goto :goto_1
 
     :cond_1
-    const v5, -0xe8d1ca
+    const v5, -0xb0f1a
 
     :goto_1
     const/16 v7, 0xd
@@ -3334,7 +3334,7 @@
 
     if-ne v5, v3, :cond_2
 
-    const v6, -0xebd4c6
+    const v6, -0xe4e8f2
 
     :cond_2
     const/16 v5, 0x17
@@ -3425,7 +3425,7 @@
 
     move-result-object v0
 
-    const v3, -0xb0907
+    const v3, -0xf5f5f4
 
     invoke-virtual {v0, v3}, Landroid/widget/LinearLayout;->setBackgroundColor(I)V
 
@@ -3458,7 +3458,7 @@
 
     const/16 v7, 0x15
 
-    const v9, -0xe8d1ca
+    const v9, -0xb0f1a
 
     invoke-direct {v1, v6, v7, v9, v2}, Lbr/com/corridacerta/Rota77Dashboard;->text(Ljava/lang/String;IIZ)Landroid/widget/TextView;
 
@@ -3511,12 +3511,12 @@
 
     if-eqz v7, :cond_3
 
-    const v6, -0xf788a4
+    const v6, -0x2b50c9
 
     goto :goto_2
 
     :cond_3
-    const v6, -0x9c8b86
+    const v6, -0x626774
 
     :goto_2
     const/16 v14, 0xb
@@ -3551,7 +3551,7 @@
 
     const/16 v12, 0x12
 
-    const v13, -0x190e13
+    const v13, -0xe1e1dd
 
     invoke-direct {v1, v13, v12}, Lbr/com/corridacerta/Rota77Dashboard;->shape(II)Landroid/graphics/drawable/GradientDrawable;
 
@@ -3734,12 +3734,12 @@
 
     if-ne v14, v6, :cond_9
 
-    const v14, -0xf788a4
+    const v14, -0x2b50c9
 
     goto :goto_4
 
     :cond_9
-    const v14, -0x9c8b86
+    const v14, -0x626774
 
     :goto_4
     iget v15, v1, Lbr/com/corridacerta/Rota77Dashboard;->tab:I
@@ -4309,7 +4309,7 @@
     :cond_6
     const/16 p1, 0xd
 
-    const v1, -0xf788a4
+    const v1, -0x2b50c9
 
     const-string v2, "Ver detalhes  \u203a"
 
@@ -4455,12 +4455,12 @@
 
     if-ne v6, v3, :cond_3
 
-    const v6, -0xf788a4
+    const v6, -0x2b50c9
 
     goto :goto_2
 
     :cond_3
-    const v6, -0x9c8b86
+    const v6, -0x626774
 
     :goto_2
     iget v8, p0, Lbr/com/corridacerta/Rota77Dashboard;->rideTab:I
@@ -4495,7 +4495,7 @@
 
     if-ne v5, v3, :cond_5
 
-    const v5, -0x190e13
+    const v5, -0xe1e1dd
 
     invoke-direct {p0, v5, v8}, Lbr/com/corridacerta/Rota77Dashboard;->shape(II)Landroid/graphics/drawable/GradientDrawable;
 
@@ -4961,7 +4961,7 @@
 
     const/16 v1, 0xa
 
-    const v2, -0x9c8b86
+    const v2, -0x626774
 
     const/4 v4, 0x1
 
@@ -4973,7 +4973,7 @@
 
     const/16 p2, 0x14
 
-    const v1, -0xe8d1ca
+    const v1, -0xb0f1a
 
     invoke-direct {p0, p3, p2, v1, v4}, Lbr/com/corridacerta/Rota77Dashboard;->text(Ljava/lang/String;IIZ)Landroid/widget/TextView;
 
@@ -5123,7 +5123,7 @@
     .locals 3
 
     .line 20
-    const v0, -0xe8d1ca
+    const v0, -0xb0f1a
 
     const/4 v1, 0x1
 
@@ -5189,7 +5189,7 @@
 
     move-result-object v4
 
-    const v5, -0xe8d1ca
+    const v5, -0xb0f1a
 
     const/4 v6, 0x1
 
@@ -5880,12 +5880,12 @@
 
     if-gez v3, :cond_8
 
-    const v3, -0x47c3ca
+    const v3, -0x78e8f
 
     goto :goto_3
 
     :cond_8
-    const v3, -0xf788a4
+    const v3, -0x2b50c9
 
     :goto_3
     invoke-virtual {v4, v3}, Landroid/widget/TextView;->setTextColor(I)V
@@ -8069,7 +8069,7 @@
 
     move-result-object v0
 
-    const v1, -0xb0907
+    const v1, -0xf5f5f4
 
     invoke-virtual {v0, v1}, Landroid/view/Window;->setStatusBarColor(I)V
 
@@ -8077,7 +8077,7 @@
 
     move-result-object v0
 
-    const/4 v1, -0x1
+    const v1, -0xf0f0ee
 
     invoke-virtual {v0, v1}, Landroid/view/Window;->setNavigationBarColor(I)V
 
@@ -8089,7 +8089,7 @@
 
     move-result-object v0
 
-    const/16 v1, 0x2010
+    const/4 v1, 0x0
 
     invoke-virtual {v0, v1}, Landroid/view/View;->setSystemUiVisibility(I)V
 

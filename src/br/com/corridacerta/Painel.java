@@ -34,10 +34,10 @@ import org.json.JSONObject;
  * os números vêm das mesmas contas de antes (EarningsSummary / PerformanceMetrics); nada de aceite muda aqui.
  */
 public final class Painel extends Activity {
-    // 5.08: paleta nova (azul-índigo com fundo cinza-azulado claro)
-    private static final int INK = 0xff0f172a, MUTED = 0xff64748b, BG = 0xfff1f5f9, CARD = 0xffffffff, LINE = 0xffe2e8f0,
-            ACCENT = 0xff4f46e5, ACCENT_SOFT = 0xffeef2ff, GOOD = 0xff16a34a, BAD = 0xffdc2626, WARN = 0xffd97706, HEAD = 0xff1e1b4b,
-            HEAD2 = 0xff4338ca, SOFT = 0xfff8fafc;
+    // 5.147 (Eric, 08/12 19:15): preto e dourado, "premium" (antes: índigo com fundo claro)
+    private static final int INK = Tema.INK, MUTED = Tema.MUTED, BG = Tema.BG, CARD = Tema.CARD, LINE = Tema.LINE,
+            ACCENT = Tema.GOLD, ACCENT_SOFT = Tema.GOLD_SOFT, GOOD = Tema.GOOD, BAD = Tema.BAD, WARN = Tema.WARN, HEAD = Tema.HEAD,
+            HEAD2 = Tema.HEAD2, SOFT = Tema.SOFT, ON = Tema.ON_GOLD;
     private static final Locale BR = Locale.forLanguageTag("pt-BR");
     private int tab;
     private String mode = "week";
@@ -65,10 +65,8 @@ public final class Painel extends Activity {
 
     private LinearLayout card() {
         LinearLayout c = column();
-        c.setBackground(round(CARD, 20));
+        GradientDrawable bg = round(CARD, 22); bg.setStroke(Math.max(1, dp(1)), LINE); c.setBackground(bg); // 5.147: cartão grafite com borda fina
         c.setPadding(dp(18), dp(16), dp(18), dp(16));
-        c.setElevation(dp(2));
-        try { c.setOutlineAmbientShadowColor(0x330f172a); c.setOutlineSpotShadowColor(0x330f172a); } catch (Throwable ignored) { }
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
         p.setMargins(dp(16), dp(7), dp(16), dp(7));
         c.setLayoutParams(p);
@@ -115,16 +113,16 @@ public final class Painel extends Activity {
         texts.addView(text(title, 16, INK, true));
         if (subtitle != null && !subtitle.isEmpty()) texts.addView(text(subtitle, 13, MUTED, false));
         r.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
-        r.addView(new IconView(this, IconView.CHEVRON, 0xff94a3b8), new LinearLayout.LayoutParams(dp(22), dp(22)));
+        r.addView(new IconView(this, IconView.CHEVRON, ACCENT), new LinearLayout.LayoutParams(dp(22), dp(22)));
         r.setOnClickListener(v -> { try { run.run(); } catch (Throwable t) { fail(t); } });
         return r;
     }
 
     /** 5.08: botão de um controle segmentado (o escolhido fica branco, "levantado"). Use dentro de {@link #segRow()}. */
     private TextView chip(String label, boolean selected, final Runnable run) {
-        TextView t = text(label, 14, selected ? INK : MUTED, selected);
+        TextView t = text(label, 14, selected ? ON : INK, true);
         t.setGravity(Gravity.CENTER); t.setSingleLine(true);
-        if (selected) { t.setBackground(round(CARD, 11)); t.setElevation(dp(1.5f)); }
+        if (selected) t.setBackground(round(ACCENT, 12)); // 5.147: escolhido em dourado
         t.setPadding(dp(4), dp(9), dp(4), dp(9));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
         p.setMargins(dp(2), 0, dp(2), 0);
@@ -134,7 +132,7 @@ public final class Painel extends Activity {
     }
     private LinearLayout segRow() {
         LinearLayout r = row();
-        r.setBackground(round(0xffe2e8f0, 14));
+        GradientDrawable sb = round(CARD, 16); sb.setStroke(Math.max(1, dp(1)), LINE); r.setBackground(sb);
         r.setPadding(dp(4), dp(4), dp(4), dp(4));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.setMargins(dp(16), dp(14), dp(16), dp(4));
         r.setLayoutParams(p);
@@ -253,7 +251,7 @@ public final class Painel extends Activity {
     // ---------- ciclo ----------
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        try { getWindow().setStatusBarColor(HEAD); getWindow().setNavigationBarColor(CARD); getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR); } catch (Throwable ignored) { }
+        try { getWindow().setStatusBarColor(HEAD); getWindow().setNavigationBarColor(Tema.NAV); } catch (Throwable ignored) { }
         LinearLayout root = column();
         root.setBackgroundColor(BG);
         ScrollView scroll = new ScrollView(this);
@@ -263,8 +261,7 @@ public final class Painel extends Activity {
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         nav = row();
-        nav.setBackgroundColor(CARD);
-        nav.setElevation(dp(10));
+        GradientDrawable nb = new GradientDrawable(); nb.setColor(Tema.NAV); nb.setStroke(Math.max(1, dp(1)), LINE); nav.setBackground(nb); // 5.147
         nav.setPadding(dp(6), dp(8), dp(6), dp(10));
         root.addView(nav, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
@@ -274,10 +271,10 @@ public final class Painel extends Activity {
 
     /** 5.97: "Lançar venda" do menu da bolinha abre direto o formulário. */
     private void handleAction(android.content.Intent i) {
-        if (i != null && i.getBooleanExtra("recarga", false)) { i.removeExtra("recarga"); tab = 2; content.post(() -> { try { rechargeForm(); } catch (Throwable t) { fail(t); } }); return; }
+        if (i != null && i.getBooleanExtra("recarga", false)) { i.removeExtra("recarga"); tab = 3; content.post(() -> { try { rechargeForm(); } catch (Throwable t) { fail(t); } }); return; }
         if (i != null && i.getBooleanExtra("atualizar", false)) { i.removeExtra("atualizar"); content.post(() -> Updater.install(this)); return; }
         if (i == null || !i.getBooleanExtra("venda", false)) return;
-        i.removeExtra("venda"); tab = 2;
+        i.removeExtra("venda"); tab = 3;
         content.post(() -> { try { extraSale(); } catch (Throwable t) { fail(t); } });
     }
     @Override protected void onNewIntent(android.content.Intent i) { super.onNewIntent(i); setIntent(i); handleAction(i); render(); }
@@ -317,7 +314,7 @@ public final class Painel extends Activity {
         content.removeAllViews();
         dayListeners.clear(); negHolder = null; hoursHolder = null;
         try {
-            if (tab == 0) home(); else if (tab == 1) history(); else if (tab == 2) finance(); else settings();
+            if (tab == 0) home(); else if (tab == 1) metas(); else if (tab == 2) history(); else if (tab == 3) finance(); else settings();
         } catch (Throwable t) {
             LinearLayout c = card();
             c.addView(text("Não foi possível montar esta tela", 16, BAD, true));
@@ -325,8 +322,8 @@ public final class Painel extends Activity {
             content.addView(c);
         }
         nav.removeAllViews();
-        String[] names = {"Início", "Histórico", "Finanças", "Ajustes"}, icons = {IconView.HOME, IconView.HISTORY, IconView.WALLET, IconView.SETTINGS};
-        for (int i = 0; i < 4; i++) {
+        String[] names = {"Início", "Metas", "Histórico", "Finanças", "Ajustes"}, icons = {IconView.HOME, IconView.FLAG, IconView.HISTORY, IconView.WALLET, IconView.SETTINGS}; // 5.147: aba Metas
+        for (int i = 0; i < 5; i++) {
             final int index = i;
             boolean sel = i == tab;
             LinearLayout item = column();
@@ -334,14 +331,14 @@ public final class Painel extends Activity {
             item.setPadding(0, dp(2), 0, dp(2));
             // ícone dentro de uma "pílula" quando a aba está aberta
             LinearLayout pill = column(); pill.setGravity(Gravity.CENTER);
-            if (sel) pill.setBackground(round(ACCENT_SOFT, 16));
-            pill.addView(new IconView(this, icons[i], sel ? ACCENT : 0xff94a3b8), new LinearLayout.LayoutParams(dp(24), dp(24)));
-            pill.setPadding(dp(18), dp(4), dp(18), dp(4));
+            if (sel) pill.setBackground(round(ACCENT, 16));
+            pill.addView(new IconView(this, icons[i], sel ? ON : Tema.DIM), new LinearLayout.LayoutParams(dp(24), dp(24)));
+            pill.setPadding(dp(14), dp(4), dp(14), dp(4));
             item.addView(pill, new LinearLayout.LayoutParams(-2, -2));
-            TextView n = text(names[i], 12, sel ? ACCENT : MUTED, sel); n.setGravity(Gravity.CENTER); n.setPadding(0, dp(4), 0, 0);
+            TextView n = text(names[i], 11, sel ? ACCENT : MUTED, sel); n.setGravity(Gravity.CENTER); n.setPadding(0, dp(4), 0, 0); n.setSingleLine(true);
             item.addView(n);
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
-            p.setMargins(dp(4), 0, dp(4), 0);
+            p.setMargins(dp(1), 0, dp(1), 0);
             item.setOnClickListener(v -> { tab = index; render(); });
             nav.addView(item, p);
         }
@@ -355,9 +352,9 @@ public final class Painel extends Activity {
         h.setBackground(g);
         h.setPadding(dp(22), dp(20), dp(22), dp(22));
         String date = new SimpleDateFormat("EEEE, d 'de' MMMM", BR).format(new Date());
-        h.addView(text(date.substring(0, 1).toUpperCase(BR) + date.substring(1), 13, 0xffc7d2fe, false));
-        TextView lab = text("Ganhos de hoje", 15, 0xffe0e7ff, true); lab.setPadding(0, dp(10), 0, 0); h.addView(lab);
-        h.addView(text(money(s.optLong("income_cents")), 38, 0xffffffff, true));
+        h.addView(text(date.substring(0, 1).toUpperCase(BR) + date.substring(1), 13, Tema.GOLD_LIGHT, false));
+        TextView lab = text("Ganhos de hoje", 15, MUTED, true); lab.setPadding(0, dp(10), 0, 0); h.addView(lab);
+        h.addView(text(money(s.optLong("income_cents")), 40, ACCENT, true));
         LinearLayout m = row(); m.setPadding(0, dp(14), 0, 0);
         double profit = PerformanceMetrics.profit(s);
         m.addView(headTile("lucro", moneyOr(profit)));
@@ -371,11 +368,11 @@ public final class Painel extends Activity {
     }
     private LinearLayout headTile(String label, String value) {
         LinearLayout c = column();
-        c.setBackground(round(0x26ffffff, 14));
-        c.setPadding(dp(10), dp(8), dp(10), dp(8));
-        TextView v = text(value, 15, 0xffffffff, true); v.setSingleLine(true); v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        GradientDrawable tb = round(0x14ffffff, 14); tb.setStroke(Math.max(1, dp(1)), 0x22d4af37); c.setBackground(tb);
+        c.setPadding(dp(8), dp(8), dp(8), dp(8));
+        TextView v = text(value, 14, INK, true); v.setSingleLine(true); v.setEllipsize(android.text.TextUtils.TruncateAt.END);
         c.addView(v);
-        c.addView(text(label, 11, 0xffc7d2fe, false));
+        c.addView(text(label, 11, Tema.GOLD_LIGHT, false));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); p.setMargins(dp(3), 0, dp(3), 0);
         c.setLayoutParams(p);
         return c;
@@ -388,8 +385,8 @@ public final class Painel extends Activity {
         h.setBackground(g);
         h.setPadding(dp(22), dp(22), dp(22), dp(26));
         String sub = subtitle.isEmpty() ? "" : subtitle.substring(0, 1).toUpperCase(BR) + subtitle.substring(1);
-        h.addView(text(sub, 13, 0xffc7d2fe, false));
-        TextView tt = text(title, 28, 0xffffffff, true); tt.setPadding(0, dp(2), 0, 0);
+        h.addView(text(sub, 13, Tema.GOLD_LIGHT, false));
+        TextView tt = text(title, 28, INK, true); tt.setPadding(0, dp(2), 0, 0);
         h.addView(tt);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.setMargins(0, 0, 0, dp(6));
         content.addView(h, hp);
@@ -411,11 +408,89 @@ public final class Painel extends Activity {
         content.addView(range);
     }
 
+    // ---------- Metas (5.147) ----------
+    /** 5.147 (Eric, 08/12 19:13: "meta por semana; se preocupa com a semana, faz a tua meta aquela semana"): números da meta da semana. */
+    private Semana.R weekGoal(JSONObject week) {
+        CarPlan plan = CarPlan.load(this);
+        long goal = Semana.goalWeekCents(plan != null && plan.goalCents > 0 ? plan.goalCents : 400000);
+        int dow = Semana.dowMon(java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK));
+        return Semana.of(goal, week.optLong("balance_cents"), Semana.workDaysLeft(dow, plan != null ? plan.workMask : 0x7f));
+    }
+    /** Barra de progresso dourada. */
+    private View progress(double pct) {
+        LinearLayout bar = row(); bar.setBackground(round(SOFT, 6)); bar.setClipToOutline(true);
+        View fill = new View(this); fill.setBackground(round(ACCENT, 6));
+        bar.addView(fill, new LinearLayout.LayoutParams(0, -1, (float) Math.max(0.001, pct)));
+        bar.addView(new View(this), new LinearLayout.LayoutParams(0, -1, (float) Math.max(0.001, 1 - pct)));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(10)); p.setMargins(0, dp(12), 0, dp(10)); bar.setLayoutParams(p);
+        return bar;
+    }
+    /** Cartão curto da meta da semana no Início (toque abre a aba Metas). */
+    private void homeGoalStrip() {
+        try {
+            String[] w = EarningsSummary.window("week", today(), today());
+            Semana.R r = weekGoal(summary(w[0], w[1]));
+            LinearLayout c = card();
+            LinearLayout top = row();
+            top.addView(text("Meta da semana", 14, MUTED, true), new LinearLayout.LayoutParams(0, -2, 1));
+            top.addView(text(money(r.doneCents) + " de " + money(r.goalCents), 14, INK, true));
+            c.addView(top);
+            c.addView(progress(r.pct));
+            c.addView(text(r.hit() ? "Meta batida ✓ daqui pra frente é extra" : "Faltam " + money(r.leftCents) + " • " + money(r.perDayCents) + " de lucro por dia (" + r.daysLeft + (r.daysLeft == 1 ? " dia" : " dias") + ")", 13, r.hit() ? GOOD : Tema.GOLD_LIGHT, true));
+            c.setOnClickListener(v -> { tab = 1; render(); });
+            content.addView(c);
+        } catch (Throwable ignored) { }
+    }
+    private void metas() throws Exception {
+        String[] w = EarningsSummary.window("week", today(), today());
+        header("Metas", "semana de " + shortDay(w[0]) + " a " + shortDay(w[1]));
+        JSONObject week = summary(w[0], w[1]);
+        Semana.R r = weekGoal(week);
+        LinearLayout c = card();
+        c.addView(text("Lucro da semana", 13, MUTED, true));
+        LinearLayout big = row(); big.setGravity(Gravity.BOTTOM);
+        big.addView(text(money(r.doneCents), 34, r.doneCents >= 0 ? ACCENT : BAD, true));
+        TextView of = text("  de " + money(r.goalCents), 16, MUTED, true); of.setPadding(0, 0, 0, dp(5)); big.addView(of);
+        c.addView(big);
+        c.addView(progress(r.pct));
+        c.addView(text(r.hit() ? "Meta da semana batida ✓ daqui pra frente é extra (" + money(r.doneCents - r.goalCents) + " a mais)"
+                : "Faltam " + money(r.leftCents), 20, r.hit() ? GOOD : INK, true));
+        if (!r.hit()) c.addView(text(r.daysLeft > 0 ? r.daysLeft + (r.daysLeft == 1 ? " dia" : " dias") + " de trabalho até domingo: " + money(r.perDayCents) + " de lucro por dia" : "Hoje é o último dia da semana", 14, Tema.GOLD_LIGHT, false));
+        if (week.optInt("missing_km") > 0) { TextView wk = text("Falta o km de " + week.optInt("missing_km") + " dia(s): sem ele o lucro fica incompleto. Toque para informar ›", 13, WARN, false); wk.setPadding(0, dp(8), 0, 0); wk.setOnClickListener(v -> odometer()); c.addView(wk); }
+        content.addView(c);
+
+        // meta de hoje: o lucro que falta na semana dividido pelos dias que sobram, contando a partir do começo de hoje
+        String day = today(); JSONObject s0 = summary(day, day);
+        long todayProfit = s0.optLong("balance_cents"), before = r.doneCents - todayProfit;
+        Semana.R t = Semana.of(r.goalCents, before, r.daysLeft);
+        CarPlan plan = CarPlan.load(this);
+        long dayCost = plan != null && plan.daysPerMonth() > 0 ? Math.round(plan.costsMonthly() * 100 / plan.daysPerMonth()) : 0;
+        LinearLayout d = card();
+        d.addView(text("Meta de hoje", 13, MUTED, true));
+        long faturar = t.perDayCents + dayCost;
+        d.addView(text(t.perDayCents == 0 ? "Semana garantida ✓" : money(faturar), 30, t.perDayCents == 0 ? GOOD : ACCENT, true));
+        if (t.perDayCents > 0) d.addView(text("para faturar hoje: " + money(t.perDayCents) + " de lucro" + (dayCost > 0 ? " + " + money(dayCost) + " de custos do dia" : ""), 13, MUTED, false));
+        LinearLayout m = row(); m.setPadding(0, dp(12), 0, 0);
+        m.addView(metric("faturado hoje", money(s0.optLong("income_cents")), INK));
+        m.addView(metric("lucro hoje", s0.optInt("missing_km") > 0 ? "—" : money(todayProfit), todayProfit >= 0 ? GOOD : BAD));
+        long faltaHoje = Math.max(0, faturar - s0.optLong("income_cents"));
+        m.addView(metric("falta hoje", t.perDayCents == 0 ? "—" : faltaHoje == 0 ? "✓" : money(faltaHoje), faltaHoje == 0 ? GOOD : WARN));
+        d.addView(m);
+        content.addView(d);
+
+        String old = mode; mode = "week";
+        try { dayChart(week); } finally { mode = old; }
+        LinearLayout e = card();
+        e.addView(action("Editar meta e custos", "Meta da semana, dias de trabalho, carro e energia", () -> startActivity(new Intent(this, CarroMeta.class))));
+        content.addView(e);
+    }
+
     // ---------- Início ----------
     private void home() throws Exception {
         String day0 = today();
         JSONObject s0 = summary(day0, day0);
         homeHeader(s0, new WorkTime(getFilesDir()).range(s0, System.currentTimeMillis()));
+        homeGoalStrip(); // 5.147: meta da semana logo abaixo dos ganhos de hoje
         updateCard();
         try { // 5.90: contador de compensação (corrida grande abaixo de R$2/km × corridinhas a R$2,50/km)
             Compensa.Result cr = Compensa.today(this); LinearLayout cc = card();
@@ -431,7 +506,7 @@ public final class Painel extends Activity {
         TextView dot = text("●", 14, reading ? GOOD : BAD, true); dot.setPadding(0, 0, dp(8), 0);
         sr.addView(dot);
         sr.addView(text(reading ? "Leitura de tela ligada" : "Leitura de tela desligada", 16, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
-        if (!reading) { TextView on = text("Ativar", 14, 0xffffffff, true); on.setBackground(round(ACCENT, 16)); on.setPadding(dp(14), dp(7), dp(14), dp(7)); on.setOnClickListener(v -> openAccessibility()); sr.addView(on); }
+        if (!reading) { TextView on = text("Ativar", 14, ON, true); on.setBackground(round(ACCENT, 16)); on.setPadding(dp(14), dp(7), dp(14), dp(7)); on.setOnClickListener(v -> openAccessibility()); sr.addView(on); }
         status.addView(sr);
         if (!reading) status.addView(text("Sem isso o app não vê as corridas do Rota 77.", 13, MUTED, false));
         content.addView(status);
@@ -818,7 +893,7 @@ public final class Painel extends Activity {
             LinearLayout c = card();
             LinearLayout head = row();
             final boolean is99 = "99".equals(o.optString("platform"));
-            TextView badge = text(is99 ? "99" : "R77", 13, is99 ? INK : 0xffffffff, true);
+            TextView badge = text(is99 ? "99" : "R77", 13, is99 ? ON : ACCENT, true);
             badge.setGravity(Gravity.CENTER);
             badge.setBackground(round(is99 ? 0xfffacc15 : HEAD, 12));
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(44), dp(44)); bp.rightMargin = dp(12);
@@ -944,7 +1019,7 @@ public final class Painel extends Activity {
     /** 5.99: aviso de versão nova no topo do Início. */
     private void updateCard() {
         if (!Updater.available(this)) return;
-        LinearLayout c = card(); c.setBackground(round(0xffeef2ff, 20));
+        LinearLayout c = card(); c.setBackground(round(ACCENT_SOFT, 22));
         c.addView(text("Versão nova: " + Updater.name(this), 17, INK, true));
         String n = Updater.notes(this); if (!n.isEmpty()) c.addView(text(n, 13, MUTED, false));
         c.addView(action("Atualizar agora", "Baixa e instala; o Android pede para confirmar", () -> Updater.install(this)));
@@ -1404,13 +1479,13 @@ public final class Painel extends Activity {
         try {
             String st = Busy.status(this);
             if (st == null) return;
-            LinearLayout c = card(); c.setBackground(round(0xfffff7ed, 20));
+            LinearLayout c = card(); c.setBackground(round(0xff2a1f0c, 22));
             LinearLayout r = row();
             LinearLayout col = column();
             col.addView(text("⏸ " + st, 15, WARN, true));
             col.addView(text("Volta sozinho quando a corrida terminar.", 12, MUTED, false));
             r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView b = text("Liberar agora", 13, 0xffffffff, true); b.setBackground(round(WARN, 16)); b.setPadding(dp(12), dp(8), dp(12), dp(8));
+            TextView b = text("Liberar agora", 13, ON, true); b.setBackground(round(WARN, 16)); b.setPadding(dp(12), dp(8), dp(12), dp(8));
             b.setOnClickListener(v -> { Busy.release(this); Toast.makeText(this, "Automático liberado nas duas plataformas", Toast.LENGTH_SHORT).show(); render(); });
             r.addView(b);
             c.addView(r);
@@ -1465,7 +1540,7 @@ public final class Painel extends Activity {
                 col.addView(text(Double.isNaN(sug) ? "GPS: " + num(gk, 0) + " km rodados hoje" : "Agora: ~" + num(sug, 0).replace(".", "") + " no painel • " + num(sug - st, 0) + " km hoje", 12, ACCENT, true));
             }
             r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView b = text(on ? "■ Terminar" : "▶ Começar", 14, 0xffffffff, true);
+            TextView b = text(on ? "■ Terminar" : "▶ Começar", 14, ON, true);
             b.setBackground(round(on ? BAD : GOOD, 18)); b.setPadding(dp(14), dp(9), dp(14), dp(9));
             b.setOnClickListener(v -> shiftDialog(!on));
             r.addView(b);
@@ -1571,7 +1646,7 @@ public final class Painel extends Activity {
                 col.addView(text(Insights.bandLabel(i), 15, INK, true));
                 col.addView(text(h[i][2] + (h[i][2] == 1 ? " corrida" : " corridas") + " • " + money(h[i][0]) + " em " + hm(h[i][1]), 12, MUTED, false));
                 r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
-                TextView v = text(money(Math.round(ph * 100)) + "/h", 15, top ? 0xffffffff : ph >= 35 ? GOOD : ph >= 25 ? WARN : BAD, true);
+                TextView v = text(money(Math.round(ph * 100)) + "/h", 15, top ? ON : ph >= 35 ? GOOD : ph >= 25 ? WARN : BAD, true);
                 if (top) { v.setBackground(round(GOOD, 12)); v.setPadding(dp(10), dp(4), dp(10), dp(4)); }
                 r.addView(v);
                 c.addView(r);
@@ -1792,7 +1867,7 @@ public final class Painel extends Activity {
             col.addView(text((got[i] > 0 ? got[i] + " chegaram • " + xs[i] + " X • " : "") + neg[i] + " negociadas • " + ok[i] + (ok[i] == 1 ? " aceita" : " aceitas"), 12, MUTED, false));
             r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
             int pct = neg[i] > 0 ? (int) Math.round(100.0 * ok[i] / neg[i]) : -1;
-            TextView badge = text(pct >= 0 ? pct + "%" : "—", 13, pct < 0 ? MUTED : 0xffffffff, true);
+            TextView badge = text(pct >= 0 ? pct + "%" : "—", 13, pct < 0 ? MUTED : ON, true);
             badge.setBackground(round(pct < 0 ? LINE : pct >= 30 ? GOOD : pct >= 10 ? WARN : BAD, 12)); badge.setPadding(dp(10), dp(4), dp(10), dp(4));
             r.addView(badge);
             c.addView(r);
@@ -1867,14 +1942,14 @@ public final class Painel extends Activity {
             if (raiseTip) {
                 final int pctTo = sr[0];
                 box.addView(text("Pedindo até +" + pctTo + "% o passageiro aceitou " + sr[1] + " de " + sr[2] + ". É o limite que mais deu dinheiro a mais por negociação. Hoje está em +" + Negocia99.maxRaisePct + "%.", 13, INK, false));
-                TextView ap = text("Mudar para +" + pctTo + "%", 13, 0xffffffff, true); ap.setBackground(round(ACCENT, 14)); ap.setPadding(dp(12), dp(6), dp(12), dp(6));
+                TextView ap = text("Mudar para +" + pctTo + "%", 13, ON, true); ap.setBackground(round(ACCENT, 14)); ap.setPadding(dp(12), dp(6), dp(12), dp(6));
                 ap.setOnClickListener(v -> { Store.prefs(this).edit().putInt("n99_max_raise", Math.max(5, pctTo)).apply(); Negocia99.load(this); Toast.makeText(this, "Negociação: no máximo +" + pctTo + "%", Toast.LENGTH_SHORT).show(); render(); });
                 LinearLayout.LayoutParams ab = new LinearLayout.LayoutParams(-2, -2); ab.setMargins(0, dp(8), 0, dp(4)); box.addView(ap, ab);
             }
             if (sm > 0) {
                 final long to = sm;
                 box.addView(text("Chegaram " + justArrived + " ofertas de " + money(min - 100) + " a " + money(min - 1) + " e só " + justOk + " de " + justNeg + " aceitaram pagar " + money(min) + ". Com o mínimo em " + money(to) + " o app aceitaria essas direto (se pagarem o R$/km).", 13, INK, false));
-                TextView ap = text("Baixar o mínimo para " + money(to), 13, 0xffffffff, true); ap.setBackground(round(ACCENT, 14)); ap.setPadding(dp(12), dp(6), dp(12), dp(6));
+                TextView ap = text("Baixar o mínimo para " + money(to), 13, ON, true); ap.setBackground(round(ACCENT, 14)); ap.setPadding(dp(12), dp(6), dp(12), dp(6));
                 ap.setOnClickListener(v -> { Store.prefs(this).edit().putInt("n99_min", (int) to).apply(); Negocia99.load(this); Toast.makeText(this, "Valor mínimo: " + money(to), Toast.LENGTH_SHORT).show(); render(); });
                 LinearLayout.LayoutParams ab = new LinearLayout.LayoutParams(-2, -2); ab.setMargins(0, dp(8), 0, 0); box.addView(ap, ab);
             }
@@ -1897,7 +1972,7 @@ public final class Painel extends Activity {
             if (all > 0) {
                 // barra com a divisão das ofertas
                 LinearLayout bar = row();
-                int[] parts = {acc, neg, x, none}; int[] colors = {GOOD, ACCENT, BAD, 0xffd1d5db};
+                int[] parts = {acc, neg, x, none}; int[] colors = {GOOD, ACCENT, BAD, 0xff4b4b52};
                 for (int i = 0; i < parts.length; i++) if (parts[i] > 0) { View v = new View(this); v.setBackgroundColor(colors[i]); bar.addView(v, new LinearLayout.LayoutParams(0, dp(12), parts[i])); }
                 bar.setBackground(round(LINE, 6)); bar.setClipToOutline(true);
                 LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(12)); bp.setMargins(0, dp(10), 0, dp(8));
@@ -1905,7 +1980,7 @@ public final class Painel extends Activity {
                 c.addView(funnelRow(GOOD, "Aceitou sozinho", acc, all, null));
                 c.addView(funnelRow(ACCENT, "Negociou", neg, all, negDone > 0 ? "passageiro aceitou " + negOk + " de " + negDone + " (" + pct(negOk, negDone) + ")" : null));
                 c.addView(funnelRow(BAD, "Apertou o X direto", x, all, "sem negociar"));
-                c.addView(funnelRow(0xffd1d5db, "Ficou para você / sumiu", none, all, "fora das regras sem X, ou saiu da tela antes"));
+                c.addView(funnelRow(0xff4b4b52, "Ficou para você / sumiu", none, all, "fora das regras sem X, ou saiu da tela antes"));
             } else {
                 TextView t = text("A contagem de todas as ofertas começa na versão 5.05, com o 99 automático ligado." + (negDone > 0 ? " Negociações deste período: " + negDone + ", aceitas " + negOk + "." : ""), 13, MUTED, false); t.setPadding(0, dp(4), 0, 0);
                 c.addView(t);
@@ -1988,7 +2063,7 @@ public final class Painel extends Activity {
                 left.addView(text(label, 15, INK, true));
                 left.addView(text(items.isEmpty() ? "nenhum pedido" : items.size() + (items.size() == 1 ? " corrida" : " corridas") + " • " + ok + (ok == 1 ? " aceita" : " aceitas"), 12, MUTED, false));
                 head.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
-                TextView badge = text(n > 0 ? pct + "%" : "—", 14, n == 0 ? MUTED : 0xffffffff, true);
+                TextView badge = text(n > 0 ? pct + "%" : "—", 14, n == 0 ? MUTED : ON, true);
                 badge.setBackground(round(n == 0 ? LINE : color, 12)); badge.setPadding(dp(10), dp(4), dp(10), dp(4));
                 head.addView(badge);
                 final TextView arrow = text(negOpen.contains(band) ? "  ▾" : "  ›", 16, MUTED, true);
@@ -2147,7 +2222,7 @@ public final class Painel extends Activity {
             paint.setTextAlign(Paint.Align.CENTER);
             for (int i = 0; i < values.length; i++) {
                 float cx = slot * i + slot / 2, height = Math.max(3 * d, (base - top) * values[i] / (float) max);
-                paint.setColor(i == selected ? 0xff16a34a : i == bestIndex && values[i] > 0 ? ACCENT : 0xffc7d2fe);
+                paint.setColor(i == selected ? ACCENT : i == bestIndex && values[i] > 0 ? GOOD : 0xff3a3833);
                 canvas.drawRoundRect(new RectF(cx - bar / 2, base - height, cx + bar / 2, base), 6 * d, 6 * d, paint);
                 paint.setColor(MUTED); paint.setTextSize(11 * d);
                 canvas.drawText(labels[i], cx, h - 4 * d, paint);

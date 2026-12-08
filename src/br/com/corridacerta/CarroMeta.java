@@ -22,8 +22,9 @@ import java.util.Locale;
  * 1 custos fixos, 2 combustível, 3 metas; resultado com custo por km, R$/km mínimo, projeções e "Aplicar ao semáforo".
  */
 public final class CarroMeta extends Activity {
-    private static final int INK = 0xff111827, MUTED = 0xff6b7280, BG = 0xfff5f5f4, CARD = 0xffffffff, LINE = 0xffe7e5e4,
-            GREEN = 0xff059669, GREEN_SOFT = 0xffd1fae5, HEAD = 0xff1f2937, CHIP = 0xffe7e5e4, GOOD = 0xff15803d, BAD = 0xffdc2626;
+    // 5.147 (Eric, 08/12 19:15: "fundo preto, um dourado, cor premium"): mesma paleta do Painel (Tema)
+    private static final int INK = Tema.INK, MUTED = Tema.MUTED, BG = Tema.BG, CARD = Tema.CARD, LINE = Tema.LINE,
+            GREEN = Tema.GOLD, GREEN_SOFT = Tema.GOLD_SOFT, HEAD = Tema.HEAD, CHIP = Tema.SOFT, GOOD = Tema.GOOD, BAD = Tema.BAD, ON = Tema.ON_GOLD;
     private static final Locale BR = Locale.forLanguageTag("pt-BR");
     private CarPlan plan;
     private int index = -1;
@@ -74,7 +75,7 @@ public final class CarroMeta extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        try { getWindow().setStatusBarColor(HEAD); getWindow().setNavigationBarColor(CARD); } catch (Throwable ignored) { }
+        try { getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG); } catch (Throwable ignored) { }
         // 4.47: edita o carro da posição pedida (-1 = carro novo).
         java.util.List<CarPlan> cars = CarPlan.all(this);
         index = getIntent().getIntExtra("car_index", cars.isEmpty() ? -1 : CarPlan.activeIndex(this));
@@ -111,7 +112,7 @@ public final class CarroMeta extends Activity {
         content.addView(h);
         if (step == 1) stepCosts(); else if (step == 2) stepFuel(); else stepGoals();
         if (step > 1) { TextView back = text("←  Voltar", 17, INK, true); back.setPadding(dp(6), dp(16), dp(18), dp(16)); back.setOnClickListener(v -> { step--; render(); }); bottom.addView(back); }
-        TextView next = text(step == 3 ? "Calcular custo" : "Continuar", 18, 0xffffffff, true);
+        TextView next = text(step == 3 ? "Calcular custo" : "Continuar", 18, ON, true);
         next.setGravity(Gravity.CENTER); next.setBackground(round(GREEN, 28)); next.setPadding(0, dp(16), 0, dp(16));
         next.setOnClickListener(v -> { if (step == 3) { String err = plan.problem(); if (err != null) { Toast.makeText(this, err, Toast.LENGTH_LONG).show(); return; } } step++; render(); scroll.scrollTo(0, 0); });
         bottom.addView(next, new LinearLayout.LayoutParams(0, -2, 1));
@@ -151,7 +152,7 @@ public final class CarroMeta extends Activity {
         LinearLayout r = row(); r.setPadding(dp(16), 0, dp(16), 0);
         for (int i = 0; i < labels.length; i++) {
             final String v = values[i]; boolean on = v.equals(plan.energy);
-            TextView t = text(labels[i], 15, on ? 0xffffffff : INK, on); t.setPadding(dp(16), dp(12), dp(16), dp(12)); t.setBackground(round(on ? GREEN : CHIP, 22));
+            TextView t = text(labels[i], 15, on ? ON : INK, on); t.setPadding(dp(16), dp(12), dp(16), dp(12)); t.setBackground(round(on ? GREEN : CHIP, 22));
             t.setOnClickListener(x -> { plan.energy = v; render(); });
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2); p.setMargins(0, 0, dp(8), 0); r.addView(t, p);
         }
@@ -181,15 +182,15 @@ public final class CarroMeta extends Activity {
     private void stepGoals() {
         label("Km por dia");
         input(plain(plan.kmPerDay), null, "km", null).addTextChangedListener(watch(v -> plan.kmPerDay = v));
-        label("Meta de lucro mensal");
-        input(plain(plan.goalCents / 100.0), "R$", null, null).addTextChangedListener(watch(v -> plan.goalCents = Double.isNaN(v) ? 0 : Math.round(v * 100)));
-        note("O que você quer levar pra casa, já pagos os custos.");
+        label("Meta de lucro por semana"); // 5.147: meta por semana (o plano guarda o mês = semana × 4,33)
+        input(plain(Semana.goalWeekCents(plan.goalCents) / 100.0), "R$", null, null).addTextChangedListener(watch(v -> plan.goalCents = Double.isNaN(v) ? 0 : Semana.monthFromWeek(Math.round(v * 100))));
+        note("O que você quer levar pra casa por semana, já pagos os custos (segunda a domingo).");
         label("Dias trabalhados");
         String[] days = {"Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"};
         LinearLayout r = row(); r.setPadding(dp(14), 0, dp(14), 0);
         for (int i = 0; i < 7; i++) {
             final int bit = 1 << i; boolean on = (plan.workMask & bit) != 0;
-            TextView t = text(days[i], 14, on ? 0xffffffff : INK, true); t.setGravity(Gravity.CENTER); t.setPadding(0, dp(14), 0, dp(14)); t.setBackground(round(on ? GREEN : CHIP, 14));
+            TextView t = text(days[i], 14, on ? ON : INK, true); t.setGravity(Gravity.CENTER); t.setPadding(0, dp(14), 0, dp(14)); t.setBackground(round(on ? GREEN : CHIP, 14));
             t.setOnClickListener(x -> { plan.workMask ^= bit; render(); });
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); p.setMargins(dp(3), 0, dp(3), 0); r.addView(t, p);
         }
@@ -228,19 +229,19 @@ public final class CarroMeta extends Activity {
     private void result() {
         LinearLayout h = column(); h.setBackgroundColor(HEAD); h.setPadding(dp(20), dp(22), dp(20), dp(24));
         LinearLayout top = row();
-        TextView back = text("←", 22, 0xffffffff, true); back.setGravity(Gravity.CENTER); back.setBackground(round(0xff374151, 24)); back.setOnClickListener(v -> finish());
+        TextView back = text("←", 22, INK, true); back.setGravity(Gravity.CENTER); back.setBackground(round(Tema.SOFT, 24)); back.setOnClickListener(v -> finish());
         top.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        TextView kind = text(typeLabel().toUpperCase(BR), 14, 0xffd1d5db, true); kind.setGravity(Gravity.END); top.addView(kind, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView kind = text(typeLabel().toUpperCase(BR), 14, Tema.GOLD, true); kind.setGravity(Gravity.END); top.addView(kind, new LinearLayout.LayoutParams(0, -2, 1));
         h.addView(top);
-        TextView sub = text((plan.name.isEmpty() ? "Seu carro" : plan.name) + " · Seu custo por km rodado", 15, 0xffd1d5db, false); sub.setPadding(0, dp(18), 0, 0); h.addView(sub);
+        TextView sub = text((plan.name.isEmpty() ? "Seu carro" : plan.name) + " · Seu custo por km rodado", 15, MUTED, false); sub.setPadding(0, dp(18), 0, 0); h.addView(sub);
         LinearLayout cost = row(); cost.setGravity(Gravity.BOTTOM);
-        cost.addView(text(money(plan.costPerKm()), 44, 0xffffffff, true)); cost.addView(text(" /km", 18, 0xffd1d5db, false)); h.addView(cost);
-        TextView acc = text("Aceite corridas acima de " + money(plan.greenCents() / 100.0) + "/km", 17, 0xff34d399, true); acc.setPadding(0, dp(6), 0, dp(14)); h.addView(acc);
-        h.addView(text("POR MÊS, NA TARIFA MÍNIMA", 12, 0xff9ca3af, true));
+        cost.addView(text(money(plan.costPerKm()), 44, Tema.GOLD, true)); cost.addView(text(" /km", 18, MUTED, false)); h.addView(cost);
+        TextView acc = text("Aceite corridas acima de " + money(plan.greenCents() / 100.0) + "/km", 17, GOOD, true); acc.setPadding(0, dp(6), 0, dp(14)); h.addView(acc);
+        h.addView(text("POR SEMANA, NA TARIFA MÍNIMA", 12, MUTED, true));
         LinearLayout three = row(); three.setPadding(0, dp(8), 0, 0);
-        three.addView(mini("CUSTOS", money(plan.costsMonthly()), 0xffffffff), new LinearLayout.LayoutParams(0, -2, 1));
-        three.addView(mini("RECEITA", money(plan.revenueMonthly()), 0xffffffff), new LinearLayout.LayoutParams(0, -2, 1));
-        three.addView(mini("LUCRO", money(plan.goalCents / 100.0), 0xff34d399), new LinearLayout.LayoutParams(0, -2, 1));
+        three.addView(mini("CUSTOS", money(plan.costsMonthly() / CarPlan.WEEKS), INK), new LinearLayout.LayoutParams(0, -2, 1));
+        three.addView(mini("RECEITA", money(plan.revenueMonthly() / CarPlan.WEEKS), INK), new LinearLayout.LayoutParams(0, -2, 1));
+        three.addView(mini("LUCRO", money(Semana.goalWeekCents(plan.goalCents) / 100.0), GOOD), new LinearLayout.LayoutParams(0, -2, 1));
         h.addView(three);
         content.addView(h);
 
@@ -251,10 +252,10 @@ public final class CarroMeta extends Activity {
 
         label("Semáforo");
         LinearLayout s = card();
-        s.addView(band(0xff16a34a, plan.greenCents() == plan.minAcceptCents && CarPlan.upCentsPublic(plan.goalRate()) < plan.minAcceptCents ? "Verde · teu mínimo (a meta pede menos)" : "Verde · bate a meta", "a partir de " + money(plan.greenCents() / 100.0) + "/km"));
-        s.addView(band(0xfffacc15, "Amarelo · paga os custos", money(plan.yellowCents() / 100.0) + " a " + money((plan.greenCents() - 1) / 100.0) + "/km"));
-        s.addView(band(0xffdc2626, "Vermelho · prejuízo", "abaixo de " + money(plan.yellowCents() / 100.0) + "/km"));
-        s.addView(band(0xff6366f1, "Negociação pede", money(Math.max(plan.greenCents() + 10, plan.negotiateMinCents) / 100.0) + "/km"));
+        s.addView(band(GOOD, plan.greenCents() == plan.minAcceptCents && CarPlan.upCentsPublic(plan.goalRate()) < plan.minAcceptCents ? "Verde · teu mínimo (a meta pede menos)" : "Verde · bate a meta", "a partir de " + money(plan.greenCents() / 100.0) + "/km"));
+        s.addView(band(Tema.WARN, "Amarelo · paga os custos", money(plan.yellowCents() / 100.0) + " a " + money((plan.greenCents() - 1) / 100.0) + "/km"));
+        s.addView(band(BAD, "Vermelho · prejuízo", "abaixo de " + money(plan.yellowCents() / 100.0) + "/km"));
+        s.addView(band(Tema.GOLD, "Negociação pede", money(Math.max(plan.greenCents() + 10, plan.negotiateMinCents) / 100.0) + "/km"));
         content.addView(s);
 
         label("Seus números");
@@ -280,7 +281,7 @@ public final class CarroMeta extends Activity {
 
         label("Custos mensais");
         LinearLayout c = card(); double total = plan.costsMonthly();
-        c.addView(costLine("financiado".equals(plan.type) ? "Parcela" : "proprio".equals(plan.type) ? "Custo fixo" : "Aluguel", plan.rentMonthly(), km, total, 0xff6366f1));
+        c.addView(costLine("financiado".equals(plan.type) ? "Parcela" : "proprio".equals(plan.type) ? "Custo fixo" : "Aluguel", plan.rentMonthly(), km, total, Tema.GOLD));
         c.addView(costLine("eletrico".equals(plan.energy) ? "Recarga" : "Combustível", plan.fuelMonthly(), km, total, 0xfff59e0b));
         if (plan.foodMonthly() > 0) c.addView(costLine("Alimentação", plan.foodMonthly(), km, total, 0xff10b981));
         if (plan.otherMonthly() > 0) c.addView(costLine("Outros (inclui Rota 77)", plan.otherMonthly(), km, total, 0xff94a3b8));
@@ -294,7 +295,7 @@ public final class CarroMeta extends Activity {
             double profit = plan.monthlyProfit(r);
             LinearLayout l = row(); l.setPadding(0, dp(6), 0, dp(6));
             l.addView(text(money(r) + "/km", 16, INK, false), new LinearLayout.LayoutParams(0, -2, 1));
-            l.addView(text("sobra " + money(profit) + "/mês", 16, profit >= plan.goalCents / 100.0 ? GOOD : profit >= 0 ? 0xffa16207 : BAD, true));
+            l.addView(text("sobra " + money(profit) + "/mês", 16, profit >= plan.goalCents / 100.0 ? GOOD : profit >= 0 ? Tema.WARN : BAD, true));
             m.addView(l);
         }
         content.addView(m);
@@ -313,7 +314,7 @@ public final class CarroMeta extends Activity {
         });
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2); sp.rightMargin = dp(10);
         bottom.addView(save, sp);
-        TextView apply = text(inUse ? "Aplicar ao semáforo" : "Usar este carro", 18, 0xffffffff, true);
+        TextView apply = text(inUse ? "Aplicar ao semáforo" : "Usar este carro", 18, ON, true);
         apply.setGravity(Gravity.CENTER); apply.setBackground(round(GREEN, 28)); apply.setPadding(0, dp(16), 0, dp(16));
         apply.setOnClickListener(v -> {
             index = plan.saveAt(this, index); CarPlan.use(this, index);
@@ -324,7 +325,7 @@ public final class CarroMeta extends Activity {
     }
 
     private LinearLayout.LayoutParams weight() { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); return p; }
-    private LinearLayout mini(String title, String value, int color) { LinearLayout l = column(); l.addView(text(title, 12, 0xff9ca3af, true)); l.addView(text(value, 15, color, true)); return l; }
+    private LinearLayout mini(String title, String value, int color) { LinearLayout l = column(); l.addView(text(title, 12, MUTED, true)); l.addView(text(value, 15, color, true)); return l; }
     private LinearLayout stat(String title, String value, String sub, int color) {
         LinearLayout l = column(); l.setGravity(Gravity.CENTER_HORIZONTAL); l.setPadding(0, dp(8), 0, dp(8));
         if (value == null) { l.addView(text(title, 20, color, true)); l.addView(text(sub, 14, MUTED, false)); }
