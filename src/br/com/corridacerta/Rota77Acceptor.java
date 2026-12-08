@@ -115,6 +115,9 @@ public final class Rota77Acceptor implements Runnable {
     private boolean busy99() { long now=System.currentTimeMillis(); return Busy.enabled(service) && (Busy.in99(service.getFilesDir(), now) || Busy.justAccepted99(now) || Busy.pendingAsk99(now) || window99Trip()); }
     /** 5.135 (Eric, 07/12 20:49): a 99 está na tela (por baixo da oferta do Rota) mostrando uma corrida? Lê a janela da 99 na hora. */
     private boolean window99Trip(){try{List<android.view.accessibility.AccessibilityWindowInfo> ws=service.getWindows();if(ws==null)return false;for(android.view.accessibility.AccessibilityWindowInfo w:ws){AccessibilityNodeInfo r=w.getRoot();if(r==null)continue;if(!Receipt99Reader.is99(r.getPackageName()))continue;List<String> t=new ArrayList<>();collect(r,t,new ArrayList<AccessibilityNodeInfo>(),new int[]{0});if(Receipt99.tripText(Receipt99.normalized(String.join(" ",t)))){Busy.acceptedReal99(System.currentTimeMillis());trail("a 99 está numa corrida na tela: não aceita o Rota");return true;}}}catch(Throwable ignored){}return false;}
+    /** 5.136: oferta baixa demais para negociar? Regra por tempo: abaixo de R$0,65/min ou nem o dobro chega; senão o R$/km de antes. */
+    private boolean lowForNeg(long fare,double rate){if(timeNeed>0&&timeMin>0)return !Tempo.worthAsking(fare,timeMin)||timeNeed>Negocia99.maxAsk(fare);return rate*100<RotaNegociaPolicy.negotiateFromNow();}
+    private String lowTxt(double rate){if(timeNeed>0&&timeMin>0)return "tempo abaixo de "+Tempo.negTxt()+" (não vale negociar)";return "abaixo de "+money(RotaNegociaPolicy.negotiateFromNow())+"/km (não vale negociar)";}
     /** 5.135: destino falado ("pra Olarias"), ou null. */
     private static String destOf(String raw){try{return VoltaCentro.destName(raw==null?"":raw);}catch(Throwable t){return null;}} // 5.86: também logo depois de aceitar ou pedir valor na 99
     /** 5.13: com corrida da 99 em andamento, a oferta do Rota só passa se embarcar perto do destino dela. true = segue; false = parou aqui. */
@@ -289,7 +292,7 @@ public final class Rota77Acceptor implements Runnable {
                 // 5.64 (Eric, 01/12): abaixo de R$1,50/km rodado nem propõe: aperta Recusar
                 // 5.75 (Eric, 01/12 13:32): sem como negociar (não tem Negocia na tela), também aperta Recusar
                 boolean canNegotiate=false;for(String t:texts){String n=Rota77Policy.normalize(String.valueOf(t));if(n.contains("negocia")||n.contains("oferta customizada")||n.contains("fazer oferta")){canNegotiate=true;break;}}
-                if(fare>0 && !Double.isNaN(rate) && (rate*100<RotaNegociaPolicy.negotiateFromNow() || (!canNegotiate && !listed)) && !offerId.equals(refusedId) /* 5.119: no pico abaixo de R$1,70 é Recusar */){AccessibilityNodeInfo rec=findRefuse(root,0);if(rec!=null){refusedId=offerId;boolean ok=rec.performAction(AccessibilityNodeInfo.ACTION_CLICK);String rw=rate*100<RotaNegociaPolicy.negotiateFromNow()?"abaixo de "+money(RotaNegociaPolicy.negotiateFromNow())+"/km (não vale negociar)":"abaixo da regra e sem Negocia ("+manualReason(fare,rate)+")";ledger.manual(offerId,"recusou: "+rw);lastMessage=ok?"Recusou • "+rw:"Manual • Recusar não respondeu";trail("recusou "+offerId+": "+money(fare)+" "+rateTxt(rate)+" • "+rw);return;}}
+                if(fare>0 && !Double.isNaN(rate) && (lowForNeg(fare,rate) || (!canNegotiate && !listed)) && !offerId.equals(refusedId) /* 5.119: no pico abaixo de R$1,70 é Recusar; 5.136: tempo abaixo de R$0,65/min */){AccessibilityNodeInfo rec=findRefuse(root,0);if(rec!=null){refusedId=offerId;boolean ok=rec.performAction(AccessibilityNodeInfo.ACTION_CLICK);String rw=lowForNeg(fare,rate)?lowTxt(rate):"abaixo da regra e sem Negocia ("+manualReason(fare,rate)+")";ledger.manual(offerId,"recusou: "+rw);lastMessage=ok?"Recusou • "+rw:"Manual • Recusar não respondeu";trail("recusou "+offerId+": "+money(fare)+" "+rateTxt(rate)+" • "+rw);return;}}
                 ledger.manual(offerId,manualReason(fare,rate));
                 lastMessage="Manual • "+manualReason(fare,rate);
                 trailOnce("manual "+offerId+": "+money(fare)+" "+rateTxt(rate)+" • "+(listed?listedReason(alert):manualReason(fare,rate))+(canNegotiate?" • tem Negocia":" • sem Negocia"));
@@ -384,7 +387,16 @@ public final class Rota77Acceptor implements Runnable {
     private String placeSpoken(){try{String v=VoltaCentro.applies(service,lastRaw==null?"":lastRaw);String sp=VoltaCentro.spoken(v);if(!sp.isEmpty())return ", "+sp;if(centroName!=null&&!Negocia99.peakNow)return ", termina em "+centroName;}catch(Throwable ignored){}return "";}
     private String lastRaw; // 5.124: destino central fora do pico, R$1,60/km
     private long longe=0; // 5.100: destino em bairro longe -> fora do pico a partir de R$1,90/km
+    /** 5.136: regra por tempo da oferta atual (calculada no eligible): quanto tem que pagar e os minutos (busca + viagem); -1 sem a regra. */
+    private long timeNeed=-1; private double timeMin=-1;
     private boolean eligible(long fare,double rate){
+        timeNeed=-1;timeMin=-1;
+        if(Tempo.on){ // 5.136 (Eric, 07/12 21:21): só o tempo decide (R$1,00/min), com a mínima e o piso de bairro longe
+            boolean pk0=Negocia99.picoOn&&Negocia99.peakNow&&!Negocia99.idleNow;
+            double[] tl=Tempo.legs(lastRaw);
+            if(tl!=null&&fare>0){timeMin=tl[0]+tl[1];timeNeed=Tempo.need(timeMin,tl[2]+tl[3],Negocia99.rotaMinCents(pk0,Rota77App.minimum(service)),pk0?0:longe);
+                boolean ok=fare>=timeNeed;lastMessage=(ok?"Aceita • ":"Abaixo • ")+"tempo: "+Tempo.brief(fare,timeMin)+" (pede "+money(timeNeed)+")";return ok;}
+        }
         if(Negocia99.curtaRuim(fare,!Double.isNaN(rate)&&rate>0?fare/100.0/rate:0)||(fare>=0&&fare<Negocia99.CURTA_MIN_CENTS)){lastMessage="Recusa • corridinha abaixo de R$8,50 ou de R$2,70/km";return false;} // 5.131
         boolean pk=Negocia99.picoOn&&Negocia99.peakNow&&!Negocia99.idleNow; // 5.110: no pico vale só a regra do pico (volta e curta ficam pra fora do pico)
         if(!pk&&volta!=null&&fare>=Negocia99.foraMinCents&&!Double.isNaN(rate)&&Math.round(rate*100)>=VoltaCentro.voltaRateCents){lastMessage="Aceita • "+volta;return true;} // 5.88: longe e voltando pro centro: R$1,50/km
@@ -419,6 +431,7 @@ public final class Rota77Acceptor implements Runnable {
     }
     private String manualReason(long fare,double rate){
         if(fare<0)return "preço não confirmado";
+        if(timeNeed>0&&timeMin>0)return "abaixo de "+Tempo.rateTxt()+" (tempo: "+Tempo.brief(fare,timeMin)+"; pede "+money(timeNeed)+")"; // 5.136
         if(Double.isNaN(rate) || Double.isInfinite(rate))return "R$/km não confirmado; piso obrigatório de R$1,50/km";
         long[] car=carRule();
         if(car!=null)return fare<car[1]?"abaixo da corrida mínima de R$"+RotaNegociaPolicy.input(car[1])+(Negocia99.carPaid?" (carro pago)":" (pagando o carro)"):"abaixo de R$"+RotaNegociaPolicy.input(car[0])+"/km"+(RotaNegociaPolicy.longeCents>0?" (destino em bairro longe)":Negocia99.carPaid?" (carro pago)":" (pagando o carro)");
@@ -468,7 +481,7 @@ public final class Rota77Acceptor implements Runnable {
             else ledger.actionResult(offerId,System.currentTimeMillis(),"accessibility_action_accepted");
         }
         ledger.attempt(offerId,System.currentTimeMillis(),fare,checkedRate,"accessibility");
-        if(fare>0)Voz.say(service,Voz.corrida("do Rota",fare,Double.isNaN(checkedRate)?0:Math.round(checkedRate*100),destOf(lastRaw))); // 5.135: "Corrida do Rota, R$X, a R$Y o km, pra Z"
+        if(fare>0)Voz.say(service,timeMin>0?Voz.corridaTempo("do Rota",fare,timeMin,destOf(lastRaw)):Voz.corrida("do Rota",fare,Double.isNaN(checkedRate)?0:Math.round(checkedRate*100),destOf(lastRaw))); // 5.135/5.136
         return done;
     }
     private boolean tap(Rect rect, int windowId) {
@@ -663,6 +676,7 @@ public final class Rota77Acceptor implements Runnable {
         final boolean listed=alert!=null;
         if(!crossOk(imageRaw+"\n"+currentRaw)){trailOnce("sem ação (imagem) "+offerId+": "+lastMessage);return;}
         volta=VoltaCentro.applies(service,imageRaw+"\n"+currentRaw); // 5.88
+        lastRaw=imageRaw+"\n"+currentRaw; // 5.136: a regra por tempo lê os minutos daqui
         longe=VoltaCentro.longeFloor(service,imageRaw+"\n"+currentRaw); centroName=VoltaCentro.centralName(service,imageRaw+"\n"+currentRaw); centro=centroName==null?0:VoltaCentro.centralFloor(service,imageRaw+"\n"+currentRaw); // 5.100 / 5.124
         if(!enabled()){ledger.manual(offerId,"automático pausado");lastMessage="Manual • automático pausado";return;}
         if(!ledger.canAttempt(offerId)){trailOnce("sem ação (imagem) "+offerId+": oferta já tentada/encerrada no registro");return;}
@@ -676,9 +690,9 @@ public final class Rota77Acceptor implements Runnable {
         if(!eligible(fare,rate)) {
             // 5.80: pela imagem também aperta Recusar (abaixo de R$1,50/km, ou sem Negocia para propor)
             String allTxt=Rota77Policy.normalize(imageRaw+"\n"+currentRaw);boolean canNeg=allTxt.contains("negocia")||allTxt.contains("oferta customizada");
-            if(fare>0&&!Double.isNaN(rate)&&!listed&&(rate*100<RotaNegociaPolicy.NEGOTIATE_FROM_CENTS||!canNeg)&&!offerId.equals(refusedId)){
+            if(fare>0&&!Double.isNaN(rate)&&!listed&&((timeNeed>0?lowForNeg(fare,rate):rate*100<RotaNegociaPolicy.NEGOTIATE_FROM_CENTS)||!canNeg)&&!offerId.equals(refusedId)){
                 Rect rec=null;for(Text.Line line:imageLines){Rect r=line.getBoundingBox();if(r==null)continue;String t=Rota77Policy.normalize(line.getText()).trim();if(t.matches("recusar(?: corrida)?")){rec=new Rect(Math.round(r.left*sx),Math.round(r.top*sy),Math.round(r.right*sx),Math.round(r.bottom*sy));break;}}
-                String rw=rate*100<RotaNegociaPolicy.negotiateFromNow()?"abaixo de "+money(RotaNegociaPolicy.negotiateFromNow())+"/km (não vale negociar)":"abaixo da regra e sem Negocia ("+manualReason(fare,rate)+")";
+                String rw=lowForNeg(fare,rate)?lowTxt(rate):"abaixo da regra e sem Negocia ("+manualReason(fare,rate)+")";
                 if(rec!=null){refusedId=offerId;boolean ok=tap(rec,windowId);ledger.manual(offerId,"recusou: "+rw);lastMessage=(ok?"Recusou • ":"Manual • Recusar não respondeu • ")+rw;trail("recusou (imagem) "+offerId+": "+money(fare)+" "+rateTxt(rate)+" • "+rw);return;}
             }
             ledger.manual(offerId,manualReason(fare,rate));
@@ -690,7 +704,7 @@ public final class Rota77Acceptor implements Runnable {
         if(windowChanged){lastMessage="Oferta lida; atualizando imagem antes do aceite";pendingUrgent=true;return;}
         if(gate.allows(offerId,SystemClock.uptimeMillis())) {
             if(busy99()){lastMessage="Uma corrida por vez • corrida ou pedido da 99 em andamento";trail("não aceitou (imagem) "+money(fare)+": corrida ou pedido da 99 em andamento");return;} // 5.135: última trava também pela imagem
-            ledger.attempt(offerId,System.currentTimeMillis(),fare,rate,"image");trail("aceitou (imagem) "+money(fare)+" "+rateTxt(rate));if(fare>0)Voz.say(service,Voz.corrida("do Rota",fare,Double.isNaN(rate)?0:Math.round(rate*100),destOf(imageRaw+"\n"+currentRaw))); // 5.135
+            ledger.attempt(offerId,System.currentTimeMillis(),fare,rate,"image");trail("aceitou (imagem) "+money(fare)+" "+rateTxt(rate));if(fare>0)Voz.say(service,timeMin>0?Voz.corridaTempo("do Rota",fare,timeMin,destOf(imageRaw+"\n"+currentRaw)):Voz.corrida("do Rota",fare,Double.isNaN(rate)?0:Math.round(rate*100),destOf(imageRaw+"\n"+currentRaw))); // 5.135/5.136
 gate.attempted(SystemClock.uptimeMillis());
             if(tap(button,windowId))sent(key,"image");
         }

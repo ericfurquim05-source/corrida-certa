@@ -3,7 +3,7 @@ import android.view.accessibility.*;import android.graphics.Rect;import android.
 /** Native nodes only; each transition rechecks package, automatic mode and values. */
 public final class RotaNegociator {
  private static boolean blocked;private static String record="",order="";private static String key="",sent="",status="aguardando Negocia 77";private static long until,target,original,sentAt,next,lastStep,previousValue=-1;private static int phase;
- private static double sayKm; private static String sayDest; /* 5.135: para falar a proposta enviada */
+ private static double sayKm,sayMin=-1; private static String sayDest; /* 5.135: para falar a proposta enviada */
 private static android.accessibilityservice.AccessibilityService owner;
  public static String status(){return status;} public static boolean blocksAcceptance(){return blocked;}
  private static String norm(String s){return Rota77Policy.normalize(s);}
@@ -38,7 +38,7 @@ private static android.accessibilityservice.AccessibilityService owner;
     if(shown>=target+50){phase=0;status="Rota: valor acima do ajuste esperado; manual";return;}
    }
    if((phase==2 && shown==target) || (phase==3 && shown>=target && shown<target+50)){
-    if(enabled(s) && root(s)!=null && click(confirm)){sent=key;sentAt=now;phase=0;Busy.rotaManualTap(System.currentTimeMillis());/* 5.135: proposta enviada no Rota = o passageiro pode aceitar; trava a 99 até resolver */try{Voz.say(s,Voz.corrida("do Rota",shown,sayKm>0?Math.round(shown/sayKm):0,sayDest));}catch(Throwable ignored){}status="Rota: proposta de R$"+RotaNegociaPolicy.input(shown)+" enviada; aguardando passageiro";Rota77App.ledger(s).proposal(record,shown,System.currentTimeMillis());android.widget.Toast.makeText(s,status,android.widget.Toast.LENGTH_LONG).show();}return;
+    if(enabled(s) && root(s)!=null && click(confirm)){sent=key;sentAt=now;phase=0;Busy.rotaManualTap(System.currentTimeMillis());/* 5.135: proposta enviada no Rota = o passageiro pode aceitar; trava a 99 até resolver */try{Voz.say(s,sayMin>0?Voz.corridaTempo("do Rota",shown,sayMin,sayDest):Voz.corrida("do Rota",shown,sayKm>0?Math.round(shown/sayKm):0,sayDest));}catch(Throwable ignored){}status="Rota: proposta de R$"+RotaNegociaPolicy.input(shown)+" enviada; aguardando passageiro";Rota77App.ledger(s).proposal(record,shown,System.currentTimeMillis());android.widget.Toast.makeText(s,status,android.widget.Toast.LENGTH_LONG).show();}return;
    }
    return;
   }
@@ -48,18 +48,19 @@ private static android.accessibilityservice.AccessibilityService owner;
   for(AccessibilityNodeInfo n:nodes){Matcher m=action.matcher(label(n).trim());if(m.matches()){fare=RotaNegociaPolicy.amount(m.group(1));accepts++;}}
   BigDecimal km=RotaNegociaPolicy.distance(raw);if(accepts!=1 || fare<0 || km==null){blocked=true;status="Rota: busca, viagem ou valor incompletos; manual";return;}
   boolean special=Rota77Policy.manualArea(raw);
-  if(!(Negocia99.picoOn&&Negocia99.peakNow&&!Negocia99.idleNow)&&VoltaCentro.applies(s,normal)!=null&&fare>=km.doubleValue()*VoltaCentro.voltaRateCents){status="Rota: "+VoltaCentro.applies(s,normal)+" (aceita sem negociar)";blocked=false;return;} // 5.88
+  if(!Tempo.on&&!(Negocia99.picoOn&&Negocia99.peakNow&&!Negocia99.idleNow)&&VoltaCentro.applies(s,normal)!=null&&fare>=km.doubleValue()*VoltaCentro.voltaRateCents){status="Rota: "+VoltaCentro.applies(s,normal)+" (aceita sem negociar)";blocked=false;return;} // 5.88
   if(!Busy.rotaAllowed(s)){status="Rota: uma corrida por vez (corrida em andamento ou pedido na 99 aguardando)";return;} // 5.86
   {long lg=Negocia99.peakNow&&!Negocia99.idleNow?0:VoltaCentro.longeFloor(s,normal);RotaNegociaPolicy.longeCents=lg;if(lg>0&&!(Negocia99.peakNow&&!Negocia99.idleNow))RotaNegociaPolicy.negTargetCents=Math.max(RotaNegociaPolicy.negTargetCents,lg);} // 5.100: destino longe
-  boolean need=RotaNegociaPolicy.needs(fare,km,special);try{String k2=fare+"|"+km;if(!k2.equals(lastSeen)){lastSeen=k2;Trail.log(s.getFilesDir(),"rota negocia","Negocia visto: R$"+RotaNegociaPolicy.input(fare)+" em "+km+" km • "+(need?"vai propor R$"+RotaNegociaPolicy.input(RotaNegociaPolicy.target(km,special,Rota77App.minimum(s),Rota77App.rateMinimum(s),fare)):"não precisa (já paga a regra)"));}}catch(Throwable ignored){} // 5.80
+  long tNeed=-1;double tMin=-1;if(Tempo.on&&!special){boolean pk0=Negocia99.picoOn&&Negocia99.peakNow&&!Negocia99.idleNow;double[] tl=Tempo.legs(raw);if(tl!=null){tMin=tl[0]+tl[1];tNeed=Tempo.need(tMin,tl[2]+tl[3],Negocia99.rotaMinCents(pk0,Rota77App.minimum(s)),pk0?0:VoltaCentro.longeFloor(s,normal));}} // 5.136: regra por tempo
+  boolean need=tNeed>0?(fare<tNeed&&Tempo.worthAsking(fare,tMin)&&tNeed<=Negocia99.maxAsk(fare)):RotaNegociaPolicy.needs(fare,km,special);if(tNeed>0)try{String k3="t|"+fare+"|"+km;if(!k3.equals(lastSeen)){lastSeen=k3;Trail.log(s.getFilesDir(),"rota negocia","Negocia visto (tempo): R$"+RotaNegociaPolicy.input(fare)+" em "+Tempo.brief(fare,tMin)+" • "+(need?"vai propor R$"+RotaNegociaPolicy.input((tNeed+9)/10*10):fare>=tNeed?"não precisa (já paga o tempo)":"não vale negociar"));}}catch(Throwable ignored){}try{String k2=fare+"|"+km;if(tNeed<=0&&!k2.equals(lastSeen)){lastSeen=k2;Trail.log(s.getFilesDir(),"rota negocia","Negocia visto: R$"+RotaNegociaPolicy.input(fare)+" em "+km+" km • "+(need?"vai propor R$"+RotaNegociaPolicy.input(RotaNegociaPolicy.target(km,special,Rota77App.minimum(s),Rota77App.rateMinimum(s),fare)):"não precisa (já paga a regra)"));}}catch(Throwable ignored){} // 5.80
   if(!need)return;
   blocked=true;
-  long wanted=RotaNegociaPolicy.target(km,special,Rota77App.minimum(s),Rota77App.rateMinimum(s));
+  long wanted=tNeed>0?(tNeed+9)/10*10:RotaNegociaPolicy.target(km,special,Rota77App.minimum(s),Rota77App.rateMinimum(s)); // 5.136: pede o valor do tempo
   String current=Rota77Policy.fingerprint(raw);if(current.equals(sent) && now-sentAt<120000){status="Rota: proposta já enviada; aguardando passageiro";return;}
   AccessibilityNodeInfo custom=null;int matches=0;
   for(AccessibilityNodeInfo n:nodes){String l=norm(label(n));if(l.equals("oferta customizada") || l.equals("fazer oferta") || l.equals("editar oferta")){custom=n;matches++;}}
   if(matches!=1){status="Rota: botão Oferta customizada não identificado; manual";blocked=fare<km.multiply(BigDecimal.valueOf(RotaNegociaPolicy.acceptFor(fare))).longValue()||fare<RotaNegociaPolicy.minFareCents;return;} // 5.81: sem como propor, se já paga o aceite deixa aceitar
-  key=current;target=wanted;original=fare;order=RotaNegociaPolicy.order(raw);try{sayKm=km.doubleValue();sayDest=VoltaCentro.destName(raw);}catch(Throwable ignored){sayKm=0;sayDest=null;}
+  key=current;target=wanted;original=fare;order=RotaNegociaPolicy.order(raw);try{sayKm=km.doubleValue();sayDest=VoltaCentro.destName(raw);sayMin=tMin;}catch(Throwable ignored){sayKm=0;sayDest=null;sayMin=-1;}
   if(enabled(s) && root(s)!=null && click(custom)){
    record=Rota77App.ledger(s).observe(order,current,System.currentTimeMillis(),fare,-1);
    Rota77App.ledger(s).manual(record,"negociando proposta; aguardando confirmação do passageiro");

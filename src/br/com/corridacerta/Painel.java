@@ -592,6 +592,20 @@ public final class Painel extends Activity {
         }, "n99_modo_carro", "n99_km_dia", "n99_margem_vazio", "n99_min_pagando", "n99_rate_lucro");
     }
 
+    /** 5.136 (Eric, 07/12 21:21): regra por tempo (R$ por minuto de busca + viagem). */
+    private void rulesTempo() {
+        Negocia99.load(this);
+        LinearLayout box = ruleBox("A corrida tem que pagar por minuto de busca + viagem (o minuto que a 99 e o Rota mostram). Paga: aceita. Entre o mínimo de negociação e isso: pede o valor do tempo. Abaixo: X ou Recusar. Continuam a corrida mínima e o piso de destino em bairro longe. Vale na 99 e no Rota.");
+        final EditText on = field(box, "Ligada? (1 = sim, 0 = não, volta pra regra por km)", Tempo.on ? "1" : "0");
+        final EditText rate = field(box, "Aceita a partir de (R$ por minuto)", cents(Tempo.rateCents));
+        final EditText neg = field(box, "Negocia a partir de (R$ por minuto)", cents(Tempo.negCents));
+        ruleDialog("Regra por tempo", box, () -> {
+            int o = Integer.parseInt(on.getText().toString().trim()); long r = centsOf(rate), n = centsOf(neg);
+            if ((o != 0 && o != 1) || r < 30 || r > 500 || n < 20 || n > r) throw new IllegalArgumentException("Confere os valores (o de negociar tem que ser menor que o de aceitar)");
+            Store.prefs(this).edit().putBoolean(Tempo.PREF_ON, o == 1).putInt(Tempo.PREF_RATE, (int) r).putInt(Tempo.PREF_NEG, (int) n).apply();
+        }, Tempo.PREF_ON, Tempo.PREF_RATE, Tempo.PREF_NEG);
+    }
+
     /** 5.66 (Eric, 01/12): pico x fora do pico, vale para 99, Rota 77 e cartão da Uber; manda em cima do modo pagar o carro. */
     private void rulesPeak() {
         Negocia99.load(this);
@@ -1163,6 +1177,7 @@ public final class Painel extends Activity {
         content.addView(n99);
         section("Regras da 99");
         LinearLayout r99 = card();
+        r99.addView(action("Regra por tempo", Tempo.on ? "Ligada: aceita a partir de " + Tempo.rateTxt() + " (busca + viagem); negocia a partir de " + Tempo.negTxt() + "; corrida mínima e bairro longe continuam. Vale na 99 e no Rota" : "Desligada (regra por km)", this::rulesTempo)); // 5.136
         r99.addView(action("Corrida mínima", "99: " + money(Negocia99.minCents) + " • Rota 77: " + money(Rota77App.minimum(this)) + " (o app não aceita abaixo disso)", this::rulesMinFare));
         { android.content.SharedPreferences tp = Store.prefs(this); // 5.104
           r99.addView(action("Voz: " + (tp.getBoolean(Voz.PREF_ON, true) ? "ligada" : "desligada"), "Fala \"corrida aceita\" e \"analise a corrida\"; sobe o volume de mídia até 40% se estiver mais baixo", () -> { tp.edit().putBoolean(Voz.PREF_ON, !tp.getBoolean(Voz.PREF_ON, true)).apply(); render(); }));

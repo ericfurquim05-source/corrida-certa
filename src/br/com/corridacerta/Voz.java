@@ -61,6 +61,14 @@ public final class Voz {
         if (dest != null && !dest.trim().isEmpty()) b.append(", pra ").append(dest.trim());
         return b.toString();
     }
+    /** 5.136: na regra por tempo: "Corrida da 99, 17 reais, 15 minutos, pra Florestal". Pura (testável). */
+    public static String corridaTempo(String app, long cents, double minutes, String dest) {
+        StringBuilder b = new StringBuilder("Corrida"); if (app != null && !app.isEmpty()) b.append(' ').append(app);
+        b.append(", ").append(reais(cents));
+        long m = Math.round(minutes); if (m > 0) b.append(", ").append(m).append(m == 1 ? " minuto" : " minutos");
+        if (dest != null && !dest.trim().isEmpty()) b.append(", pra ").append(dest.trim());
+        return b.toString();
+    }
     /** "2 e 12" (R$2,12/km); "2 reais" quando é redondo. */
     public static String rate(long cents) { long r = cents / 100, c = cents % 100; return c == 0 ? r + (r == 1 ? " real" : " reais") : r + " e " + (c < 10 ? "0" + c : String.valueOf(c)); }
     public static String reais(long cents) { long r = cents / 100, c = cents % 100; return r + (r == 1 ? " real" : " reais") + (c > 0 ? " e " + c : ""); }
