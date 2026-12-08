@@ -39,8 +39,12 @@ public final class Busy {
     /** Receipt99 avisa a cada gravação se tem corrida da 99 em andamento. */
     // 5.13: texto da oferta da 99 aceita (para saber o destino da corrida da 99 em andamento)
     private static volatile String last99Text = "", accepted99Text = "", ride99Text = ""; private static volatile long last99At, accepted99At;
-    public static void saw99Offer(String text, long now) { if (text != null && !text.isEmpty()) { last99Text = text; last99At = now; } }
-    public static void accepted99(String text, long now) { if (text != null && !text.isEmpty()) { accepted99Text = text; accepted99At = now; } }
+    public static void saw99Offer(String text, long now) { if (text != null && !text.isEmpty()) { last99Text = text; last99At = now; last99Lat = Geo.live() ? Geo.lat : Double.NaN; last99Lon = Geo.lon; } }
+    /** 5.146: onde o carro estava quando a oferta da corrida da 99 em andamento apareceu (para saber qual endereço é o destino). */
+    private static volatile double last99Lat = Double.NaN, last99Lon, ride99Lat = Double.NaN, ride99Lon;
+    public static double[] ride99Pos() { return new double[]{ride99Lat, ride99Lon}; }
+    public static long ride99Since() { return ride99Since; }
+    public static void accepted99(String text, long now) { if (text != null && !text.isEmpty()) { accepted99Text = text; accepted99At = now; last99Lat = Geo.live() ? Geo.lat : Double.NaN; last99Lon = Geo.lon; } }
     /** Texto da oferta da corrida da 99 em andamento (para o destino), ou "". */
     public static String ride99Text() { return ride99Text; }
     /** 5.86 (Eric, 02/12 19:07): UMA corrida por vez, sem exceção. Aceitou na 99 = 3 min sem aceitar nada (nem Rota nem outra 99) até a tela da viagem aparecer;
@@ -69,6 +73,7 @@ public final class Busy {
         if (since != ride99Since) {
             long now = System.currentTimeMillis();
             ride99Text = since == 0 ? "" : now - accepted99At < 5 * 60_000L ? accepted99Text : now - last99At < 3 * 60_000L ? last99Text : "";
+            ride99Lat = ride99Text.isEmpty() ? Double.NaN : last99Lat; ride99Lon = last99Lon;
             if (!ride99Text.isEmpty()) Geo.prefetch(ride99Text);
         }
         if (since > 0 && since != ride99Since) { try { CopilotService s = CopilotService.instance; if (s != null && enabled(s) && inRota(s, System.currentTimeMillis())) conflict(System.currentTimeMillis()); } catch (Throwable ignored) { } } // 5.135
@@ -101,10 +106,16 @@ public final class Busy {
     private static volatile long rotaManualAt, rotaOfferAt, conflictAt;
     public static void rotaManualTap(long now) { rotaManualAt = now; }
     public static void rotaOfferSeen(long now) { rotaOfferAt = now; }
+    /** 5.146: o encaixe entre apps liberou uma oferta (chegando no destino da corrida da outra plataforma). */
+    static final long ENCAIXE_MS = 15 * 60_000L; private static volatile long encaixeAt;
+    public static void encaixe(long now) { encaixeAt = now; }
+    /** O encaixe acabou de liberar (as travas finais do aceite deixam passar). */
+    public static boolean encaixeNow(long now) { return encaixeAt > 0 && now - encaixeAt < 20_000L; }
     /** Pura (testável). */
     public static boolean tapPending(long tapAt, long lastOfferAt, long released, long now) { return tapAt > 0 && tapAt > released && now >= tapAt && now - tapAt < ROTA_TAP_MS && !(lastOfferAt > tapAt + 60_000L); }
     /** 5.135: corrida nas duas plataformas ao mesmo tempo: avisa na hora (uma vez a cada 2 min) para cancelar uma. */
     public static boolean conflict(long now) {
+        if (encaixeAt > 0 && now - encaixeAt < ENCAIXE_MS) return false; // 5.146: foi encaixe entre apps (chegando no destino): não é erro
         if (now - conflictAt < 120_000L) return false; conflictAt = now;
         try { CopilotService s = CopilotService.instance; if (s != null) { Trail.log(s.getFilesDir(), "uma por vez", "corrida na 99 e no Rota ao mesmo tempo"); Voz.say(s, "Atenção: corrida na 99 e no Rota ao mesmo tempo. Cancela uma."); } } catch (Throwable ignored) { }
         return true;

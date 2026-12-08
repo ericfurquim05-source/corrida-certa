@@ -125,7 +125,12 @@ public final class Rota77Acceptor implements Runnable {
         // 5.94 (03/12 16:59): com corrida do Rota em andamento não aceita outra do Rota
         try{long now0=System.currentTimeMillis();if(Busy.enabled(service)&&Busy.inRota(service,now0)&&Rota77Ledger.tripLive(ledger.activeRideLastSeen(now0),now0)){ /* 5.95 (03/12 18:23): a corrida tinha acabado às 18:22 sem a tela de avaliação; só trava se a tela da viagem apareceu no último 1,5 min */String cur=Rota77App.order(raw),act=Rota77App.order(ledger.activeRideText(now0));if(cur.isEmpty()||!cur.equals(act)){String why="corrida do Rota 77 em andamento";ledger.manual(offerId,why);lastMessage="Manual • "+why;return false;}}}catch(Throwable ignored){}
         if(!busy99())return true;
-        long now=System.currentTimeMillis(); String why=Busy.in99(service.getFilesDir(),now)?"corrida da 99 em andamento":Busy.justAccepted99(now)?"acabou de aceitar uma corrida da 99":Busy.pendingAsk99(now)?"pedido ou aceite na 99 ainda sem resposta":"a 99 está numa corrida na tela";
+        long now=System.currentTimeMillis();
+        String enc=null;if(Geo.crossOn(service)&&Busy.in99(service.getFilesDir(),now)&&!Busy.justAccepted99(now)){ /* 5.146 (Eric, 08/12 17:20): encaixe entre apps: só chegando no destino da corrida da 99 */
+          String[] w={""};String rt=Busy.ride99Text();double[] pos=Busy.ride99Pos();double[] lg=Tempo.legs(rt);
+          int r=Geo.encaixeRule(true,Geo.dest99(service,rt,pos[0],pos[1],lg==null?-1:lg[2]),Geo.live(),Geo.lat,Geo.lon,Busy.ride99Since(),now,Geo.parse(raw).pickupKm,w);
+          if(r==Geo.ALLOW){Busy.encaixe(now);trail("encaixe com a 99: "+w[0]);return true;}enc=w[0];}
+        String why=enc!=null?"corrida da 99 em andamento ("+enc+")":Busy.in99(service.getFilesDir(),now)?"corrida da 99 em andamento":Busy.justAccepted99(now)?"acabou de aceitar uma corrida da 99":Busy.pendingAsk99(now)?"pedido ou aceite na 99 ainda sem resposta":"a 99 está numa corrida na tela";
         ledger.manual(offerId,why);lastMessage="Manual • "+why;return false; // 5.86: sem encaixe entre apps, uma corrida por vez
     }
     public static boolean isForegroundPlatform(CopilotService service,String expected) {
@@ -466,7 +471,7 @@ public final class Rota77Acceptor implements Runnable {
         CharSequence label=Rota77Policy.isAccept(t)?t:Rota77Policy.isAccept(dsc)?dsc:null;
         long now=label==null?-1:Rota77Policy.buttonFareCents(label.toString());
         if(now>=0 && fare>=0 && now!=fare)return false;
-        if(busy99()){lastMessage="Uma corrida por vez • corrida ou pedido da 99 em andamento";trail("não aceitou "+(fare>=0?String.format(java.util.Locale.ROOT,"R$%d,%02d",fare/100,fare%100):"")+": corrida ou pedido da 99 em andamento");return false;} // 5.133: última trava antes do toque
+        if(busy99()&&!Busy.encaixeNow(System.currentTimeMillis())){lastMessage="Uma corrida por vez • corrida ou pedido da 99 em andamento";trail("não aceitou "+(fare>=0?String.format(java.util.Locale.ROOT,"R$%d,%02d",fare/100,fare%100):"")+": corrida ou pedido da 99 em andamento");return false;} // 5.133: última trava antes do toque
         if(!ledger.canAttempt(offerId) || !gate.allows(offerId,SystemClock.uptimeMillis()))return false;
         gate.attempted(SystemClock.uptimeMillis());
         trail("aceitou "+(fare>=0?String.format(java.util.Locale.ROOT,"R$%d,%02d",fare/100,fare%100):"valor não lido")+(Double.isNaN(checkedRate)?"":String.format(java.util.Locale.ROOT," a R$%.2f/km",checkedRate))+" • "+lastMessage); // 5.133: o aceite rápido não aparecia no diagnóstico
@@ -704,7 +709,7 @@ public final class Rota77Acceptor implements Runnable {
         if(listed && !Alertas.passes(fare,rate,Alertas.minCents(),Alertas.rateCents())){ledger.manual(offerId,listedReason(alert));lastMessage="Manual • "+listedReason(alert);trail("manual (imagem) "+offerId+": "+listedReason(alert));return;}
         if(windowChanged){lastMessage="Oferta lida; atualizando imagem antes do aceite";pendingUrgent=true;return;}
         if(gate.allows(offerId,SystemClock.uptimeMillis())) {
-            if(busy99()){lastMessage="Uma corrida por vez • corrida ou pedido da 99 em andamento";trail("não aceitou (imagem) "+money(fare)+": corrida ou pedido da 99 em andamento");return;} // 5.135: última trava também pela imagem
+            if(busy99()&&!Busy.encaixeNow(System.currentTimeMillis())){lastMessage="Uma corrida por vez • corrida ou pedido da 99 em andamento";trail("não aceitou (imagem) "+money(fare)+": corrida ou pedido da 99 em andamento");return;} // 5.135: última trava também pela imagem
             ledger.attempt(offerId,System.currentTimeMillis(),fare,rate,"image");trail("aceitou (imagem) "+money(fare)+" "+rateTxt(rate));if(fare>0)Voz.say(service,timeMin>0?Voz.corridaTempo("do Rota",fare,timeMin,destOf(imageRaw+"\n"+currentRaw)):Voz.corrida("do Rota",fare,Double.isNaN(rate)?0:Math.round(rate*100),destOf(imageRaw+"\n"+currentRaw))); // 5.135/5.136
 gate.attempted(SystemClock.uptimeMillis());
             if(tap(button,windowId))sent(key,"image");

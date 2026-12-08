@@ -47,3 +47,4 @@ Voz
 Tempo
 RotaNegociator
 EarningsSummary
+Mapa

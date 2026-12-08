@@ -63,6 +63,7 @@ public final class Negocia99 {
             if (!p.getBoolean("n99_v5104", false)) p.edit().putInt("n99_pico_min", 1000).putBoolean("n99_v5104", true).apply(); // 5.104 (Eric, 04/12 21:40): mínima do pico R$10
             analisaOn = p.getBoolean("n99_analisa", true); analisaFromCents = p.getInt("n99_analisa_de", 150); maiorPerto = p.getBoolean("n99_maior_perto", true);
             if (!p.getBoolean("n99_v5142", false)) p.edit().putBoolean(Tempo.PREF_ON, true).putInt(Tempo.PREF_RATE, 100).putInt(Tempo.PREF_RATE_OFF, 90).putBoolean("n99_v5142", true).apply(); // 5.142 (Eric, 08/12 11:43): regra por tempo ligada, R$1,00/min no pico e R$0,90 fora
+            if (!p.getBoolean("n99_v5146", false)) { p.edit().putBoolean("geo_on", true).putBoolean("encaixe_apps_on", true).putBoolean("n99_v5146", true).apply(); try { GeoService.ensure(c); } catch (Throwable ignored) { } } // 5.146 (Eric, 08/12 17:20): encaixe entre apps ligado, com o mapa offline do Vale
             if (!p.getBoolean("n99_v5144", false)) p.edit().putInt(Tempo.PREF_RATE, 100).putInt(Tempo.PREF_RATE_OFF, 100).putBoolean(Tempo.PREF_ON, true).putBoolean("n99_v5144", true).apply(); // 5.144 (Eric, 08/12 12:45): "é R$1 o minuto e ponto", pico e fora
             Tempo.rateOffCents = p.getInt(Tempo.PREF_RATE_OFF, 100);
             Tempo.on = p.getBoolean(Tempo.PREF_ON, false); Tempo.rateCents = p.getInt(Tempo.PREF_RATE, 100); Tempo.negCents = p.getInt(Tempo.PREF_NEG, 65); // 5.136: regra por tempo • 5.138 (Eric, 07/12 21:47: "quero ganhar mais, não menos; deixa a regra de hoje"): desligada; liga em Regras > Regra por tempo
@@ -932,6 +933,11 @@ public final class Negocia99 {
                     if (c.kind == 0) continue;
                     String[] w = {""};
                     int r = Geo.BLOCK; w[0] = Busy.justAccepted99(now) ? "acabou de aceitar uma corrida da 99" : "uma corrida por vez"; // 5.86: sem encaixe entre apps, nunca duas corridas juntas
+                    if (!Busy.justAccepted99(now) && Geo.crossOn(s)) { // 5.146 (Eric, 08/12 17:20): encaixe entre apps: só chegando no destino da corrida do Rota (confirmada)
+                        long rs = Rota77App.ledger(s).activeRideSince(now);
+                        r = Geo.encaixeRule(true, rs > 0 ? Geo.destRota(s, cur) : new double[0], Geo.live(), Geo.lat, Geo.lon, rs, now, c.pickupKm, w);
+                        if (r == Geo.ALLOW) Busy.encaixe(now);
+                    }
                     if (r == Geo.WAIT) { Long w0 = why.get("w0|" + c.key); if (w0 == null) why.put("w0|" + c.key, now); else if (now - w0 > 4000) { r = Geo.BLOCK; w[0] = "mapa não respondeu a tempo"; } }
                     if (r == Geo.BLOCK) { // 5.21: não entra na corrida do Rota: X na hora, para a próxima oferta vir logo
                         Plan x = new Plan(0, c.line, -1, c.box, ROTA_WHY + " (" + w[0] + ")");
@@ -1010,7 +1016,7 @@ public final class Negocia99 {
             OfferLog99.mark(s.getFilesDir(), p.key, p.kind == 3 ? OfferLog99.ACEITOU : OfferLog99.NEGOCIOU, now);
             Busy.accepted99(p.text, now);
             if (p.kind == 1) { Busy.asked99(now); Busy.askValues(p.offerCents, p.cents); log(s, "tocou no valor " + money(p.cents)); sayRide(s, p.cents, p.km, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); askTapAt = now; noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
-            if (p.kind == 3) { Busy.acceptedReal99(now, p.cents); VoltaCentro.noteAccepted(s, String.join(" \n ", lines), now); log(s, "aceitou sozinho: " + p.why); sayRide(s, p.cents, p.km, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); return; } // 5.135: "Corrida da 99, R$X, a R$Y o km, pra Z"
+            if (p.kind == 3) { Busy.acceptedReal99(now, p.cents); Busy.accepted99(p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text, now); /* 5.146: destino da corrida pro encaixe */ VoltaCentro.noteAccepted(s, String.join(" \n ", lines), now); log(s, "aceitou sozinho: " + p.why); sayRide(s, p.cents, p.km, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); return; } // 5.135: "Corrida da 99, R$X, a R$Y o km, pra Z"
             acceptBox = acceptBox(lines, boxes); dialogText = p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text;
             unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; incompleteSince = 0; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
             Busy.asked99(now); Busy.askValues(p.offerCents, p.cents); // 5.94 (03/12 16:54): abriu o pedido de valor na 99 = o passageiro pode aceitar; trava o Rota já

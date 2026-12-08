@@ -217,6 +217,8 @@ public final class Geo {
         if (address == null || address.trim().length() < 5) return NOT_FOUND;
         final String k = key(address);
         if (app == null) app = c.getApplicationContext();
+        // 5.146: primeiro o mapa offline do Vale (na hora, sem internet); só endereço impreciso (rua comprida sem bairro) vai pro Geocoder
+        try { if (Mapa.ensure(c)) { double[] m = Mapa.point(address, live() ? Mapa.cityNear(lat, lon) : "Lajeado"); if (m != null && m[2] <= MAPA_MAX_KM) return new double[]{m[0], m[1]}; } } catch (Throwable ignored) { }
         synchronized (CACHE) {
             double[] v = CACHE.get(k);
             // 5.14: endereço não achado (sem internet, por exemplo) tenta de novo depois de 2 min
@@ -252,6 +254,52 @@ public final class Geo {
     public static int allowDuring(Context c, String currentText, String offerText, String[] why) { return allowDuring(c, currentText, offerText, -1, why); }
     /** 5.21: perto do destino (pelo GPS) basta a busca curta da oferta; não depende de ler o endereço de embarque da 99. */
     public static final double ARRIVING_KM = 1.5;
+    /** 5.146: ponto do mapa offline com raio até 1,2 km serve (rua curta, ou rua comprida com o bairro). */
+    public static final double MAPA_MAX_KM = 1.2;
+    /** 5.146: a corrida atual tem que ter começado há pelo menos 3 min (no começo o carro pode estar perto do destino indo buscar o passageiro). */
+    public static final long ENCAIXE_MIN_RIDE_MS = 3 * 60_000L;
+
+    /**
+     * 5.146 (Eric, 08/12 17:20): encaixe entre apps. Com corrida numa plataforma, a oferta da outra só passa quando o carro está chegando
+     * no destino da corrida atual (até {@link #ARRIVING_KM}, pelo GPS) e a busca da oferta é curta (até {@link #NEAR_KM}).
+     * Pura (testes). {@code dest}: null = procurando no mapa; {} = não achou.
+     */
+    public static int encaixeRule(boolean on, double[] dest, boolean live, double carLat, double carLon, long rideSince, long now, double pickupKm, String[] why) {
+        if (!on) { why[0] = "encaixe entre apps desligado"; return BLOCK; }
+        if (rideSince <= 0 || now - rideSince < ENCAIXE_MIN_RIDE_MS) { why[0] = "a corrida atual começou agora"; return BLOCK; }
+        if (pickupKm < 0) { why[0] = "busca da oferta não lida"; return BLOCK; }
+        if (pickupKm > NEAR_KM) { why[0] = "busca de " + km1(pickupKm) + " km"; return BLOCK; }
+        if (!live || Double.isNaN(carLat)) { why[0] = "sem GPS"; return BLOCK; }
+        if (dest == null) { why[0] = "procurando o destino no mapa"; return WAIT; }
+        if (dest.length < 2) { why[0] = "destino da corrida atual não achado no mapa"; return BLOCK; }
+        double d = distKm(carLat, carLon, dest[0], dest[1]);
+        if (d > ARRIVING_KM) { why[0] = "faltam " + km1(d) + " km pro destino da corrida atual"; return BLOCK; }
+        why[0] = "chegando no destino (" + km1(d) + " km) e busca de " + km1(pickupKm) + " km"; return ALLOW;
+    }
+    static String km1(double v) { return String.format(Locale.ROOT, "%.1f", v).replace('.', ','); }
+    /** Destino da corrida do Rota (texto limpo: "... (4,82 km) R. Isidoro Schun, 169 - Centro, Estrela ..."). */
+    public static double[] destRota(Context c, String rideText) { Trip t = parse(rideText); return t.dest.isEmpty() ? new double[0] : point(c, t.dest); }
+    /**
+     * 5.146: destino da corrida da 99. O texto vem da imagem fora de ordem; os endereços da oferta são o embarque e o destino.
+     * O embarque é o que estava a {@code pickupKm} do carro quando a oferta apareceu ({@code offLat/offLon}); o destino é o outro.
+     */
+    public static double[] dest99(Context c, String offerText, double offLat, double offLon, double pickupKm) {
+        if (offerText == null || offerText.isEmpty()) return new double[0];
+        java.util.List<double[]> pts = new java.util.ArrayList<>(); boolean waiting = false;
+        for (String a : Mapa.addresses(offerText)) { double[] p = point(c, a); if (p == null) waiting = true; else if (p.length >= 2) { boolean dup = false; for (double[] q : pts) if (distKm(q[0], q[1], p[0], p[1]) < 0.3) dup = true; if (!dup) pts.add(p); } }
+        double[] r = pickDest(pts, offLat, offLon, pickupKm);
+        return r != null ? r : waiting ? null : new double[0];
+    }
+    /** Pura: entre os pontos da oferta, o destino (o embarque fica a ~pickupKm de onde o carro estava). null se não dá pra saber. */
+    public static double[] pickDest(java.util.List<double[]> pts, double offLat, double offLon, double pickupKm) {
+        if (pts.size() < 2 || Double.isNaN(offLat) || pickupKm < 0) return null;
+        double[] pick = null, dest = null; double best = 1e9;
+        for (double[] p : pts) { double d = distKm(offLat, offLon, p[0], p[1]); if (d < best) { best = d; pick = p; } }
+        if (best > pickupKm + 1.5) return null; // nenhum é o embarque
+        double far = -1; for (double[] p : pts) { if (p == pick) continue; double d = distKm(pick[0], pick[1], p[0], p[1]); if (d > far) { far = d; dest = p; } }
+        if (pts.size() > 2) { int near = 0; for (double[] p : pts) if (distKm(offLat, offLon, p[0], p[1]) <= pickupKm + 1.5) near++; if (near != 1) return null; } // 3+ endereços: só se um só bate com o embarque
+        return dest == null || far < 0.5 ? null : new double[]{dest[0], dest[1]};
+    }
     static boolean arriving(double carLat, double carLon, double[] dest, double pickupKm) {
         return pickupKm >= 0 && pickupKm <= NEAR_KM && !Double.isNaN(carLat) && dest != null && dest.length >= 2 && distKm(carLat, carLon, dest[0], dest[1]) <= ARRIVING_KM;
     }
