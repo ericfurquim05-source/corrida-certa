@@ -2,7 +2,9 @@ package br.com.corridacerta;
 import android.view.accessibility.*;import android.graphics.Rect;import android.os.*;import java.util.*;import java.util.regex.*;import java.math.*;
 /** Native nodes only; each transition rechecks package, automatic mode and values. */
 public final class RotaNegociator {
- private static boolean blocked;private static String record="",order="";private static String key="",sent="",status="aguardando Negocia 77";private static long until,target,original,sentAt,next,lastStep,previousValue=-1;private static int phase;private static android.accessibilityservice.AccessibilityService owner;
+ private static boolean blocked;private static String record="",order="";private static String key="",sent="",status="aguardando Negocia 77";private static long until,target,original,sentAt,next,lastStep,previousValue=-1;private static int phase;
+ private static double sayKm; private static String sayDest; /* 5.135: para falar a proposta enviada */
+private static android.accessibilityservice.AccessibilityService owner;
  public static String status(){return status;} public static boolean blocksAcceptance(){return blocked;}
  private static String norm(String s){return Rota77Policy.normalize(s);}
  private static void collect(AccessibilityNodeInfo n,List<AccessibilityNodeInfo> nodes,int[] count){if(n==null || count[0]++>500)return;if(n.isVisibleToUser() && !label(n).isEmpty()){boolean duplicate=false;for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo c=n.getChild(i);if(c!=null && c.isVisibleToUser() && label(c).equals(label(n)))duplicate=true;}if(!duplicate)nodes.add(n);}else if(n.isVisibleToUser())nodes.add(n);for(int i=0;i<n.getChildCount();i++)collect(n.getChild(i),nodes,count);}
@@ -36,7 +38,7 @@ public final class RotaNegociator {
     if(shown>=target+50){phase=0;status="Rota: valor acima do ajuste esperado; manual";return;}
    }
    if((phase==2 && shown==target) || (phase==3 && shown>=target && shown<target+50)){
-    if(enabled(s) && root(s)!=null && click(confirm)){sent=key;sentAt=now;phase=0;status="Rota: proposta de R$"+RotaNegociaPolicy.input(shown)+" enviada; aguardando passageiro";Rota77App.ledger(s).proposal(record,shown,System.currentTimeMillis());android.widget.Toast.makeText(s,status,android.widget.Toast.LENGTH_LONG).show();}return;
+    if(enabled(s) && root(s)!=null && click(confirm)){sent=key;sentAt=now;phase=0;Busy.rotaManualTap(System.currentTimeMillis());/* 5.135: proposta enviada no Rota = o passageiro pode aceitar; trava a 99 até resolver */try{Voz.say(s,Voz.corrida("do Rota",shown,sayKm>0?Math.round(shown/sayKm):0,sayDest));}catch(Throwable ignored){}status="Rota: proposta de R$"+RotaNegociaPolicy.input(shown)+" enviada; aguardando passageiro";Rota77App.ledger(s).proposal(record,shown,System.currentTimeMillis());android.widget.Toast.makeText(s,status,android.widget.Toast.LENGTH_LONG).show();}return;
    }
    return;
   }
@@ -57,7 +59,7 @@ public final class RotaNegociator {
   AccessibilityNodeInfo custom=null;int matches=0;
   for(AccessibilityNodeInfo n:nodes){String l=norm(label(n));if(l.equals("oferta customizada") || l.equals("fazer oferta") || l.equals("editar oferta")){custom=n;matches++;}}
   if(matches!=1){status="Rota: botão Oferta customizada não identificado; manual";blocked=fare<km.multiply(BigDecimal.valueOf(RotaNegociaPolicy.acceptFor(fare))).longValue()||fare<RotaNegociaPolicy.minFareCents;return;} // 5.81: sem como propor, se já paga o aceite deixa aceitar
-  key=current;target=wanted;original=fare;order=RotaNegociaPolicy.order(raw);
+  key=current;target=wanted;original=fare;order=RotaNegociaPolicy.order(raw);try{sayKm=km.doubleValue();sayDest=VoltaCentro.destName(raw);}catch(Throwable ignored){sayKm=0;sayDest=null;}
   if(enabled(s) && root(s)!=null && click(custom)){
    record=Rota77App.ledger(s).observe(order,current,System.currentTimeMillis(),fare,-1);
    Rota77App.ledger(s).manual(record,"negociando proposta; aguardando confirmação do passageiro");

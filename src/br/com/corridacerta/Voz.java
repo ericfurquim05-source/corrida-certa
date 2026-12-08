@@ -52,5 +52,16 @@ public final class Voz {
     public static int target(int max) { return (int) Math.ceil(max * 0.4); }
 
     /** "R$11,42" falado como "onze reais e quarenta e dois" fica a cargo do TTS; aqui só "11 reais e 42". */
+    /** 5.135 (Eric, 07/12 21:01: "só falar: corrida R$17 a 1,80 pra tal lugar"): o mesmo formato para aceite e pedido, no Rota e na 99.
+     *  Ex.: "Corrida do Rota, 15 reais e 61, a 2 e 12 o km, pra Olarias". Pura (testável). */
+    public static String corrida(String app, long cents, long rateCents, String dest) {
+        StringBuilder b = new StringBuilder("Corrida"); if (app != null && !app.isEmpty()) b.append(' ').append(app);
+        b.append(", ").append(reais(cents));
+        if (rateCents > 0) b.append(", a ").append(rate(rateCents)).append(" o km");
+        if (dest != null && !dest.trim().isEmpty()) b.append(", pra ").append(dest.trim());
+        return b.toString();
+    }
+    /** "2 e 12" (R$2,12/km); "2 reais" quando é redondo. */
+    public static String rate(long cents) { long r = cents / 100, c = cents % 100; return c == 0 ? r + (r == 1 ? " real" : " reais") : r + " e " + (c < 10 ? "0" + c : String.valueOf(c)); }
     public static String reais(long cents) { long r = cents / 100, c = cents % 100; return r + (r == 1 ? " real" : " reais") + (c > 0 ? " e " + c : ""); }
 }

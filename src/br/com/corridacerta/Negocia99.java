@@ -921,8 +921,8 @@ public final class Negocia99 {
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
             OfferLog99.mark(s.getFilesDir(), p.key, p.kind == 3 ? OfferLog99.ACEITOU : OfferLog99.NEGOCIOU, now);
             Busy.accepted99(p.text, now);
-            if (p.kind == 1) { Busy.asked99(now); Busy.askValues(p.offerCents, p.cents); log(s, "tocou no valor " + money(p.cents)); sayAsk(s, p.cents, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); askTapAt = now; noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
-            if (p.kind == 3) { Busy.acceptedReal99(now); VoltaCentro.noteAccepted(s, String.join(" \n ", lines), now); log(s, "aceitou sozinho: " + p.why); String sp = VoltaCentro.spoken(p.why); Voz.say(s, "Corrida aceita na 99, " + Voz.reais(p.cents) + (sp.isEmpty() ? "" : ", " + sp)); return; }
+            if (p.kind == 1) { Busy.asked99(now); Busy.askValues(p.offerCents, p.cents); log(s, "tocou no valor " + money(p.cents)); sayRide(s, p.cents, p.km, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); askTapAt = now; noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
+            if (p.kind == 3) { Busy.acceptedReal99(now, p.cents); VoltaCentro.noteAccepted(s, String.join(" \n ", lines), now); log(s, "aceitou sozinho: " + p.why); sayRide(s, p.cents, p.km, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); return; } // 5.135: "Corrida da 99, R$X, a R$Y o km, pra Z"
             acceptBox = acceptBox(lines, boxes); dialogText = p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text;
             unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; incompleteSince = 0; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
             Busy.asked99(now); Busy.askValues(p.offerCents, p.cents); // 5.94 (03/12 16:54): abriu o pedido de valor na 99 = o passageiro pode aceitar; trava o Rota já
@@ -1024,7 +1024,7 @@ public final class Negocia99 {
             // 4.94: só confirma com o valor LIDO na tela. Contando toques ele achou que estava em R$14,10 e a 99 mandou
             // R$11,62 (toques perdidos). Sem leitura, espera a próxima; se não conseguir ler, deixa para você.
             if (!"lido".equals(how)) { if (++unreadConfirm <= 5) { settleUntil = now + 600; return; } giveUp(s, "não conseguiu ler o valor antes de confirmar (contou " + money(current) + ")"); return; }
-            long real = dialogOffer > 0 ? dialogOffer + 50L * plusNet : current; tap(s, boxes.get(ok)); confirmed = true; log(s, "pediu " + money(real) + " (" + how + ")"); noteAsk(s, dialogOffer, real, dialogPickup, dialogKm, how); sayAsk(s, real, dialogText); dialogTarget = -1; return;
+            long real = dialogOffer > 0 ? dialogOffer + 50L * plusNet : current; tap(s, boxes.get(ok)); confirmed = true; log(s, "pediu " + money(real) + " (" + how + ")"); noteAsk(s, dialogOffer, real, dialogPickup, dialogKm, how); sayRide(s, real, dialogKm, dialogText); dialogTarget = -1; return;
         }
         if (plusTaps >= 60) { giveUp(s, "não conseguiu pôr " + money(dialogTarget) + " (na tela " + money(current) + ")"); return; }
         boolean up = current < dialogTarget;
@@ -1053,9 +1053,10 @@ public final class Negocia99 {
     /** 5.132 (Eric, 07/12 17:45: "negociou e não falou nada; tem que falar o valor e o destino"). */
     private static String dialogText = "";
     public static volatile String lastAskDest = ""; public static volatile long lastAskAt;
-    static void sayAsk(CopilotService s, long cents, String raw) {
+    /** 5.135 (Eric, 07/12 21:01: "não precisa falar o que negociou; só: corrida R$17 a 1,80 pra tal lugar"): aceite e pedido falam igual. */
+    static void sayRide(CopilotService s, long cents, double km, String raw) {
         try { String d = VoltaCentro.destName(raw); lastAskDest = d == null ? "" : d; lastAskAt = System.currentTimeMillis();
-            Voz.say(s, "Pedi " + Voz.reais(cents) + " na 99" + (d == null ? "" : ", pra " + d)); } catch (Throwable ignored) { }
+            Voz.say(s, Voz.corrida("da 99", cents, km > 0 ? Math.round(cents / km) : 0, d)); } catch (Throwable ignored) { }
     }
     /** 5.126: faixa vertical [topo, base] do botão "Aceitar por" quando o app tocou no lápis (null = não leu). */
     private static int[] acceptBox;

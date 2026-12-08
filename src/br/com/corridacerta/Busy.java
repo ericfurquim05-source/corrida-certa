@@ -46,7 +46,9 @@ public final class Busy {
     /** 5.86 (Eric, 02/12 19:07): UMA corrida por vez, sem exceção. Aceitou na 99 = 3 min sem aceitar nada (nem Rota nem outra 99) até a tela da viagem aparecer;
      *  pediu valor na 99 = 60 s sem aceitar o Rota (o passageiro pode aceitar o pedido e cair duas corridas juntas). */
     private static volatile long real99At, ask99At;
-    public static void acceptedReal99(long now) { real99At = now; }
+    public static void acceptedReal99(long now) { acceptedReal99(now, 0); }
+    /** 5.135: aceite na 99 (do app ou na mão) trava o Rota como um pedido: até a 99 mostrar outra oferta, a corrida aparecer ou 25 min (antes eram só 3 min). */
+    public static void acceptedReal99(long now, long cents) { real99At = now; ask99At = now; askOffer = cents; askAsked = cents; }
     public static void asked99(long now) { ask99At = now; }
     /** 5.133 (Eric, 07/12 19:08: pediu R$11,11 na 99, o passageiro aceitou, e às 19:15 o Rota aceitou outra por cima):
      *  depois de um pedido, o Rota fica travado até a 99 mostrar outra oferta (o pedido não pegou), a corrida da 99 aparecer
@@ -69,6 +71,7 @@ public final class Busy {
             ride99Text = since == 0 ? "" : now - accepted99At < 5 * 60_000L ? accepted99Text : now - last99At < 3 * 60_000L ? last99Text : "";
             if (!ride99Text.isEmpty()) Geo.prefetch(ride99Text);
         }
+        if (since > 0 && since != ride99Since) { try { CopilotService s = CopilotService.instance; if (s != null && enabled(s) && inRota(s, System.currentTimeMillis())) conflict(System.currentTimeMillis()); } catch (Throwable ignored) { } } // 5.135
         ride99Since = since;
         if (since > 0 && ask99At > 0 && since >= ask99At - 5000) askFreeAt = Math.max(askFreeAt, since); // 5.133: o pedido virou a corrida em andamento: daqui em diante vale o in99
         ride99Seen = active == null ? 0 : Math.max(ride99Since, active.optLong("trip_seen_at"));
@@ -85,6 +88,25 @@ public final class Busy {
     public static boolean rotaAllowed(Context c) { try { long now = System.currentTimeMillis(); return !(enabled(c) && (in99(c.getFilesDir(), now) || justAccepted99(now) || pendingAsk99(now) || inRota(c, now))); } catch (Throwable t) { return true; } }
 
     public static boolean inRota(Context c, long now) {
-        try { long s = Rota77App.ledger(c).activeRideSince(now); return s > 0 && s > releasedAt; } catch (Throwable t) { return false; }
+        try {
+            Rota77Ledger l = Rota77App.ledger(c); long s = l.activeRideSince(now); if (s > 0 && s > releasedAt) return true;
+            // 5.135 (Eric, 07/12 20:49: o app aceitou R$15,61 no Rota com a 99 na frente; a tela da viagem do Rota nunca apareceu,
+            // então a 99 seguiu negociando às 20:56 e 20:58): o toque no aceitar do Rota já conta como corrida do Rota até resolver.
+            long tap = Math.max(l.pendingTapSince(now), rotaManualAt); if (tap > 0 && l.lastConfirmedAt() >= tap - 5000) tap = 0;
+            return tapPending(tap, rotaOfferAt, releasedAt, now);
+        } catch (Throwable t) { return false; }
+    }
+    /** 5.135: toque no aceitar do Rota sem a tela da viagem: vale por até 15 min, até a viagem aparecer ou até o Rota mostrar outra oferta (1 min depois do toque). */
+    public static final long ROTA_TAP_MS = 15 * 60_000L;
+    private static volatile long rotaManualAt, rotaOfferAt, conflictAt;
+    public static void rotaManualTap(long now) { rotaManualAt = now; }
+    public static void rotaOfferSeen(long now) { rotaOfferAt = now; }
+    /** Pura (testável). */
+    public static boolean tapPending(long tapAt, long lastOfferAt, long released, long now) { return tapAt > 0 && tapAt > released && now >= tapAt && now - tapAt < ROTA_TAP_MS && !(lastOfferAt > tapAt + 60_000L); }
+    /** 5.135: corrida nas duas plataformas ao mesmo tempo: avisa na hora (uma vez a cada 2 min) para cancelar uma. */
+    public static boolean conflict(long now) {
+        if (now - conflictAt < 120_000L) return false; conflictAt = now;
+        try { CopilotService s = CopilotService.instance; if (s != null) { Trail.log(s.getFilesDir(), "uma por vez", "corrida na 99 e no Rota ao mesmo tempo"); Voz.say(s, "Atenção: corrida na 99 e no Rota ao mesmo tempo. Cancela uma."); } } catch (Throwable ignored) { }
+        return true;
     }
 }

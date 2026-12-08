@@ -97,6 +97,7 @@ public final class Rota77Acceptor implements Runnable {
         if(instance==null || e==null || !"rota77".equals(Store.platformFor(s,e.getPackageName())))return;
         int type=e.getEventType();
         if(type==android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED || type==android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type==android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED){if(!instance.pulseQueued){instance.pulseQueued=true;long since=SystemClock.uptimeMillis()-instance.lastTickAt;instance.handler.postDelayed(instance.pulse,Math.max(0,30-since));}}
+        if(type==android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED){for(CharSequence label:e.getText())if(label!=null&&Rota77Policy.normalize(label.toString()).contains("aceitar")){Busy.rotaManualTap(System.currentTimeMillis());break;}} // 5.135: aceite na mão no Rota também trava a 99
         if(type!=android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED || !isForegroundPlatform(s,"rota77"))return;
         for(CharSequence label:e.getText())if(Rota77Policy.isFinishAction(label)){instance.ledger.finishRequested(System.currentTimeMillis());instance.lastMessage="Finalização acionada; aguardando avaliação do cliente";break;}
     }
@@ -111,13 +112,17 @@ public final class Rota77Acceptor implements Runnable {
         return !stopped && Store.platformEnabled(service, "rota77") && p.getBoolean("autoAcceptRota77", false);
     }
     /** 5.08: corrida da 99 em andamento pausa o aceite automático do Rota 77; volta sozinho quando ela termina. */
-    private boolean busy99() { long now=System.currentTimeMillis(); return Busy.enabled(service) && (Busy.in99(service.getFilesDir(), now) || Busy.justAccepted99(now) || Busy.pendingAsk99(now)); } // 5.86: também logo depois de aceitar ou pedir valor na 99
+    private boolean busy99() { long now=System.currentTimeMillis(); return Busy.enabled(service) && (Busy.in99(service.getFilesDir(), now) || Busy.justAccepted99(now) || Busy.pendingAsk99(now) || window99Trip()); }
+    /** 5.135 (Eric, 07/12 20:49): a 99 está na tela (por baixo da oferta do Rota) mostrando uma corrida? Lê a janela da 99 na hora. */
+    private boolean window99Trip(){try{List<android.view.accessibility.AccessibilityWindowInfo> ws=service.getWindows();if(ws==null)return false;for(android.view.accessibility.AccessibilityWindowInfo w:ws){AccessibilityNodeInfo r=w.getRoot();if(r==null)continue;if(!Receipt99Reader.is99(r.getPackageName()))continue;List<String> t=new ArrayList<>();collect(r,t,new ArrayList<AccessibilityNodeInfo>(),new int[]{0});if(Receipt99.tripText(Receipt99.normalized(String.join(" ",t)))){Busy.acceptedReal99(System.currentTimeMillis());trail("a 99 está numa corrida na tela: não aceita o Rota");return true;}}}catch(Throwable ignored){}return false;}
+    /** 5.135: destino falado ("pra Olarias"), ou null. */
+    private static String destOf(String raw){try{return VoltaCentro.destName(raw==null?"":raw);}catch(Throwable t){return null;}} // 5.86: também logo depois de aceitar ou pedir valor na 99
     /** 5.13: com corrida da 99 em andamento, a oferta do Rota só passa se embarcar perto do destino dela. true = segue; false = parou aqui. */
     private boolean crossOk(String raw){
         // 5.94 (03/12 16:59): com corrida do Rota em andamento não aceita outra do Rota
         try{long now0=System.currentTimeMillis();if(Busy.enabled(service)&&Busy.inRota(service,now0)&&Rota77Ledger.tripLive(ledger.activeRideLastSeen(now0),now0)){ /* 5.95 (03/12 18:23): a corrida tinha acabado às 18:22 sem a tela de avaliação; só trava se a tela da viagem apareceu no último 1,5 min */String cur=Rota77App.order(raw),act=Rota77App.order(ledger.activeRideText(now0));if(cur.isEmpty()||!cur.equals(act)){String why="corrida do Rota 77 em andamento";ledger.manual(offerId,why);lastMessage="Manual • "+why;return false;}}}catch(Throwable ignored){}
         if(!busy99())return true;
-        long now=System.currentTimeMillis(); String why=Busy.in99(service.getFilesDir(),now)?"corrida da 99 em andamento":Busy.justAccepted99(now)?"acabou de aceitar uma corrida da 99":"pedido de valor na 99 aguardando o passageiro";
+        long now=System.currentTimeMillis(); String why=Busy.in99(service.getFilesDir(),now)?"corrida da 99 em andamento":Busy.justAccepted99(now)?"acabou de aceitar uma corrida da 99":Busy.pendingAsk99(now)?"pedido ou aceite na 99 ainda sem resposta":"a 99 está numa corrida na tela";
         ledger.manual(offerId,why);lastMessage="Manual • "+why;return false; // 5.86: sem encaixe entre apps, uma corrida por vez
     }
     public static boolean isForegroundPlatform(CopilotService service,String expected) {
@@ -463,7 +468,7 @@ public final class Rota77Acceptor implements Runnable {
             else ledger.actionResult(offerId,System.currentTimeMillis(),"accessibility_action_accepted");
         }
         ledger.attempt(offerId,System.currentTimeMillis(),fare,checkedRate,"accessibility");
-        if(fare>0)Voz.say(service,"Corrida aceita no Rota, "+Voz.reais(fare)+placeSpoken()); // 5.104
+        if(fare>0)Voz.say(service,Voz.corrida("do Rota",fare,Double.isNaN(checkedRate)?0:Math.round(checkedRate*100),destOf(lastRaw))); // 5.135: "Corrida do Rota, R$X, a R$Y o km, pra Z"
         return done;
     }
     private boolean tap(Rect rect, int windowId) {
@@ -684,7 +689,8 @@ public final class Rota77Acceptor implements Runnable {
         if(listed && !Alertas.passes(fare,rate,Alertas.minCents(),Alertas.rateCents())){ledger.manual(offerId,listedReason(alert));lastMessage="Manual • "+listedReason(alert);trail("manual (imagem) "+offerId+": "+listedReason(alert));return;}
         if(windowChanged){lastMessage="Oferta lida; atualizando imagem antes do aceite";pendingUrgent=true;return;}
         if(gate.allows(offerId,SystemClock.uptimeMillis())) {
-            ledger.attempt(offerId,System.currentTimeMillis(),fare,rate,"image");if(fare>0)Voz.say(service,"Corrida aceita no Rota, "+Voz.reais(fare)+placeSpoken()); // 5.104
+            if(busy99()){lastMessage="Uma corrida por vez • corrida ou pedido da 99 em andamento";trail("não aceitou (imagem) "+money(fare)+": corrida ou pedido da 99 em andamento");return;} // 5.135: última trava também pela imagem
+            ledger.attempt(offerId,System.currentTimeMillis(),fare,rate,"image");trail("aceitou (imagem) "+money(fare)+" "+rateTxt(rate));if(fare>0)Voz.say(service,Voz.corrida("do Rota",fare,Double.isNaN(rate)?0:Math.round(rate*100),destOf(imageRaw+"\n"+currentRaw))); // 5.135
 gate.attempted(SystemClock.uptimeMillis());
             if(tap(button,windowId))sent(key,"image");
         }

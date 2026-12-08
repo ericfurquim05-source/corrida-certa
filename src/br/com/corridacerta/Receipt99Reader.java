@@ -83,6 +83,11 @@ public final class Receipt99Reader {
         TagPanel99.elsewhere(service, event.getPackageName());
         if (!is99(event.getPackageName())) return;
         long now = System.currentTimeMillis();
+        // 5.135 (Eric, 07/12 20:49): aceite na mão na 99 (toque em "Aceitar") trava o Rota na hora, mesmo sem o app ter lido a oferta.
+        if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            StringBuilder b = new StringBuilder(); for (CharSequence c : event.getText()) if (c != null) b.append(c).append(' '); if (event.getContentDescription() != null) b.append(event.getContentDescription());
+            if (Receipt99.normalized(b.toString()).contains("aceitar")) { Busy.acceptedReal99(now); Trail.log(service.getFilesDir(), "99", "toque no Aceitar da 99 visto: Rota travado"); }
+        }
         lastEventAt = now;
         if (!polling) { polling = true; emptyTicks = 0; handler.postDelayed(tick, POLL_MS); }
         if (now - last < 350) return;
