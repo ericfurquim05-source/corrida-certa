@@ -6,9 +6,21 @@ import java.util.*;
  *  ordem e o destino em Estrela não era reconhecido ("r$ 9,36 rua carlos von kozeritz, 79, centro estrela"); (2) com "tempo ou km" um
  *  bairro longe passava só no km. */
 public class BairroLonge5145Test {
+    static void config(boolean peak) {
+        Negocia99.picoOn = true; Negocia99.turnosOn = true; Negocia99.carModeOn = true; Negocia99.carPaid = false;
+        Negocia99.foraRateCents = 150; Negocia99.foraMinCents = 850; Negocia99.foraLongFareCents = 1500; Negocia99.foraShortRateCents = 170;
+        Negocia99.rateCents = 185; Negocia99.smallRateCents = 185; Negocia99.nearRateCents = 185; Negocia99.smallBelowCents = 1500; Negocia99.nearKm = 1.5;
+        Negocia99.minCents = peak ? 1000 : 850; Negocia99.nearMinCents = 850; Negocia99.negFloorCents = 110; Negocia99.maxRaisePct = 100;
+        Negocia99.encaixeOn = false; Negocia99.picoNegFromCents = 170; Negocia99.picoMinCents = 1000;
+        Negocia99.analisaOn = false; Negocia99.maiorPerto = true; Negocia99.idleNow = false; Negocia99.inTrip = false;
+        Negocia99.peakNow = peak; Negocia99.picoRateCents = 220; Negocia99.morningNow = !peak; Negocia99.manhaRateCents = 150; Negocia99.manhaMinCents = 850; Negocia99.tardeRateCents = 220;
+        Tempo.on = true; Tempo.rateCents = 100; Tempo.rateOffCents = 90; Tempo.negCents = 65; VoltaCentro.simDefaults = true;
+    }
+    static String m(long c) { return String.format(Locale.ROOT, "R$%d,%02d", c / 100, c % 100); }
+    static String k(double v) { return String.format(new Locale("pt", "BR"), "%.1f", v); }
     static Negocia99.Plan card(long offer, int pm, double pk, int tm, double tk, String dest) {
-        String m = DoisCriterios5143Test.m(offer);
-        List<String> l = new ArrayList<>(Arrays.asList("Negocia • Dinheiro", "R$" + m.substring(2), "4,9 • 40 corridas", pm + " min (" + DoisCriterios5143Test.k(pk) + " km)", "Rua A, 10 - Centro", tm + " min (" + DoisCriterios5143Test.k(tk) + " km)", dest, "Aceitar por R$" + m.substring(2), DoisCriterios5143Test.m(Math.round(offer * 1.05)), DoisCriterios5143Test.m(Math.round(offer * 1.10)), DoisCriterios5143Test.m(Math.round(offer * 1.18))));
+        String m = m(offer);
+        List<String> l = new ArrayList<>(Arrays.asList("Negocia • Dinheiro", "R$" + m.substring(2), "4,9 • 40 corridas", pm + " min (" + k(pk) + " km)", "Rua A, 10 - Centro", tm + " min (" + k(tk) + " km)", dest, "Aceitar por R$" + m.substring(2), m(Math.round(offer * 1.05)), m(Math.round(offer * 1.10)), m(Math.round(offer * 1.18))));
         List<int[]> b = new ArrayList<>(); for (int i = 0; i < l.size(); i++) b.add(i < 8 ? new int[]{0, i * 100, 800, i * 100 + 60} : new int[]{(i - 8) * 260, 900, (i - 8) * 260 + 220, 960});
         return Negocia99.planAll(l, b).get(0);
     }
@@ -31,7 +43,7 @@ public class BairroLonge5145Test {
         if (VoltaCentro.farDestination(rota, L) != null) throw new AssertionError("Rota: embarque em Estrela não é destino longe");
 
         // 2) bairro longe: tempo E km (fora do pico; R$1,00/min)
-        DoisCriterios5143Test.config(false); Tempo.rateOffCents = 100;
+        config(false); Tempo.rateOffCents = 100;
         String estrela = "Rua Tiradentes, 300 - Centro, Estrela", lajeado = "Rua B, 20 - Americano, Lajeado";
         // a corrida dele: ~R$11,55, 12 min, 8,2 km (R$1,41/km) pra Estrela -> não aceita
         Negocia99.Plan p = card(1155, 2, 1.0, 10, 7.2, estrela);
