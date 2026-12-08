@@ -85,19 +85,21 @@ public class Tempo5136Test {
             long offer = Math.max(500, Math.round((pm + tm) * (0.3 + r.nextDouble() * 1.4) * 100));
             offer = Math.max(offer, Math.round((pk + tk) * 80)); // oferta real nunca fica abaixo de ~R$0,80/km (abaixo disso o app acha que o km foi lido errado)
             String dest = r.nextInt(4) == 0 ? "Olarias" : "Americano";
+            Tempo.on = false; Negocia99.Plan kp = card(offer, pm, pk, tm, tk, dest, true); Tempo.on = true; // 5.143: o plano só pelo km
             Negocia99.Plan p = card(offer, pm, pk, tm, tk, dest, true);
             double min = pm + tm, km = pk + tk;
-            long need = Tempo.need(min, km, peak ? 1000 : 850, dest.equals("Olarias") ? 190 : 0); // 5.137: bairro longe sempre, até no pico
+            long need = Tempo.need(min, km, peak ? 1000 : 850, dest.equals("Olarias") ? 190 : 0);
             String act = p.kind == 3 ? "aceita" : p.kind == 1 ? "botão" : p.kind == 2 ? "lápis" : Negocia99.xReason(p.why) ? "X" : "nada";
             kinds.merge(act, 1, Integer::sum);
             List<String> why = new ArrayList<>();
-            if (p.kind == 3 && offer < need) why.add("aceitou abaixo do tempo");
-            if ((p.kind == 1 || p.kind == 2) && p.cents < need) why.add("pediu abaixo do tempo");
-            if ((p.kind == 1 || p.kind == 2) && p.cents > offer * 2 + 1) why.add("pediu mais que o dobro");
+            boolean kmAcc = kp.kind == 3, kmAsk = kp.kind == 1 || kp.kind == 2;
+            if (p.kind == 3 && offer < need && !kmAcc) why.add("aceitou sem pagar tempo nem km");
             if (offer >= need && p.kind != 3) why.add("pagava o tempo e não aceitou");
-            boolean worth = offer >= min * 65 - 1e-6 && need <= Negocia99.maxAsk(offer);
-            if (offer < need && worth && !(p.kind == 1 || p.kind == 2)) why.add("valia negociar e não negociou (" + p.why + ")");
-            if (offer < need && !worth && !(p.kind == 0 && Negocia99.xReason(p.why))) why.add("não valia negociar e não foi pro X");
+            if (kmAcc && p.kind != 3) why.add("pagava o km e não aceitou");
+            if ((p.kind == 1 || p.kind == 2) && p.cents > offer * 2 + 1) why.add("pediu mais que o dobro");
+            if ((p.kind == 1 || p.kind == 2) && p.cents < need && !(kmAsk && p.cents >= kp.cents)) why.add("pediu abaixo do tempo e do km");
+            boolean tWorth = offer >= min * 65 - 1e-6 && need <= Negocia99.maxAsk(offer);
+            if (offer < need && !kmAcc && (tWorth || kmAsk) && !(p.kind == 1 || p.kind == 2)) why.add("valia negociar e não negociou (" + p.why + ")");
             if (!why.isEmpty()) { bad++; if (fails.size() < 20) fails.add(m(offer) + " " + pm + "+" + tm + " min " + k(km) + " km " + dest + (peak ? " pico" : "") + ": " + why + " | " + p.why); }
         }
         System.out.println("simulação tempo: " + kinds + " • quebras: " + bad);

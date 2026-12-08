@@ -116,7 +116,7 @@ public final class Rota77Acceptor implements Runnable {
     /** 5.135 (Eric, 07/12 20:49): a 99 está na tela (por baixo da oferta do Rota) mostrando uma corrida? Lê a janela da 99 na hora. */
     private boolean window99Trip(){try{List<android.view.accessibility.AccessibilityWindowInfo> ws=service.getWindows();if(ws==null)return false;for(android.view.accessibility.AccessibilityWindowInfo w:ws){AccessibilityNodeInfo r=w.getRoot();if(r==null)continue;if(!Receipt99Reader.is99(r.getPackageName()))continue;List<String> t=new ArrayList<>();collect(r,t,new ArrayList<AccessibilityNodeInfo>(),new int[]{0});if(Receipt99.tripText(Receipt99.normalized(String.join(" ",t)))){Busy.acceptedReal99(System.currentTimeMillis());trail("a 99 está numa corrida na tela: não aceita o Rota");return true;}}}catch(Throwable ignored){}return false;}
     /** 5.136: oferta baixa demais para negociar? Regra por tempo: abaixo de R$0,65/min ou nem o dobro chega; senão o R$/km de antes. */
-    private boolean lowForNeg(long fare,double rate){if(timeNeed>0&&timeMin>0)return !Tempo.worthAsking(fare,timeMin)||timeNeed>Negocia99.maxAsk(fare);return rate*100<RotaNegociaPolicy.negotiateFromNow();}
+    private boolean lowForNeg(long fare,double rate){boolean kmLow=rate*100<RotaNegociaPolicy.negotiateFromNow();if(timeNeed>0&&timeMin>0)return kmLow&&(!Tempo.worthAsking(fare,timeMin)||timeNeed>Negocia99.maxAsk(fare));return kmLow;} // 5.143: recusa só se nem tempo nem km valem negociar
     private String lowTxt(double rate){if(timeNeed>0&&timeMin>0)return "tempo abaixo de "+Tempo.negTxt()+" (não vale negociar)";return "abaixo de "+money(RotaNegociaPolicy.negotiateFromNow())+"/km (não vale negociar)";}
     /** 5.135: destino falado ("pra Olarias"), ou null. */
     private static String destOf(String raw){try{return VoltaCentro.destName(raw==null?"":raw);}catch(Throwable t){return null;}} // 5.86: também logo depois de aceitar ou pedir valor na 99
@@ -395,7 +395,7 @@ public final class Rota77Acceptor implements Runnable {
             boolean pk0=Negocia99.picoOn&&Negocia99.peakNow&&!Negocia99.idleNow;
             double[] tl=Tempo.legs(lastRaw);
             if(tl!=null&&fare>0){timeMin=tl[0]+tl[1];timeNeed=Tempo.need(timeMin,tl[2]+tl[3],Negocia99.rotaMinCents(pk0,Rota77App.minimum(service)),longe); // 5.137: bairro longe: tempo e km (R$1,90/km), até no pico
-                boolean ok=fare>=timeNeed;lastMessage=(ok?"Aceita • ":"Abaixo • ")+"tempo: "+Tempo.brief(fare,timeMin)+" (pede "+money(timeNeed)+")";return ok;}
+                if(fare>=timeNeed){lastMessage="Aceita • tempo: "+Tempo.brief(fare,timeMin)+" (pede "+money(timeNeed)+")";return true;}} /* 5.143: não passou no tempo, confere o km (vale o mais perto) */
         }
         if(Negocia99.curtaRuim(fare,!Double.isNaN(rate)&&rate>0?fare/100.0/rate:0)||(fare>=0&&fare<Negocia99.CURTA_MIN_CENTS)){lastMessage="Recusa • corridinha abaixo de R$8,50 ou de R$2,70/km";return false;} // 5.131
         boolean pk=Negocia99.picoOn&&Negocia99.peakNow&&!Negocia99.idleNow; // 5.110: no pico vale só a regra do pico (volta e curta ficam pra fora do pico)

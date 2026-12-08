@@ -525,7 +525,7 @@ public final class Negocia99 {
                         if (encaixe(lg[0]) && price >= foraLongFareCents) fr = Math.min(fr, Math.max(encaixeRateCents, lgf)); } // 5.118: parado 10 min, R$15+ a partir de R$1,45/km
                     long want = Math.max(minNow(), target(km, fr));
                     double[] tlf = Tempo.on ? Tempo.legs(String.join(" \n ", lines)) : null; // 5.136: valor fixo pela regra por tempo
-                    if (tlf != null) want = Tempo.need(tlf[0] + tlf[1], km, minNow(), VoltaCentro.longeFloor(null, String.join(" \n ", lines))); // 5.137: bairro longe sempre
+                    if (tlf != null) want = Math.min(want, Tempo.need(tlf[0] + tlf[1], km, minNow(), VoltaCentro.longeFloor(null, String.join(" \n ", lines)))); // 5.143: o mais perto entre tempo e km
                     // 5.17: valor fixo que paga a regra: aceita sozinho tocando no botão "Aceitar" (sem "por R$")
                     if (price >= want || (tlf == null && shortOk(price, km, minNow()))) { // 5.87: curta a R$2,50/km+ também (5.136: não na regra por tempo)
                         for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
@@ -570,7 +570,10 @@ public final class Negocia99 {
             if (tl != null) {
                 Plan t = timePlan(lines, boxes, accept, acceptCents, km, tl, negocia); t.key = stable; t.km = km; t.pickupKm = pickupKm; t.offerCents = acceptCents; t.byTime = true; t.minutes = tl[0] + tl[1];
                 t.again = (floor, min) -> { Plan x = planRest(lines, boxes, fa, fc, fp, fk, fn, floor, min); x.key = stable; x.offerCents = fc; x.km = fk; x.pickupKm = fp; return x; };
-                return t;
+                // 5.143 (Eric, 08/12 12:29: "dois critérios: o que ficar mais próximo, ou tempo ou km"): vale o que estiver mais perto da oferta
+                Plan k = planRest(lines, boxes, accept, acceptCents, pickupKm, km, negocia, 0, minCents); k.key = stable; k.km = km; k.pickupKm = pickupKm; k.offerCents = acceptCents; k.again = t.again;
+                k = curtaGate(k, acceptCents);
+                return closer(t, k);
             }
         }
         Plan r = planRest(lines, boxes, accept, acceptCents, pickupKm, km, negocia, 0, minCents); r.key = stable; r.km = km; r.pickupKm = pickupKm;
@@ -591,6 +594,14 @@ public final class Negocia99 {
         if (need > maxAsk(acceptCents)) return new Plan(0, -1, -1, null, "nem o dobro (" + money(maxAsk(acceptCents)) + ") chega em " + money(need) + " (tempo: " + info + ")");
         Plan p = askPlan(lines, boxes, accept, need, "tempo: " + info + ", pede " + money(need) + " = " + Tempo.rateTxt());
         p.byTime = true; p.minutes = min; return p;
+    }
+    /** 5.143: dois critérios, vale o mais perto da oferta: se um aceita, aceita; se os dois pedem, pede o menor; X só se os dois mandam X. */
+    static Plan closer(Plan t, Plan k) {
+        if (t.kind == 3) return t; if (k.kind == 3) return k;
+        boolean ta = t.kind == 1 || t.kind == 2, ka = k.kind == 1 || k.kind == 2;
+        if (ta && ka) return t.cents <= k.cents ? t : k;
+        if (ta) return t; if (ka) return k;
+        return xReason(t.why) && xReason(k.why) ? t : (!xReason(k.why) ? k : t);
     }
     /** 5.136: pede "want" na 99: o botão de valor entre want e want + R$1, senão o lápis (só com os 3 botões lidos, 5.129). */
     static Plan askPlan(List<String> lines, List<int[]> boxes, int accept, long want, String why) {
@@ -818,7 +829,9 @@ public final class Negocia99 {
         boolean below = offer < Math.max(minNow(), target(km, turnosOn && morningNow ? manhaRate(offer) : Math.max(shiftFloor(), rateCents))) && !shortOk(offer, km, minNow());
         double[] tlx = Tempo.on ? Tempo.legs(String.join(" \n ", lines)) : null; // 5.136: regra por tempo
         if (tlx != null) { double mn = tlx[0] + tlx[1]; long nd = Tempo.need(mn, km, minNow(), VoltaCentro.longeFloor(null, String.join(" \n ", lines))); // 5.137: bairro longe sempre
-            if (!(!Tempo.worthAsking(offer, mn) || nd > maxAsk(offer) || (fixed && offer < nd))) return; }
+            boolean tx = !Tempo.worthAsking(offer, mn) || nd > maxAsk(offer) || (fixed && offer < nd);
+            boolean kx = willDismiss(offer, pick, km) || offer < km * xBelow() - 1e-6 || (fixed && below);
+            if (!(tx && kx)) return; } // 5.143: X só se nem o tempo nem o km servem
         else if (!(willDismiss(offer, pick, km) || offer < km * xBelow() - 1e-6 || (fixed && below))) return; // só o que a regra manda pro X
         Rect xr = null; android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
         for (int i = 0; i < lines.size() && i < boxes.size(); i++) { Rect r = boxes.get(i); String t = Receipt99.normalized(lines.get(i)).trim(); if (r != null && (t.contains("nao afeta a ta") || ((t.equals("x") || t.equals("×")) && r.centerX() > dm.widthPixels * 0.7))) { xr = r; break; } }
