@@ -45,3 +45,5 @@ Updater
 Recargas
 Voz
 Tempo
+RotaNegociator
+EarningsSummary
