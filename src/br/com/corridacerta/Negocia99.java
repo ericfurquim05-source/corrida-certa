@@ -435,6 +435,7 @@ public final class Negocia99 {
         public final int line; public final long cents; public final int[] box; public final String why; public String key = "", text = ""; public double km = -1, pickupKm = -1;
         long rateNeeded = -1; public long offerCents = -1; java.util.function.BiFunction<Long, Long, Plan> again;
         public boolean byTime; public double minutes = -1; // 5.136: decidido pela regra por tempo
+        Plan timeAlt; // 5.148: o plano pelo tempo, para o mercado/bairro da lista fechar tempo E km
         /** Refaz a conta exigindo pelo menos este R$/km e este valor mínimo (centavos). */
         public Plan replan(long floor) { return replan(floor, minCents); }
         public Plan replan(long floor, long min) { return again == null ? null : again.apply(floor, min); }
@@ -575,7 +576,8 @@ public final class Negocia99 {
                 // 5.143 (Eric, 08/12 12:29: "dois critérios: o que ficar mais próximo, ou tempo ou km"): vale o que estiver mais perto da oferta
                 Plan k = planRest(lines, boxes, accept, acceptCents, pickupKm, km, negocia, 0, minCents); k.key = stable; k.km = km; k.pickupKm = pickupKm; k.offerCents = acceptCents; k.again = t.again;
                 k = curtaGate(k, acceptCents);
-                return VoltaCentro.longeFloor(null, String.join(" \n ", lines)) > 0 ? both(t, k) : closer(t, k); // 5.145: bairro longe tem que fechar tempo E km
+                Plan res = VoltaCentro.longeFloor(null, String.join(" \n ", lines)) > 0 ? both(t, k) : closer(t, k); // 5.145: bairro longe tem que fechar tempo E km
+                res.timeAlt = t; return res;
             }
         }
         Plan r = planRest(lines, boxes, accept, acceptCents, pickupKm, km, negocia, 0, minCents); r.key = stable; r.km = km; r.pickupKm = pickupKm;
@@ -914,6 +916,7 @@ public final class Negocia99 {
                     continue;
                 }
                 m.text = c.text; if (m.key.isEmpty()) m.key = c.key;
+                if (c.timeAlt != null) m = both(c.timeAlt, m); // 5.148 (Eric, 08/12 20:26: "mercado continua a mesma regra, tem que ser caro"): a regra da lista E o tempo
                 if (m.kind == 0 && XREASON.matcher(m.why).lookingAt()) {
                     Plan x = new Plan(0, m.line, -1, m.box, LIST_WHY + " (" + money(Alertas.minCents()) + " e " + money(Alertas.rateCents()) + "/km)");
                     x.key = m.key; x.text = m.text; x.km = m.km; x.pickupKm = m.pickupKm; x.offerCents = m.offerCents; m = x;
@@ -1015,8 +1018,8 @@ public final class Negocia99 {
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
             OfferLog99.mark(s.getFilesDir(), p.key, p.kind == 3 ? OfferLog99.ACEITOU : OfferLog99.NEGOCIOU, now);
             Busy.accepted99(p.text, now);
-            if (p.kind == 1) { Busy.asked99(now); Busy.askValues(p.offerCents, p.cents); log(s, "tocou no valor " + money(p.cents)); sayRide(s, p.cents, p.km, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); askTapAt = now; noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
-            if (p.kind == 3) { Busy.acceptedReal99(now, p.cents); Busy.accepted99(p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text, now); /* 5.146: destino da corrida pro encaixe */ VoltaCentro.noteAccepted(s, String.join(" \n ", lines), now); log(s, "aceitou sozinho: " + p.why); sayRide(s, p.cents, p.km, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); return; } // 5.135: "Corrida da 99, R$X, a R$Y o km, pra Z"
+            if (p.kind == 1) { Busy.asked99(now); Busy.askValues(p.offerCents, p.cents); log(s, "tocou no valor " + money(p.cents)); logText(s, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); sayRide(s, p.cents, p.km, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); askTapAt = now; noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
+            if (p.kind == 3) { Busy.acceptedReal99(now, p.cents); Busy.accepted99(p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text, now); /* 5.146: destino da corrida pro encaixe */ VoltaCentro.noteAccepted(s, String.join(" \n ", lines), now); log(s, "aceitou sozinho: " + p.why); logText(s, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); sayRide(s, p.cents, p.km, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); return; } // 5.135: "Corrida da 99, R$X, a R$Y o km, pra Z"
             acceptBox = acceptBox(lines, boxes); dialogText = p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text;
             unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; incompleteSince = 0; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
             Busy.asked99(now); Busy.askValues(p.offerCents, p.cents); // 5.94 (03/12 16:54): abriu o pedido de valor na 99 = o passageiro pode aceitar; trava o Rota já
@@ -1192,5 +1195,7 @@ public final class Negocia99 {
     }
     static long cents(String v) { try { return Math.round(Double.parseDouble(v.replace(',', '.')) * 100); } catch (Exception e) { return -1; } }
     static String money(long c) { return String.format(new Locale("pt", "BR"), "R$%.2f", c / 100.0); }
+    /** 5.148: o texto da oferta aceita ou negociada vai pro diagnóstico (para ver depois por que passou). */
+    private static void logText(CopilotService s, String t) { try { if (t != null && !t.isEmpty()) Trail.log(s.getFilesDir(), "99", "TEXTO DA ACEITA: " + Receipt99.normalized(t).replaceAll("\\s+", " ").substring(0, Math.min(420, Receipt99.normalized(t).replaceAll("\\s+", " ").length()))); } catch (Throwable ignored) { } }
     private static void log(CopilotService s, String m) { try { Trail.log(s == null ? null : s.getFilesDir(), "99 negocia", m); } catch (Throwable ignored) { } }
 }

@@ -148,6 +148,16 @@ public final class Mapa {
         String k = c.bairroLoose.get(loose(p)); return k == null ? null : c.bairros.get(k);
     }
 
+    /** 5.148: a cidade onde o endereço foi achado (mesma regra do {@link #point}), ou null. */
+    public static String cityOf(String address, String defCity) {
+        double[] p = point(address, defCity); if (p == null) return null;
+        String best = null; double bd = 1e9; // a cidade dona da rua/bairro achado: a que tem um ponto exatamente ali
+        for (City c : CITIES.values()) {
+            for (double[] v : c.streets.values()) for (int i = 0; i < v.length; i += 2) { double d = Geo.distKm(p[0], p[1], v[i], v[i + 1]); if (d < bd) { bd = d; best = c.name; } }
+            for (double[] v : c.bairros.values()) { double d = Geo.distKm(p[0], p[1], v[0], v[1]); if (d < bd) { bd = d; best = c.name; } }
+        }
+        return bd < 0.8 ? best : null;
+    }
     /** A cidade mais perto do ponto (até 12 km do centro), ou null. */
     public static String cityNear(double lat, double lon) {
         if (Double.isNaN(lat)) return null; String best = null; double bd = 12;

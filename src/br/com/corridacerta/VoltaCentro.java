@@ -91,6 +91,32 @@ public final class VoltaCentro {
             if (city.equals(lastFarDrop) && System.currentTimeMillis() - lastFarDropAt < FAR_DROP_MS) return null;
             return city;
         }
+        return cityByMap99(raw, longe, pickKm);
+    }
+    /**
+     * 5.148 (Eric, 08/12 20:26: aceitou R$9,74→R$10,23 pra "Rua João Inácio Sulzbach, 1375, Estados" — Estrela — e ficou preso lá).
+     * A 99 muitas vezes nem escreve a cidade. Pelo mapa do Vale: cada endereço da oferta vira ponto; o embarque é o mais perto do carro
+     * (até a busca + 1,5 km); se o outro (o destino) fica numa cidade "(cidade)" da lista, é bairro longe. Sem GPS: basta um endereço
+     * numa cidade da lista que não seja a cidade onde o carro está (na dúvida, fica exigente).
+     */
+    static String cityByMap99(String t, String longe, double pickKm) {
+        try {
+            android.content.Context c = CopilotService.instance; if (c != null) Mapa.ensure(c);
+            java.util.Set<String> far = new java.util.HashSet<>();
+            for (String line : longe.split("[\\n;]")) { String item = line.trim(); if (item.toLowerCase(Locale.ROOT).endsWith("(cidade)")) far.add(norm(item.substring(0, item.lastIndexOf('('))).trim()); }
+            if (far.isEmpty()) return null;
+            boolean live = Geo.live(); String here = live ? Mapa.cityNear(Geo.lat, Geo.lon) : null; if (here == null) here = "Lajeado";
+            java.util.List<double[]> pts = new java.util.ArrayList<>(); java.util.List<String> cities = new java.util.ArrayList<>();
+            for (String a : Mapa.addresses(t)) { String cy = Mapa.cityOf(a, here); double[] p = Mapa.point(a, here); if (cy == null || p == null) continue; pts.add(p); cities.add(cy); }
+            if (pts.isEmpty()) return null;
+            if (live) {
+                double[] d = Geo.pickDest(pts, Geo.lat, Geo.lon, pickKm);
+                if (d == null) return null;
+                for (int i = 0; i < pts.size(); i++) if (pts.get(i) == d || (pts.get(i)[0] == d[0] && pts.get(i)[1] == d[1])) { String cy = cities.get(i); return far.contains(norm(cy)) && !norm(cy).equals(norm(here)) ? cy : null; }
+                return null;
+            }
+            for (String cy : cities) if (far.contains(norm(cy)) && !norm(cy).equals(norm(here))) return cy;
+        } catch (Throwable ignored) { }
         return null;
     }
     /** Piso em centavos/km para esta oferta (0 = não se aplica). */
