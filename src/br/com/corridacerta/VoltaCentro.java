@@ -70,7 +70,28 @@ public final class VoltaCentro {
     /** Pura (testável): nome do bairro longe do destino, ou null. */
     public static String farDestination(String raw, String longe) {
         String[] s = split(raw); if (s == null) return null;
-        return hit(s[1], longe);
+        String h = hit(s[1], longe); if (h != null) return h;
+        return cityAddress99(raw, longe, Double.parseDouble(s[2]));
+    }
+    /** 5.145 (Eric, 08/12 13:51: aceitou na 99 R$11,5x, 12 min, ~R$1,40/km pro Centro de Estrela). Na 99 o texto vem da imagem fora de ordem
+     *  ("... r$ 9,36 rua carlos von kozeritz, 79, centro estrela aceitar por ..."): o destino fica depois de um "R$" e o trecho do destino era cortado,
+     *  e "centro estrela" vem sem vírgula. Só na 99 (sem "recusar"), só cidades da lista "(cidade)", só num endereço (rua/av... , cidade) e com o
+     *  embarque perto (até 4 km); se o carro está nessa cidade (GPS ou deixou alguém lá há pouco), não dá pra saber qual é o destino: não marca. */
+    static String cityAddress99(String raw, String longe, double pickKm) {
+        if (raw == null || longe == null || pickKm < 0 || pickKm > 4) return null;
+        String t = norm(raw).replace('\n', ' ');
+        if (t.contains("recusar")) return null; // Rota: o trecho do destino é confiável
+        for (String line : longe.split("[\\n;]")) {
+            String item = line.trim(); if (!item.toLowerCase(Locale.ROOT).endsWith("(cidade)")) continue;
+            String name = norm(item.substring(0, item.lastIndexOf('('))).trim(); if (name.length() < 3) continue;
+            Pattern p = Pattern.compile("(?:\\brua|\\br\\.|\\bavenida|\\btravessa|\\brodovia|\\bestr\\.|\\bestrada|\\bbr-\\d|\\brs-\\d)[^,]{1,60},(?:[^,]{0,40},)?\\s*(?:[a-z][a-z ]{1,28}?\\s+)?(?<!passo )(?<!rua )(?<!r\\. )(?<!avenida )(?<!travessa )" + Pattern.quote(name) + "\\b(?!\\s*-\\s*rede)");
+            if (!p.matcher(t).find()) continue;
+            String city = item.replace(" (cidade)", "");
+            String here = Geo.hereFresh() ? hereFar(Geo.hereText, longe) : null; if (city.equals(here)) return null;
+            if (city.equals(lastFarDrop) && System.currentTimeMillis() - lastFarDropAt < FAR_DROP_MS) return null;
+            return city;
+        }
+        return null;
     }
     /** Piso em centavos/km para esta oferta (0 = não se aplica). */
     /** Simulação (testes): sem Android, usa as listas padrão. */

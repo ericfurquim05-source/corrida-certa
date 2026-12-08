@@ -71,9 +71,9 @@ public class Tempo5136Test {
             if (f.kind == 3 || f.cents < 1235) throw new AssertionError((peak ? "pico" : "fora") + ": destino longe R$12 em 6,5 km: pede R$12,35+: " + f.kind + " " + m(f.cents) + " " + f.why);
             // Centenário do Eric: R$15 em 10,5 km e 15 min paga o tempo, mas no km só R$1,43: pede R$19,95 (R$1,90/km)
             f = card(1500, 5, 3.0, 10, 7.5, "Centenário", true);
-            if (f.kind == 3 || f.cents < 1995) throw new AssertionError((peak ? "pico" : "fora") + ": Centenário R$15 em 10,5 km tem que pedir R$19,95+: " + f.kind + " " + m(f.cents) + " " + f.why);
+            if (f.kind == 3 || (f.kind != 0 && f.cents < 1995)) throw new AssertionError((peak ? "pico" : "fora") + ": Centenário R$15 em 10,5 km: pede R$19,95+ ou X (5.145: no pico R$1,43/km nem negocia): " + f.kind + " " + m(f.cents) + " " + f.why);
             f = card(2000, 5, 3.0, 10, 7.5, "Centenário", true);
-            if (f.kind != 3) throw new AssertionError((peak ? "pico" : "fora") + ": Centenário R$20 em 10,5 km (R$1,90/km e R$1,33/min) aceita: " + f.why);
+            if (peak ? f.kind == 3 : f.kind != 3) throw new AssertionError((peak ? "pico" : "fora") + ": Centenário R$20 em 10,5 km (R$1,90/km e R$1,33/min): fora aceita; no pico não (5.145: bairro longe fecha tempo E o km do pico, R$2,20): " + f.why);
         }
 
         // 3) simulação: nunca aceita nem pede abaixo do que o tempo pede; X só no que nem R$0,65/min paga (ou nem o dobro chega)
@@ -93,6 +93,16 @@ public class Tempo5136Test {
             kinds.merge(act, 1, Integer::sum);
             List<String> why = new ArrayList<>();
             boolean kmAcc = kp.kind == 3, kmAsk = kp.kind == 1 || kp.kind == 2;
+            if (dest.equals("Olarias")) { // 5.145 (Eric, 08/12 13:51): bairro longe tem que fechar tempo E km
+                boolean tW = offer >= min * 65 - 1e-6 && need <= Negocia99.maxAsk(offer), tOk = offer >= need, low = (!tOk && !tW) || (!kmAcc && !kmAsk);
+                if (p.kind == 3 && !(tOk && kmAcc)) why.add("longe: aceitou sem fechar os dois");
+                if (tOk && kmAcc && p.kind != 3) why.add("longe: fechava os dois e não aceitou");
+                if (low && p.kind != 0) why.add("longe: um dos dois nem vale negociar e pediu");
+                if (!low && !(tOk && kmAcc) && !(p.kind == 1 || p.kind == 2) && !(p.kind == 0 && !Negocia99.xReason(p.why))) why.add("longe: valia negociar e não negociou (" + p.why + ")");
+                if ((p.kind == 1 || p.kind == 2) && (p.cents < (tOk ? 0 : need) - 100 || (kmAsk && p.cents < kp.cents))) why.add("longe: pediu menos que fecha os dois");
+                if (!why.isEmpty()) { bad++; if (fails.size() < 20) fails.add(m(offer) + " " + pm + "+" + tm + " min " + k(km) + " km " + dest + (peak ? " pico" : "") + ": " + why + " | " + p.why + " | km: " + kp.why); }
+                continue;
+            }
             if (p.kind == 3 && offer < need && !kmAcc) why.add("aceitou sem pagar tempo nem km");
             if (offer >= need && p.kind != 3) why.add("pagava o tempo e não aceitou");
             if (kmAcc && p.kind != 3) why.add("pagava o km e não aceitou");
