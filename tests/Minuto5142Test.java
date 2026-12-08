@@ -12,6 +12,8 @@ public class Minuto5142Test {
         double[] l = Tempo.legs("16 min (7,3 km) Rua A - Conventos 11 min (5,0 km) Rua B - Montanha");
         long n = Tempo.need(l[0] + l[1], l[2] + l[3], 850, 0);
         if (1866 >= n) throw new AssertionError("R$18,66 em 27 min (R$0,69/min) não pode aceitar direto");
+        try { String n99 = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("src/br/com/corridacerta/Negocia99.java")), "UTF-8");
+            if (!n99.contains("putInt(Tempo.PREF_RATE, 100).putInt(Tempo.PREF_RATE_OFF, 100)")) throw new AssertionError("5.144: R$1,00/min no pico e fora"); } catch (java.io.IOException e) { throw new AssertionError(e); }
         System.out.println("ok 5.142 R$1,00/min no pico, R$0,90 fora");
     }
 }

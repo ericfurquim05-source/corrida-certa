@@ -364,6 +364,7 @@ public final class Painel extends Activity {
         m.addView(headTile("km", s.optInt("missing_km") > 0 ? "—" : num(s.optDouble("km", 0), 0)));
         m.addView(headTile("R$/km", num(PerformanceMetrics.perKm(s), 2)));
         m.addView(headTile("R$/h", num(PerformanceMetrics.perHour(s, time), 0)));
+        m.addView(headTile("R$/min", perMinTxt(PerformanceMetrics.perHour(s, time)))); // 5.144 (Eric, 08/12 12:45): quanto rende o minuto trabalhado
         h.addView(m);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.setMargins(0, 0, 0, dp(6));
         content.addView(h, hp);
@@ -592,17 +593,18 @@ public final class Painel extends Activity {
         }, "n99_modo_carro", "n99_km_dia", "n99_margem_vazio", "n99_min_pagando", "n99_rate_lucro");
     }
 
+    /** 5.144: R$ por minuto trabalhado (a partir do R$/hora), "1,05"; "—" sem horas. */
+    static String perMinTxt(double perHour) { return Double.isNaN(perHour) || perHour <= 0 ? "—" : String.format(new java.util.Locale("pt", "BR"), "%.2f", perHour / 60.0); }
     static String money2(long c) { return String.format(new java.util.Locale("pt", "BR"), "R$%.2f", c / 100.0); }
     /** 5.136 (Eric, 07/12 21:21): regra por tempo (R$ por minuto de busca + viagem). */
     private void rulesTempo() {
         Negocia99.load(this);
-        LinearLayout box = ruleBox("A corrida tem que pagar por minuto de busca + viagem (o minuto que a 99 e o Rota mostram). Paga: aceita. Entre o mínimo de negociação e isso: pede o valor do tempo. Abaixo: X ou Recusar. Continuam a corrida mínima e o piso de destino em bairro longe (R$1,90/km, até no pico: bairro longe tem que passar no tempo e no km). Vale na 99 e no Rota.");
-        final EditText on = field(box, "Ligada? (1 = sim, 0 = não, volta pra regra por km)", Tempo.on ? "1" : "0");
-        final EditText rate = field(box, "No pico, aceita a partir de (R$ por minuto)", cents(Tempo.rateCents));
-        final EditText rateOff = field(box, "Fora do pico, aceita a partir de (R$ por minuto)", cents(Tempo.rateOffCents));
+        LinearLayout box = ruleBox("A corrida tem que pagar por minuto de busca + viagem (o minuto que a 99 e o Rota mostram) OU a regra do km, o que estiver mais perto. Paga: aceita. Entre o mínimo de negociação e isso: pede o valor do tempo. Abaixo: X ou Recusar. Continuam a corrida mínima e o piso de destino em bairro longe (R$1,90/km, até no pico: bairro longe tem que passar no tempo e no km). Vale na 99 e no Rota.");
+        final EditText on = field(box, "Ligada? (1 = sim, 0 = não, só a regra por km)", Tempo.on ? "1" : "0");
+        final EditText rate = field(box, "Aceita a partir de (R$ por minuto, pico e fora)", cents(Tempo.rateCents)); // 5.144: um valor só
         final EditText neg = field(box, "Negocia a partir de (R$ por minuto)", cents(Tempo.negCents));
         ruleDialog("Regra por tempo", box, () -> {
-            int o = Integer.parseInt(on.getText().toString().trim()); long r = centsOf(rate), ro = centsOf(rateOff), n = centsOf(neg);
+            int o = Integer.parseInt(on.getText().toString().trim()); long r = centsOf(rate), ro = r, n = centsOf(neg);
             if ((o != 0 && o != 1) || r < 30 || r > 500 || ro < 30 || ro > 500 || n < 20 || n > Math.min(r, ro)) throw new IllegalArgumentException("Confere os valores (o de negociar tem que ser menor que o de aceitar)");
             Store.prefs(this).edit().putBoolean(Tempo.PREF_ON, o == 1).putInt(Tempo.PREF_RATE, (int) r).putInt(Tempo.PREF_RATE_OFF, (int) ro).putInt(Tempo.PREF_NEG, (int) n).apply();
         }, Tempo.PREF_ON, Tempo.PREF_RATE, Tempo.PREF_RATE_OFF, Tempo.PREF_NEG);
@@ -891,6 +893,7 @@ public final class Painel extends Activity {
         m.addView(metric("Margem", Double.isNaN(margin) ? "—" : num(margin, 0) + "%", INK));
         m.addView(metric("R$/km", num(PerformanceMetrics.perKm(k), 2), INK));
         m.addView(metric("R$/h", num(PerformanceMetrics.perHour(k, time), 0), INK));
+        m.addView(metric("R$/min", perMinTxt(PerformanceMetrics.perHour(k, time)), INK)); // 5.144
         m.addView(metric("R$/dia", num(PerformanceMetrics.perDay(k), 0), INK));
         hero.addView(m);
         content.addView(hero);
@@ -1179,7 +1182,7 @@ public final class Painel extends Activity {
         content.addView(n99);
         section("Regras da 99");
         LinearLayout r99 = card();
-        r99.addView(action("Regra por tempo", Tempo.on ? "Ligada: aceita a partir de " + Painel.money2(Tempo.rateCents) + "/min no pico e " + Painel.money2(Tempo.rateOffCents) + "/min fora (busca + viagem); negocia a partir de " + Tempo.negTxt() + "; corrida mínima continua; bairro longe tem que passar no tempo e no km (R$1,90/km), até no pico. Vale na 99 e no Rota" : "Desligada (regra por km)", this::rulesTempo)); // 5.136
+        r99.addView(action("Regra por tempo", Tempo.on ? "Ligada: aceita se pagar " + Painel.money2(Tempo.rateCents) + "/min (busca + viagem) ou a regra do km, o que estiver mais perto; negocia a partir de " + Tempo.negTxt() + "; corrida mínima continua; bairro longe tem que passar no tempo e no km (R$1,90/km), até no pico. Vale na 99 e no Rota" : "Desligada (regra por km)", this::rulesTempo)); // 5.136
         r99.addView(action("Corrida mínima", "99: " + money(Negocia99.minCents) + " • Rota 77: " + money(Rota77App.minimum(this)) + " (o app não aceita abaixo disso)", this::rulesMinFare));
         { android.content.SharedPreferences tp = Store.prefs(this); // 5.104
           r99.addView(action("Voz: " + (tp.getBoolean(Voz.PREF_ON, true) ? "ligada" : "desligada"), "Fala \"corrida aceita\" e \"analise a corrida\"; sobe o volume de mídia até 40% se estiver mais baixo", () -> { tp.edit().putBoolean(Voz.PREF_ON, !tp.getBoolean(Voz.PREF_ON, true)).apply(); render(); }));

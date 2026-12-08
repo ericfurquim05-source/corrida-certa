@@ -63,7 +63,8 @@ public final class Negocia99 {
             if (!p.getBoolean("n99_v5104", false)) p.edit().putInt("n99_pico_min", 1000).putBoolean("n99_v5104", true).apply(); // 5.104 (Eric, 04/12 21:40): mínima do pico R$10
             analisaOn = p.getBoolean("n99_analisa", true); analisaFromCents = p.getInt("n99_analisa_de", 150); maiorPerto = p.getBoolean("n99_maior_perto", true);
             if (!p.getBoolean("n99_v5142", false)) p.edit().putBoolean(Tempo.PREF_ON, true).putInt(Tempo.PREF_RATE, 100).putInt(Tempo.PREF_RATE_OFF, 90).putBoolean("n99_v5142", true).apply(); // 5.142 (Eric, 08/12 11:43): regra por tempo ligada, R$1,00/min no pico e R$0,90 fora
-            Tempo.rateOffCents = p.getInt(Tempo.PREF_RATE_OFF, 90);
+            if (!p.getBoolean("n99_v5144", false)) p.edit().putInt(Tempo.PREF_RATE, 100).putInt(Tempo.PREF_RATE_OFF, 100).putBoolean(Tempo.PREF_ON, true).putBoolean("n99_v5144", true).apply(); // 5.144 (Eric, 08/12 12:45): "é R$1 o minuto e ponto", pico e fora
+            Tempo.rateOffCents = p.getInt(Tempo.PREF_RATE_OFF, 100);
             Tempo.on = p.getBoolean(Tempo.PREF_ON, false); Tempo.rateCents = p.getInt(Tempo.PREF_RATE, 100); Tempo.negCents = p.getInt(Tempo.PREF_NEG, 65); // 5.136: regra por tempo • 5.138 (Eric, 07/12 21:47: "quero ganhar mais, não menos; deixa a regra de hoje"): desligada; liga em Regras > Regra por tempo
             if (!p.getBoolean("n99_v5103", false)) { // 5.103 (Eric, 04/12 21:25): picos do dia R$2,40, noite dom–qui R$2,20, sexta e sábado R$2,70; volta pro centro R$1,60 e parte central maior
                 android.content.SharedPreferences.Editor e = p.edit().putInt("n99_pico_rate", 240).putInt("n99_pico_noite", 220).putInt("n99_pico_fds", 270).putLong(VoltaCentro.PREF_RATE, VoltaCentro.RATE_CENTS).putBoolean("n99_v5103", true);
