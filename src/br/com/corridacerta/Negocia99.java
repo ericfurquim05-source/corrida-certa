@@ -40,6 +40,7 @@ public final class Negocia99 {
             // 5.83 (Eric, 02/12 10:08): passageiro perto fora do pico também R$2,00/km (R$2,50 não rolou: 11 pedidos, nenhum aceito); no pico segue R$2,50
             // 5.84 (Eric, 02/12 13:38): fora do pico a meta é R$1,85/km (pedido e aceite de corrida abaixo de R$15), 99 e Rota
             if (!p.contains(VoltaCentro.PREF_LONGE)) p.edit().putString(VoltaCentro.PREF_LONGE, VoltaCentro.DEFAULT_LONGE).putString(VoltaCentro.PREF_CENTRO, VoltaCentro.DEFAULT_CENTRO).apply(); // 5.88
+            if (!p.getBoolean("n99_v5141", false)) p.edit().putInt("n99_pico_rate", PICO_DIA_5141).putBoolean("n99_v5141", true).apply(); // 5.141 (Eric, 08/12 06:59): pico do dia R$2,20 (igual à noite)
             if (!p.getBoolean("n99_v5130", false)) p.edit().putInt("n99_fora_min", (int) FORA_MIN_5130).putBoolean("n99_v5130", true).apply(); // 5.130 (Eric, 07/12 17:00): mínima R$8,50 na 99 e no Rota; abaixo só a R$2,50/km+
             if (!p.getBoolean("n99_v5127", false)) { // 5.127 (Eric, 07/12 12:47): comida R$1.200/mês, quase toda de casa: entra inteira no custo de vida
                 try { java.util.List<CarPlan> cl = CarPlan.all(c); int ci = CarPlan.activeIndex(c); if (ci >= 0) { cl.get(ci).goalCents = GOAL_5127; CarPlan.saveAll(c, cl, ci); } else p.edit().putLong("car_goal", GOAL_5127).apply(); } catch (Throwable ignored) { }
@@ -138,7 +139,7 @@ public final class Negocia99 {
             if (!p.getBoolean("n99_v570", false)) { android.content.SharedPreferences.Editor ed = p.edit().putBoolean("n99_v570", true); String old = p.getString("n99_picos", ""); if (old.isEmpty() || "06:30-09:00,11:00-13:30,17:00-19:30".equals(old) || "06:30-09:00,11:00-14:00,17:00-20:00".equals(old)) ed.putString("n99_picos", DEFAULT_PICOS); ed.apply(); }
             picoOn = p.getBoolean("n99_pico_on", true); picos = p.getString("n99_picos", DEFAULT_PICOS);
             picoNegFloorCents = p.getInt("n99_pico_neg", 200);
-            picoBaseCents = p.getInt("n99_pico_rate", 240); picoNoiteCents = p.getInt("n99_pico_noite", 220); picoFdsCents = p.getInt("n99_pico_fds", 270); picoRateCents = picoBaseCents; picoMinCents = p.getInt("n99_pico_min", 1200); foraRateCents = Math.max(p.getInt("n99_fora_rate", 150), MIN_RATE_CENTS); foraLongFareCents = p.getInt("n99_fora_longo", 1500); foraShortRateCents = p.getInt("n99_fora_curta", 200); rotaNegTargetCents = p.getInt("rota_neg_alvo", 200); foraMinCents = p.getInt("n99_fora_min", 900);
+            picoBaseCents = p.getInt("n99_pico_rate", PICO_DIA_5141); picoNoiteCents = p.getInt("n99_pico_noite", 220); picoFdsCents = p.getInt("n99_pico_fds", 270); picoRateCents = picoBaseCents; picoMinCents = p.getInt("n99_pico_min", 1200); foraRateCents = Math.max(p.getInt("n99_fora_rate", 150), MIN_RATE_CENTS); foraLongFareCents = p.getInt("n99_fora_longo", 1500); foraShortRateCents = p.getInt("n99_fora_curta", 200); rotaNegTargetCents = p.getInt("rota_neg_alvo", 200); foraMinCents = p.getInt("n99_fora_min", 900);
             java.util.Calendar cal = java.util.Calendar.getInstance(); int mod = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE); peakNow = inPeak(picos, mod);
             if (peakNow) picoRateCents = peakRateFor(picos, mod, cal.get(java.util.Calendar.DAY_OF_WEEK), picoBaseCents, picoNoiteCents, picoFdsCents); // 5.102: último pico da noite
             if (picoOn) { turnosOn = true; morningNow = !peakNow; manhaRateCents = foraRateCents; manhaMinCents = foraMinCents; tardeRateCents = picoRateCents; if (peakNow) minCents = Math.max(minCents, picoMinCents); }
@@ -212,6 +213,8 @@ public final class Negocia99 {
     public static final long GOAL_5127 = 659000;
     /** 5.130: corrida mínima fora do pico (99 e Rota). Abaixo disso só a curta a R$2,50/km ou mais. */
     public static final long FORA_MIN_5130 = 850;
+    /** 5.141: pico do dia R$2,20/km (era R$2,40): de manhã só vinha corridinha e a de R$21,91 a R$2,19/km ficava negociando. */
+    public static final int PICO_DIA_5141 = 220;
     /** 5.131 (Eric, 07/12 17:06: "abaixo de 8,50 não precisa nem aceitar; corridinha tem que pagar R$2,70, R$2,80, até R$3/km"):
      *  em qualquer horário, nada abaixo de R$8,50; e corrida de até R$10 só a partir de R$2,70/km. Vale para aceitar, para o botão e para o lápis. */
     public static final long CURTA_MIN_CENTS = 850, CURTA_FARE_CENTS = 1000, CURTA_RATE_CENTS = 270;
