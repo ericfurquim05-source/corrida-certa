@@ -109,7 +109,7 @@ public class Tempo5136Test {
         if (!v.equals("Corrida da 99, 17 reais, 15 minutos, pra Florestal")) throw new AssertionError("voz: " + v);
         // 5.138 (Eric, 07/12 21:47): a simulação da semana deu menos dinheiro com a regra por tempo: volta a regra de hoje (por km); a do tempo fica só no ajuste
         try { String n99 = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("src/br/com/corridacerta/Negocia99.java")), "UTF-8");
-            if (!n99.contains("getBoolean(Tempo.PREF_ON, false)")) throw new AssertionError("a regra por tempo tem que vir desligada (5.138)"); } catch (java.io.IOException e) { throw new AssertionError(e); }
+            if (!n99.contains("putBoolean(Tempo.PREF_ON, true).putInt(Tempo.PREF_RATE, 100).putInt(Tempo.PREF_RATE_OFF, 90)")) throw new AssertionError("5.142: regra por tempo ligada, R$1,00 no pico e R$0,90 fora"); } catch (java.io.IOException e) { throw new AssertionError(e); }
         System.out.println("ok 5.136 regra por tempo (R$1,00/min; negocia a partir de R$0,65/min) • " + v);
     }
 }

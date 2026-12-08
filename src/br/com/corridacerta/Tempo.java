@@ -13,6 +13,10 @@ public final class Tempo {
     private Tempo() { }
     public static volatile boolean on = false; // Negocia99.load liga pelo ajuste (padrão ligado); os testes antigos rodam com a regra por km
     public static volatile long rateCents = 100, negCents = 65;
+    /** 5.142 (Eric, 08/12 11:43: "no mínimo R$0,90 o minuto fora do pico e R$1 no pico"): rateCents vale no pico, rateOffCents fora. */
+    public static volatile long rateOffCents = 100;
+    public static final String PREF_RATE_OFF = "tempo_rate_fora";
+    public static long rateNow() { return Negocia99.picoOn && Negocia99.peakNow && !Negocia99.idleNow ? rateCents : rateOffCents; }
     public static final long KM_FLOOR_CENTS = 110; // minuto lido errado nunca faz aceitar corrida longa barata
     public static final String PREF_ON = "tempo_on", PREF_RATE = "tempo_rate", PREF_NEG = "tempo_neg";
     /** "9 min (4,57 km)", "(2,80 km)", "(8 min 3,6 km)", "4 min (850 m)". */
@@ -42,7 +46,7 @@ public final class Tempo {
 
     /** Pura: quanto a corrida tem que pagar (centavos): R$/min × minutos, a mínima, o piso de bairro longe (R$/km) e o de segurança. */
     public static long need(double minutes, double km, long minFare, long longeCents) {
-        long n = Math.max(minFare, (long) Math.ceil(minutes * rateCents - 1e-6));
+        long n = Math.max(minFare, (long) Math.ceil(minutes * rateNow() - 1e-6));
         if (km > 0) { if (longeCents > 0) n = Math.max(n, (long) Math.ceil(km * longeCents - 1e-6)); n = Math.max(n, (long) Math.ceil(km * KM_FLOOR_CENTS - 1e-6)); }
         return n;
     }
@@ -51,7 +55,7 @@ public final class Tempo {
     public static boolean worthAsking(long offerCents, double minutes) { return offerCents > 0 && minutes > 0 && offerCents >= minutes * negCents - 1e-6; }
     /** "R$0,97/min". */
     public static String perMin(long cents, double minutes) { return minutes > 0 ? String.format(new Locale("pt", "BR"), "R$%.2f/min", cents / 100.0 / minutes) : "R$?/min"; }
-    public static String rateTxt() { return String.format(new Locale("pt", "BR"), "R$%.2f/min", rateCents / 100.0); }
+    public static String rateTxt() { return String.format(new Locale("pt", "BR"), "R$%.2f/min", rateNow() / 100.0); }
     public static String negTxt() { return String.format(new Locale("pt", "BR"), "R$%.2f/min", negCents / 100.0); }
     public static String brief(long cents, double minutes) { return Math.round(minutes) + " min, " + perMin(cents, minutes); }
 }
