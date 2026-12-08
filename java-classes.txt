@@ -44,3 +44,4 @@ Extras
 Updater
 Recargas
 Voz
+Tempo
