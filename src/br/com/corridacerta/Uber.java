@@ -38,6 +38,8 @@ public final class Uber {
     public static long rideSince() { return uberSince; }
     public static void accepted(long now, double minutes, String text) { uberSince = now; uberUntil = now + Math.min(75, Math.max(15, Math.round(minutes) + 8)) * 60_000L; uberText = text == null ? "" : text; }
     public static void release() { uberUntil = 0; }
+    /** Corrida ou pedido em andamento em outra plataforma (ou do próprio Uber): não aceita. */
+    public static boolean busy(CopilotService s, long now) { return Busy.enabled(s) && (Busy.inRota(s, now) || Busy.in99(s.getFilesDir(), now) || Busy.justAccepted99(now) || Busy.pendingAsk99(now) || inRide(now)); }
 
     /** Uma oferta lida do Uber. */
     public static final class Offer { public long cents = -1; public double pickupMin, tripMin, pickupKm, tripKm; public String text = "";

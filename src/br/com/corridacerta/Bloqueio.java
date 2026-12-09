@@ -38,6 +38,10 @@ public final class Bloqueio extends VpnService {
     public static boolean enabled(Context c) { try { return Store.prefs(c).getBoolean(PREF, true); } catch (Throwable t) { return false; } }
     public static boolean permitted(Context c) { try { return VpnService.prepare(c) == null; } catch (Throwable t) { return false; } }
     public static int applied() { return applied; }
+    /** 5.154: o que o corte viu na última vez (diagnóstico). */
+    private static volatile String lastState = "nunca conferiu"; private static volatile boolean failedLogged;
+    public static String state() { return lastState; }
+    public static void failed(Context c, Throwable t) { lastState = "erro: " + t; if (!failedLogged) { failedLogged = true; log(c, "erro ao conferir: " + t); } }
 
     /** Chamado a cada evento de tela e de GPS (no máximo a cada 3 s): liga, troca ou desliga o corte. */
     public static void tick(Context c) {
@@ -52,7 +56,9 @@ public final class Bloqueio extends VpnService {
             boolean ru = Uber.inRide(now);
             long rideSince = rota ? (rs > 0 ? rs : tap) : r99 ? Busy.ride99Since() : ru ? Uber.rideSince() : 0;
             boolean arriving = false; // 5.152 (Eric, 08/12 21:25: "só volta a funcionar os outros aplicativos quando eu efetivamente terminar a corrida"): não libera mais chegando no destino
-            apply(c, want(on, rota, r99, ru, arriving, rideSince, now), arriving ? "chegando no destino" : null);
+            int m = want(on, rota, r99, ru, arriving, rideSince, now);
+            lastState = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date(now)) + " ligado=" + on + " rota=" + rota + " 99=" + r99 + " uber=" + ru + " corta=" + names(m) + " aplicado=" + names(Math.max(0, applied)) + (applied < 0 ? " (sem permissão)" : "");
+            apply(c, m, arriving ? "chegando no destino" : null);
         } catch (Throwable t) { log(c, "erro: " + t); }
     }
     private static double[] dest99(Context c) { String rt = Busy.ride99Text(); double[] pos = Busy.ride99Pos(); double[] lg = Tempo.legs(rt); return Geo.dest99(c, rt, pos[0], pos[1], lg == null ? -1 : lg[2]); }
