@@ -55,6 +55,8 @@ public final class Busy {
     /** 5.135: aceite na 99 (do app ou na mão) trava o Rota como um pedido: até a 99 mostrar outra oferta, a corrida aparecer ou 25 min (antes eram só 3 min). */
     public static void acceptedReal99(long now, long cents) { real99At = now; ask99At = now; askOffer = cents; askAsked = cents; }
     public static void asked99(long now) { ask99At = now; }
+    /** 5.158: a corrida da 99 foi cancelada / acabou sem recibo: solta o aceite recente e o pedido (a internet volta). */
+    public static void cancelled99() { real99At = 0; ask99At = 0; }
     /** 5.133 (Eric, 07/12 19:08: pediu R$11,11 na 99, o passageiro aceitou, e às 19:15 o Rota aceitou outra por cima):
      *  depois de um pedido, o Rota fica travado até a 99 mostrar outra oferta (o pedido não pegou), a corrida da 99 aparecer
      *  (aí vale a corrida em andamento) ou 25 min. Antes eram só 90 s, e a tela da viagem da 99 pode não aparecer (navegação por cima). */

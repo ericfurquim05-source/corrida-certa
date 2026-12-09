@@ -50,6 +50,8 @@ public final class Uber {
             tripAt = now; if (uberUntil < now + 10 * 60_000L) { if (!inRide(now)) uberSince = now; uberUntil = now + 10 * 60_000L; }
         }
         if (joinedNorm.contains("como foi a viagem") || joinedNorm.contains("avaliar usuario")) finished(s, now);
+        else if (inRide(now) && (joinedNorm.contains("viagem cancelada") || joinedNorm.contains("cancelou a viagem") || (joinedNorm.contains("voce esta online") && !TRIP.matcher(joinedNorm).find() && now - Math.max(tripAt, uberSince) > 60_000L))) {
+            release(); chosen = null; log(s, "corrida do Uber encerrada (cancelada ou voltou pra tela inicial): internet de volta"); } // 5.158
     }
     static void finished(CopilotService s, long now) {
         Offer o = chosen; long at = chosenAt;
