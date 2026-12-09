@@ -1241,7 +1241,7 @@ public final class Painel extends Activity {
         final boolean cross = Busy.enabled(this);
         final boolean cut = Bloqueio.enabled(this) && Bloqueio.permitted(this);
         n99.addView(action(cut ? "Desligar o outro app na corrida: ligado" : "Desligar o outro app na corrida: desligado", cut
-                ? "Corrida do Rota: 99 e Uber sem internet; corrida da 99: Rota e Uber sem internet. Volta no fim da corrida ou chegando no destino. Toque para desligar."
+                ? "Corrida do Rota: 99 e Uber sem internet; corrida da 99: Rota e Uber sem internet. Volta só quando a corrida termina. Toque para desligar."
                 : "Toque para ligar (o Android pede a permissão de VPN uma vez)",
                 () -> { if (cut) { Store.prefs(this).edit().putBoolean(Bloqueio.PREF, false).apply(); render(); } else askVpn(); }));
         n99.addView(divider());

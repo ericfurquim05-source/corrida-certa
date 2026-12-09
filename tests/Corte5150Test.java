@@ -16,6 +16,8 @@ public class Corte5150Test {
         if (!new String(Files.readAllBytes(Paths.get("java-classes.txt")), "UTF-8").contains("\nBloqueio")) throw new AssertionError("Bloqueio no APK");
         String r = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Receipt99Reader.java")), "UTF-8");
         if (!r.contains("Bloqueio.tick(service)")) throw new AssertionError("confere a cada evento");
+        String b = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Bloqueio.java")), "UTF-8");
+        if (b.contains("Geo.encaixeRule(")) throw new AssertionError("5.152: só libera no fim da corrida, não chegando no destino");
         System.out.println("ok 5.150 corta a internet do outro app durante a corrida");
     }
 }

@@ -46,12 +46,7 @@ public final class Bloqueio extends VpnService {
             boolean rota = rs > 0 || (tap > 0 && now - tap < TAP_MS);
             boolean r99 = Busy.in99(c.getFilesDir(), now) || Busy.justAccepted99(now);
             long rideSince = rota ? (rs > 0 ? rs : tap) : r99 ? Busy.ride99Since() : 0;
-            boolean arriving = false;
-            if (on && (rota ^ r99) && Geo.crossOn(c) && Geo.live()) { // 5.146: chegando no destino volta a internet do outro app para o encaixe
-                String[] w = {""};
-                double[] dest = rota ? (rs > 0 ? Geo.destRota(c, l.activeRideText(now)) : null) : dest99(c);
-                arriving = dest != null && Geo.encaixeRule(true, dest, true, Geo.lat, Geo.lon, rideSince > 0 ? rideSince : now, now, 0, w) == Geo.ALLOW;
-            }
+            boolean arriving = false; // 5.152 (Eric, 08/12 21:25: "só volta a funcionar os outros aplicativos quando eu efetivamente terminar a corrida"): não libera mais chegando no destino
             apply(c, want(on, rota, r99, arriving, rideSince, now), arriving ? "chegando no destino" : null);
         } catch (Throwable t) { log(c, "erro: " + t); }
     }
