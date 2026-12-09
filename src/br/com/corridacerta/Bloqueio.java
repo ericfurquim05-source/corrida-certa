@@ -33,6 +33,8 @@ public final class Bloqueio extends VpnService {
         if (r99) return BROTA | BUBER;
         return 0;
     }
+    /** Pura (testada): corrida que começou antes do "Religar internet"/"Liberar agora" não corta mais (0); corrida nova depois do botão corta. */
+    public static long afterRelease(long since, long releasedAt) { return since > 0 && releasedAt > 0 && since <= releasedAt ? 0 : since; }
     public static String names(int m) { StringBuilder b = new StringBuilder(); if ((m & B99) != 0) b.append("99 "); if ((m & BROTA) != 0) b.append("Rota "); if ((m & BUBER) != 0) b.append("Uber "); return b.toString().trim(); }
 
     public static boolean enabled(Context c) { try { return Store.prefs(c).getBoolean(PREF, true); } catch (Throwable t) { return false; } }
@@ -59,6 +61,7 @@ public final class Bloqueio extends VpnService {
             boolean on = enabled(c) && Busy.enabled(c);
             Rota77Ledger l = Rota77App.ledger(c);
             long rs = l.activeRideSince(now), tap = l.pendingTapSince(now);
+            try { Busy.in99(c.getFilesDir(), now); } catch (Throwable ignored) { } long rel = Busy.releasedAt(); /* carrega a hora do botão gravada */ rs = afterRelease(rs, rel); tap = afterRelease(tap, rel); // 5.160 (Eric, 09/12 06:32: "apertei religar e não voltou"): o próximo conferir cortava de novo a mesma corrida
             boolean rota = rs > 0 || (tap > 0 && now - tap < TAP_MS);
             boolean r99 = Busy.in99(c.getFilesDir(), now) || Busy.justAccepted99(now);
             boolean ru = Uber.inRide(now);
