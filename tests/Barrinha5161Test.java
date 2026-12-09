@@ -18,10 +18,9 @@ public class Barrinha5161Test {
     }
     public static void main(String[] a) throws Exception {
         Negocia99.barsOn = true;
-        // 1) já paga a regra (R$13,17 em 6,2 km = R$2,12/km): antes aceitava; agora toca na 3ª barrinha (R$14,49)
+        // 1) já paga a regra (R$13,17 em 6,2 km = R$2,12/km): 5.161 tocava na 3ª barrinha; 5.163 (Eric, 09/12 08:58: pediu mais e perdeu corrida boa) aceita direto
         Negocia99.Plan p = plan("R$13,17", "2,5", "3,7", "R$13,83", "R$14,22", "R$14,49");
-        if (p.kind != 1 || p.cents != 1449) throw new AssertionError("dentro da regra: 3ª barrinha — " + p.kind + " " + p.why);
-        if (p.box[0] < 2 * 260 || p.box[2] > 3 * 260) throw new AssertionError("toca na 3ª barrinha, não na 1ª nem no lápis: " + Arrays.toString(p.box));
+        if (p.kind != 3) throw new AssertionError("5.163: dentro da regra aceita direto (passageiro a 2,5 km) — " + p.kind + " " + p.why);
         // 2) abaixo da regra, mas a 3ª barrinha chega (R$10,00 em 5,2 km pede R$10,40; 3ª = R$11,00): 3ª barrinha, nunca o lápis
         Negocia99.Plan q = plan("R$10,00", "1,5", "3,7", "R$10,50", "R$10,80", "R$11,00");
         if (q.kind != 1 || q.cents != 1100) throw new AssertionError("3ª barrinha chega na regra — " + q.kind + " " + q.why);

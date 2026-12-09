@@ -68,6 +68,7 @@ public final class Negocia99 {
                 android.content.SharedPreferences.Editor e5 = p.edit().putInt("n99_fora_rate", 200).putInt("n99_fora_curta", 200).putInt("n99_fora_min", 1000).putInt("n99_pico_rate", 260).putInt("n99_pico_noite", 260).putInt(Tempo.PREF_RATE_OFF, 110).putBoolean(Tempo.PREF_ON, true).putBoolean("n99_v5155", true);
                 e5.putInt("n99_rate_big", 200).putInt("n99_rate_small", 200); if (p.getInt("n99_rate_near", 200) < 200) e5.putInt("n99_rate_near", 200); // a régua base também (fora do pico vale o menor entre ela e a do fora)
                 if (p.getInt("n99_pico_fds", 270) < 260) e5.putInt("n99_pico_fds", 260); if (p.getInt("n99_pico_min", 1200) < 1000) e5.putInt("n99_pico_min", 1000); e5.apply(); }
+            if (!p.getBoolean("n99_v5163", false)) p.edit().putInt(PREF_PICO_MANHA, 200).putBoolean("n99_v5163", true).apply(); // 5.163 (Eric, 09/12 08:58): pico da manhã R$2,00/km
             if (!p.getBoolean("n99_v5146", false)) { p.edit().putBoolean("geo_on", true).putBoolean("encaixe_apps_on", true).putBoolean("n99_v5146", true).apply(); try { GeoService.ensure(c); } catch (Throwable ignored) { } } // 5.146 (Eric, 08/12 17:20): encaixe entre apps ligado, com o mapa offline do Vale
             if (!p.getBoolean("n99_v5144", false)) p.edit().putInt(Tempo.PREF_RATE, 100).putInt(Tempo.PREF_RATE_OFF, 100).putBoolean(Tempo.PREF_ON, true).putBoolean("n99_v5144", true).apply(); // 5.144 (Eric, 08/12 12:45): "é R$1 o minuto e ponto", pico e fora
             Tempo.rateOffCents = p.getInt(Tempo.PREF_RATE_OFF, 100);
@@ -150,7 +151,9 @@ public final class Negocia99 {
             picoNegFloorCents = p.getInt("n99_pico_neg", 200);
             picoBaseCents = p.getInt("n99_pico_rate", PICO_DIA_5141); picoNoiteCents = p.getInt("n99_pico_noite", 220); picoFdsCents = p.getInt("n99_pico_fds", 270); picoRateCents = picoBaseCents; picoMinCents = p.getInt("n99_pico_min", 1200); foraRateCents = Math.max(p.getInt("n99_fora_rate", 150), MIN_RATE_CENTS); foraLongFareCents = p.getInt("n99_fora_longo", 1500); foraShortRateCents = p.getInt("n99_fora_curta", 200); rotaNegTargetCents = p.getInt("rota_neg_alvo", 200); foraMinCents = p.getInt("n99_fora_min", 900);
             java.util.Calendar cal = java.util.Calendar.getInstance(); int mod = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE); peakNow = inPeak(picos, mod);
+            picoManhaCents = Math.max(p.getInt(PREF_PICO_MANHA, 200), MIN_RATE_CENTS);
             if (peakNow) picoRateCents = peakRateFor(picos, mod, cal.get(java.util.Calendar.DAY_OF_WEEK), picoBaseCents, picoNoiteCents, picoFdsCents); // 5.102: último pico da noite
+            if (peakNow && mod < MANHA_ATE_MIN) picoRateCents = picoManhaCents; // 5.163: o primeiro pico (manhã) tem régua própria
             if (picoOn) { turnosOn = true; morningNow = !peakNow; manhaRateCents = foraRateCents; manhaMinCents = foraMinCents; tardeRateCents = picoRateCents; if (peakNow) minCents = Math.max(minCents, picoMinCents); }
             RotaNegociaPolicy.carRateCents = picoOn ? (peakNow ? picoRateCents : foraRateCents) : carModeOn ? (carPaid ? tardeRateCents : payRateCents) : 0; // 5.39: Rota 77 na mesma régua
         } catch (Throwable ignored) { }
@@ -286,6 +289,12 @@ public final class Negocia99 {
         return false;
     }
     /** Pura (testável): R$/km do pico em que está agora. dayOfWeek = Calendar.DAY_OF_WEEK (6 = sexta, 7 = sábado). */
+    /** 5.163 (Eric, 09/12 08:58: "dá uma baixada na regra, principalmente pra pegar esse primeiro pico"): o pico da manhã (até as 10h)
+     *  tem régua própria, R$2,00/km por padrão; os outros picos seguem R$2,60. Simulação das 14 manhãs: R$2,60 → R$17, R$2,00 → R$32 por manhã. */
+    public static final String PREF_PICO_MANHA = "n99_pico_manha"; public static final int MANHA_ATE_MIN = 10 * 60;
+    public static volatile long picoManhaCents = 200;
+    /** Pura: a régua do pico nesta hora. */
+    public static long peakRateAt(String spec, int minuteOfDay, int dayOfWeek, long base, long noite, long fds, long manha) { return minuteOfDay < MANHA_ATE_MIN ? manha : peakRateFor(spec, minuteOfDay, dayOfWeek, base, noite, fds); }
     public static long peakRateFor(String spec, int minuteOfDay, int dayOfWeek, long base, long noite, long fds) {
         if (!nightWindow(spec, minuteOfDay)) return base;
         boolean fim = dayOfWeek == java.util.Calendar.FRIDAY || dayOfWeek == java.util.Calendar.SATURDAY;
@@ -510,7 +519,7 @@ public final class Negocia99 {
     /** 5.161 (Eric, 09/12 06:51: "não aperta no lápis mais, e escolhe sempre a terceira opção, mesmo que já esteja dentro dos nossos critérios;
      *  quem pede no Negocia está com pressa"). Na 99 com Negocia: nada de lápis; toca na 3ª barrinha de valor (a mais cara) mesmo quando a
      *  oferta já paga a regra. Se precisava de mais que a 3ª barrinha, X. Sem Negocia (valor fixo) fica como era. Ajustes desliga. */
-    public static final String PREF_BARS = "n99_barrinha3";
+    public static final String PREF_BARS = "n99_barrinha3"; public static final double PERTO_KM = 1.0;
     public static volatile boolean barsOn = true;
     static final java.util.Map<String, long[][]> BARS = new java.util.HashMap<>();
     /** Pura: as 3 barrinhas de valor logo abaixo do "Aceitar por", da esquerda para a direita: {centro x, centro y, centavos, linha}; null se não leu as 3. */
@@ -546,9 +555,10 @@ public final class Negocia99 {
             return meta(new Plan(0, -1, -1, null, "não vale negociar: nem a 3ª barrinha (" + money(t[2]) + ") chega em " + money(p.cents)), p);
         }
         if (b == null) return p; // valor fixo, sem barrinhas: aceita como antes
+        if (p.kind == 3 && !(p.pickupKm >= 0 && p.pickupKm <= PERTO_KM + 1e-9)) return p; // 5.163 (Eric, 09/12 08:58: "quando ficar dentro da regra a gente aceita"): só perto (até 1 km) tenta a 3ª
         long[] t = b[2];
         if (p.kind == 1 && p.cents >= t[2]) return p;
-        return meta(bar(t, "3ª barrinha " + money(t[2]) + (p.kind == 3 ? " (a oferta de " + money(p.offerCents > 0 ? p.offerCents : p.cents) + " já pagava: " + p.why + ")" : " (" + p.why + ")")), p);
+        return meta(bar(t, "3ª barrinha " + money(t[2]) + (p.kind == 3 ? " (passageiro a " + String.format(new Locale("pt", "BR"), "%.1f", p.pickupKm) + " km; a oferta de " + money(p.offerCents > 0 ? p.offerCents : p.cents) + " já pagava: " + p.why + ")" : " (" + p.why + ")")), p);
     }
     private static Plan bar(long[] t, String why) { return new Plan(1, (int) t[3], t[2], new int[]{(int) t[0] - 10, (int) t[1] - 10, (int) t[0] + 10, (int) t[1] + 10}, why); }
     private static Plan meta(Plan x, Plan p) { x.key = p.key; x.text = p.text; x.km = p.km; x.pickupKm = p.pickupKm; x.offerCents = p.offerCents; x.byTime = p.byTime; x.minutes = p.minutes; return x; }

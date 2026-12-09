@@ -29,7 +29,7 @@ public class VoltaPico5162Test {
         ok(p.kind == 3 && p.why.contains("volta"), "longe, voltando pro centro a R$2,16/km no pico: aceita — " + p.kind + " " + p.why);
         Negocia99.barsOn = true;
         Negocia99.Plan q = plan("R$12,98", "R$13,63", "R$14,02", "R$14,28");
-        ok(q.kind == 1 && q.cents == 1428, "com a 3ª barrinha ligada: R$14,28 (foi o que você tocou na mão) — " + q.why);
+        ok(q.kind == 3, "5.163: passa na regra da volta e o passageiro está a 1,8 km: aceita direto — " + q.kind + " " + q.why);
         // abaixo de R$1,90/km nem na volta
         Negocia99.barsOn = false;
         Negocia99.Plan r = plan("R$10,80", "R$11,34", "R$11,66", "R$11,88");

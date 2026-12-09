@@ -1249,7 +1249,10 @@ public final class Painel extends Activity {
         n99.addView(divider());
         final boolean cross = Busy.enabled(this);
         final boolean b3 = Store.prefs(this).getBoolean(Negocia99.PREF_BARS, true); // 5.161
-        n99.addView(action(b3 ? "99: sempre a 3ª barrinha (sem lápis): ligado" : "99: sempre a 3ª barrinha (sem lápis): desligado", b3 ? "Com Negocia, toca na 3ª barrinha de valor mesmo quando a oferta já paga a regra. Se precisar de mais que ela, X. Toque para voltar ao jeito antigo (aceita direto e usa o lápis)." : "Toque para ligar", () -> { Store.prefs(this).edit().putBoolean(Negocia99.PREF_BARS, !b3).apply(); Negocia99.barsOn = !b3; render(); }));
+        final int pm = Store.prefs(this).getInt(Negocia99.PREF_PICO_MANHA, 200), pmNext = pm >= 260 ? 180 : pm + 20; // 5.163
+        n99.addView(action("Pico da manhã (até 10h): " + String.format(new java.util.Locale("pt", "BR"), "R$%.2f", pm / 100.0) + "/km", "Rota e 99 no primeiro pico. Os outros picos seguem a régua do pico. Toque para " + String.format(new java.util.Locale("pt", "BR"), "R$%.2f", pmNext / 100.0) + "/km.", () -> { Store.prefs(this).edit().putInt(Negocia99.PREF_PICO_MANHA, pmNext).apply(); try { Negocia99.load(this); } catch (Throwable ignored) { } render(); }));
+        n99.addView(divider());
+        n99.addView(action(b3 ? "99: 3ª barrinha (sem lápis): ligado" : "99: 3ª barrinha (sem lápis): desligado", b3 ? "Dentro da regra aceita direto; com o passageiro a até 1 km tenta a 3ª barrinha. Abaixo da regra toca na 3ª barrinha se ela chegar na regra, senão X. Nunca o lápis. Toque para voltar ao jeito antigo." : "Toque para ligar", () -> { Store.prefs(this).edit().putBoolean(Negocia99.PREF_BARS, !b3).apply(); Negocia99.barsOn = !b3; render(); }));
         n99.addView(divider());
         final boolean ub = Uber.on(this); // 5.153
         n99.addView(action(ub ? "Uber automático: ligado" : "Uber automático: desligado", ub ? "Corrida do Uber que paga a regra (a mesma da 99 no valor fixo): aceita. Não paga: aperta o X na hora. Toque para desligar." : "Toque para ligar", () -> { Store.prefs(this).edit().putBoolean(Uber.PREF, !ub).apply(); render(); }));
