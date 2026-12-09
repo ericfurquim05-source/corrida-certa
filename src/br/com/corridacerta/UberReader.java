@@ -126,6 +126,7 @@ public final class UberReader {
         double[] lg = Tempo.legs(o.text); o.pickupMin = lg != null ? lg[0] : 0; o.tripMin = lg != null ? lg[1] : 0;
         long now = System.currentTimeMillis(); Uber.seen(o, now); // 5.156
         String[] why = {""}; int d = Uber.decide(o, Uber.busy(s, now), why);
+        sayOffer(s, o, d); // 5.169 (Eric, 09/12 20:19): o X do Uber não vai (tela protegida); então o app FALA a oferta, pra ele decidir de ouvido sem olhar pro celular
         if (d == Uber.LEAVE) { Trail.log(s.getFilesDir(), "uber", "deixou para você: " + why[0]); return; }
         if (d == Uber.REFUSE) {
             if (now - acceptedAt < 4000) { Trail.log(s.getFilesDir(), "uber", "não tocou no X: acabou de aceitar uma (" + why[0] + ")"); return; }
@@ -371,6 +372,29 @@ public final class UberReader {
     }
     static void tapAtOld(CopilotService s, int x, int y) {
         try { android.graphics.Path p = new android.graphics.Path(); p.moveTo(x, y); s.dispatchGesture(new android.accessibilityservice.GestureDescription.Builder().addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(p, 0, 60)).build(), null, null); } catch (Throwable ignored) { }
+    }
+    /** 5.169: fala a oferta do Uber (valor, R$/km, veredito), uma vez por cartão. Ajustes desliga. */
+    public static final String PREF_VOZ = "uber_voz";
+    private static volatile String spokenKey = ""; private static volatile long spokenAt;
+    static void sayOffer(CopilotService s, Uber.Offer o, int decision) {
+        try {
+            if (!Store.prefs(s).getBoolean(PREF_VOZ, true)) return;
+            String key = o.cents + "|" + Math.round(o.km() * 10); long now = System.currentTimeMillis();
+            if (key.equals(spokenKey) && now - spokenAt < 20_000L) return; spokenKey = key; spokenAt = now;
+            long rk = o.km() > 0 ? Math.round(o.cents / o.km()) : 0;
+            int v = verdict(o.cents / 100.0, o.km(), Negocia99.minNow(), rateNow());
+            String veredito = decision == Uber.ACCEPT ? "boa" : v == 1 ? "no limite" : "não compensa";
+            StringBuilder b = new StringBuilder("Uber, ").append(reais(o.cents));
+            if (rk > 0) b.append(", ").append(reais(rk)).append(" por quilômetro");
+            try { String dest = VoltaCentro.destName(o.text); if (dest != null && !dest.isEmpty()) b.append(", ").append(dest); } catch (Throwable ignored) { }
+            b.append(". ").append(veredito);
+            speak(s, b.toString());
+        } catch (Throwable ignored) { }
+    }
+    /** 5.169: "doze reais" / "doze e cinquenta" para a voz. */
+    public static String reais(long cents) {
+        long r = cents / 100, c = cents % 100;
+        return c == 0 ? r + " rea" + (r == 1 ? "l" : "is") : r + " e " + (c < 10 ? "zero " + c : "" + c);
     }
     static void speak(CopilotService s, String what) {
         try {

@@ -1257,6 +1257,9 @@ public final class Painel extends Activity {
         final boolean ub = Uber.on(this); // 5.153
         n99.addView(action(ub ? "Uber automático: ligado" : "Uber automático: desligado", ub ? "Corrida do Uber que paga a regra (a mesma da 99 no valor fixo): aceita. Não paga: aperta o X na hora. Toque para desligar." : "Toque para ligar", () -> { Store.prefs(this).edit().putBoolean(Uber.PREF, !ub).apply(); render(); }));
         n99.addView(divider());
+        final boolean uvz = Store.prefs(this).getBoolean(UberReader.PREF_VOZ, true); // 5.169
+        n99.addView(action(uvz ? "Falar a oferta do Uber: ligado" : "Falar a oferta do Uber: desligado", uvz ? "O Uber esconde o cartão do app, então ele não consegue aceitar nem recusar sozinho. Em vez disso ele fala a oferta (valor, R$/km, destino e se compensa), pra você decidir sem olhar o celular. Toque para desligar." : "Toque para ligar", () -> { Store.prefs(this).edit().putBoolean(UberReader.PREF_VOZ, !uvz).apply(); render(); }));
+        n99.addView(divider());
         final boolean cut = Bloqueio.enabled(this) && Bloqueio.permitted(this);
         n99.addView(action(cut ? "Desligar o outro app na corrida: ligado" : "Desligar o outro app na corrida: desligado", cut
                 ? "Corrida do Rota: 99 e Uber sem internet; corrida da 99: Rota e Uber sem internet. Volta só quando a corrida termina. Toque para desligar."
