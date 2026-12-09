@@ -15,7 +15,7 @@ import android.os.ParcelFileDescriptor;
 public final class Bloqueio extends VpnService {
     public static final String PREF = "bloqueio_on";
     public static final int B99 = 1, BROTA = 2, BUBER = 4;
-    static final long MAX_MS = 90 * 60_000L, TAP_MS = 3 * 60_000L, TICK_MS = 3000L;
+    static final long MAX_MS = 90 * 60_000L, TAP_MS = Busy.ROTA_TAP_MS, TICK_MS = 3000L; // 5.168 (Eric, 09/12 18:09): era 3 min; a corrida do Rota de 18:01 não teve a tela de viagem vista e a internet voltou no meio dela (a trava da corrida segue o mesmo tempo, 15 min)
     private static volatile int applied = 0; private static volatile long lastTick, since;
     private static volatile Bloqueio inst;
     private ParcelFileDescriptor tun; private volatile Thread drain;
