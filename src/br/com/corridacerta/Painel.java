@@ -1248,6 +1248,9 @@ public final class Painel extends Activity {
         Negocia99.load(this);
         n99.addView(divider());
         final boolean cross = Busy.enabled(this);
+        final boolean b3 = Store.prefs(this).getBoolean(Negocia99.PREF_BARS, true); // 5.161
+        n99.addView(action(b3 ? "99: sempre a 3ª barrinha (sem lápis): ligado" : "99: sempre a 3ª barrinha (sem lápis): desligado", b3 ? "Com Negocia, toca na 3ª barrinha de valor mesmo quando a oferta já paga a regra. Se precisar de mais que ela, X. Toque para voltar ao jeito antigo (aceita direto e usa o lápis)." : "Toque para ligar", () -> { Store.prefs(this).edit().putBoolean(Negocia99.PREF_BARS, !b3).apply(); Negocia99.barsOn = !b3; render(); }));
+        n99.addView(divider());
         final boolean ub = Uber.on(this); // 5.153
         n99.addView(action(ub ? "Uber automático: ligado" : "Uber automático: desligado", ub ? "Corrida do Uber que paga a regra (a mesma da 99 no valor fixo): aceita. Não paga: aperta o X na hora. Toque para desligar." : "Toque para ligar", () -> { Store.prefs(this).edit().putBoolean(Uber.PREF, !ub).apply(); render(); }));
         n99.addView(divider());

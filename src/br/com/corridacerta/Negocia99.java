@@ -33,6 +33,7 @@ public final class Negocia99 {
         try {
             Geo.keepAlive(c); // 5.44
             android.content.SharedPreferences p = Store.prefs(c);
+            barsOn = p.getBoolean(PREF_BARS, true); // 5.161
             // 5.82 (Eric, 01/12 21:31): NEGOCIAR TUDO. Pede R$2,00/km fora do pico, R$2,50/km com passageiro perto (até 1,5 km) e no pico, até o dobro da oferta;
             // X só abaixo de R$1,10/km (quando a 99 nem mostra o R$/km). Parado 15 min sem corrida: aceita uma a partir de R$1,65/km (R$15+).
             if (!p.getBoolean("n99_v582", false)) p.edit().putInt("n99_rate_big", 200).putInt("n99_rate_small", 200).putInt("n99_rate_near", 250).putInt("n99_small_below", 1500).putFloat("n99_near_km", 1.5f)
@@ -506,6 +507,51 @@ public final class Negocia99 {
     public static long maxAsk(long offerCents) { return offerCents <= 0 ? Long.MAX_VALUE : (offerCents * 2) / 10 * 10; }
     static int cx(int[] b) { return (b[0] + b[2]) / 2; }
     static int cy(int[] b) { return (b[1] + b[3]) / 2; }
+    /** 5.161 (Eric, 09/12 06:51: "não aperta no lápis mais, e escolhe sempre a terceira opção, mesmo que já esteja dentro dos nossos critérios;
+     *  quem pede no Negocia está com pressa"). Na 99 com Negocia: nada de lápis; toca na 3ª barrinha de valor (a mais cara) mesmo quando a
+     *  oferta já paga a regra. Se precisava de mais que a 3ª barrinha, X. Sem Negocia (valor fixo) fica como era. Ajustes desliga. */
+    public static final String PREF_BARS = "n99_barrinha3";
+    public static volatile boolean barsOn = true;
+    static final java.util.Map<String, long[][]> BARS = new java.util.HashMap<>();
+    /** Pura: as 3 barrinhas de valor logo abaixo do "Aceitar por", da esquerda para a direita: {centro x, centro y, centavos, linha}; null se não leu as 3. */
+    static long[][] readBars(List<String> lines, List<int[]> boxes, int accept) {
+        int[] ab = accept >= 0 && accept < boxes.size() ? boxes.get(accept) : null; if (ab == null) return null;
+        int ah = Math.max(ab[3] - ab[1], 20);
+        List<long[]> found = new ArrayList<>();
+        for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
+            int[] bx = boxes.get(i); if (bx == null || i == accept) continue;
+            int dy = cy(bx) - cy(ab);
+            if (dy <= ah / 2 || dy > ah * 4 + 60) continue;
+            String t = Receipt99.normalized(lines.get(i)).trim();
+            Matcher m = MONEY.matcher(t); List<Long> vals = new ArrayList<>();
+            while (m.find()) vals.add(cents(m.group(1)));
+            if (vals.isEmpty() || !MONEY.matcher(t).replaceAll("").replaceAll("[\\s|.,;:]", "").isEmpty()) continue;
+            int w = (bx[2] - bx[0]) / vals.size();
+            for (int k = 0; k < vals.size(); k++) found.add(new long[]{bx[0] + w * k + w / 2, cy(bx), vals.get(k), i});
+        }
+        found.sort((x, y) -> Long.compare(x[0], y[0]));
+        if (found.size() < 3) return null;
+        long[][] out = {found.get(0), found.get(1), found.get(2)};
+        if (Math.abs(out[0][1] - out[2][1]) > ah) return null; // fora de linha
+        return out;
+    }
+    /** Pura (testada): o plano com a regra das barrinhas. */
+    public static Plan barrinha(Plan p) {
+        if (!barsOn || p == null || (p.kind != 1 && p.kind != 2 && p.kind != 3)) return p;
+        long[][] b; synchronized (BARS) { b = p.key == null ? null : BARS.get(p.key); }
+        if (p.kind == 2) {
+            if (b == null) return meta(new Plan(0, -1, -1, null, "barrinhas de valor não lidas (lápis desligado)"), p);
+            long[] t = b[2];
+            if (t[2] + 10 >= p.cents) return meta(bar(t, "3ª barrinha " + money(t[2]) + " (a regra pedia " + money(p.cents) + ")"), p);
+            return meta(new Plan(0, -1, -1, null, "não vale negociar: nem a 3ª barrinha (" + money(t[2]) + ") chega em " + money(p.cents)), p);
+        }
+        if (b == null) return p; // valor fixo, sem barrinhas: aceita como antes
+        long[] t = b[2];
+        if (p.kind == 1 && p.cents >= t[2]) return p;
+        return meta(bar(t, "3ª barrinha " + money(t[2]) + (p.kind == 3 ? " (a oferta de " + money(p.offerCents > 0 ? p.offerCents : p.cents) + " já pagava: " + p.why + ")" : " (" + p.why + ")")), p);
+    }
+    private static Plan bar(long[] t, String why) { return new Plan(1, (int) t[3], t[2], new int[]{(int) t[0] - 10, (int) t[1] - 10, (int) t[0] + 10, (int) t[1] + 10}, why); }
+    private static Plan meta(Plan x, Plan p) { x.key = p.key; x.text = p.text; x.km = p.km; x.pickupKm = p.pickupKm; x.offerCents = p.offerCents; x.byTime = p.byTime; x.minutes = p.minutes; return x; }
     public static Plan planBoxes(List<String> lines, List<int[]> boxes) {
         String all = Receipt99.normalized(String.join(" ", lines));
         boolean negocia = all.contains("negocia");
@@ -568,6 +614,7 @@ public final class Negocia99 {
         if (!(km > 0) || km > 200) return new Plan(0, -1, -1, null, "km não lido");
         if (acceptCents < km * 60) return new Plan(0, -1, -1, null, "km lido parece errado (" + String.format(Locale.ROOT, "%.1f", km) + " km)");
         final String stable = acceptCents + "|" + Math.round(pickupKm * 10) + "|" + Math.round(km * 10);
+        if (negocia) { long[][] bb = readBars(lines, boxes, accept); synchronized (BARS) { if (BARS.size() > 60) BARS.clear(); if (bb != null) BARS.put(stable, bb); else BARS.remove(stable); } } // 5.161
         final int fa = accept; final long fc = acceptCents; final double fp = pickupKm, fk = km; final boolean fn = negocia;
         if (Tempo.active()) { // 5.136: regra por tempo
             double[] tl = Tempo.legs(String.join(" \n ", lines));
@@ -937,6 +984,7 @@ public final class Negocia99 {
                 }
                 plans.set(i, m);
             }
+            for (int i = 0; i < plans.size(); i++) plans.set(i, barrinha(plans.get(i))); // 5.161: 3ª barrinha sempre, sem lápis
             // 5.08: corrida do Rota 77 em andamento: não aceita nem negocia na 99 (o X das ruins continua); volta sozinho quando ela termina
             boolean rotaBusy = Busy.enabled(s) && (Busy.inRota(s, now) || Busy.justAccepted99(now) || Uber.inRide(now)); /* 5.153: corrida do Uber também trava */ // 5.86: acabou de aceitar uma da 99 também trava
             // 5.13: encaixe entre apps: oferta da 99 que embarca perto do destino da corrida do Rota passa
