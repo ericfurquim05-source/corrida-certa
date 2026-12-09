@@ -22,6 +22,7 @@ public final class Busy {
     }
 
     /** 5.09: botão "Liberar agora": ignora a corrida em andamento; a próxima corrida que começar pausa de novo. */
+    public static long releasedAt() { return Math.max(0, releasedAt); }
     public static void release(Context c) {
         releasedAt = System.currentTimeMillis();
         try { Store.prefs(c).edit().putLong("pausa_liberada", releasedAt).apply(); } catch (Throwable ignored) { }

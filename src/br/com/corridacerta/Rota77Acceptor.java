@@ -112,7 +112,7 @@ public final class Rota77Acceptor implements Runnable {
         return !stopped && Store.platformEnabled(service, "rota77") && p.getBoolean("autoAcceptRota77", false);
     }
     /** 5.08: corrida da 99 em andamento pausa o aceite automático do Rota 77; volta sozinho quando ela termina. */
-    private boolean busy99() { long now=System.currentTimeMillis(); return Busy.enabled(service) && (Busy.in99(service.getFilesDir(), now) || Busy.justAccepted99(now) || Busy.pendingAsk99(now) || window99Trip()); }
+    private boolean busy99() { long now=System.currentTimeMillis(); return Busy.enabled(service) && (Busy.in99(service.getFilesDir(), now) || Busy.justAccepted99(now) || Busy.pendingAsk99(now) || Uber.inRide(now) || window99Trip()); } /* 5.153: corrida do Uber */
     /** 5.135 (Eric, 07/12 20:49): a 99 está na tela (por baixo da oferta do Rota) mostrando uma corrida? Lê a janela da 99 na hora. */
     private boolean window99Trip(){try{List<android.view.accessibility.AccessibilityWindowInfo> ws=service.getWindows();if(ws==null)return false;for(android.view.accessibility.AccessibilityWindowInfo w:ws){AccessibilityNodeInfo r=w.getRoot();if(r==null)continue;if(!Receipt99Reader.is99(r.getPackageName()))continue;List<String> t=new ArrayList<>();collect(r,t,new ArrayList<AccessibilityNodeInfo>(),new int[]{0});if(Receipt99.tripText(Receipt99.normalized(String.join(" ",t)))){Busy.acceptedReal99(System.currentTimeMillis());trail("a 99 está numa corrida na tela: não aceita o Rota");return true;}}}catch(Throwable ignored){}return false;}
     /** 5.136: oferta baixa demais para negociar? Regra por tempo: abaixo de R$0,65/min ou nem o dobro chega; senão o R$/km de antes. */

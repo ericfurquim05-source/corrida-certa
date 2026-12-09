@@ -521,14 +521,9 @@ public final class Negocia99 {
                 if (price > 0 && lg != null && lg[0] + lg[1] > 0 && lg[0] + lg[1] < 200) {
                     double km = lg[0] + lg[1];
                     if (price < km * 60) return new Plan(0, -1, -1, null, "km lido parece errado (" + String.format(Locale.ROOT, "%.1f", km) + " km)");
-                    String fixedCentral = null;
-                    long fr = Math.max(shiftFloor(), rateFor(lg[0], price)); if (turnosOn && morningNow) fr = Math.min(fr, manhaRate(price)); // 4.99: turnos (5.80: curta abaixo de R$15 = R$2,00/km)
-                    if (!peakStrict()) { long lgf = VoltaCentro.longeFloor(null, String.join(" \n ", lines)); fr = Math.max(fr, lgf); // 5.118: destino longe vale no valor fixo também
-                        long cf = lgf > 0 ? 0 : VoltaCentro.centralFloor(null, String.join(" \n ", lines)); if (cf > 0 && cf < fr) { fr = Math.max(cf, foraRateCents); fixedCentral = VoltaCentro.centralName(null, String.join(" \n ", lines)); } // 5.124: destino central
-                        if (encaixe(lg[0]) && price >= foraLongFareCents) fr = Math.min(fr, Math.max(encaixeRateCents, lgf)); } // 5.118: parado 10 min, R$15+ a partir de R$1,45/km
-                    long want = Math.max(minNow(), target(km, fr));
+                    long[] fw = fixedWant(price, lg[0], km, String.join(" \n ", lines)); // 5.153: a mesma conta vale pro Uber
+                    long fr = fw[1], want = fw[0]; String fixedCentral = fw[2] > 0 ? VoltaCentro.centralName(null, String.join(" \n ", lines)) : null;
                     double[] tlf = Tempo.on ? Tempo.legs(String.join(" \n ", lines)) : null; // 5.136: valor fixo pela regra por tempo
-                    if (tlf != null) { long lgt = VoltaCentro.longeFloor(null, String.join(" \n ", lines)), tn = Tempo.need(tlf[0] + tlf[1], km, minNow(), lgt); want = lgt > 0 ? Math.max(want, tn) : Math.min(want, tn); } // 5.143: o mais perto entre tempo e km; 5.145: bairro longe, os dois
                     // 5.17: valor fixo que paga a regra: aceita sozinho tocando no botão "Aceitar" (sem "por R$")
                     if (price >= want || (tlf == null && shortOk(price, km, minNow()))) { // 5.87: curta a R$2,50/km+ também (5.136: não na regra por tempo)
                         for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
@@ -600,6 +595,18 @@ public final class Negocia99 {
         p.byTime = true; p.minutes = min; return p;
     }
     /** 5.143: dois critérios, vale o mais perto da oferta: se um aceita, aceita; se os dois pedem, pede o menor; X só se os dois mandam X. */
+    /** 5.153: valor fixo (99 sem Negocia, e o Uber): {quanto tem que pagar, R$/km da regra, 1 se destino central}. Tempo OU km (bairro longe: os dois). */
+    public static long[] fixedWant(long price, double pickupKm, double km, String text) {
+        long central = 0;
+        long fr = Math.max(shiftFloor(), rateFor(pickupKm, price)); if (turnosOn && morningNow) fr = Math.min(fr, manhaRate(price)); // 4.99: turnos (5.80: curta abaixo de R$15 = R$2,00/km)
+        if (!peakStrict()) { long lgf = VoltaCentro.longeFloor(null, text); fr = Math.max(fr, lgf); // 5.118: destino longe vale no valor fixo também
+            long cf = lgf > 0 ? 0 : VoltaCentro.centralFloor(null, text); if (cf > 0 && cf < fr) { fr = Math.max(cf, foraRateCents); central = 1; } // 5.124: destino central
+            if (encaixe(pickupKm) && price >= foraLongFareCents) fr = Math.min(fr, Math.max(encaixeRateCents, lgf)); } // 5.118: parado 10 min, R$15+ a partir de R$1,45/km
+        long want = Math.max(minNow(), target(km, fr));
+        double[] tlf = Tempo.on ? Tempo.legs(text) : null; // 5.136: valor fixo pela regra por tempo
+        if (tlf != null) { long lgt = VoltaCentro.longeFloor(null, text), tn = Tempo.need(tlf[0] + tlf[1], km, minNow(), lgt); want = lgt > 0 ? Math.max(want, tn) : Math.min(want, tn); } // 5.143 / 5.145
+        return new long[]{want, fr, central};
+    }
     static Plan closer(Plan t, Plan k) {
         if (t.kind == 3) return t; if (k.kind == 3) return k;
         boolean ta = t.kind == 1 || t.kind == 2, ka = k.kind == 1 || k.kind == 2;
@@ -924,7 +931,7 @@ public final class Negocia99 {
                 plans.set(i, m);
             }
             // 5.08: corrida do Rota 77 em andamento: não aceita nem negocia na 99 (o X das ruins continua); volta sozinho quando ela termina
-            boolean rotaBusy = Busy.enabled(s) && (Busy.inRota(s, now) || Busy.justAccepted99(now)); // 5.86: acabou de aceitar uma da 99 também trava
+            boolean rotaBusy = Busy.enabled(s) && (Busy.inRota(s, now) || Busy.justAccepted99(now) || Uber.inRide(now)); /* 5.153: corrida do Uber também trava */ // 5.86: acabou de aceitar uma da 99 também trava
             // 5.13: encaixe entre apps: oferta da 99 que embarca perto do destino da corrida do Rota passa
             java.util.Set<String> blocked = new java.util.HashSet<>();
             if (plans.size() == 1) Busy.saw99Offer(plans.get(0).text, now);

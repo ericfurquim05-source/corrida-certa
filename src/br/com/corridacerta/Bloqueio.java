@@ -21,8 +21,12 @@ public final class Bloqueio extends VpnService {
     private ParcelFileDescriptor tun; private volatile Thread drain;
 
     /** Pura: o que cortar. {@code rota}/{@code r99}: corrida (ou aceite recente) em andamento em cada plataforma; {@code arriving}: chegando no destino. */
-    public static int want(boolean on, boolean rota, boolean r99, boolean arriving, long rideSince, long now) {
+    public static int want(boolean on, boolean rota, boolean r99, boolean arriving, long rideSince, long now) { return want(on, rota, r99, false, arriving, rideSince, now); }
+    /** 5.153: com o Uber: corrida do Uber corta o Rota e a 99. */
+    public static int want(boolean on, boolean rota, boolean r99, boolean uber, boolean arriving, long rideSince, long now) {
         if (!on || arriving) return 0;
+        if (uber && !rota && !r99) return rideSince > 0 && now - rideSince > MAX_MS ? 0 : B99 | BROTA;
+        if (uber) return 0; // duas plataformas ao mesmo tempo (não deveria): não esconde nenhuma
         if (rideSince > 0 && now - rideSince > MAX_MS) return 0; // corrida "presa" há mais de 90 min: não deixa ninguém sem internet
         if (rota && r99) return BUBER; // as duas ao mesmo tempo (não deveria): não esconde nenhuma das duas
         if (rota) return B99 | BUBER;
@@ -45,9 +49,10 @@ public final class Bloqueio extends VpnService {
             long rs = l.activeRideSince(now), tap = l.pendingTapSince(now);
             boolean rota = rs > 0 || (tap > 0 && now - tap < TAP_MS);
             boolean r99 = Busy.in99(c.getFilesDir(), now) || Busy.justAccepted99(now);
-            long rideSince = rota ? (rs > 0 ? rs : tap) : r99 ? Busy.ride99Since() : 0;
+            boolean ru = Uber.inRide(now);
+            long rideSince = rota ? (rs > 0 ? rs : tap) : r99 ? Busy.ride99Since() : ru ? Uber.rideSince() : 0;
             boolean arriving = false; // 5.152 (Eric, 08/12 21:25: "só volta a funcionar os outros aplicativos quando eu efetivamente terminar a corrida"): não libera mais chegando no destino
-            apply(c, want(on, rota, r99, arriving, rideSince, now), arriving ? "chegando no destino" : null);
+            apply(c, want(on, rota, r99, ru, arriving, rideSince, now), arriving ? "chegando no destino" : null);
         } catch (Throwable t) { log(c, "erro: " + t); }
     }
     private static double[] dest99(Context c) { String rt = Busy.ride99Text(); double[] pos = Busy.ride99Pos(); double[] lg = Tempo.legs(rt); return Geo.dest99(c, rt, pos[0], pos[1], lg == null ? -1 : lg[2]); }

@@ -1,0 +1,154 @@
+package br.com.corridacerta;
+
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.GestureDescription;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * 5.153 (Eric, 08/12 21:39, print do Uber: "UberX R$ 8,01 ★5,00 · 5 min (2.0 km) Rua Cristiano Grun, Floresta · 8 minutos (4.3 km) rst-453…
+ * Aceitar", com um X em cima à direita): "igual a 99: se não tem interesse, aperta o xizinho; a gente tem que recusar mais rápido".
+ * O Uber é valor fixo: mesma regra da 99 sem Negocia (R$1/min ou a regra do km, o mais perto; bairro longe os dois; mercado/bairro da lista;
+ * local perigoso = X). Paga: toca em Aceitar. Não paga: toca no X na hora. Uma corrida por vez: com corrida (ou pedido) no Rota ou na 99,
+ * não aceita (o X das ruins continua).
+ */
+public final class Uber {
+    private Uber() {}
+    public static final String PREF = "uber_auto", PKG = "com.ubercab.driver";
+    private static final Pattern PRICE = Pattern.compile("r\\$\\s*(\\d{1,3}(?:\\.\\d{3})*,\\d{2})");
+    private static String lastKey = ""; private static long lastKeyAt, lastRun;
+    private static volatile long uberUntil, uberSince; private static volatile String uberText = "";
+
+    public static boolean on(android.content.Context c) { try { return Store.prefs(c).getBoolean(PREF, true); } catch (Throwable t) { return false; } }
+    static boolean isUber(CharSequence p, android.content.Context c) {
+        if (p == null) return false; String s = p.toString();
+        if (s.equals(PKG)) return true;
+        try { String x = Store.prefs(c).getString("pkg_uber", null); return x != null && s.equals(x.trim()); } catch (Throwable t) { return false; }
+    }
+    /** Corrida do Uber aceita pelo app: trava o Rota e a 99 pelo tempo da corrida (busca + viagem) + 8 min, no máximo 75 min. */
+    public static boolean inRide(long now) { return uberUntil > now && uberSince > Busy.releasedAt(); }
+    public static long rideSince() { return uberSince; }
+    public static void accepted(long now, double minutes, String text) { uberSince = now; uberUntil = now + Math.min(75, Math.max(15, Math.round(minutes) + 8)) * 60_000L; uberText = text == null ? "" : text; }
+    public static void release() { uberUntil = 0; }
+
+    /** Uma oferta lida do Uber. */
+    public static final class Offer { public long cents = -1; public double pickupMin, tripMin, pickupKm, tripKm; public String text = "";
+        public double km() { return pickupKm + tripKm; } public double minutes() { return pickupMin + tripMin; } }
+    /** Pura: lê o cartão do Uber (texto juntado). null se não é uma oferta completa. */
+    public static Offer parse(String raw) {
+        if (raw == null) return null;
+        String t = Receipt99.normalized(raw).replace('\n', ' ');
+        if (!t.contains("aceitar")) return null;
+        Matcher m = PRICE.matcher(t); if (!m.find()) return null;
+        double[] lg = Tempo.legs(t); if (lg == null) return null;
+        Offer o = new Offer();
+        try { o.cents = Math.round(Double.parseDouble(m.group(1).replace(".", "").replace(',', '.')) * 100); } catch (Exception e) { return null; }
+        o.pickupMin = lg[0]; o.tripMin = lg[1]; o.pickupKm = lg[2]; o.tripKm = lg[3]; o.text = t;
+        if (o.cents <= 0 || o.km() <= 0 || o.cents < o.km() * 60) return null; // valor ou km lido errado
+        return o;
+    }
+
+    public static final int LEAVE = 0, ACCEPT = 1, REFUSE = 2;
+    /** Decisão (usa as regras atuais da 99). why[0] = motivo para o diagnóstico. */
+    public static int decide(Offer o, boolean busy, String[] why) {
+        String danger = Alertas.dangerReason(o.text);
+        if (danger != null) { why[0] = "local perigoso (" + danger + ")"; return REFUSE; }
+        long[] fw = Negocia99.fixedWant(o.cents, o.pickupKm, o.km(), o.text);
+        long want = fw[0];
+        String list = Alertas.blockReason(o.text);
+        if (list != null && list.startsWith("Mercado") && Alertas.marketAtPickup(o.text) == 0) list = Alertas.withoutMarket(list);
+        if (list != null && Alertas.bairroAtNight(list)) { why[0] = "bairro depois das 18h: " + Alertas.bairroName(list); return REFUSE; }
+        boolean listOk = list == null || Alertas.passes(o.cents, o.cents / 100.0 / o.km(), Alertas.minCents(), Alertas.rateCents());
+        String brief = money(o.cents) + " em " + String.format(new Locale("pt", "BR"), "%.1f", o.km()) + " km (" + String.format(new Locale("pt", "BR"), "R$%.2f", o.cents / 100.0 / o.km()) + "/km), " + Tempo.brief(o.cents, o.minutes());
+        if (o.cents >= want && listOk) {
+            if (busy) { why[0] = "paga, mas tem corrida ou pedido em outro app (uma corrida por vez): " + brief; return LEAVE; }
+            why[0] = "paga a regra (pede " + money(want) + "): " + brief; return ACCEPT;
+        }
+        why[0] = (listOk ? "abaixo da regra (pede " + money(want) + ")" : "local da lista abaixo do mínimo (" + list + ")") + ": " + brief;
+        return REFUSE;
+    }
+
+    /** Chamado a cada evento de tela. */
+    public static void event(CopilotService s, AccessibilityEvent e) {
+        try {
+            if (e == null || !isUber(e.getPackageName(), s) || !on(s)) return;
+            long now = System.currentTimeMillis();
+            if (now - lastRun < 250) return; lastRun = now;
+            List<String> texts = new ArrayList<>(); List<AccessibilityNodeInfo> nodes = new ArrayList<>();
+            List<AccessibilityWindowInfo> ws = s.getWindows();
+            if (ws != null) for (AccessibilityWindowInfo w : ws) { AccessibilityNodeInfo r = w.getRoot(); if (r != null && isUber(r.getPackageName(), s)) collect(r, texts, nodes, 0); }
+            if (texts.isEmpty()) { AccessibilityNodeInfo r = s.getRootInActiveWindow(); if (r != null && isUber(r.getPackageName(), s)) collect(r, texts, nodes, 0); }
+            String raw = String.join(" \n ", texts);
+            Offer o = parse(raw); if (o == null) return;
+            String key = o.cents + "|" + Math.round(o.pickupKm * 10) + "|" + Math.round(o.tripKm * 10);
+            if (key.equals(lastKey) && now - lastKeyAt < 60_000L) return;
+            boolean busy = Busy.enabled(s) && (Busy.inRota(s, now) || Busy.in99(s.getFilesDir(), now) || Busy.justAccepted99(now) || Busy.pendingAsk99(now) || inRide(now));
+            String[] why = {""}; int d = decide(o, busy, why);
+            log(s, "oferta vista: " + money(o.cents) + " • busca " + o.pickupKm + " km • viagem " + o.tripKm + " km");
+            if (d == LEAVE) { lastKey = key; lastKeyAt = now; log(s, "deixou para você: " + why[0]); return; }
+            if (d == ACCEPT) {
+                AccessibilityNodeInfo a = find(nodes, "aceitar");
+                if (a == null) { log(s, "paga, mas o botão Aceitar não foi achado: " + why[0]); return; }
+                if (!click(s, a)) { log(s, "não conseguiu tocar em Aceitar"); return; }
+                lastKey = key; lastKeyAt = now;
+                accepted(now, o.minutes(), o.text);
+                log(s, "aceitou sozinho: " + why[0]); log(s, "TEXTO DA ACEITA: " + o.text.substring(0, Math.min(420, o.text.length())));
+                try { Voz.say(s, Voz.corridaTempo("do Uber", o.cents, o.minutes(), VoltaCentro.destName(raw))); } catch (Throwable ignored) { }
+                return;
+            }
+            Rect x = xButton(nodes);
+            if (x == null) { log(s, "não paga, mas o X não foi achado: " + why[0]); return; }
+            lastKey = key; lastKeyAt = now;
+            tap(s, x); log(s, "recusou no X em " + x.centerX() + "," + x.centerY() + ": " + why[0]);
+        } catch (Throwable t) { log(s, "erro: " + t); }
+    }
+
+    private static void collect(AccessibilityNodeInfo n, List<String> texts, List<AccessibilityNodeInfo> nodes, int depth) {
+        if (n == null || depth > 40 || nodes.size() > 600) return;
+        nodes.add(n);
+        CharSequence t = n.getText(), d = n.getContentDescription();
+        if (t != null && t.length() > 0) texts.add(t.toString()); else if (d != null && d.length() > 0) texts.add(d.toString());
+        for (int i = 0; i < n.getChildCount(); i++) collect(n.getChild(i), texts, nodes, depth + 1);
+    }
+    private static String label(AccessibilityNodeInfo n) { CharSequence t = n.getText(), d = n.getContentDescription(); return Receipt99.normalized((t != null ? t : "") + " " + (d != null ? d : "")).trim(); }
+    private static AccessibilityNodeInfo find(List<AccessibilityNodeInfo> nodes, String word) {
+        for (AccessibilityNodeInfo n : nodes) { String l = label(n); if (l.equals(word) || l.startsWith(word + " ")) return n; }
+        return null;
+    }
+    private static final Pattern CLOSE = Pattern.compile("^(x|×|✕|✖|fechar|recusar|dispensar|ignorar|rejeitar|close|dismiss|decline)\\b.*");
+    /** O X do cartão: um botão "Fechar/Recusar/X"; senão o botão clicável mais acima e à direita, acima do valor. */
+    static Rect xButton(List<AccessibilityNodeInfo> nodes) {
+        Rect price = null, accept = null;
+        for (AccessibilityNodeInfo n : nodes) { String l = label(n); Rect r = new Rect(); n.getBoundsInScreen(r);
+            if (CLOSE.matcher(l).matches() && r.width() > 0) return r;
+            if (price == null && PRICE.matcher(l).find()) price = r;
+            if (accept == null && (l.equals("aceitar") || l.startsWith("aceitar "))) accept = r; }
+        if (price == null || accept == null) return null;
+        Rect best = null;
+        for (AccessibilityNodeInfo n : nodes) {
+            if (!n.isClickable()) continue; Rect r = new Rect(); n.getBoundsInScreen(r);
+            if (r.width() <= 0 || r.centerY() >= price.top + price.height() / 2 || r.centerX() < (accept.left + accept.right) / 2) continue;
+            if (r.width() > accept.width() * 0.6 || r.bottom < price.top - accept.height() * 3) continue;
+            if (best == null || r.centerX() > best.centerX()) best = r;
+        }
+        return best;
+    }
+    private static boolean click(AccessibilityService s, AccessibilityNodeInfo n) {
+        for (AccessibilityNodeInfo p = n; p != null; p = p.getParent()) if (p.isClickable()) return p.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        Rect r = new Rect(); n.getBoundsInScreen(r); if (r.width() <= 0) return false; tap(s, r); return true;
+    }
+    private static void tap(AccessibilityService s, Rect r) {
+        Path p = new Path(); p.moveTo(r.exactCenterX(), r.exactCenterY());
+        s.dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p, 0, 60)).build(), null, null);
+    }
+    static String money(long c) { return String.format(new Locale("pt", "BR"), "R$%.2f", c / 100.0); }
+    private static void log(android.content.Context c, String m) { try { Trail.log(c.getFilesDir(), "uber", m); } catch (Throwable ignored) { } }
+}
