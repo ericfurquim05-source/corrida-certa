@@ -130,7 +130,11 @@ public final class UberReader {
         if (d == Uber.REFUSE) {
             if (now - acceptedAt < 4000) { Trail.log(s.getFilesDir(), "uber", "não tocou no X: acabou de aceitar uma (" + why[0] + ")"); return; }
             Trail.log(s.getFilesDir(), "uber", "X: " + why[0]);
-            if (xBox != null) { tapAt(s, xBox.left, xBox.top); synchronized (UberReader.class) { xKey = lastKey; xTries = 1; xAt = now; } Trail.log(s.getFilesDir(), "uber", "tocou no X na hora (" + xBox.left + "," + xBox.top + ")"); return; } // 5.164: na hora, sem esperar a fila da tela
+            if (xBox != null) { // 5.164: na hora, sem esperar a fila da tela
+                String node = clickXNode(s, xBox.left, xBox.top); // 5.167: o Uber ignora o toque do app no X (09/12 16:18-16:20: 4 toques, cartão ficou); o clique pela acessibilidade não é toque
+                if (node == null) tapAt(s, xBox.left, xBox.top);
+                synchronized (UberReader.class) { xKey = lastKey; xTries = 1; xAt = now; }
+                Trail.log(s.getFilesDir(), "uber", node != null ? "apertou o X pela acessibilidade (" + node + ")" : "tocou no X na hora (" + xBox.left + "," + xBox.top + ") • sem botão X na acessibilidade: " + cardNodes(s)); return; }
             act(s, 0); return;
         }
         if (acceptBox == null) { Trail.log(s.getFilesDir(), "uber", "paga, mas o botão Aceitar não foi achado na imagem: " + why[0]); speak(s, "aceita"); return; }
@@ -233,7 +237,10 @@ public final class UberReader {
         synchronized (UberReader.class) {
             if (key.equals(lastKey)) { // 5.159: a mesma oferta continua na tela depois do X: toca de novo
                 long now = System.currentTimeMillis();
-                if (key.equals(xKey) && xSpot != null && xTries < 5 && now - xAt > 1200) { xTries++; xAt = now; final android.graphics.Rect xs = xSpot; tapAt(s, xs.left + (xTries % 2 == 0 ? -12 : 12), xs.top + (xTries % 2 == 0 ? 10 : -10), xTries >= 3 ? 160 : 90); Trail.log(s.getFilesDir(), "uber", "X de novo (" + xTries + "ª): o cartão continuou na tela"); }
+                if (key.equals(xKey) && xSpot != null && xTries < 5 && now - xAt > 1200) { xTries++; xAt = now; final android.graphics.Rect xs = xSpot;
+                    String node = clickXNode(s, xs.left, xs.top);
+                    if (node == null) tapAt(s, xs.left + (xTries % 2 == 0 ? -12 : 12), xs.top + (xTries % 2 == 0 ? 10 : -10), xTries >= 3 ? 160 : 90);
+                    Trail.log(s.getFilesDir(), "uber", "X de novo (" + xTries + "ª" + (node != null ? ", acessibilidade: " + node : ", toque") + "): o cartão continuou na tela"); }
                 return;
             }
             lastKey = key; String d = describe(f); offers.add(d); while (offers.size() > 40) offers.remove(0); Trail.log(s.getFilesDir(), "uber", "oferta vista (imagem): " + d); }
@@ -302,6 +309,48 @@ public final class UberReader {
         if (label) { AccessibilityNodeInfo c = n; int up = 0; while (c != null && !c.isClickable() && up < 3) { AccessibilityNodeInfo p = c.getParent(); if (c != n) c.recycle(); c = p; up++; } if (c != null && c.isClickable()) return c == n ? AccessibilityNodeInfo.obtain(n) : c; }
         for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo ch = n.getChild(i); if (ch == null) continue; AccessibilityNodeInfo r = findX(ch, depth + 1); ch.recycle(); if (r != null) return r; }
         return null;
+    }
+    /** 5.167: aperta o X do cartão pela acessibilidade (ACTION_CLICK), em qualquer janela do Uber: primeiro o botão com nome de fechar/recusar,
+     *  senão o menor botão clicável que fica no ponto do X. Nunca um botão grande nem com "aceitar"/"interesse". Devolve a descrição ou null. */
+    static String clickXNode(CopilotService s, int x, int y) {
+        try {
+            android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
+            for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) {
+                AccessibilityNodeInfo root = w.getRoot(); if (root == null) continue;
+                try {
+                    if (!isUber(root.getPackageName())) continue;
+                    AccessibilityNodeInfo n = findX(root, 0);
+                    if (n == null) n = smallestClickableAt(root, x, y, dm.widthPixels * 0.3f, dm.heightPixels * 0.12f, 0);
+                    if (n == null) continue;
+                    android.graphics.Rect b = new android.graphics.Rect(); n.getBoundsInScreen(b);
+                    String d = String.valueOf(n.getClassName()).replaceAll(".*\\.", "") + " \"" + (n.getContentDescription() != null ? n.getContentDescription() : n.getText() != null ? n.getText() : "") + "\" " + b.toShortString();
+                    boolean ok = n.performAction(AccessibilityNodeInfo.ACTION_CLICK); n.recycle();
+                    return ok ? d : null;
+                } finally { root.recycle(); }
+            }
+        } catch (Throwable ignored) { }
+        return null;
+    }
+    private static AccessibilityNodeInfo smallestClickableAt(AccessibilityNodeInfo n, int x, int y, float maxW, float maxH, int depth) {
+        if (n == null || depth > 40) return null;
+        android.graphics.Rect b = new android.graphics.Rect(); n.getBoundsInScreen(b);
+        if (!b.contains(x, y)) return null;
+        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo ch = n.getChild(i); if (ch == null) continue; AccessibilityNodeInfo r = smallestClickableAt(ch, x, y, maxW, maxH, depth + 1); if (r != ch) ch.recycle(); if (r != null) return r; }
+        CharSequence t = n.getText(), d = n.getContentDescription(); String lbl = Receipt99.normalized((t == null ? "" : t) + " " + (d == null ? "" : d));
+        if (n.isClickable() && b.width() <= maxW && b.height() <= maxH && !lbl.contains("aceitar") && !lbl.contains("interesse")) return AccessibilityNodeInfo.obtain(n);
+        return null;
+    }
+    /** 5.167: para o diagnóstico: quantos itens a janela do Uber mostra para a acessibilidade e os clicáveis (o X está entre eles?). */
+    static String cardNodes(CopilotService s) {
+        StringBuilder b = new StringBuilder();
+        try { for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) { AccessibilityNodeInfo root = w.getRoot(); if (root == null) continue;
+            try { if (!isUber(root.getPackageName())) continue; android.graphics.Rect r = new android.graphics.Rect(); w.getBoundsInScreen(r); b.append("janela ").append(r.toShortString()).append(": "); dumpClickable(root, b, 0); } finally { root.recycle(); } } } catch (Throwable ignored) { }
+        return b.length() == 0 ? "nenhuma janela do Uber legível" : b.length() > 600 ? b.substring(0, 600) : b.toString();
+    }
+    private static void dumpClickable(AccessibilityNodeInfo n, StringBuilder b, int depth) {
+        if (n == null || depth > 40 || b.length() > 600) return;
+        if (n.isClickable()) { android.graphics.Rect r = new android.graphics.Rect(); n.getBoundsInScreen(r); CharSequence d = n.getContentDescription(), t = n.getText(); b.append(String.valueOf(n.getClassName()).replaceAll(".*\\.", "")).append('"').append(d != null ? d : t != null ? t : "").append('"').append(r.toShortString()).append("; "); }
+        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo ch = n.getChild(i); if (ch == null) continue; dumpClickable(ch, b, depth + 1); ch.recycle(); }
     }
     /** 5.166: o tipo do botão do cartão (radar "Tenho interesse" ou chamada "Aceitar"). */
     public static String buttonKind(String text) { String n = Receipt99.normalized(text == null ? "" : text); return n.contains("tenho interesse") ? "radar" : n.contains("aceitar") ? "chamada" : "?"; }
