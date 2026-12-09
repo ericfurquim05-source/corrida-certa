@@ -26,6 +26,7 @@
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/copilot_service"/>
         </service>
         <service android:exported="false" android:foregroundServiceType="location" android:name="br.com.corridacerta.GeoService"/>
+        <service android:exported="false" android:name="br.com.corridacerta.Bloqueio" android:permission="android.permission.BIND_VPN_SERVICE"><intent-filter><action android:name="android.net.VpnService"/></intent-filter></service>
         <receiver android:exported="false" android:name="br.com.corridacerta.GeoBoot">
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>

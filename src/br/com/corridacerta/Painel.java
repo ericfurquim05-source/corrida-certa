@@ -491,6 +491,15 @@ public final class Painel extends Activity {
         JSONObject s0 = summary(day0, day0);
         homeHeader(s0, new WorkTime(getFilesDir()).range(s0, System.currentTimeMillis()));
         homeGoalStrip(); // 5.147: meta da semana logo abaixo dos ganhos de hoje
+        if (Bloqueio.enabled(this) && !Bloqueio.permitted(this)) { // 5.150: falta a permissão de VPN para cortar a internet do outro app
+            LinearLayout vc = card(); vc.setBackground(round(ACCENT_SOFT, 22));
+            vc.addView(text("Desligar o outro app durante a corrida", 16, INK, true));
+            vc.addView(text("Aceitou no Rota, a 99 e o Uber ficam sem internet (não tocam) até a corrida acabar; aceitou na 99, o mesmo com o Rota. O Android pede uma permissão de VPN uma vez: nada sai do celular.", 13, MUTED, false));
+            TextView ok = text("Permitir", 15, ON, true); ok.setGravity(Gravity.CENTER); ok.setBackground(round(ACCENT, 16)); ok.setPadding(dp(14), dp(10), dp(14), dp(10));
+            LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-1, -2); op.setMargins(0, dp(12), 0, 0); vc.addView(ok, op);
+            ok.setOnClickListener(v -> askVpn());
+            content.addView(vc);
+        }
         updateCard();
         try { // 5.90: contador de compensação (corrida grande abaixo de R$2/km × corridinhas a R$2,50/km)
             Compensa.Result cr = Compensa.today(this); LinearLayout cc = card();
@@ -1230,6 +1239,12 @@ public final class Painel extends Activity {
         Negocia99.load(this);
         n99.addView(divider());
         final boolean cross = Busy.enabled(this);
+        final boolean cut = Bloqueio.enabled(this) && Bloqueio.permitted(this);
+        n99.addView(action(cut ? "Desligar o outro app na corrida: ligado" : "Desligar o outro app na corrida: desligado", cut
+                ? "Corrida do Rota: 99 e Uber sem internet; corrida da 99: Rota e Uber sem internet. Volta no fim da corrida ou chegando no destino. Toque para desligar."
+                : "Toque para ligar (o Android pede a permissão de VPN uma vez)",
+                () -> { if (cut) { Store.prefs(this).edit().putBoolean(Bloqueio.PREF, false).apply(); render(); } else askVpn(); }));
+        n99.addView(divider());
         LinearLayout one = column(); one.setPadding(0, dp(10), 0, dp(10)); // 5.149: sempre ligado, sem botão (desligou sem querer e aceitou duas corridas juntas)
         one.addView(text("Uma corrida por vez: sempre ligado", 16, INK, true));
         one.addView(text("Fazendo corrida (ou com pedido aberto) numa plataforma, a outra não aceita nem negocia sozinha. Só o encaixe chegando no destino passa.", 13, MUTED, false));
@@ -1726,7 +1741,9 @@ public final class Painel extends Activity {
     }
 
     // ---------- 5.06: cópia de segurança ----------
-    private static final int REQ_BACKUP = 7701, REQ_RESTORE = 7702;
+    private static final int REQ_BACKUP = 7701, REQ_RESTORE = 7702, REQ_VPN = 7703;
+    /** 5.150: pede a permissão de VPN do Android (uma vez) para cortar a internet do outro app durante a corrida. */
+    private void askVpn() { try { Intent i = android.net.VpnService.prepare(this); if (i == null) { Store.prefs(this).edit().putBoolean(Bloqueio.PREF, true).apply(); render(); } else startActivityForResult(i, REQ_VPN); } catch (Throwable t) { fail(t); } }
     private void backupSave() {
         try {
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("application/zip");
@@ -1751,6 +1768,7 @@ public final class Painel extends Activity {
     }
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_VPN) { if (res == RESULT_OK) Store.prefs(this).edit().putBoolean(Bloqueio.PREF, true).apply(); render(); return; }
         if (res != RESULT_OK || data == null || data.getData() == null || (req != REQ_BACKUP && req != REQ_RESTORE)) return;
         final android.net.Uri uri = data.getData();
         final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());

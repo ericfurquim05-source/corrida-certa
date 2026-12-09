@@ -1,0 +1,115 @@
+package br.com.corridacerta;
+
+import android.content.Context;
+import android.content.Intent;
+import android.net.VpnService;
+import android.os.ParcelFileDescriptor;
+
+/**
+ * 5.150 (Eric, 08/12 20:58, vídeo do Gentilly "Auto Reconectar": a 99 mostra "Falha de conexão" enquanto a corrida do Uber está em andamento):
+ * "em vez de deixar os dois aplicativos ligados, quando aceita desliga o outro; tem que desligar o aplicativo mesmo, ele não toca".
+ * Uma VPN só dentro do celular (nada sai pra fora): os apps escolhidos passam por ela e os pacotes são jogados fora = o app fica sem internet
+ * e não toca corrida. Corrida do Rota: corta a 99 e o Uber. Corrida da 99: corta o Rota e o Uber. Acabou a corrida (ou chegando no destino,
+ * para o encaixe): volta a internet. Precisa da permissão de VPN do Android uma vez (Início → cartão "Permitir").
+ */
+public final class Bloqueio extends VpnService {
+    public static final String PREF = "bloqueio_on";
+    public static final int B99 = 1, BROTA = 2, BUBER = 4;
+    static final long MAX_MS = 90 * 60_000L, TAP_MS = 3 * 60_000L, TICK_MS = 3000L;
+    private static volatile int applied = 0; private static volatile long lastTick, since;
+    private static volatile Bloqueio inst;
+    private ParcelFileDescriptor tun; private volatile Thread drain;
+
+    /** Pura: o que cortar. {@code rota}/{@code r99}: corrida (ou aceite recente) em andamento em cada plataforma; {@code arriving}: chegando no destino. */
+    public static int want(boolean on, boolean rota, boolean r99, boolean arriving, long rideSince, long now) {
+        if (!on || arriving) return 0;
+        if (rideSince > 0 && now - rideSince > MAX_MS) return 0; // corrida "presa" há mais de 90 min: não deixa ninguém sem internet
+        if (rota && r99) return BUBER; // as duas ao mesmo tempo (não deveria): não esconde nenhuma das duas
+        if (rota) return B99 | BUBER;
+        if (r99) return BROTA | BUBER;
+        return 0;
+    }
+    public static String names(int m) { StringBuilder b = new StringBuilder(); if ((m & B99) != 0) b.append("99 "); if ((m & BROTA) != 0) b.append("Rota "); if ((m & BUBER) != 0) b.append("Uber "); return b.toString().trim(); }
+
+    public static boolean enabled(Context c) { try { return Store.prefs(c).getBoolean(PREF, true); } catch (Throwable t) { return false; } }
+    public static boolean permitted(Context c) { try { return VpnService.prepare(c) == null; } catch (Throwable t) { return false; } }
+    public static int applied() { return applied; }
+
+    /** Chamado a cada evento de tela e de GPS (no máximo a cada 3 s): liga, troca ou desliga o corte. */
+    public static void tick(Context c) {
+        long now = System.currentTimeMillis();
+        if (now - lastTick < TICK_MS) return; lastTick = now;
+        try {
+            boolean on = enabled(c) && Busy.enabled(c);
+            Rota77Ledger l = Rota77App.ledger(c);
+            long rs = l.activeRideSince(now), tap = l.pendingTapSince(now);
+            boolean rota = rs > 0 || (tap > 0 && now - tap < TAP_MS);
+            boolean r99 = Busy.in99(c.getFilesDir(), now) || Busy.justAccepted99(now);
+            long rideSince = rota ? (rs > 0 ? rs : tap) : r99 ? Busy.ride99Since() : 0;
+            boolean arriving = false;
+            if (on && (rota ^ r99) && Geo.crossOn(c) && Geo.live()) { // 5.146: chegando no destino volta a internet do outro app para o encaixe
+                String[] w = {""};
+                double[] dest = rota ? (rs > 0 ? Geo.destRota(c, l.activeRideText(now)) : null) : dest99(c);
+                arriving = dest != null && Geo.encaixeRule(true, dest, true, Geo.lat, Geo.lon, rideSince > 0 ? rideSince : now, now, 0, w) == Geo.ALLOW;
+            }
+            apply(c, want(on, rota, r99, arriving, rideSince, now), arriving ? "chegando no destino" : null);
+        } catch (Throwable t) { log(c, "erro: " + t); }
+    }
+    private static double[] dest99(Context c) { String rt = Busy.ride99Text(); double[] pos = Busy.ride99Pos(); double[] lg = Tempo.legs(rt); return Geo.dest99(c, rt, pos[0], pos[1], lg == null ? -1 : lg[2]); }
+
+    static java.util.List<String> packages(Context c, int mask) {
+        java.util.List<String> p = new java.util.ArrayList<>();
+        if ((mask & B99) != 0) { p.add("com.app99.driver"); p.add("com.taxis99"); String x = pref(c, "pkg_99"); if (x != null) p.add(x); }
+        if ((mask & BROTA) != 0) { p.add("br.com.rota77.taxi.drivermachine"); String x = pref(c, "pkg_rota77"); if (x != null) p.add(x); }
+        if ((mask & BUBER) != 0) { p.add("com.ubercab.driver"); String x = pref(c, "pkg_uber"); if (x != null) p.add(x); }
+        java.util.List<String> out = new java.util.ArrayList<>(); for (String s : p) if (s != null && !s.isEmpty() && !out.contains(s) && !s.equals(c.getPackageName())) out.add(s);
+        return out;
+    }
+    private static String pref(Context c, String k) { try { String v = Store.prefs(c).getString(k, null); return v == null || v.trim().isEmpty() ? null : v.trim(); } catch (Throwable t) { return null; } }
+
+    static void apply(Context c, int mask, String why) {
+        if (mask == applied) return;
+        if (mask != 0 && !permitted(c)) { if (applied != -1) log(c, "não cortou a internet (" + names(mask) + "): falta a permissão de VPN (Início → Permitir)"); applied = -1; return; }
+        if (mask == 0 && applied <= 0) { applied = 0; return; }
+        try {
+            Intent i = new Intent(c, Bloqueio.class).putExtra("mask", mask);
+            c.startService(i);
+            log(c, mask == 0 ? "internet de volta" + (why != null ? " (" + why + ")" : "") : "cortou a internet: " + names(mask));
+            applied = mask; since = System.currentTimeMillis();
+        } catch (Throwable t) { log(c, "não conseguiu ligar o corte: " + t); }
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        inst = this;
+        int mask = intent == null ? 0 : intent.getIntExtra("mask", 0);
+        if (mask == 0) { close(); stopSelf(); return START_NOT_STICKY; }
+        try {
+            Builder b = new Builder();
+            b.setSession("Corrida Certa • uma corrida por vez");
+            b.addAddress("10.77.0.1", 32); b.addRoute("0.0.0.0", 0);
+            try { b.addAddress("fd77::1", 128); b.addRoute("::", 0); } catch (Throwable ignored) { }
+            int n = 0;
+            for (String p : packages(this, mask)) { try { b.addAllowedApplication(p); n++; } catch (Throwable ignored) { } } // só esses apps passam pela VPN
+            if (n == 0) { close(); stopSelf(); return START_NOT_STICKY; }
+            ParcelFileDescriptor nt = b.establish();
+            if (nt == null) { log(this, "a VPN não abriu (permissão retirada?)"); applied = -1; stopSelf(); return START_NOT_STICKY; }
+            ParcelFileDescriptor old = tun; tun = nt; startDrain(nt);
+            if (old != null) try { old.close(); } catch (Throwable ignored) { }
+        } catch (Throwable t) { log(this, "erro na VPN: " + t); applied = -1; close(); stopSelf(); }
+        return START_NOT_STICKY;
+    }
+    /** Lê e descarta tudo o que os apps cortados tentam mandar (sem resposta = "falha de conexão"). */
+    private void startDrain(final ParcelFileDescriptor fd) {
+        Thread t = new Thread(() -> {
+            byte[] buf = new byte[32767];
+            try (java.io.FileInputStream in = new java.io.FileInputStream(fd.getFileDescriptor())) {
+                while (tun == fd && !Thread.currentThread().isInterrupted()) { int n = in.read(buf); if (n < 0) break; if (n == 0) Thread.sleep(50); }
+            } catch (Throwable ignored) { }
+        }, "bloqueio-drain");
+        t.setDaemon(true); drain = t; t.start();
+    }
+    private void close() { ParcelFileDescriptor t = tun; tun = null; Thread d = drain; drain = null; if (d != null) d.interrupt(); if (t != null) try { t.close(); } catch (Throwable ignored) { } }
+    @Override public void onRevoke() { log(this, "permissão de VPN retirada (outra VPN ligou ou você desligou)"); applied = -1; close(); stopSelf(); }
+    @Override public void onDestroy() { close(); if (inst == this) inst = null; if (applied > 0) applied = 0; super.onDestroy(); }
+    private static void log(Context c, String m) { try { Trail.log(c.getFilesDir(), "corte de internet", m); } catch (Throwable ignored) { } }
+}

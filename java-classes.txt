@@ -50,3 +50,4 @@ EarningsSummary
 Mapa
 Tema
 Semana
+Bloqueio

@@ -78,6 +78,7 @@ public final class Receipt99Reader {
         // as corridas feitas. Sem aceite automático na 99. Desliga em Ajustes ("Ler ofertas da 99").
         try { android.content.SharedPreferences p = Store.prefs(service); if (p.getInt("simplesVersion", 0) < 3) p.edit().putBoolean("on_99", true).putBoolean("autoAccept99", false).putInt("simplesVersion", 3).commit(); } catch (Throwable ignored) { }
         Rota77Ledger.backgroundSave = true;
+        try { Bloqueio.tick(service); } catch (Throwable ignored) { } // 5.150: corta a internet do outro app durante a corrida
         try { Watch77.event(service, event); } catch (Throwable ignored) { } // 4.30: total do dia do Rota 77 volta a ser lido
         try { if (!Store.prefs(service).getBoolean("on_99", true)) return; } catch (Throwable ignored) { return; }
         TagPanel99.elsewhere(service, event.getPackageName());

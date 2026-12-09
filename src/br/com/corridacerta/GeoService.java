@@ -55,7 +55,7 @@ public final class GeoService extends Service implements LocationListener {
     }
     @Override public void onDestroy() { try { ((LocationManager) getSystemService(LOCATION_SERVICE)).removeUpdates(this); } catch (Throwable ignored) { } super.onDestroy(); }
     @Override public IBinder onBind(Intent intent) { return null; }
-    @Override public void onLocationChanged(Location l) { Geo.onFix(this, l); }
+    @Override public void onLocationChanged(Location l) { Geo.onFix(this, l); try { Bloqueio.tick(this); } catch (Throwable ignored) { } } // 5.150
     @Override public void onStatusChanged(String p, int s, Bundle b) { }
     @Override public void onProviderEnabled(String p) { }
     @Override public void onProviderDisabled(String p) { }
