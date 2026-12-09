@@ -45,7 +45,7 @@ public final class BubbleMenu {
             box.addView(item(c, d, n99 ? "⏸ Pausar 99" : "▶ Ligar 99 (aceita e negocia)", n99 ? "99 aceitando e negociando sozinho" : "99 pausada", n99 ? 0xFF2F855A : 0xFF9C4221, () -> {
                 Store.prefs(c).edit().putBoolean(Negocia99.PREF, !n99).apply(); try { Negocia99.load(c); } catch (Throwable ignored) { } toast(c, n99 ? "99 pausada" : "99 aceitando e negociando sozinho"); said(c, n99 ? "Noventa e nove pausada" : "Noventa e nove ligada", n99 ? "99 PAUSADA pelo menu da bolinha" : "99 ligada pelo menu da bolinha"); }));
             final int cut = Bloqueio.applied(); /* 5.159 (Eric 06:00): o religar fica sempre na bolinha */
-            box.addView(item(c, d, "📶 Religar internet dos apps", cut > 0 ? "Cortada: " + Bloqueio.names(cut) + " • toque se a corrida já acabou" : "Internet dos apps ligada • toque para garantir e liberar", cut > 0 ? 0xFF2F855A : 0xFF3A4A3F, () -> { Bloqueio.releaseNow(c); toast(c, "Internet de volta em todos os apps"); })); // 5.157
+            box.addView(item(c, d, "📶 Religar internet dos apps", cut > 0 ? "Cortada: " + Bloqueio.names(cut) + " • só religa a internet (ofertas seguem com X na corrida)" : "Internet dos apps ligada", cut > 0 ? 0xFF2F855A : 0xFF3A4A3F, () -> { Bloqueio.releaseInternet(c); toast(c, "Internet de volta em todos os apps"); })); // 5.157
             if (busy != null) {
                 final String why = busy;
                 box.addView(item(c, d, "🔓 Liberar agora", why, 0xFFB7791F, () -> { Bloqueio.releaseNow(c); toast(c, "Liberado: volta a aceitar e negociar e a internet volta"); })); // 5.157: libera a internet junto

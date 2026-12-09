@@ -30,13 +30,13 @@ public final class VoltaCentro {
     static String[] split(String raw) {
         String t = norm(raw).replace('\n', ' ');
         Matcher m = KM.matcher(t);
-        int[] st = new int[2], en = new int[2]; double pick = -1; int n = 0;
-        while (m.find() && n < 2) { st[n] = m.start(); en[n] = m.end(); if (n == 0) { pick = Double.parseDouble(m.group(1).replace(',', '.')); if ("m".equals(m.group(2))) pick /= 1000; } n++; }
+        int[] st = new int[2], en = new int[2]; double pick = -1, trip = -1; int n = 0;
+        while (m.find() && n < 2) { st[n] = m.start(); en[n] = m.end(); double v = Double.parseDouble(m.group(1).replace(',', '.')); if ("m".equals(m.group(2))) v /= 1000; if (n == 0) pick = v; else trip = v; n++; }
         if (n < 2) return null;
         String a = t.substring(en[0], st[1]), b = t.substring(en[1]);
         Matcher c = CUT.matcher(b); if (c.find()) b = b.substring(0, c.start());
         if (b.length() > 160) b = b.substring(0, 160);
-        return new String[]{a, b, String.valueOf(pick)};
+        return new String[]{a, b, String.valueOf(pick), String.valueOf(trip)};
     }
 
     /** Algum nome da lista aparece no trecho? Itens "(cidade)" só valem como cidade (", Estrela" ou "- Estrela"), nunca "Passo Estrela". */
@@ -53,13 +53,23 @@ public final class VoltaCentro {
         return null;
     }
 
+    /** 5.165 (Eric, 09/12 12:57, na UPA do Moinhos d'Água: Jardim do Cedro → "SAE Lajeado, Rua Pi..." não aceitou): a 99 corta o endereço e o
+     *  bairro do destino some. Sem bairro no texto: o mapa das ruas decide (até 3 km do Centro = centro); sem achar no mapa, destino em Lajeado
+     *  com viagem de até 7 km conta como volta (bairro longe ou outra cidade escrita no destino nunca). */
+    static String unknownDest(String seg, double tripKm) {
+        if (seg == null) return null;
+        String n = norm(seg);
+        if (n.matches(".*\\b(estrela|arroio do meio|cruzeiro do sul|santa clara|forquetinha|marques de souza|colinas|teutonia|venancio aires|bom retiro)\\b.*")) return null;
+        try { double[] p = Mapa.point(seg, "Lajeado"); if (p != null) { double d = Geo.distKm(p[0], p[1], CENTRO_LAT, CENTRO_LON); return d < 3.0 ? "perto do Centro (mapa, " + String.format(Locale.ROOT, "%.1f", d).replace('.', ',') + " km)" : null; } } catch (Throwable ignored) { }
+        return tripKm > 0 && tripKm <= 7.0 ? "destino sem bairro no texto (" + String.format(Locale.ROOT, "%.1f", tripKm).replace('.', ',') + " km)" : null;
+    }
     /** Pura (testável): "volta de X para Y" quando embarca num lugar longe, com busca curta, e o destino é central; senão null. */
     public static String match(String raw, String longe, String centro) {
         String[] s = split(raw); if (s == null) return null;
         double pick = Double.parseDouble(s[2]); if (pick < 0 || pick * 10 > MAX_PICKUP_KM_X10) return null;
         String from = hit(s[0], longe); if (from == null) return null;
         if (hit(s[1], longe) != null) return null; // destino também longe: não é volta
-        String to = hit(s[1], centro); if (to == null) return null;
+        String to = hit(s[1], centro); if (to == null) to = unknownDest(s[1], Double.parseDouble(s[3])); if (to == null) return null;
         return "volta pro centro: " + from + " → " + to;
     }
 
@@ -146,7 +156,7 @@ public final class VoltaCentro {
         String[] s = split(raw); if (s == null) return null;
         double pick = Double.parseDouble(s[2]); if (pick < 0 || pick * 10 > MAX_PICKUP_KM_X10) return null;
         if (hit(s[1], longe) != null) return null;
-        String to = hit(s[1], centro); if (to == null) return null;
+        String to = hit(s[1], centro); if (to == null) to = unknownDest(s[1], Double.parseDouble(s[3])); if (to == null) return null;
         return "volta pro centro: você está em " + recentFar + " → " + to;
     }
 
@@ -159,7 +169,7 @@ public final class VoltaCentro {
         return d >= FAR_GPS_KM && d < 12 ? String.format(Locale.ROOT, "%.1f km do Centro", d).replace('.', ',') : null;
     }
     /** 5.162: na volta pro centro, no pico vale a partir de R$1,90/km (fora do pico segue a da volta, R$1,60). */
-    public static final long PICO_RATE_CENTS = 190;
+    public static final long PICO_RATE_CENTS = 160; // 5.165 (Eric, 09/12 12:57): no pico também a partir de R$1,60/km (era R$1,90)
     public static long rateFor(boolean peak) { return peak ? Math.max(voltaRateCents, PICO_RATE_CENTS) : voltaRateCents; }
     /** Pura (testável): o endereço do GPS cai num bairro/cidade da lista "longe"? */
     public static String hereFar(String hereText, String longe) { if (hereText == null || hereText.isEmpty()) return null; return hit(norm(hereText), longe); }

@@ -24,7 +24,7 @@ public class Uber5153Test {
         if (Uber.decide(o, false, w) != Uber.REFUSE) throw new AssertionError("R$8,01 em 6,3 km e 13 min: X — " + w[0]);
         Uber.Offer g = Uber.parse(card.replace("R$ 8,01", "R$ 21,50"));
         if (Uber.decide(g, false, w) != Uber.ACCEPT) throw new AssertionError("R$21,50 em 6,3 km e 13 min: aceita — " + w[0]);
-        if (Uber.decide(g, true, w) != Uber.LEAVE) throw new AssertionError("com corrida em outro app: não aceita — " + w[0]);
+        if (Uber.decide(g, true, w) != Uber.REFUSE) throw new AssertionError("com corrida em outro app: X na hora (5.164) — " + w[0]);
         if (Uber.decide(o, true, w) != Uber.REFUSE) throw new AssertionError("a ruim vai pro X mesmo com corrida em outro app");
         if (Uber.parse("UberX R$ 8,01 5 min (2.0 km) Rua X") != null) throw new AssertionError("cartão incompleto não é oferta");
         if (Uber.parse("Oportunidades | Missões disponíveis entre R$ 10 e R$ 17 | Ficar online") != null) throw new AssertionError("tela inicial não é oferta");
@@ -36,7 +36,7 @@ public class Uber5153Test {
         if (Uber.inRide(System.currentTimeMillis() + 22 * 60_000L)) throw new AssertionError("13 min + 8: solta depois de 21 min");
         Uber.release();
         String n = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Negocia99.java")), "UTF-8"), r = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Rota77Acceptor.java")), "UTF-8");
-        if (!n.contains("|| Uber.inRide(now))") || !r.contains("|| Uber.inRide(now) ||")) throw new AssertionError("99 e Rota travam com corrida do Uber");
+        if (!n.contains("|| Uber.inRide(now)") || !r.contains("|| Uber.inRide(now) ||")) throw new AssertionError("99 e Rota travam com corrida do Uber");
         System.out.println("ok 5.153 Uber: aceita o que paga, X no resto");
     }
 }

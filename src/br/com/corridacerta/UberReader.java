@@ -22,13 +22,23 @@ public final class UberReader {
     private static final Pattern LEG = Pattern.compile("(\\d{1,3})\\s*min(?:uto)?s?\\s*[•·.()]?\\s*\\(?(\\d+(?:[.,]\\d+)?)\\s*(km|m)\\b", Pattern.CASE_INSENSITIVE);
 
     /** Função pura (testada): {preço, busca km, viagem km} ou null. */
-    public static double[] parse(List<String> labels) {
+    private static volatile long acceptedAt;
+    /** 5.164: linhas do nosso próprio aviso ("UBER • RUIM ✗ / R$27,01 • 27,0 km rodados • R$1,00/km / sua regra...") que a leitura da tela pegava. */
+    static final Pattern OURS = Pattern.compile("(?i)(rodados|sua regra|uber\\s*[•·]|perigoso ✗|no limite)");
+    public static double[] parse(List<String> labels) { return parse(labels, -1); }
+    /** priceAt: índice da linha do preço já escolhida pela posição (cartão), ou -1 para a primeira. */
+    public static double[] parse(List<String> labels0, int priceAt) {
+        List<String> labels = new ArrayList<>(); String chosen = priceAt >= 0 && priceAt < labels0.size() ? labels0.get(priceAt) : null;
+        for (String l : labels0) if (l != null && !OURS.matcher(l).find()) labels.add(l);
         String all = String.join("\n", labels);
         double price = -1;
-        for (String l : labels) { if (l.contains("/km") || l.trim().startsWith("+")) continue; Matcher m = PRICE.matcher(l); if (m.find()) { price = Double.parseDouble(m.group(1).replace(".", "").replace(',', '.')); break; } }
+        if (chosen != null) { Matcher m = PRICE.matcher(chosen); if (m.find()) price = Double.parseDouble(m.group(1).replace(".", "").replace(',', '.')); }
+        if (price <= 0) for (String l : labels) { if (l.contains("/km") || l.trim().startsWith("+")) continue; Matcher m = PRICE.matcher(l); if (m.find()) { price = Double.parseDouble(m.group(1).replace(".", "").replace(',', '.')); break; } }
         if (price <= 0) return null;
         Matcher g = LEG.matcher(String.join(" ", labels).replaceAll("\\s+", " ")); double[] km = new double[2]; int n = 0;
-        while (g.find() && n < 2) { double v = Double.parseDouble(g.group(2).replace(',', '.')); km[n++] = "m".equalsIgnoreCase(g.group(3)) ? v / 1000 : v; }
+        while (g.find() && n < 2) { double v = Double.parseDouble(g.group(2).replace(',', '.')); v = "m".equalsIgnoreCase(g.group(3)) ? v / 1000 : v;
+            double mins = Double.parseDouble(g.group(1)); if (v > mins * 1.6 + 1 && v >= 10) v = v / 10; // 5.164: "7.8 km" lido "78 km" (78 km em 13 min não existe)
+            km[n++] = v; }
         if (n < 2) return null;
         // 5.60: a leitura por imagem às vezes perde a vírgula ("7.8 km" vira "78 km"). A própria Uber mostra "Est. de R$x/km" sobre o total
         // (busca + viagem): confere com ele e, se não bater, tenta dividir por 10 a perna que perdeu a vírgula.
@@ -43,6 +53,25 @@ public final class UberReader {
             }
         }
         return new double[]{price, km[0], km[1]};
+    }
+    /** Pura (testada; 5.164, 09/12: lia "R$22,01" do topo da tela em vez do preço do cartão — R$8,06, R$6,07, R$10,01... — e aceitou corrida ruim).
+     *  O preço é a linha de R$ logo acima da primeira linha "x min (y km)" do cartão, abaixo da categoria (UberX...), fora do topo da tela. */
+    public static int priceLine(List<String> read, List<android.graphics.Rect> boxes, int h) {
+        ArrayList<int[]> b = new ArrayList<>(); for (android.graphics.Rect r : boxes) b.add(r == null ? null : new int[]{r.left, r.top, r.right, r.bottom});
+        return priceLineOf(read, b, h);
+    }
+    public static int priceLineOf(List<String> read, List<int[]> b, int h) {
+        int legY = Integer.MAX_VALUE, catY = -1;
+        for (int i = 0; i < read.size() && i < b.size(); i++) { int[] r = b.get(i); if (r == null) continue; String t = read.get(i); if (OURS.matcher(t).find()) continue;
+            if (LEG.matcher(t).find() && (r[1] + r[3]) / 2 < legY) legY = (r[1] + r[3]) / 2; }
+        if (legY == Integer.MAX_VALUE) return -1;
+        for (int i = 0; i < read.size() && i < b.size(); i++) { int[] r = b.get(i); if (r == null) continue; int y = (r[1] + r[3]) / 2; if (y < legY && CAT.matcher(read.get(i)).find() && !OURS.matcher(read.get(i)).find() && y > catY) catY = y; }
+        int best = -1, bestY = -1;
+        for (int i = 0; i < read.size() && i < b.size(); i++) { int[] r = b.get(i); if (r == null) continue; String t = read.get(i);
+            if (OURS.matcher(t).find() || t.contains("/km") || t.trim().startsWith("+") || !PRICE.matcher(t).find()) continue;
+            int y = (r[1] + r[3]) / 2; if (y >= legY || y < h * 0.18f) continue; if (catY >= 0 && y < catY - (r[3] - r[1])) continue;
+            if (y > bestY) { bestY = y; best = i; } }
+        return best;
     }
     public static String describe(double[] f) {
         double tot = f[1] + f[2];
@@ -92,16 +121,20 @@ public final class UberReader {
     }
     /** 5.154: decide e age (Uber automático): paga = toca em Aceitar/Tenho interesse; não paga = X; corrida em outro app = deixa. */
     static void handle(CopilotService s, double[] f, String text, android.graphics.Rect acceptBox, android.graphics.Rect xBox) {
-        int v = card(s, f, text);
-        if (!Uber.on(s)) { act(s, v); return; }
+        if (!Uber.on(s)) { act(s, card(s, f, text)); return; } // 5.164 (Eric: "quando a corrida é ruim não precisa nem gerar o bagulho"): no automático, sem o aviso na tela
         Uber.Offer o = new Uber.Offer(); o.cents = Math.round(f[0] * 100); o.pickupKm = f[1]; o.tripKm = f[2]; o.text = Receipt99.normalized(text).replace('\n', ' ');
         double[] lg = Tempo.legs(o.text); o.pickupMin = lg != null ? lg[0] : 0; o.tripMin = lg != null ? lg[1] : 0;
         long now = System.currentTimeMillis(); Uber.seen(o, now); // 5.156
         String[] why = {""}; int d = Uber.decide(o, Uber.busy(s, now), why);
         if (d == Uber.LEAVE) { Trail.log(s.getFilesDir(), "uber", "deixou para você: " + why[0]); return; }
-        if (d == Uber.REFUSE) { Trail.log(s.getFilesDir(), "uber", "X: " + why[0]); act(s, 0); return; }
+        if (d == Uber.REFUSE) {
+            if (now - acceptedAt < 4000) { Trail.log(s.getFilesDir(), "uber", "não tocou no X: acabou de aceitar uma (" + why[0] + ")"); return; }
+            Trail.log(s.getFilesDir(), "uber", "X: " + why[0]);
+            if (xBox != null) { tapAt(s, xBox.left, xBox.top); synchronized (UberReader.class) { xKey = lastKey; xTries = 1; xAt = now; } Trail.log(s.getFilesDir(), "uber", "tocou no X na hora (" + xBox.left + "," + xBox.top + ")"); return; } // 5.164: na hora, sem esperar a fila da tela
+            act(s, 0); return;
+        }
         if (acceptBox == null) { Trail.log(s.getFilesDir(), "uber", "paga, mas o botão Aceitar não foi achado na imagem: " + why[0]); speak(s, "aceita"); return; }
-        tapAt(s, acceptBox.centerX(), acceptBox.centerY());
+        tapAt(s, acceptBox.centerX(), acceptBox.centerY()); acceptedAt = now;
         Uber.accepted(now, o.minutes(), o.text);
         Trail.log(s.getFilesDir(), "uber", "aceitou sozinho (toque em " + acceptBox.centerX() + "," + acceptBox.centerY() + "): " + why[0]);
         Trail.log(s.getFilesDir(), "uber", "TEXTO DA ACEITA: " + o.text.substring(0, Math.min(420, o.text.length())));
@@ -190,7 +223,7 @@ public final class UberReader {
         String joined = String.join(" | ", read);
         if (!(joined.contains("Tenho interesse") || joined.contains("Aceitar") || joined.contains("incluíd") || joined.contains("Est. de"))) return;
         synchronized (UberReader.class) { if (!joined.equals(lastJoined)) { lastJoined = joined; samples.add("ocr " + new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date()) + " " + (joined.length() > 1500 ? joined.substring(0, 1500) : joined)); while (samples.size() > 15) samples.remove(0); } }
-        double[] f = parse(read); if (f == null) return;
+        double[] f = parse(read, priceLine(read, boxes, s.getResources().getDisplayMetrics().heightPixels)); if (f == null) return; // 5.164: o preço do cartão, não o "R$22,01" do topo
         // onde fica o X: na linha da categoria (UberX, Priority...), na direita do cartão
         xSpot = null; int w = s.getResources().getDisplayMetrics().widthPixels;
         int priceY = -1; for (int i = 0; i < read.size(); i++) { android.graphics.Rect b = boxes.get(i); if (b != null && PRICE.matcher(read.get(i)).find() && !read.get(i).contains("/km") && !read.get(i).trim().startsWith("+")) { priceY = b.centerY(); break; } }

@@ -42,6 +42,17 @@ public final class Bloqueio extends VpnService {
     public static int applied() { return applied; }
     /** 5.157 (Eric, 08/12 22:54: "cancelei uma corrida na 99 e não voltou a funcionar os aplicativos; precisa de um botão pra religar"):
      *  solta a trava da corrida que está valendo (Liberar agora) e devolve a internet de todos os apps na hora. A próxima corrida corta de novo. */
+    /** 5.164 (Eric, 09/12 12:49): religava a internet no meio da corrida do Uber e o app esquecia a corrida, aí as ofertas da 99 e do Uber
+     *  apareciam sem X. Agora "Religar internet dos apps" só religa a internet: a corrida continua travada e as ofertas levam X.
+     *  "Liberar agora" é que solta tudo (corrida cancelada/terminada que o app não viu). */
+    static volatile long netRelAt;
+    /** Pura (testada): a corrida desta hora começou antes do botão de religar? (sem hora da corrida: vale por 30 min depois do botão) */
+    public static boolean netOffFor(long rideSince, long releasedAt, long now) { return releasedAt > 0 && (rideSince > 0 ? rideSince <= releasedAt : now - releasedAt < 30 * 60_000L); }
+    public static void releaseInternet(Context c) {
+        netRelAt = System.currentTimeMillis();
+        try { c.startService(new Intent(c, Bloqueio.class).putExtra("mask", 0)); } catch (Throwable ignored) { }
+        applied = 0; lastTick = System.currentTimeMillis(); log(c, "internet religada na mão (só a internet: a corrida continua travada e as ofertas levam X)");
+    }
     public static void releaseNow(Context c) {
         try { Busy.release(c); } catch (Throwable ignored) { }
         try { Uber.release(); } catch (Throwable ignored) { }
@@ -68,6 +79,7 @@ public final class Bloqueio extends VpnService {
             long rideSince = rota ? (rs > 0 ? rs : tap) : r99 ? Busy.ride99Since() : ru ? Uber.rideSince() : 0;
             boolean arriving = false; // 5.152 (Eric, 08/12 21:25: "só volta a funcionar os outros aplicativos quando eu efetivamente terminar a corrida"): não libera mais chegando no destino
             int m = want(on, rota, r99, ru, arriving, rideSince, now);
+            if (m != 0 && netOffFor(rideSince, netRelAt, now)) m = 0; // 5.164: "Religar internet" vale para a corrida em andamento (a trava continua)
             lastState = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date(now)) + " ligado=" + on + " rota=" + rota + " 99=" + r99 + " uber=" + ru + " corta=" + names(m) + " aplicado=" + names(Math.max(0, applied)) + (applied < 0 ? " (sem permissão)" : "");
             apply(c, m, arriving ? "chegando no destino" : null);
         } catch (Throwable t) { log(c, "erro: " + t); }

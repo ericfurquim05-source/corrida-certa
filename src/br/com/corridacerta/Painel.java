@@ -497,7 +497,7 @@ public final class Painel extends Activity {
             bc.addView(text("Volta sozinha quando a corrida termina. Se a corrida já acabou ou foi cancelada, religue aqui.", 13, MUTED, false));
             TextView rb = text("Religar internet dos apps", 15, ON, true); rb.setGravity(Gravity.CENTER); rb.setBackground(round(ACCENT, 16)); rb.setPadding(dp(14), dp(10), dp(14), dp(10));
             LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2); rp.setMargins(0, dp(12), 0, 0); bc.addView(rb, rp);
-            rb.setOnClickListener(v -> { Bloqueio.releaseNow(this); android.widget.Toast.makeText(this, "Internet de volta em todos os apps", android.widget.Toast.LENGTH_SHORT).show(); render(); });
+            rb.setOnClickListener(v -> { Bloqueio.releaseInternet(this); android.widget.Toast.makeText(this, "Internet de volta em todos os apps (a corrida continua: ofertas levam X)", android.widget.Toast.LENGTH_SHORT).show(); render(); });
             content.addView(bc);
         }
         if (Bloqueio.enabled(this) && !Bloqueio.permitted(this)) { // 5.150: falta a permissão de VPN para cortar a internet do outro app

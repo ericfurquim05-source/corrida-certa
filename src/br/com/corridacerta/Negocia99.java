@@ -68,6 +68,9 @@ public final class Negocia99 {
                 android.content.SharedPreferences.Editor e5 = p.edit().putInt("n99_fora_rate", 200).putInt("n99_fora_curta", 200).putInt("n99_fora_min", 1000).putInt("n99_pico_rate", 260).putInt("n99_pico_noite", 260).putInt(Tempo.PREF_RATE_OFF, 110).putBoolean(Tempo.PREF_ON, true).putBoolean("n99_v5155", true);
                 e5.putInt("n99_rate_big", 200).putInt("n99_rate_small", 200); if (p.getInt("n99_rate_near", 200) < 200) e5.putInt("n99_rate_near", 200); // a régua base também (fora do pico vale o menor entre ela e a do fora)
                 if (p.getInt("n99_pico_fds", 270) < 260) e5.putInt("n99_pico_fds", 260); if (p.getInt("n99_pico_min", 1200) < 1000) e5.putInt("n99_pico_min", 1000); e5.apply(); }
+            if (!p.getBoolean("n99_v5164", false)) { // 5.164 (Eric, 09/12 12:49: "fiquei 40 minutos esperando... fora dos horários de pico, vamos botar 1,80 novamente")
+                android.content.SharedPreferences.Editor e6 = p.edit().putInt("n99_fora_rate", 180).putInt("n99_fora_curta", 180).putInt("n99_rate_big", 180).putInt("n99_rate_small", 180).putBoolean("n99_v5164", true);
+                if (p.getInt("n99_rate_near", 200) > 180) e6.putInt("n99_rate_near", 180); e6.apply(); }
             if (!p.getBoolean("n99_v5163", false)) p.edit().putInt(PREF_PICO_MANHA, 200).putBoolean("n99_v5163", true).apply(); // 5.163 (Eric, 09/12 08:58): pico da manhã R$2,00/km
             if (!p.getBoolean("n99_v5146", false)) { p.edit().putBoolean("geo_on", true).putBoolean("encaixe_apps_on", true).putBoolean("n99_v5146", true).apply(); try { GeoService.ensure(c); } catch (Throwable ignored) { } } // 5.146 (Eric, 08/12 17:20): encaixe entre apps ligado, com o mapa offline do Vale
             if (!p.getBoolean("n99_v5144", false)) p.edit().putInt(Tempo.PREF_RATE, 100).putInt(Tempo.PREF_RATE_OFF, 100).putBoolean(Tempo.PREF_ON, true).putBoolean("n99_v5144", true).apply(); // 5.144 (Eric, 08/12 12:45): "é R$1 o minuto e ponto", pico e fora
@@ -996,7 +999,7 @@ public final class Negocia99 {
             }
             for (int i = 0; i < plans.size(); i++) plans.set(i, barrinha(plans.get(i))); // 5.161: 3ª barrinha sempre, sem lápis
             // 5.08: corrida do Rota 77 em andamento: não aceita nem negocia na 99 (o X das ruins continua); volta sozinho quando ela termina
-            boolean rotaBusy = Busy.enabled(s) && (Busy.inRota(s, now) || Busy.justAccepted99(now) || Uber.inRide(now)); /* 5.153: corrida do Uber também trava */ // 5.86: acabou de aceitar uma da 99 também trava
+            boolean rotaBusy = Busy.enabled(s) && (Busy.inRota(s, now) || Busy.justAccepted99(now) || Uber.inRide(now) || Busy.in99(s.getFilesDir(), now)); /* 5.164 (Eric, 09/12 12:49): em corrida da 99 também, oferta nova leva X */ /* 5.153: corrida do Uber também trava */ // 5.86: acabou de aceitar uma da 99 também trava
             // 5.13: encaixe entre apps: oferta da 99 que embarca perto do destino da corrida do Rota passa
             java.util.Set<String> blocked = new java.util.HashSet<>();
             if (plans.size() == 1) Busy.saw99Offer(plans.get(0).text, now);

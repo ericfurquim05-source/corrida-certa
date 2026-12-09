@@ -93,8 +93,8 @@ public final class Uber {
         if (list != null && Alertas.bairroAtNight(list)) { why[0] = "bairro depois das 18h: " + Alertas.bairroName(list); return REFUSE; }
         boolean listOk = list == null || Alertas.passes(o.cents, o.cents / 100.0 / o.km(), Alertas.minCents(), Alertas.rateCents());
         String brief = money(o.cents) + " em " + String.format(new Locale("pt", "BR"), "%.1f", o.km()) + " km (" + String.format(new Locale("pt", "BR"), "R$%.2f", o.cents / 100.0 / o.km()) + "/km), " + Tempo.brief(o.cents, o.minutes());
+        if (busy) { why[0] = "em corrida (uma por vez): X na hora: " + brief; return REFUSE; } // 5.164 (Eric, 09/12 12:49: "quando eu estou em corrida, aperta em recusar")
         if (o.cents >= want && listOk) {
-            if (busy) { why[0] = "paga, mas tem corrida ou pedido em outro app (uma corrida por vez): " + brief; return LEAVE; }
             why[0] = "paga a regra (pede " + money(want) + "): " + brief; return ACCEPT;
         }
         why[0] = (listOk ? "abaixo da regra (pede " + money(want) + ")" : "local da lista abaixo do mínimo (" + list + ")") + ": " + brief;

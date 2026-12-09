@@ -21,7 +21,7 @@ public class VoltaPico5162Test {
         ok(VoltaCentro.farByGps(-29.46782, -51.96267, "Lajeado") == null, "no Centro não é longe");
         ok(VoltaCentro.farByGps(-29.4440, -51.9545, "Lajeado") == null, "Univates (Universitário) não é longe");
         ok(VoltaCentro.farByGps(-29.4972, -51.9617, "Estrela") == null, "em Estrela vale a lista de cidades, não a distância");
-        ok(VoltaCentro.rateFor(true) == 190 && VoltaCentro.rateFor(false) == VoltaCentro.voltaRateCents, "pico R$1,90/km; fora a da volta");
+        ok(VoltaCentro.rateFor(true) == VoltaCentro.voltaRateCents && VoltaCentro.rateFor(false) == VoltaCentro.voltaRateCents, "5.165: volta R$1,60/km no pico e fora");
         // a oferta das 08:02 (R$12,98) com o carro longe: aceita no pico (e com a 3ª barrinha ligada, pede a 3ª)
         VoltaCentro.simDefaults = true; VoltaCentro.lastFarDrop = "4,1 km do Centro"; VoltaCentro.lastFarDropAt = System.currentTimeMillis();
         Negocia99.barsOn = false;
@@ -32,8 +32,10 @@ public class VoltaPico5162Test {
         ok(q.kind == 3, "5.163: passa na regra da volta e o passageiro está a 1,8 km: aceita direto — " + q.kind + " " + q.why);
         // abaixo de R$1,90/km nem na volta
         Negocia99.barsOn = false;
-        Negocia99.Plan r = plan("R$10,80", "R$11,34", "R$11,66", "R$11,88");
-        ok(r.kind != 3, "R$1,80/km no pico: não aceita direto — " + r.why);
+        Negocia99.Plan r = plan("R$10,20", "R$10,71", "R$11,02", "R$11,22");
+        ok(r.kind == 3, "5.165: R$1,70/km na volta no pico: aceita — " + r.why);
+        Negocia99.Plan r2 = plan("R$9,30", "R$9,77", "R$10,04", "R$10,23");
+        ok(r2.kind != 3, "R$1,55/km: abaixo de R$1,60 na volta, não aceita direto — " + r2.why);
         // perto do centro (sem longe): regra normal do pico
         VoltaCentro.lastFarDrop = null; VoltaCentro.lastFarDropAt = 0;
         Negocia99.Plan s = plan("R$12,98", "R$13,63", "R$14,02", "R$14,28");
