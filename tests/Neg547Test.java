@@ -9,7 +9,7 @@ public class Neg547Test {
         List<int[]> b = new ArrayList<>(); for (int i = 0; i < l.size(); i++) b.add(i < 8 ? new int[]{0, i * 100, 800, i * 100 + 60} : new int[]{(i - 8) * 260, 900, (i - 8) * 260 + 220, 960});
         return Negocia99.planAll(l, b).get(0);
     }
-    public static void main(String[] a) {
+    public static void main(String[] a) { Negocia99.foraNegFromCents = 110; Negocia99.picoNegFromCents = 170; /* 5.155 subiu: R$1,80 fora e R$1,90 no pico (testado no Regua5155Test) */
         Negocia99.minCents = 1500; Negocia99.nearMinCents = 1000; Negocia99.rateCents = 200; Negocia99.smallRateCents = 200; Negocia99.nearRateCents = 200; Negocia99.smallBelowCents = 0; Negocia99.nearKm = 1.7;
         Negocia99.idleNow = false; Negocia99.inTrip = false; Negocia99.encaixeOn = false; Negocia99.turnosOn = true; Negocia99.carModeOn = true; Negocia99.morningNow = false;
         Negocia99.manhaRateCents = 144; Negocia99.manhaMinCents = 1000; Negocia99.tardeRateCents = 200; Negocia99.maxRaisePct = 25; Negocia99.negFloorCents = 170;

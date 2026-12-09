@@ -14,7 +14,7 @@ public class Fuzz514Test {
         List<int[]> b = new ArrayList<>(); for (int i = 0; i < l.size(); i++) b.add(new int[]{0, i * 100, 800, i * 100 + 60});
         return Negocia99.planAll(l, b).get(0);
     }
-    public static void main(String[] a) {
+    public static void main(String[] a) { Negocia99.foraNegFromCents = 110; Negocia99.picoNegFromCents = 170; /* 5.155 subiu: R$1,80 fora e R$1,90 no pico (testado no Regua5155Test) */
         Random r = new Random(514);
         int checked = 0, mismatch = 0; StringBuilder bad = new StringBuilder();
         for (int combo = 0; combo < 6; combo++) { int turnos = combo % 3; boolean idle = combo >= 3;

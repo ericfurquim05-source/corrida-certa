@@ -20,7 +20,7 @@ public class DoisCriterios5143Test {
         List<int[]> b = new ArrayList<>(); for (int i = 0; i < l.size(); i++) b.add(i < 8 ? new int[]{0, i * 100, 800, i * 100 + 60} : new int[]{(i - 8) * 260, 900, (i - 8) * 260 + 220, 960});
         return Negocia99.planAll(l, b).get(0);
     }
-    public static void main(String[] a) {
+    public static void main(String[] a) { Negocia99.foraNegFromCents = 110; Negocia99.picoNegFromCents = 170; /* 5.155 subiu: R$1,80 fora e R$1,90 no pico (testado no Regua5155Test) */
         config(false);
         // paga o minuto mas não o km: R$10 em 9 min, 6,5 km (R$1,54/km; R$1,11/min) -> aceita pelo tempo
         Negocia99.Plan p = card(1000, 3, 1.5, 6, 5.0);

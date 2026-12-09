@@ -79,6 +79,7 @@ public final class UberReader {
             if (labels.isEmpty()) { AccessibilityNodeInfo root = s.getRootInActiveWindow(); if (root != null && isUber(root.getPackageName())) collect(root, labels, 0); if (root != null) root.recycle(); }
             if (labels.isEmpty()) { ocr(s, now); return; }
             String joined = String.join(" | ", labels);
+            try { Uber.screen(s, Receipt99.normalized(joined), now); } catch (Throwable ignored) { } // 5.156: viagem do Uber e fim (salva nos ganhos)
             synchronized (UberReader.class) { if (!joined.equals(lastJoined)) { lastJoined = joined; samples.add(new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date(now)) + " " + (joined.length() > 1500 ? joined.substring(0, 1500) : joined)); while (samples.size() > 15) samples.remove(0); } }
             double[] f = joined.contains("R$") ? parse(labels) : null;
             // 5.154 (Eric, 08/12 22:19: "o Uber não tá apertando no X nem no interesse"): o cartão da oferta não aparece na leitura de tela
@@ -95,7 +96,7 @@ public final class UberReader {
         if (!Uber.on(s)) { act(s, v); return; }
         Uber.Offer o = new Uber.Offer(); o.cents = Math.round(f[0] * 100); o.pickupKm = f[1]; o.tripKm = f[2]; o.text = Receipt99.normalized(text).replace('\n', ' ');
         double[] lg = Tempo.legs(o.text); o.pickupMin = lg != null ? lg[0] : 0; o.tripMin = lg != null ? lg[1] : 0;
-        long now = System.currentTimeMillis();
+        long now = System.currentTimeMillis(); Uber.seen(o, now); // 5.156
         String[] why = {""}; int d = Uber.decide(o, Uber.busy(s, now), why);
         if (d == Uber.LEAVE) { Trail.log(s.getFilesDir(), "uber", "deixou para você: " + why[0]); return; }
         if (d == Uber.REFUSE) { Trail.log(s.getFilesDir(), "uber", "X: " + why[0]); act(s, 0); return; }

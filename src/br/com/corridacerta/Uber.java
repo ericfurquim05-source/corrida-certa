@@ -36,8 +36,29 @@ public final class Uber {
     /** Corrida do Uber aceita pelo app: trava o Rota e a 99 pelo tempo da corrida (busca + viagem) + 8 min, no máximo 75 min. */
     public static boolean inRide(long now) { return uberUntil > now && uberSince > Busy.releasedAt(); }
     public static long rideSince() { return uberSince; }
-    public static void accepted(long now, double minutes, String text) { uberSince = now; uberUntil = now + Math.min(75, Math.max(15, Math.round(minutes) + 8)) * 60_000L; uberText = text == null ? "" : text; }
+    public static void accepted(long now, double minutes, String text) { if (lastSeen != null) { chosen = lastSeen; chosenAt = now; } uberSince = now; uberUntil = now + Math.min(75, Math.max(15, Math.round(minutes) + 8)) * 60_000L; uberText = text == null ? "" : text; }
     public static void release() { uberUntil = 0; }
+    // 5.156: corrida do Uber feita (pelo app ou na mão) entra sozinha nos ganhos quando a tela "Como foi a viagem?" aparece
+    private static volatile Offer lastSeen, chosen; private static volatile long lastSeenAt, chosenAt, tripAt, savedAt;
+    /** Toda oferta lida do Uber (a última antes da viagem começar é a que ele pegou, se foi na mão). */
+    public static void seen(Offer o, long now) { lastSeen = o; lastSeenAt = now; }
+    private static final Pattern TRIP = Pattern.compile("aguardando usuario|iniciar uber|finalizar viagem|concluir viagem|viagem em dinheiro|encontro com|deslize para|chegou ao local|buscar o usuario");
+    /** Telas da viagem do Uber (leitura de tela): trava os outros apps enquanto aparecem (aceite na mão também). */
+    public static void screen(CopilotService s, String joinedNorm, long now) {
+        if (TRIP.matcher(joinedNorm).find()) {
+            if (now - tripAt > 30 * 60_000L || tripAt < savedAt) { if (chosen == null && lastSeen != null && now - lastSeenAt < 5 * 60_000L) { chosen = lastSeen; chosenAt = lastSeenAt; } }
+            tripAt = now; if (uberUntil < now + 10 * 60_000L) { if (!inRide(now)) uberSince = now; uberUntil = now + 10 * 60_000L; }
+        }
+        if (joinedNorm.contains("como foi a viagem") || joinedNorm.contains("avaliar usuario")) finished(s, now);
+    }
+    static void finished(CopilotService s, long now) {
+        Offer o = chosen; long at = chosenAt;
+        boolean ride = o != null && now - at < 3 * 3600_000L && at > savedAt && (tripAt > at || inRide(now));
+        if (!ride) return;
+        String key = o.cents + "|" + Math.round(o.pickupKm * 10) + "|" + Math.round(o.tripKm * 10) + "|" + (at / 60_000L);
+        try { if (new Receipt99(s.getFilesDir()).addUber(Rota77Ledger.day(now), key, o.cents, o.km(), now)) log(s, "corrida do Uber salva nos ganhos: " + money(o.cents) + " (" + String.format(new Locale("pt", "BR"), "%.1f", o.km()) + " km)"); } catch (Throwable t) { log(s, "não salvou a corrida do Uber: " + t); }
+        savedAt = now; chosen = null; release();
+    }
     /** Corrida ou pedido em andamento em outra plataforma (ou do próprio Uber): não aceita. */
     public static boolean busy(CopilotService s, long now) { return Busy.enabled(s) && (Busy.inRota(s, now) || Busy.in99(s.getFilesDir(), now) || Busy.justAccepted99(now) || Busy.pendingAsk99(now) || inRide(now)); }
 

@@ -1,7 +1,7 @@
 import br.com.corridacerta.Negocia99;
 /** 5.31: modo pagar o carro: custo do km + margem; pagando aceita a partir disso; pago, só a partir de R$1,70/km. */
 public class CarMode531Test {
-    public static void main(String[] a) {
+    public static void main(String[] a) { Negocia99.foraNegFromCents = 110; Negocia99.picoNegFromCents = 170; /* 5.155 subiu: R$1,80 fora e R$1,90 no pico (testado no Regua5155Test) */
         // aluguel R$207,85/dia, energia R$0,28/km, 300 km/dia, margem R$0,10 -> 0,28 + 0,69 + 0,10 = R$1,07/km
         long r = Negocia99.payRate(20785, 28.17, 300, 10);
         if (r != 107) throw new AssertionError("custo do km: " + r);

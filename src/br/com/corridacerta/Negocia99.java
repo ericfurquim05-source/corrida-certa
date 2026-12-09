@@ -63,6 +63,10 @@ public final class Negocia99 {
             if (!p.getBoolean("n99_v5104", false)) p.edit().putInt("n99_pico_min", 1000).putBoolean("n99_v5104", true).apply(); // 5.104 (Eric, 04/12 21:40): mínima do pico R$10
             analisaOn = p.getBoolean("n99_analisa", true); analisaFromCents = p.getInt("n99_analisa_de", 150); maiorPerto = p.getBoolean("n99_maior_perto", true);
             if (!p.getBoolean("n99_v5142", false)) p.edit().putBoolean(Tempo.PREF_ON, true).putInt(Tempo.PREF_RATE, 100).putInt(Tempo.PREF_RATE_OFF, 90).putBoolean("n99_v5142", true).apply(); // 5.142 (Eric, 08/12 11:43): regra por tempo ligada, R$1,00/min no pico e R$0,90 fora
+            if (!p.getBoolean("n99_v5155", false)) { // 5.155 (Eric, 08/12 22:51, com 3 apps: "sobe a régua"): fora do pico R$10 e R$2,00/km ou R$1,10/min; pico R$2,60/km só pelo km
+                android.content.SharedPreferences.Editor e5 = p.edit().putInt("n99_fora_rate", 200).putInt("n99_fora_curta", 200).putInt("n99_fora_min", 1000).putInt("n99_pico_rate", 260).putInt("n99_pico_noite", 260).putInt(Tempo.PREF_RATE_OFF, 110).putBoolean(Tempo.PREF_ON, true).putBoolean("n99_v5155", true);
+                e5.putInt("n99_rate_big", 200).putInt("n99_rate_small", 200); if (p.getInt("n99_rate_near", 200) < 200) e5.putInt("n99_rate_near", 200); // a régua base também (fora do pico vale o menor entre ela e a do fora)
+                if (p.getInt("n99_pico_fds", 270) < 260) e5.putInt("n99_pico_fds", 260); if (p.getInt("n99_pico_min", 1200) < 1000) e5.putInt("n99_pico_min", 1000); e5.apply(); }
             if (!p.getBoolean("n99_v5146", false)) { p.edit().putBoolean("geo_on", true).putBoolean("encaixe_apps_on", true).putBoolean("n99_v5146", true).apply(); try { GeoService.ensure(c); } catch (Throwable ignored) { } } // 5.146 (Eric, 08/12 17:20): encaixe entre apps ligado, com o mapa offline do Vale
             if (!p.getBoolean("n99_v5144", false)) p.edit().putInt(Tempo.PREF_RATE, 100).putInt(Tempo.PREF_RATE_OFF, 100).putBoolean(Tempo.PREF_ON, true).putBoolean("n99_v5144", true).apply(); // 5.144 (Eric, 08/12 12:45): "é R$1 o minuto e ponto", pico e fora
             Tempo.rateOffCents = p.getInt(Tempo.PREF_RATE_OFF, 100);
@@ -163,7 +167,9 @@ public final class Negocia99 {
     /** 5.82: abaixo disso (a 99 nem mostra o R$/km) vai direto pro X; acima, sempre tenta negociar. */
     public static final long X_BELOW_CENTS = 110;
     /** 5.89 (Eric, 03/12 06:40): no pico, na 99 só negocia oferta de R$1,80/km rodado pra cima (inclusive passageiro perto); abaixo disso X direto, pra não perder tempo. */
-    public static long picoNegFromCents = 170; // 5.112 (Eric, 05/12 08:35): no pico só negocia a partir de R$1,70/km; abaixo é X
+    public static long picoNegFromCents = 190; // 5.112: no pico só negocia a partir de R$1,70/km • 5.155 (Eric, 08/12 22:51): R$1,90/km no pico
+    /** 5.155 (Eric, 08/12 22:51: "fora do pico só negocia acima de R$1,80; abaixo disso só recusa"). */
+    public static long foraNegFromCents = 180;
     static boolean peakStrict() { return picoOn && peakNow && !idleNow; }
     /** 5.112: a trava de negociação do pico vale sempre no pico, parado ou não (08:03 de 05/12: achou que estava parado e negociou R$1,24/km). */
     static boolean peakNeg() { return picoOn && peakNow; }
@@ -203,7 +209,7 @@ public final class Negocia99 {
     }
     public static final long NO_X_AFTER_ASK_MS = 25_000L;
     public static boolean xBlockedAfterAsk(long now, long askAt) { return askAt > 0 && now - askAt >= 0 && now - askAt < NO_X_AFTER_ASK_MS; }
-    static long xBelow() { return peakNeg() ? picoNegFromCents : X_BELOW_CENTS; }
+    static long xBelow() { return peakNeg() ? picoNegFromCents : foraNegFromCents; } // 5.155: fora do pico R$1,80/km (antes R$1,10)
     static String xBelowTxt() { return peakNeg() ? "pico: oferta abaixo de R$" + String.format(java.util.Locale.ROOT, "%.2f", picoNegFromCents / 100.0).replace('.', ',') + "/km não negocia" : "oferta abaixo de R$1,10/km (a 99 nem mostra o R$/km)"; }
     /** 5.87 (Eric, 02/12 20:32): corrida abaixo da mínima (R$10) que paga R$2,50/km rodado ou mais aceita direto (a partir de R$6), sem negociar:
      *  em 02/12 dezenas de corridinhas a R$2-3/km se perderam tentando subir para a mínima. */
@@ -335,7 +341,7 @@ public final class Negocia99 {
      * 5.05: o app com certeza vai mandar essa oferta pro X (não aceita e nem negocia)? Mesma conta do plano, sem a tela.
      * Usado para não mostrar o cartão de oferta que vai ser recusada (antes escondia de R$1,50 a 1,79/km, que ainda são negociadas).
      */
-    public static boolean willDismiss(long offerCents, double pickupKm, double km) { if (curtaRuim(offerCents, km) && curtaNeed(km) > offerCents * 2) return true; /* 5.131: corridinha que nem com o dobro paga R$8,50 e R$2,70/km */ if (peakNeg() && offerCents > 0 && km > 0 && offerCents < km * xBelow() - 1e-6) return true; /* 5.112: pico abaixo de R$1,70/km é X (só chamado quando o plano não aceitou) */ if (!peakStrict() && shortOk(offerCents, km, minNow())) return false; /* 5.87 */
+    public static boolean willDismiss(long offerCents, double pickupKm, double km) { if (curtaRuim(offerCents, km) && curtaNeed(km) > offerCents * 2) return true; /* 5.131: corridinha que nem com o dobro paga R$8,50 e R$2,70/km */ if (offerCents > 0 && km > 0 && offerCents < km * xBelow() - 1e-6) return true; /* 5.155: fora do pico também (R$1,80/km) */ /* 5.112: pico abaixo de R$1,70/km é X (só chamado quando o plano não aceitou) */ if (!peakStrict() && shortOk(offerCents, km, minNow())) return false; /* 5.87 */
         if (offerCents <= 0 || !(km > 0)) return false;
         long mn = nearMin(pickupKm, minCents); // 5.24
         long want = Math.max(mn, target(km, Math.max(shiftFloor(), rateFor(pickupKm, offerCents))));
@@ -523,7 +529,7 @@ public final class Negocia99 {
                     if (price < km * 60) return new Plan(0, -1, -1, null, "km lido parece errado (" + String.format(Locale.ROOT, "%.1f", km) + " km)");
                     long[] fw = fixedWant(price, lg[0], km, String.join(" \n ", lines)); // 5.153: a mesma conta vale pro Uber
                     long fr = fw[1], want = fw[0]; String fixedCentral = fw[2] > 0 ? VoltaCentro.centralName(null, String.join(" \n ", lines)) : null;
-                    double[] tlf = Tempo.on ? Tempo.legs(String.join(" \n ", lines)) : null; // 5.136: valor fixo pela regra por tempo
+                    double[] tlf = Tempo.active() ? Tempo.legs(String.join(" \n ", lines)) : null; // 5.136: valor fixo pela regra por tempo
                     // 5.17: valor fixo que paga a regra: aceita sozinho tocando no botão "Aceitar" (sem "por R$")
                     if (price >= want || (tlf == null && shortOk(price, km, minNow()))) { // 5.87: curta a R$2,50/km+ também (5.136: não na regra por tempo)
                         for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
@@ -563,7 +569,7 @@ public final class Negocia99 {
         if (acceptCents < km * 60) return new Plan(0, -1, -1, null, "km lido parece errado (" + String.format(Locale.ROOT, "%.1f", km) + " km)");
         final String stable = acceptCents + "|" + Math.round(pickupKm * 10) + "|" + Math.round(km * 10);
         final int fa = accept; final long fc = acceptCents; final double fp = pickupKm, fk = km; final boolean fn = negocia;
-        if (Tempo.on) { // 5.136: regra por tempo
+        if (Tempo.active()) { // 5.136: regra por tempo
             double[] tl = Tempo.legs(String.join(" \n ", lines));
             if (tl != null) {
                 Plan t = timePlan(lines, boxes, accept, acceptCents, km, tl, negocia); t.key = stable; t.km = km; t.pickupKm = pickupKm; t.offerCents = acceptCents; t.byTime = true; t.minutes = tl[0] + tl[1];
@@ -590,6 +596,7 @@ public final class Negocia99 {
         if (acceptCents >= need) return acc == null ? new Plan(0, -1, -1, null, "botão de aceitar sem posição") : new Plan(3, accept, acceptCents, acc, "aceitar " + money(acceptCents) + " [tempo: " + info + "; pede " + money(need) + "]");
         if (!negocia) return new Plan(0, -1, -1, null, "abaixo da regra e sem Negocia (tempo: " + info + "; pede " + money(need) + ")");
         if (!Tempo.worthAsking(acceptCents, min)) return new Plan(0, -1, -1, null, "não vale negociar: tempo " + info + " (abaixo de " + Tempo.negTxt() + ")");
+        if (km > 0 && acceptCents < km * xBelow() - 1e-6) return new Plan(0, -1, -1, null, "não vale negociar: oferta abaixo de " + money(xBelow()) + "/km (" + String.format(new Locale("pt", "BR"), "R$%.2f", acceptCents / 100.0 / km) + "/km)"); // 5.155
         if (need > maxAsk(acceptCents)) return new Plan(0, -1, -1, null, "nem o dobro (" + money(maxAsk(acceptCents)) + ") chega em " + money(need) + " (tempo: " + info + ")");
         Plan p = askPlan(lines, boxes, accept, need, "tempo: " + info + ", pede " + money(need) + " = " + Tempo.rateTxt());
         p.byTime = true; p.minutes = min; return p;
@@ -603,7 +610,7 @@ public final class Negocia99 {
             long cf = lgf > 0 ? 0 : VoltaCentro.centralFloor(null, text); if (cf > 0 && cf < fr) { fr = Math.max(cf, foraRateCents); central = 1; } // 5.124: destino central
             if (encaixe(pickupKm) && price >= foraLongFareCents) fr = Math.min(fr, Math.max(encaixeRateCents, lgf)); } // 5.118: parado 10 min, R$15+ a partir de R$1,45/km
         long want = Math.max(minNow(), target(km, fr));
-        double[] tlf = Tempo.on ? Tempo.legs(text) : null; // 5.136: valor fixo pela regra por tempo
+        double[] tlf = Tempo.active() ? Tempo.legs(text) : null; // 5.136: valor fixo pela regra por tempo
         if (tlf != null) { long lgt = VoltaCentro.longeFloor(null, text), tn = Tempo.need(tlf[0] + tlf[1], km, minNow(), lgt); want = lgt > 0 ? Math.max(want, tn) : Math.min(want, tn); } // 5.143 / 5.145
         return new long[]{want, fr, central};
     }
@@ -848,9 +855,9 @@ public final class Negocia99 {
         String key = "xf|" + offer + "|" + Math.round(km * 10);
         boolean fixed = !Receipt99.normalized(String.join(" ", lines)).contains("negocia"); // 5.77: valor fixo (sem Negocia) abaixo da regra também vai pro X
         boolean below = offer < Math.max(minNow(), target(km, turnosOn && morningNow ? manhaRate(offer) : Math.max(shiftFloor(), rateCents))) && !shortOk(offer, km, minNow());
-        double[] tlx = Tempo.on ? Tempo.legs(String.join(" \n ", lines)) : null; // 5.136: regra por tempo
+        double[] tlx = Tempo.active() ? Tempo.legs(String.join(" \n ", lines)) : null; // 5.136: regra por tempo
         if (tlx != null) { double mn = tlx[0] + tlx[1]; long nd = Tempo.need(mn, km, minNow(), VoltaCentro.longeFloor(null, String.join(" \n ", lines))); // 5.137: bairro longe sempre
-            boolean tx = !Tempo.worthAsking(offer, mn) || nd > maxAsk(offer) || (fixed && offer < nd);
+            boolean tx = !Tempo.worthAsking(offer, mn) || nd > maxAsk(offer) || (fixed && offer < nd) || (!fixed && offer < km * xBelow() - 1e-6); // 5.155
             boolean kx = willDismiss(offer, pick, km) || offer < km * xBelow() - 1e-6 || (fixed && below);
             boolean far = VoltaCentro.longeFloor(null, String.join(" \n ", lines)) > 0; // 5.145: bairro longe: X se qualquer um dos dois não serve
             if (far ? !(tx || kx) : !(tx && kx)) return; } // 5.143: X só se nem o tempo nem o km servem

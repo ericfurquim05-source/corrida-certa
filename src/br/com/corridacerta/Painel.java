@@ -491,6 +491,15 @@ public final class Painel extends Activity {
         JSONObject s0 = summary(day0, day0);
         homeHeader(s0, new WorkTime(getFilesDir()).range(s0, System.currentTimeMillis()));
         homeGoalStrip(); // 5.147: meta da semana logo abaixo dos ganhos de hoje
+        if (Bloqueio.applied() > 0) { // 5.157: internet cortada agora: botão para religar
+            LinearLayout bc = card(); bc.setBackground(round(ACCENT_SOFT, 22));
+            bc.addView(text("Internet cortada: " + Bloqueio.names(Bloqueio.applied()), 16, INK, true));
+            bc.addView(text("Volta sozinha quando a corrida termina. Se a corrida já acabou ou foi cancelada, religue aqui.", 13, MUTED, false));
+            TextView rb = text("Religar internet dos apps", 15, ON, true); rb.setGravity(Gravity.CENTER); rb.setBackground(round(ACCENT, 16)); rb.setPadding(dp(14), dp(10), dp(14), dp(10));
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2); rp.setMargins(0, dp(12), 0, 0); bc.addView(rb, rp);
+            rb.setOnClickListener(v -> { Bloqueio.releaseNow(this); android.widget.Toast.makeText(this, "Internet de volta em todos os apps", android.widget.Toast.LENGTH_SHORT).show(); render(); });
+            content.addView(bc);
+        }
         if (Bloqueio.enabled(this) && !Bloqueio.permitted(this)) { // 5.150: falta a permissão de VPN para cortar a internet do outro app
             LinearLayout vc = card(); vc.setBackground(round(ACCENT_SOFT, 22));
             vc.addView(text("Desligar o outro app durante a corrida", 16, INK, true));

@@ -38,6 +38,14 @@ public final class Bloqueio extends VpnService {
     public static boolean enabled(Context c) { try { return Store.prefs(c).getBoolean(PREF, true); } catch (Throwable t) { return false; } }
     public static boolean permitted(Context c) { try { return VpnService.prepare(c) == null; } catch (Throwable t) { return false; } }
     public static int applied() { return applied; }
+    /** 5.157 (Eric, 08/12 22:54: "cancelei uma corrida na 99 e não voltou a funcionar os aplicativos; precisa de um botão pra religar"):
+     *  solta a trava da corrida que está valendo (Liberar agora) e devolve a internet de todos os apps na hora. A próxima corrida corta de novo. */
+    public static void releaseNow(Context c) {
+        try { Busy.release(c); } catch (Throwable ignored) { }
+        try { Uber.release(); } catch (Throwable ignored) { }
+        try { c.startService(new Intent(c, Bloqueio.class).putExtra("mask", 0)); } catch (Throwable ignored) { }
+        applied = 0; lastTick = System.currentTimeMillis(); log(c, "internet religada na mão (botão)");
+    }
     /** 5.154: o que o corte viu na última vez (diagnóstico). */
     private static volatile String lastState = "nunca conferiu"; private static volatile boolean failedLogged;
     public static String state() { return lastState; }

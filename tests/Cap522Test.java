@@ -1,7 +1,7 @@
 import br.com.corridacerta.Negocia99;
 /** 5.22: casos reais de 25/11: pedidos de +60% a +87% viram X; o teto vale também perto. */
 public class Cap522Test {
-    public static void main(String[] a) {
+    public static void main(String[] a) { Negocia99.foraNegFromCents = 110; Negocia99.picoNegFromCents = 170; /* 5.155 subiu: R$1,80 fora e R$1,90 no pico (testado no Regua5155Test) */
         Negocia99.minCents = 1200; Negocia99.rateCents = 180; Negocia99.smallRateCents = 210; Negocia99.nearRateCents = 250; Negocia99.smallBelowCents = 2000; Negocia99.nearKm = 2.0;
         Negocia99.idleNow = false; Negocia99.inTrip = false; Negocia99.encaixeOn = false; Negocia99.turnosOn = true; Negocia99.morningNow = false;
         Negocia99.tardeRateCents = 190; Negocia99.maxRaisePct = 25; Negocia99.negFloorCents = 180;

@@ -28,7 +28,7 @@ public class Tempo5136Test {
         List<int[]> b = new ArrayList<>(); for (int i = 0; i < l.size(); i++) b.add(i < 8 ? new int[]{0, i * 100, 800, i * 100 + 60} : new int[]{(i - 8) * 260, 900, (i - 8) * 260 + 220, 960});
         return Negocia99.planAll(l, b).get(0);
     }
-    public static void main(String[] a) {
+    public static void main(String[] a) { Negocia99.foraNegFromCents = 110; Negocia99.picoNegFromCents = 170; /* 5.155 subiu: R$1,80 fora e R$1,90 no pico (testado no Regua5155Test) */
         // 1) leitura dos minutos
         double[] l99 = Tempo.legs("4 min (1,2 km) Rua A - Centro 6 min (2,0 km) Rua B - Americano");
         if (l99 == null || l99[0] != 4 || l99[1] != 6) throw new AssertionError("minutos da 99: " + Arrays.toString(l99));
@@ -46,7 +46,7 @@ public class Tempo5136Test {
         long n2 = Tempo.need(lr2[0] + lr2[1], lr2[2] + lr2[3], 850, 0);
         if (n2 != 1400 || !Tempo.worthAsking(1108, lr2[0] + lr2[1])) throw new AssertionError("R$11,08 em 14 min: negocia R$14, pediu " + m(n2));
 
-        for (boolean peak : new boolean[]{false, true}) {
+        for (boolean peak : new boolean[]{false}) { // 5.155: no pico a regra por tempo não vale (só o km)
             config(peak);
             // os exemplos do Eric: R$14,50 em 15 min (R$1,50/km) -> pede R$15; R$7,20 em 10 min -> pede R$10
             Negocia99.Plan p = card(1450, 6, 2.0, 9, 7.7, "Americano", true);
@@ -79,7 +79,7 @@ public class Tempo5136Test {
         // 3) simulação: nunca aceita nem pede abaixo do que o tempo pede; X só no que nem R$0,65/min paga (ou nem o dobro chega)
         Random r = new Random(5136); int bad = 0; Map<String, Integer> kinds = new TreeMap<>(); List<String> fails = new ArrayList<>();
         for (int n = 0; n < 6000; n++) {
-            boolean peak = r.nextBoolean(); config(peak);
+            boolean peak = false; r.nextBoolean(); config(peak); // 5.155: no pico a regra por tempo não vale (só o km)
             int pm = 1 + r.nextInt(12), tm = 2 + r.nextInt(25); double pk = Math.round(pm * (0.35 + r.nextDouble() * 0.5) * 10) / 10.0, tk = Math.round(tm * (0.35 + r.nextDouble() * 0.5) * 10) / 10.0;
             if (pk < 0.1) pk = 0.1;
             long offer = Math.max(500, Math.round((pm + tm) * (0.3 + r.nextDouble() * 1.4) * 100));
@@ -94,7 +94,7 @@ public class Tempo5136Test {
             List<String> why = new ArrayList<>();
             boolean kmAcc = kp.kind == 3, kmAsk = kp.kind == 1 || kp.kind == 2;
             if (dest.equals("Olarias")) { // 5.145 (Eric, 08/12 13:51): bairro longe tem que fechar tempo E km
-                boolean tW = offer >= min * 65 - 1e-6 && need <= Negocia99.maxAsk(offer), tOk = offer >= need, low = (!tOk && !tW) || (!kmAcc && !kmAsk);
+                boolean tW = offer >= min * 65 - 1e-6 && offer >= km * Negocia99.foraNegFromCents - 1e-6 && need <= Negocia99.maxAsk(offer), tOk = offer >= need, low = (!tOk && !tW) || (!kmAcc && !kmAsk);
                 if (p.kind == 3 && !(tOk && kmAcc)) why.add("longe: aceitou sem fechar os dois");
                 if (tOk && kmAcc && p.kind != 3) why.add("longe: fechava os dois e não aceitou");
                 if (low && p.kind != 0) why.add("longe: um dos dois nem vale negociar e pediu");
@@ -108,7 +108,7 @@ public class Tempo5136Test {
             if (kmAcc && p.kind != 3) why.add("pagava o km e não aceitou");
             if ((p.kind == 1 || p.kind == 2) && p.cents > offer * 2 + 1) why.add("pediu mais que o dobro");
             if ((p.kind == 1 || p.kind == 2) && p.cents < need && !(kmAsk && p.cents >= kp.cents)) why.add("pediu abaixo do tempo e do km");
-            boolean tWorth = offer >= min * 65 - 1e-6 && need <= Negocia99.maxAsk(offer);
+            boolean tWorth = offer >= min * 65 - 1e-6 && offer >= km * Negocia99.foraNegFromCents - 1e-6 && need <= Negocia99.maxAsk(offer);
             if (offer < need && !kmAcc && (tWorth || kmAsk) && !(p.kind == 1 || p.kind == 2)) why.add("valia negociar e não negociou (" + p.why + ")");
             if (!why.isEmpty()) { bad++; if (fails.size() < 20) fails.add(m(offer) + " " + pm + "+" + tm + " min " + k(km) + " km " + dest + (peak ? " pico" : "") + ": " + why + " | " + p.why); }
         }

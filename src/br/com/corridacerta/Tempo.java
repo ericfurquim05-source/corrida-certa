@@ -16,6 +16,9 @@ public final class Tempo {
     /** 5.142 (Eric, 08/12 11:43: "no mínimo R$0,90 o minuto fora do pico e R$1 no pico"): rateCents vale no pico, rateOffCents fora. */
     public static volatile long rateOffCents = 100;
     public static final String PREF_RATE_OFF = "tempo_rate_fora";
+    /** 5.155 (Eric, 08/12 22:51: "no pico corridinha curta dá dinheiro; corrida que prende muito tempo não aceita no pico"): no pico só o km decide (R$2,60/km);
+     *  fora do pico vale o tempo (R$1,10/min) ou o km, o mais perto. Parado no pico volta a valer o tempo. */
+    public static boolean active() { return on && !(Negocia99.picoOn && Negocia99.peakNow && !Negocia99.idleNow); }
     public static long rateNow() { return Negocia99.picoOn && Negocia99.peakNow && !Negocia99.idleNow ? rateCents : rateOffCents; }
     public static final long KM_FLOOR_CENTS = 110; // minuto lido errado nunca faz aceitar corrida longa barata
     public static final String PREF_ON = "tempo_on", PREF_RATE = "tempo_rate", PREF_NEG = "tempo_neg";

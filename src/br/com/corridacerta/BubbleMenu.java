@@ -44,9 +44,10 @@ public final class BubbleMenu {
                 Rota77App.setAutomatic(c, !rota); toast(c, rota ? "Rota 77 pausado" : "Rota 77 no automático"); said(c, rota ? "Rota pausado" : "Rota ligado", rota ? "Rota PAUSADO pelo menu da bolinha" : "Rota ligado pelo menu da bolinha"); }));
             box.addView(item(c, d, n99 ? "⏸ Pausar 99" : "▶ Ligar 99 (aceita e negocia)", n99 ? "99 aceitando e negociando sozinho" : "99 pausada", n99 ? 0xFF2F855A : 0xFF9C4221, () -> {
                 Store.prefs(c).edit().putBoolean(Negocia99.PREF, !n99).apply(); try { Negocia99.load(c); } catch (Throwable ignored) { } toast(c, n99 ? "99 pausada" : "99 aceitando e negociando sozinho"); said(c, n99 ? "Noventa e nove pausada" : "Noventa e nove ligada", n99 ? "99 PAUSADA pelo menu da bolinha" : "99 ligada pelo menu da bolinha"); }));
+            if (Bloqueio.applied() > 0) box.addView(item(c, d, "📶 Religar internet dos apps", "Cortada: " + Bloqueio.names(Bloqueio.applied()) + " • toque se a corrida já acabou", 0xFF2F855A, () -> { Bloqueio.releaseNow(c); toast(c, "Internet de volta em todos os apps"); })); // 5.157
             if (busy != null) {
                 final String why = busy;
-                box.addView(item(c, d, "🔓 Liberar agora", why, 0xFFB7791F, () -> { Busy.release(c); toast(c, "Liberado: volta a aceitar e negociar nas duas"); }));
+                box.addView(item(c, d, "🔓 Liberar agora", why, 0xFFB7791F, () -> { Bloqueio.releaseNow(c); toast(c, "Liberado: volta a aceitar e negociar e a internet volta"); })); // 5.157: libera a internet junto
             }
             final boolean any = rota || n99;
             box.addView(item(c, d, any ? "⏹ Pausar tudo" : "⏯ Ligar tudo", any ? "Rota e 99 param de aceitar e negociar" : "Rota e 99 no automático", 0xFF4A5568, () -> {

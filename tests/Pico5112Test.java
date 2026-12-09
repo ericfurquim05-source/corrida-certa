@@ -15,7 +15,7 @@ public class Pico5112Test {
         List<int[]> b = new ArrayList<>(); for (int i = 0; i < l.size(); i++) b.add(i < 8 ? new int[]{0, i * 100, 800, i * 100 + 60} : new int[]{(i - 8) * 260, 900, (i - 8) * 260 + 220, 960});
         return Negocia99.planAll(l, b).get(0);
     }
-    public static void main(String[] a) throws Exception {
+    public static void main(String[] a) throws Exception { Negocia99.foraNegFromCents = 110; Negocia99.picoNegFromCents = 170; /* 5.155 subiu: R$1,80 fora e R$1,90 no pico (testado no Regua5155Test) */
         // ofertas reais de 05/12 08:03–08:33 (pico até 08:30), negociadas com R$/km abaixo de R$1,70
         double[][] real = {{796, 1.8, 4.6}, {641, 1.3, 2.8}, {905, 2.4, 5.4}, {922, 3.7, 4.1}, {1623, 4.8, 5.0}, {1460, 3.3, 5.6}, {1144, 2.7, 4.6}, {743, 2.3, 2.7}, {784, 2.3, 2.7}, {621, 2.3, 2.1}};
         for (double[] o : real) for (boolean idle : new boolean[]{false, true}) {

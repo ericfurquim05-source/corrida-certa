@@ -397,7 +397,7 @@ public final class Rota77Acceptor implements Runnable {
     private long timeNeed=-1; private double timeMin=-1;
     private boolean eligible(long fare,double rate){
         timeNeed=-1;timeMin=-1;
-        if(Tempo.on){ // 5.136 (Eric, 07/12 21:21): só o tempo decide (R$1,00/min), com a mínima e o piso de bairro longe
+        if(Tempo.active()){ // 5.155: no pico só o km • 5.136 (Eric, 07/12 21:21): só o tempo decide (R$1,00/min), com a mínima e o piso de bairro longe
             boolean pk0=Negocia99.picoOn&&Negocia99.peakNow&&!Negocia99.idleNow;
             double[] tl=Tempo.legs(lastRaw);
             if(tl!=null&&fare>0){timeMin=tl[0]+tl[1];timeNeed=Tempo.need(timeMin,tl[2]+tl[3],Negocia99.rotaMinCents(pk0,Rota77App.minimum(service)),longe); // 5.137: bairro longe: tempo e km (R$1,90/km), até no pico

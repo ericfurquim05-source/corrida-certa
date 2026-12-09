@@ -8,7 +8,7 @@ public class Places499Test {
         List<int[]> b = new ArrayList<>(); for (int i = 0; i < l.size(); i++) b.add(new int[]{0, i * 100, 800, i * 100 + 60});
         return Negocia99.planAll(l, b).get(0);
     }
-    public static void main(String[] a) {
+    public static void main(String[] a) { Negocia99.foraNegFromCents = 110; Negocia99.picoNegFromCents = 170; /* 5.155 subiu: R$1,80 fora e R$1,90 no pico (testado no Regua5155Test) */
         Negocia99.minCents = 1000; Negocia99.smallRateCents = 210; Negocia99.nearRateCents = 230; Negocia99.nearKm = 1.5; Negocia99.smallBelowCents = 2000; Negocia99.rateCents = 190; Negocia99.maxRaisePct = 20; Negocia99.negFloorCents = 180;
         if (!Alertas.passes(1400, 2.80, 1400, 280)) throw new AssertionError("14 e 2,80 passa");
         if (Alertas.passes(1390, 3.10, 1400, 280)) throw new AssertionError("13,90 não passa");
