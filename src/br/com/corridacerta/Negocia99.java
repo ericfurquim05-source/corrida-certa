@@ -1001,6 +1001,7 @@ public final class Negocia99 {
                     }
                     xMark("x|" + plans.get(0).key, now); tap(s, xr); OfferLog99.mark(s.getFilesDir(), plans.get(0).key, OfferLog99.X, now); log(s, "recusou no X em " + xr.centerX() + "," + xr.centerY() + ": " + plans.get(0).why);
                 } else if (dismissOn && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= STALE_MS) fastX(s, lines, boxes, plans, now);
+                else if (dismissOn && now - shotAt > STALE_MS && plans.size() >= 1 && plans.get(0).kind == 0 && xReason(plans.get(0).why)) { if (!why.containsKey("xvelha|" + plans.get(0).key)) { why.put("xvelha|" + plans.get(0).key, now); log(s, "X esperando leitura nova (" + (now - shotAt) + " ms)"); } reread(s); } // 5.159 (Eric, 09/12: "99 demorando demais pra recusar")
                 return;
             }
             // 4.79: nunca começa outra negociação com a tela "Sua oferta" ainda em andamento,
@@ -1033,7 +1034,7 @@ public final class Negocia99 {
             OfferLog99.mark(s.getFilesDir(), p.key, p.kind == 3 ? OfferLog99.ACEITOU : OfferLog99.NEGOCIOU, now);
             Busy.accepted99(p.text, now);
             if (p.kind == 1) { Busy.asked99(now); Busy.askValues(p.offerCents, p.cents); log(s, "tocou no valor " + money(p.cents)); logText(s, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); remember(p.cents, p.km, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); /* 5.151: fala só quando a corrida começa */ askTapAt = now; noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
-            if (p.kind == 3) { Busy.acceptedReal99(now, p.cents); Busy.accepted99(p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text, now); /* 5.146: destino da corrida pro encaixe */ VoltaCentro.noteAccepted(s, String.join(" \n ", lines), now); log(s, "aceitou sozinho: " + p.why); logText(s, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); sayRide(s, p.cents, p.km, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); return; } // 5.135: "Corrida da 99, R$X, a R$Y o km, pra Z"
+            if (p.kind == 3) { Busy.acceptedReal99(now, p.cents); Busy.accepted99(p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text, now); /* 5.146: destino da corrida pro encaixe */ VoltaCentro.noteAccepted(s, String.join(" \n ", lines), now); log(s, "aceitou sozinho: " + p.why); logText(s, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); sayRide(s, p.cents, p.km, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text, p.why, true); return; } // 5.135: "Corrida da 99, R$X, a R$Y o km, pra Z"
             acceptBox = acceptBox(lines, boxes); dialogText = p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text;
             unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; incompleteSince = 0; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
             Busy.asked99(now); Busy.askValues(p.offerCents, p.cents); // 5.94 (03/12 16:54): abriu o pedido de valor na 99 = o passageiro pode aceitar; trava o Rota já
@@ -1166,18 +1167,18 @@ public final class Negocia99 {
     public static volatile String lastAskDest = ""; public static volatile long lastAskAt;
     /** 5.135 (Eric, 07/12 21:01: "não precisa falar o que negociou; só: corrida R$17 a 1,80 pra tal lugar"): aceite e pedido falam igual. */
     /** 5.151 (Eric, 08/12 21:15: "não precisa falar cada negociação; só quando a corrida for efetivamente aceita"): guarda o pedido e fala quando a corrida começa. */
-    private static volatile String pendRaw; private static volatile double pendKm; private static volatile long pendAt;
-    static void remember(long cents, double km, String raw) { pendRaw = raw; pendKm = km; pendAt = System.currentTimeMillis(); try { String d = VoltaCentro.destName(raw); lastAskDest = d == null ? "" : d; lastAskAt = pendAt; } catch (Throwable ignored) { } }
+    private static volatile String pendRaw; private static volatile double pendKm; private static volatile long pendAt, pendCents;
+    static void remember(long cents, double km, String raw) { pendRaw = raw; pendKm = km; pendCents = cents; pendAt = System.currentTimeMillis(); try { String d = VoltaCentro.destName(raw); lastAskDest = d == null ? "" : d; lastAskAt = pendAt; } catch (Throwable ignored) { } }
     /** Chamado quando a 99 mostra a corrida que começou depois de um pedido do app (o passageiro aceitou). */
     public static void negotiatedStarted(long cents) {
         try { CopilotService s = CopilotService.instance; String raw = pendRaw;
             if (s == null || raw == null || System.currentTimeMillis() - pendAt > 30 * 60_000L) return;
-            pendRaw = null; sayRide(s, cents, pendKm, raw); } catch (Throwable ignored) { }
+            pendRaw = null; sayRide(s, cents, pendKm, raw, "negociou: o app pediu " + money(pendCents > 0 ? pendCents : cents) + " e o passageiro aceitou", true); } catch (Throwable ignored) { }
     }
-    static void sayRide(CopilotService s, long cents, double km, String raw) {
+    /** 5.159 (Eric, 09/12 05:57): guarda a corrida para o "Dados da corrida" da bolinha; só fala se "Falar a corrida aceita" estiver ligado. */
+    static void sayRide(CopilotService s, long cents, double km, String raw, String why, boolean auto) {
         try { String d = VoltaCentro.destName(raw); lastAskDest = d == null ? "" : d; lastAskAt = System.currentTimeMillis();
-            double[] tl = Tempo.on ? Tempo.legs(raw) : null; // 5.136: na regra por tempo fala os minutos
-            Voz.say(s, tl != null ? Voz.corridaTempo("da 99", cents, tl[0] + tl[1], d) : Voz.corrida("da 99", cents, km > 0 ? Math.round(cents / km) : 0, d)); } catch (Throwable ignored) { }
+            Ultima.set(s, "99", cents, km, -1, why, raw, auto); } catch (Throwable ignored) { }
     }
     /** 5.126: faixa vertical [topo, base] do botão "Aceitar por" quando o app tocou no lápis (null = não leu). */
     private static int[] acceptBox;

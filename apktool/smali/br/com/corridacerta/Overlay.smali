@@ -1083,7 +1083,11 @@
     .line 128
     new-instance v0, Landroid/view/WindowManager$LayoutParams;
 
-    const/high16 v2, 0x42780000    # 62.0f (5.95: bolinha 62)
+    iget-object v2, p0, Lbr/com/corridacerta/Overlay;->ctx:Landroid/accessibilityservice/AccessibilityService;
+
+    invoke-static {v2}, Lbr/com/corridacerta/BubbleFace;->sizeDp(Landroid/content/Context;)F
+
+    move-result v2    # 5.159: tamanho da bolinha regulavel
 
     invoke-direct {p0, v2}, Lbr/com/corridacerta/Overlay;->dp(F)I
 

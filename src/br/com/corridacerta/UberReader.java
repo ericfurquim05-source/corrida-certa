@@ -77,14 +77,14 @@ public final class UberReader {
             ArrayList<String> labels = new ArrayList<>();
             try { for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) { AccessibilityNodeInfo r = w.getRoot(); if (r == null) continue; if (isUber(r.getPackageName())) collect(r, labels, 0); r.recycle(); } } catch (Throwable ignored) { }
             if (labels.isEmpty()) { AccessibilityNodeInfo root = s.getRootInActiveWindow(); if (root != null && isUber(root.getPackageName())) collect(root, labels, 0); if (root != null) root.recycle(); }
-            if (labels.isEmpty()) { ocr(s, now); return; }
+            if (labels.isEmpty()) { if (uberVisible(s)) ocr(s, now); return; } // 5.159: o Uber manda evento mesmo atrás de outro app; só lê a imagem com o Uber na tela
             String joined = String.join(" | ", labels);
             try { Uber.screen(s, Receipt99.normalized(joined), now); } catch (Throwable ignored) { } // 5.156: viagem do Uber e fim (salva nos ganhos)
             synchronized (UberReader.class) { if (!joined.equals(lastJoined)) { lastJoined = joined; samples.add(new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date(now)) + " " + (joined.length() > 1500 ? joined.substring(0, 1500) : joined)); while (samples.size() > 15) samples.remove(0); } }
             double[] f = joined.contains("R$") ? parse(labels) : null;
             // 5.154 (Eric, 08/12 22:19: "o Uber não tá apertando no X nem no interesse"): o cartão da oferta não aparece na leitura de tela
             // (só a tela inicial, que sempre tem "R$ 0,00"); antes só lia a imagem quando não tinha "R$". Agora lê a imagem sempre que a tela não for uma oferta.
-            if (f == null) { ocr(s, now); return; }
+            if (f == null) { if (uberVisible(s)) ocr(s, now); return; }
             String key = f[0] + "|" + f[1] + "|" + f[2];
             synchronized (UberReader.class) { if (key.equals(lastKey)) return; lastKey = key; String d = describe(f); offers.add(d); while (offers.size() > 40) offers.remove(0); Trail.log(s.getFilesDir(), "uber", "oferta vista: " + d); }
             handle(s, f, joined.replace(" | ", "\n"), null, null);
@@ -105,7 +105,7 @@ public final class UberReader {
         Uber.accepted(now, o.minutes(), o.text);
         Trail.log(s.getFilesDir(), "uber", "aceitou sozinho (toque em " + acceptBox.centerX() + "," + acceptBox.centerY() + "): " + why[0]);
         Trail.log(s.getFilesDir(), "uber", "TEXTO DA ACEITA: " + o.text.substring(0, Math.min(420, o.text.length())));
-        try { Voz.say(s, o.minutes() > 0 ? Voz.corridaTempo("do Uber", o.cents, o.minutes(), VoltaCentro.destName(text)) : Voz.corrida("do Uber", o.cents, Math.round(o.cents / Math.max(0.1, o.km())), VoltaCentro.destName(text))); } catch (Throwable ignored) { }
+        try { Ultima.set(s, "Uber", o.cents, o.km(), o.minutes(), why[0], text, true); } catch (Throwable ignored) { } // 5.159
     }
     /** 5.55: 2 = boa (verde), 1 = no limite (amarelo, até 10% abaixo do R$/km), 0 = ruim (vermelho). Função pura (testada). */
     public static int verdict(double price, double km, long minCents, long rateCents) {
@@ -156,8 +156,9 @@ public final class UberReader {
     private static final java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();
     private static final Pattern CAT = Pattern.compile("(?i)\\b(uber\\s*x|priority|comfort|black|flash|juntos|moto|uber\\s*green|xl)\\b");
     private static final Pattern CHIP = Pattern.compile("(?i)^\\s*(uberx|uber x|priority|comfort|black|flash|juntos|moto|uber\\s*\\w*|x)\\s*$");
+    public static final long OCR_GAP_MS = 900;
     static void ocr(CopilotService s, long now) {
-        if (android.os.Build.VERSION.SDK_INT < 30 || ocrBusy || now - ocrAt < 1500) return; // 5.154: no máximo a cada 1,5 s
+        if (android.os.Build.VERSION.SDK_INT < 30 || ocrBusy || now - ocrAt < OCR_GAP_MS) return; // 5.154: no máximo a cada 1,5 s; 5.159: 0,9 s
         if (!ShotGate.take(android.os.SystemClock.uptimeMillis())) return;
         ocrAt = now; ocrBusy = true;
         try {
@@ -193,11 +194,16 @@ public final class UberReader {
         // onde fica o X: na linha da categoria (UberX, Priority...), na direita do cartão
         xSpot = null; int w = s.getResources().getDisplayMetrics().widthPixels;
         int priceY = -1; for (int i = 0; i < read.size(); i++) { android.graphics.Rect b = boxes.get(i); if (b != null && PRICE.matcher(read.get(i)).find() && !read.get(i).contains("/km") && !read.get(i).trim().startsWith("+")) { priceY = b.centerY(); break; } }
-        // 5.60: o ícone X é lido como a linha "X" (à direita, acima do preço); senão usa a linha da categoria ("2 UberX", "2 Priority")
-        for (int i = 0; i < read.size() && xSpot == null; i++) { android.graphics.Rect b = boxes.get(i); String t = read.get(i).trim(); if (b != null && (t.equals("X") || t.equals("x") || t.equals("×") || t.equals("✕")) && b.centerX() > w * 0.6f && (priceY < 0 || (b.centerY() < priceY && priceY - b.centerY() < w * 0.4f))) xSpot = new android.graphics.Rect(b.centerX(), b.centerY(), b.centerX() + 1, b.centerY() + 1); }
-        for (int i = 0; i < read.size() && xSpot == null; i++) { android.graphics.Rect b = boxes.get(i); if (b != null && CAT.matcher(read.get(i)).find() && b.left < w / 2) xSpot = new android.graphics.Rect(Math.round(w * 0.853f), b.centerY(), Math.round(w * 0.853f) + 1, b.centerY() + 1); }
+        xSpot = xSpotOf(read, boxes, w, s.getResources().getDisplayMetrics().heightPixels); // 5.159: o X do cartão novo fica na linha do Aceitar
         String key = f[0] + "|" + f[1] + "|" + f[2];
-        synchronized (UberReader.class) { if (key.equals(lastKey)) return; lastKey = key; String d = describe(f); offers.add(d); while (offers.size() > 40) offers.remove(0); Trail.log(s.getFilesDir(), "uber", "oferta vista (imagem): " + d); }
+        if (!uberVisible(s)) { synchronized (UberReader.class) { if (!key.equals(notUberKey)) { notUberKey = key; Trail.log(s.getFilesDir(), "uber", "cartão parecido com Uber numa tela que não é do Uber (vídeo, print...): ignorado"); } } return; } // 5.159 (09/12: leu um vídeo do Instagram e tocou no "X")
+        synchronized (UberReader.class) {
+            if (key.equals(lastKey)) { // 5.159: a mesma oferta continua na tela depois do X: toca de novo
+                long now = System.currentTimeMillis();
+                if (key.equals(xKey) && xSpot != null && xTries < 3 && now - xAt > 1000) { xTries++; xAt = now; final android.graphics.Rect xs = xSpot; tapAt(s, xs.left, xs.top); Trail.log(s.getFilesDir(), "uber", "X de novo (" + xTries + "ª): o cartão continuou na tela"); }
+                return;
+            }
+            lastKey = key; String d = describe(f); offers.add(d); while (offers.size() > 40) offers.remove(0); Trail.log(s.getFilesDir(), "uber", "oferta vista (imagem): " + d); }
         android.graphics.Rect acc = null; // 5.154: onde fica o Aceitar / Tenho interesse
         for (int i = 0; i < read.size() && acc == null; i++) { android.graphics.Rect b = boxes.get(i); String t = Receipt99.normalized(read.get(i)).trim(); if (b != null && (t.equals("aceitar") || t.startsWith("aceitar ") || t.startsWith("tenho interesse"))) acc = b; }
         handle(s, f, joined.replace(" | ", "\n"), acc, xSpot);
@@ -214,12 +220,47 @@ public final class UberReader {
                     root = s.getRootInActiveWindow();
                     AccessibilityNodeInfo x = root != null && isUber(root.getPackageName()) ? findX(root, 0) : null;
                     if (x != null) { boolean ok = x.performAction(AccessibilityNodeInfo.ACTION_CLICK); Trail.log(s.getFilesDir(), "uber", ok ? "apertou o X (oferta ruim)" : "X não respondeu"); x.recycle(); }
-                    else if (xSpot != null) { tapAt(s, xSpot.left, xSpot.top); Trail.log(s.getFilesDir(), "uber", "tocou no X pela posição (" + xSpot.left + "," + xSpot.top + ")"); }
+                    else if (xSpot != null && uberVisible(s)) { tapAt(s, xSpot.left, xSpot.top); synchronized (UberReader.class) { xKey = lastKey; xTries = 1; xAt = System.currentTimeMillis(); } Trail.log(s.getFilesDir(), "uber", "tocou no X pela posição (" + xSpot.left + "," + xSpot.top + ")"); }
                     else Trail.log(s.getFilesDir(), "uber", "X não encontrado na tela");
                 } catch (Throwable ignored) { } finally { if (root != null) root.recycle(); }
-            }, 600);
+            }, X_DELAY_MS);
         } catch (Throwable ignored) { }
     }
+    public static final long X_DELAY_MS = 120; // 5.159 (Eric, 09/12: "demorando demais pra recusar"): era 600 ms
+    private static String xKey = "", notUberKey = ""; private static int xTries; private static long xAt;
+    /** 5.159: o Uber está mesmo na tela (app na frente ou o cartão por cima de outro app)? */
+    static boolean uberVisible(CopilotService s) {
+        AccessibilityNodeInfo r = null;
+        try { r = s.getRootInActiveWindow(); if (r != null && isUber(r.getPackageName())) return true; } catch (Throwable ignored) { } finally { if (r != null) try { r.recycle(); } catch (Throwable ignored) { } }
+        return uberCard(s);
+    }
+    static boolean isX(String t) { t = t == null ? "" : t.trim(); return t.equals("X") || t.equals("x") || t.equals("×") || t.equals("✕") || t.equals("⨯"); }
+    static boolean isAccept(String t) { String n = Receipt99.normalized(t == null ? "" : t).trim(); return n.equals("aceitar") || n.startsWith("aceitar ") || n.startsWith("tenho interesse"); }
+    static android.graphics.Rect xSpotOf(List<String> read, List<android.graphics.Rect> boxes, int w, int h) {
+        ArrayList<int[]> b = new ArrayList<>(); for (android.graphics.Rect r : boxes) b.add(r == null ? null : new int[]{r.left, r.top, r.right, r.bottom});
+        int[] p = xPoint(read, b, w, h); return p == null ? null : new android.graphics.Rect(p[0], p[1], p[0] + 1, p[1] + 1);
+    }
+    /** Pura (testada; caixas {esq, topo, dir, base}): onde tocar para recusar. 1) "X" na mesma linha do Aceitar/Tenho interesse (cartão novo);
+     *  2) "X" à direita, acima do preço (cartão antigo); 3) na direita da linha da categoria. Nunca dentro do botão de aceitar. */
+    public static int[] xPoint(List<String> read, List<int[]> boxes, int w, int h) {
+        int[] acc = null; int priceY = -1;
+        for (int i = 0; i < read.size() && i < boxes.size(); i++) { int[] b = boxes.get(i); if (b == null) continue;
+            if (acc == null && isAccept(read.get(i))) acc = b;
+            if (priceY < 0 && PRICE.matcher(read.get(i)).find() && !read.get(i).contains("/km") && !read.get(i).trim().startsWith("+")) priceY = cy(b); }
+        int[] best = null;
+        if (acc != null) { int tol = Math.max(acc[3] - acc[1], Math.round(h * 0.035f));
+            for (int i = 0; i < read.size() && i < boxes.size(); i++) { int[] b = boxes.get(i); if (b == null || !isX(read.get(i))) continue;
+                if (Math.abs(cy(b) - cy(acc)) <= tol && !inside(acc, cx(b), cy(b), 0)) { best = b; break; } } }
+        if (best == null) for (int i = 0; i < read.size() && i < boxes.size(); i++) { int[] b = boxes.get(i); if (b == null || !isX(read.get(i))) continue;
+            if (cx(b) > w * 0.6f && (priceY < 0 || (cy(b) < priceY && priceY - cy(b) < w * 0.4f))) { best = b; break; } }
+        int[] out = null;
+        if (best != null) out = new int[]{cx(best), cy(best)};
+        else for (int i = 0; i < read.size() && i < boxes.size() && out == null; i++) { int[] b = boxes.get(i); if (b != null && CAT.matcher(read.get(i)).find() && b[0] < w / 2) out = new int[]{Math.round(w * 0.853f), cy(b)}; }
+        if (out != null && acc != null && inside(acc, out[0], out[1], Math.round(w * 0.02f))) return null; // nunca recusa tocando no aceitar
+        return out;
+    }
+    private static int cx(int[] b) { return (b[0] + b[2]) / 2; } private static int cy(int[] b) { return (b[1] + b[3]) / 2; }
+    private static boolean inside(int[] r, int x, int y, int m) { return x >= r[0] - m && x <= r[2] + m && y >= r[1] - m && y <= r[3] + m; }
     private static final Pattern XLABEL = Pattern.compile("(?i)^\\s*(x|✕|×|fechar|recusar|dispensar|ignorar|rejeitar|close|dismiss|decline|reject|pass)\\s*$");
     private static AccessibilityNodeInfo findX(AccessibilityNodeInfo n, int depth) {
         if (n == null || depth > 30) return null;

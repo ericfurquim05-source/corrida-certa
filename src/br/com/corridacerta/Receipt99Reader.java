@@ -61,6 +61,7 @@ public final class Receipt99Reader {
 
     public static void event(CopilotService service, AccessibilityEvent event) {
         if (event == null) return;
+        if (event.getEventType() == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) { notification(service, event); return; } // 5.159
         UberReader.event(service, event); // 5.54: Uber só leitura
         if (!panelMigrated) {
             panelMigrated = true;
@@ -77,7 +78,7 @@ public final class Receipt99Reader {
         // 4.49, pedido do motorista: a 99 volta a ser lida só para o semáforo (aceita/analisa/recusa) e para guardar
         // as corridas feitas. Sem aceite automático na 99. Desliga em Ajustes ("Ler ofertas da 99").
         try { android.content.SharedPreferences p = Store.prefs(service); if (p.getInt("simplesVersion", 0) < 3) p.edit().putBoolean("on_99", true).putBoolean("autoAccept99", false).putInt("simplesVersion", 3).commit(); } catch (Throwable ignored) { }
-        Rota77Ledger.backgroundSave = true;
+        Rota77Ledger.backgroundSave = true; Trail.async = true; // 5.159
         try { Bloqueio.tick(service); } catch (Throwable t) { Bloqueio.failed(service, t); } // 5.150: corta a internet do outro app durante a corrida (5.154: erro vai pro diagnóstico)
         try { Watch77.event(service, event); } catch (Throwable ignored) { } // 4.30: total do dia do Rota 77 volta a ser lido
         try { if (!Store.prefs(service).getBoolean("on_99", true)) return; } catch (Throwable ignored) { return; }
@@ -93,6 +94,23 @@ public final class Receipt99Reader {
         if (!polling) { polling = true; emptyTicks = 0; handler.postDelayed(tick, POLL_MS); }
         if (now - last < 350) return;
         read(service, now, false);
+    }
+
+    /** 5.159 (Eric, 09/12: "o aceite foi mais devagar que o dedo"): notificação do Rota, da 99 ou do Uber. Anota a hora (com ms)
+     *  para comparar com a hora em que a oferta apareceu na tela, e já manda o Rota olhar a tela. Nada de outros apps é lido. */
+    private static String lastNote = "";
+    static void notification(CopilotService service, AccessibilityEvent event) {
+        try {
+            CharSequence p = event.getPackageName(); if (p == null) return;
+            String pkg = p.toString(), app = Store.platformFor(service, pkg);
+            boolean rota = "rota77".equals(app), n99 = is99(pkg), uber = UberReader.isUber(pkg);
+            if (!rota && !n99 && !uber) return;
+            StringBuilder b = new StringBuilder(); for (CharSequence c : event.getText()) if (c != null) b.append(c).append(' ');
+            String t = b.toString().trim(); if (t.length() > 160) t = t.substring(0, 160);
+            String key = pkg + "|" + t; if (key.equals(lastNote)) return; lastNote = key;
+            if (rota) try { Rota77Acceptor.scan(service); } catch (Throwable ignored) { }
+            Trail.log(service.getFilesDir(), "notificação", (rota ? "Rota" : n99 ? "99" : "Uber") + " " + new java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(new java.util.Date()) + ": " + (t.isEmpty() ? "(sem texto)" : t));
+        } catch (Throwable ignored) { }
     }
 
     /** Janela da 99: a ativa ou, se outra janela estiver por cima, qualquer janela visível do pacote da 99. */

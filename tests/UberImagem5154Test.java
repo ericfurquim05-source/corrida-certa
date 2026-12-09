@@ -34,7 +34,7 @@ public class UberImagem5154Test {
         List<String> interesse = new ArrayList<>(boa); interesse.set(interesse.size() - 1, "Tenho interesse");
         if (of(interesse) == null) throw new AssertionError("cartão com Tenho interesse");
         String u = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/UberReader.java")), "UTF-8");
-        if (!u.contains("if (f == null) { ocr(s, now); return; }")) throw new AssertionError("lê a imagem quando a tela não é oferta (mesmo com R$ 0,00)");
+        if (!u.contains("if (f == null) { if (uberVisible(s)) ocr(s, now); return; }")) throw new AssertionError("lê a imagem quando a tela não é oferta (mesmo com R$ 0,00), com o Uber na tela (5.159)");
         if (!u.contains("if (uberCard(s)) ocr(s, now);")) throw new AssertionError("cartão por cima de outro app");
         if (!u.contains("t.startsWith(\"tenho interesse\")")) throw new AssertionError("toca em Tenho interesse também");
         if (!u.contains("tapAt(s, acceptBox.centerX(), acceptBox.centerY());")) throw new AssertionError("aceita tocando no botão lido na imagem");

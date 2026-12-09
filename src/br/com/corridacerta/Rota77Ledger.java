@@ -89,8 +89,22 @@ public final class Rota77Ledger {
         if(savePending)return;savePending=true;
         // 4.35: espera 1,5 s antes de montar o texto do arquivo. Montar segura o registro, e o toque de aceitar
         // (que consulta o registro logo depois de ver a oferta) ficava esperando essa montagem terminar.
-        DISK.schedule(new Runnable(){public void run(){String text;synchronized(Rota77Ledger.this){savePending=false;text=data.toString();}try{synchronized(DISK){write(text);}}catch(Throwable t){try{Trail.log(null,"rota77","falha ao gravar registros: "+t);}catch(Throwable ignored){}}}},1500,java.util.concurrent.TimeUnit.MILLISECONDS);
+        DISK.schedule(new Runnable(){public void run(){String text;try{text=serializeInPieces();}catch(Throwable bad){synchronized(Rota77Ledger.this){savePending=false;text=data.toString();}}try{synchronized(DISK){write(text);}}catch(Throwable t){try{Trail.log(null,"rota77","falha ao gravar registros: "+t);}catch(Throwable ignored){}}}},1500,java.util.concurrent.TimeUnit.MILLISECONDS);
     }
+    /** 5.159 (Eric, 09/12: "o aceite foi mais devagar que o dedo"): montar o texto de ~1,4 MB segurava o registro por centenas de ms
+     *  no celular, e a oferta que chegasse nessa hora esperava para tocar no aceitar. Agora monta corrida por corrida, soltando o registro entre elas. */
+    public String serializeInPieces()throws Exception{
+        java.util.ArrayList<String> keys=new java.util.ArrayList<>();java.util.ArrayList<Object> offers=new java.util.ArrayList<>();
+        synchronized(this){savePending=false;java.util.Iterator<String> it=data.keys();while(it.hasNext())keys.add(it.next());JSONArray a=data.optJSONArray("offers");if(a!=null)for(int i=0;i<a.length();i++)offers.add(a.opt(i));}
+        StringBuilder b=new StringBuilder(1<<20).append('{');boolean first=true;
+        for(String k:keys){
+            if(!first)b.append(',');first=false;b.append(JSONObject.quote(k)).append(':');
+            if("offers".equals(k)){b.append('[');for(int i=0;i<offers.size();i++){if(i>0)b.append(',');Object o=offers.get(i);synchronized(this){b.append(value(o));}}b.append(']');}
+            else synchronized(this){b.append(value(data.opt(k)));}
+        }
+        return b.append('}').toString();
+    }
+    private static String value(Object v)throws Exception{if(v==null||v==JSONObject.NULL)return "null";if(v instanceof String)return JSONObject.quote((String)v);if(v instanceof Number)return JSONObject.numberToString((Number)v);return v.toString();}
     private void write(String text){
         File temp=new File(file.getPath()+".tmp");
         try{
@@ -159,7 +173,7 @@ public final class Rota77Ledger {
         if(order==null)order="";
         JSONObject record=null;
         JSONArray all=data.getJSONArray("offers");
-        if(order!=null && !order.isEmpty())for(int i=all.length()-1;i>=0;i--){JSONObject o=all.getJSONObject(i);if(order.equals(o.optString("order"))){record=o;break;}}
+        if(order!=null && !order.isEmpty())for(int i=all.length()-1;i>=0&&i>=all.length()-400;i--){JSONObject o=all.getJSONObject(i);if(order.equals(o.optString("order"))){record=o;break;}} /* 5.159: só as 400 últimas (o número da OS não volta dias depois) */
         JSONObject active=offer(data.optString("current_offer"));
         if(record==null && active!=null && (order.isEmpty() || active.optString("order").isEmpty()) && !terminal(active.optString("state")) && !"aceita".equals(active.optString("state")) && now-active.optLong("seen")<5000 && (fingerprint.equals(active.optString("fingerprint")) || (order.isEmpty() && cents>=0 && cents==active.optLong("price_cents",-1))))record=active;
         if(record==null){String id=UUID.randomUUID().toString();Busy.rotaOfferSeen(now);/* 5.135 */record=new JSONObject().put("id",id).put("order",order==null?"":order).put("fingerprint",fingerprint).put("first_seen",now).put("state","observada").put("attempts",0).put("shift",data.optString("active_shift"));all.put(record);}

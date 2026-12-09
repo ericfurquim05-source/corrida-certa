@@ -1261,6 +1261,12 @@ public final class Painel extends Activity {
         one.addView(text("Uma corrida por vez: sempre ligado", 16, INK, true));
         one.addView(text("Fazendo corrida (ou com pedido aberto) numa plataforma, a outra não aceita nem negocia sozinha. Só o encaixe chegando no destino passa.", 13, MUTED, false));
         n99.addView(one);
+        n99.addView(divider()); // 5.159 (Eric, 09/12 05:57): bolinha menor e sem voz; o cartão "Dados da corrida" mostra o porquê
+        final int bsz = BubbleFace.sizeIndex(this), bnx = (bsz + 1) % BubbleFace.SIZES.length;
+        n99.addView(action("Tamanho da bolinha: " + BubbleFace.SIZE_NAMES[bsz], "Toque para " + BubbleFace.SIZE_NAMES[bnx] + " (Mini, Pequena, Média, Grande). Também muda pelo menu da bolinha.", () -> { BubbleFace.setSize(this, bnx); render(); }));
+        n99.addView(divider());
+        final boolean vz = Ultima.voiceOn(this);
+        n99.addView(action(vz ? "Falar a corrida aceita: ligado" : "Falar a corrida aceita: desligado", vz ? "Fala valor e destino quando aceita. Toque para desligar." : "Calada. Toque na bolinha → Dados da corrida para ver valor, destino e por que aceitou. Toque para ligar a voz.", () -> { Store.prefs(this).edit().putBoolean(Ultima.PREF_VOZ, !vz).apply(); render(); }));
         // 5.36: GPS (km do dia) separado do encaixe entre apps (antes o mesmo botão desligava os dois)
         n99.addView(divider());
         final boolean geo = Geo.enabled(this) && GeoService.permitted(this);

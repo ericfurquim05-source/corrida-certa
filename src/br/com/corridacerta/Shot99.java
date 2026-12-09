@@ -2,7 +2,7 @@ package br.com.corridacerta;
 import android.os.Build;import android.accessibilityservice.AccessibilityService;import android.view.accessibility.AccessibilityNodeInfo;import android.graphics.Bitmap;import java.util.*;import java.util.concurrent.*;import com.google.mlkit.vision.text.*;import com.google.mlkit.vision.common.InputImage;
 /** Bounded OCR fallback, only while the 99 window remains in front. Never sends gestures. */
 public final class Shot99 {
- static volatile boolean fromEvent;private static volatile String lastText="";private static volatile boolean busy;private static long last;private static TextRecognizer recognizer;private static final ExecutorService worker=Executors.newSingleThreadExecutor();
+ static final long POLL_GAP_MS=1000; static volatile boolean fromEvent;private static volatile String lastText="";private static volatile boolean busy;private static long last;private static TextRecognizer recognizer;private static final ExecutorService worker=Executors.newSingleThreadExecutor();
  private static boolean same(CopilotService s,int window){AccessibilityNodeInfo r=null;try{r=s.getRootInActiveWindow();return r!=null&&Receipt99Reader.is99(r.getPackageName())&&r.getWindowId()==window;}catch(Exception e){return false;}finally{if(r!=null)r.recycle();}}
  /** 4.61: oferta do Rota 77 aberta por cima da 99 não é oferta da 99 (ex.: R$106,98 com "77promo" e "#OS"). */
  /** 5.105: posição da janela da 99 na tela (para o print só dela). */
@@ -10,7 +10,7 @@ public final class Shot99 {
  /** 5.105: linhas que são do nosso cartão/bolinha, não da 99 (quando o print pega a tela inteira). */
  static boolean own(String line){String t=Receipt99.normalized(line);return t.contains("compensa")||t.contains("corridinha")||t.contains("media do dia")||t.contains("corrida certa");}
  static boolean rotaOnTop(List<String> read){String t=Receipt99.normalized(String.join(" ",read));return t.contains("77promo")||java.util.regex.Pattern.compile("#\\s?\\d{7,}").matcher(t).find();}
- public static synchronized void request(CopilotService service,int window,String period,List<String> lines,long now){String text=Receipt99.normalized(String.join(" ",lines));if(Build.VERSION.SDK_INT<30||busy||now-last<(Negocia99.dialogActive()?700:fromEvent?650:3000))return;
+ public static synchronized void request(CopilotService service,int window,String period,List<String> lines,long now){String text=Receipt99.normalized(String.join(" ",lines));if(Build.VERSION.SDK_INT<30||busy||now-last<(Negocia99.dialogActive()?700:fromEvent?650:POLL_GAP_MS))return; /* 5.159: lia por tempo só a cada 3 s; a oferta sem evento ficava até 3 s esperando */
   boolean need=Negocia99.dialogActive()||lines.size()<6||text.contains("seus ganhos")||text.contains("como foi sua corrida")||text.contains("avaliar como anonimo")||text.contains("aceitar por")||text.contains("sua oferta")||text.contains("confirmar oferta")||text.contains("aceitar corrida");if(!need)return;if(!ShotGate.take(android.os.SystemClock.uptimeMillis()))return;last=now;busy=true;
   /* 5.105 (04/12 23:00: o texto lido trazia "compensação: 48 de 82 corridinhas" do nosso cartão): no Android 14+ tira o print só da janela da 99, sem os cartões e a bolinha por cima */
   final android.graphics.Rect wb=new android.graphics.Rect();final boolean win=Build.VERSION.SDK_INT>=34&&bounds(service,window,wb);final int ox=win?wb.left:0,oy=win?wb.top:0;

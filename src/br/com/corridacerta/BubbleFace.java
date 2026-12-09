@@ -17,6 +17,28 @@ public final class BubbleFace {
     static final long EVERY_MS = 30_000L;
     private static final int GREEN = 0xFF22C55E, AMBER = 0xFFF6AD55, GRAY = 0xFFA0AEC0;
 
+    /** 5.159 (Eric, 09/12 05:57): "a bolinha tá grande demais, tem que ter um regulador". Tamanhos em dp; padrão Pequena. */
+    public static final String PREF_SIZE = "bubble_size";
+    public static final String[] SIZE_NAMES = {"Mini", "Pequena", "Média", "Grande"};
+    public static final float[] SIZES = {38f, 46f, 54f, 62f};
+    public static final int SIZE_DEFAULT = 1;
+    public static int sizeIndex(Context c) { try { int i = Store.prefs(c).getInt(PREF_SIZE, SIZE_DEFAULT); return i < 0 || i >= SIZES.length ? SIZE_DEFAULT : i; } catch (Throwable t) { return SIZE_DEFAULT; } }
+    /** Chamado pelo Overlay (smali) ao montar a bolinha. */
+    public static float sizeDp(Context c) { return SIZES[sizeIndex(c)]; }
+    /** Pura: tamanho da letra para a bolinha de 'dp' com o texto 't' (na de 62 era 20/16). */
+    public static float textSp(float dp, String t) { float base = t != null && t.length() <= 3 ? 20f : 16f; return Math.max(9f, Math.round(base * dp / 62f * 2f) / 2f); }
+    /** Muda o tamanho e aplica na hora na bolinha que está na tela. */
+    public static void setSize(Context c, int i) {
+        try { Store.prefs(c).edit().putInt(PREF_SIZE, Math.max(0, Math.min(SIZES.length - 1, i))).apply(); } catch (Throwable ignored) { }
+        final TextView v = ref.get(); if (v == null) return;
+        try { v.post(() -> { try {
+            float d = v.getResources().getDisplayMetrics().density; int px = Math.round(sizeDp(v.getContext()) * d);
+            android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+            if (lp != null) { lp.width = px; lp.height = px; ((android.view.WindowManager) v.getContext().getSystemService(Context.WINDOW_SERVICE)).updateViewLayout(v, lp); }
+            apply(v);
+        } catch (Throwable ignored) { } }); } catch (Throwable ignored) { }
+    }
+
     /** Pura (testável): o texto da bolinha. */
     public static String label(Compensa.Result r) {
         if (r == null || r.rides == 0) return "R$";
@@ -44,10 +66,10 @@ public final class BubbleFace {
             String t = paused(rotaOn, n99On); if (t == null) t = label(r);
             int col = !on ? GRAY : (r != null && r.faltam > 0) ? AMBER : GREEN;
             v.setText(t);
-            v.setTextSize(t.length() <= 3 ? 20 : 16);
+            v.setTextSize(textSp(sizeDp(c), t)); // 5.159: acompanha o tamanho da bolinha
             v.setTextColor(col);
             Drawable bg = v.getBackground();
-            if (bg instanceof GradientDrawable) ((GradientDrawable) bg).setStroke(Math.round(3 * c.getResources().getDisplayMetrics().density), col);
+            if (bg instanceof GradientDrawable) ((GradientDrawable) bg).setStroke(Math.round((sizeDp(c) < 50 ? 2 : 3) * c.getResources().getDisplayMetrics().density), col);
             v.setContentDescription((r == null ? "Calculando" : r.line()) + (on ? "" : (!n99On ? " • 99 pausada" : "") + (!rotaOn ? " • Rota pausado" : "")) + ". Toque para abrir o menu.");
         } catch (Throwable ignored) { }
         if (looping.get() != v) {

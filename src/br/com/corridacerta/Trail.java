@@ -37,6 +37,17 @@ public final class Trail {
             lines.addLast(line);
             while (lines.size() > MAX_MEMORY) lines.removeFirst();
             if (dir == null) return;
+            if (async) { final File d = dir; final String l = line; IO.execute(() -> append(d, l)); return; } // 5.159: o toque no aceitar não espera o arquivo
+            append(dir, line);
+        } catch (Throwable ignored) {
+        }
+    }
+    /** 5.159: no aparelho grava o arquivo em segundo plano, na ordem (os testes continuam gravando na hora). */
+    public static volatile boolean async;
+    private static final java.util.concurrent.ExecutorService IO = java.util.concurrent.Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "trilha"); t.setDaemon(true); return t; });
+    private static final Object FILE_LOCK = new Object();
+    private static void append(File dir, String line) {
+        synchronized (FILE_LOCK) { try {
             File file = new File(dir, "trilha_eventos.txt");
             if (file.length() > MAX_FILE) {
                 File old = new File(dir, "trilha_eventos_anterior.txt");
@@ -47,7 +58,7 @@ public final class Trail {
                 out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
             }
         } catch (Throwable ignored) {
-        }
+        } }
     }
 
     /** Últimas linhas (da memória e, se preciso, do arquivo), mais recentes no fim. */

@@ -126,7 +126,7 @@ public final class Uber {
                 lastKey = key; lastKeyAt = now;
                 accepted(now, o.minutes(), o.text);
                 log(s, "aceitou sozinho: " + why[0]); log(s, "TEXTO DA ACEITA: " + o.text.substring(0, Math.min(420, o.text.length())));
-                try { Voz.say(s, Voz.corridaTempo("do Uber", o.cents, o.minutes(), VoltaCentro.destName(raw))); } catch (Throwable ignored) { }
+                try { Ultima.set(s, "Uber", o.cents, o.km(), o.minutes(), why[0], raw, true); } catch (Throwable ignored) { } // 5.159
                 return;
             }
             Rect x = xButton(nodes);

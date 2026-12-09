@@ -114,7 +114,10 @@ public final class Rota77Acceptor implements Runnable {
     /** 5.08: corrida da 99 em andamento pausa o aceite automático do Rota 77; volta sozinho quando ela termina. */
     private boolean busy99() { long now=System.currentTimeMillis(); return Busy.enabled(service) && (Busy.in99(service.getFilesDir(), now) || Busy.justAccepted99(now) || Busy.pendingAsk99(now) || Uber.inRide(now) || window99Trip()); } /* 5.153: corrida do Uber */
     /** 5.135 (Eric, 07/12 20:49): a 99 está na tela (por baixo da oferta do Rota) mostrando uma corrida? Lê a janela da 99 na hora. */
-    private boolean window99Trip(){try{List<android.view.accessibility.AccessibilityWindowInfo> ws=service.getWindows();if(ws==null)return false;for(android.view.accessibility.AccessibilityWindowInfo w:ws){AccessibilityNodeInfo r=w.getRoot();if(r==null)continue;if(!Receipt99Reader.is99(r.getPackageName()))continue;List<String> t=new ArrayList<>();collect(r,t,new ArrayList<AccessibilityNodeInfo>(),new int[]{0});if(Receipt99.tripText(Receipt99.normalized(String.join(" ",t)))){Busy.acceptedReal99(System.currentTimeMillis());trail("a 99 está numa corrida na tela: não aceita o Rota");return true;}}}catch(Throwable ignored){}return false;}
+    /** 5.159 (Eric, 09/12: "o aceite foi mais devagar que o dedo"): olhar as janelas da 99 custa várias chamadas ao Android; era feito 2 vezes antes de cada toque. Guarda por 1,5 s. */
+    private long w99At;private boolean w99;
+    private boolean window99Trip(){long t=SystemClock.uptimeMillis();if(t-w99At<1500)return w99;w99=window99TripNow();w99At=SystemClock.uptimeMillis();return w99;}
+    private boolean window99TripNow(){try{List<android.view.accessibility.AccessibilityWindowInfo> ws=service.getWindows();if(ws==null)return false;for(android.view.accessibility.AccessibilityWindowInfo w:ws){AccessibilityNodeInfo r=w.getRoot();if(r==null)continue;if(!Receipt99Reader.is99(r.getPackageName()))continue;List<String> t=new ArrayList<>();collect(r,t,new ArrayList<AccessibilityNodeInfo>(),new int[]{0});if(Receipt99.tripText(Receipt99.normalized(String.join(" ",t)))){Busy.acceptedReal99(System.currentTimeMillis());trail("a 99 está numa corrida na tela: não aceita o Rota");return true;}}}catch(Throwable ignored){}return false;}
     /** 5.136: oferta baixa demais para negociar? Regra por tempo: abaixo de R$0,65/min ou nem o dobro chega; senão o R$/km de antes. */
     private boolean lowForNeg(long fare,double rate){boolean kmLow=rate*100<RotaNegociaPolicy.negotiateFromNow();if(timeNeed>0&&timeMin>0){boolean tLow=fare<timeNeed&&(!Tempo.worthAsking(fare,timeMin)||timeNeed>Negocia99.maxAsk(fare));return longe>0?(kmLow||tLow):(kmLow&&tLow);}return kmLow;} /* 5.145: bairro longe: recusa se qualquer um não vale negociar */ // 5.143: recusa só se nem tempo nem km valem negociar
     private String lowTxt(double rate){if(timeNeed>0&&timeMin>0)return "tempo abaixo de "+Tempo.negTxt()+" (não vale negociar)";return "abaixo de "+money(RotaNegociaPolicy.negotiateFromNow())+"/km (não vale negociar)";}
@@ -194,6 +197,7 @@ public final class Rota77Acceptor implements Runnable {
         cardUp=false;
         try{service.rotaHide();}catch(Throwable ignored){}
     }
+    private long tickT0; /* 5.159: início da leitura da tela (para medir leitura → toque) */
     private void tick() {
         if(stopped)return;
         lastTickAt=SystemClock.uptimeMillis();
@@ -202,7 +206,7 @@ public final class Rota77Acceptor implements Runnable {
     private void tickInner(){
         RotaNegociator.tick(service);if(RotaNegociator.blocksAcceptance()){offerPresent(imageOffer);return;}
         if (scanning || stopped) return;
-        scanning = true;
+        scanning = true; tickT0=SystemClock.uptimeMillis();
         try {
             if (!Store.platformEnabled(service, "rota77")) return;
             List<AccessibilityNodeInfo> roots = new ArrayList<>();
@@ -250,6 +254,7 @@ public final class Rota77Acceptor implements Runnable {
             String print=Rota77Policy.fingerprint(screen.toString());
             if(!print.equals(screenPrint)){screenPrint=print;if(!Rota77Policy.isTrip(screen))urgent=true;}
             if (!hasButton && !roots.isEmpty()) {
+                try{window99Trip();}catch(Throwable ignored){} /* 5.159: deixa pronto antes da oferta chegar */
                 if (offerKey.startsWith("a11y:")) { gate.gone(); offerKey=""; }
                 refreshCar();
                 if(finalScreen(screen.toString(),"accessibility"))return;
@@ -436,6 +441,15 @@ public final class Rota77Acceptor implements Runnable {
         RotaNegociaPolicy.carRateCents=r;
         return new long[]{r,m};
     }
+    /** 5.159: por que aceitou (cartão "Dados da corrida"). */
+    private static double kmOf(long fare,double rate){return Double.isNaN(rate)||Double.isInfinite(rate)||rate<=0?-1:fare/100.0/rate;}
+    private String acceptReason(long fare,double rate){
+        if(lastMessage!=null&&lastMessage.startsWith("Aceita • "))return lastMessage.substring(9)+" • "+rateTxt(rate);
+        StringBuilder b=new StringBuilder("pagou ").append(rateTxt(rate));
+        try{if(timeMin>0)b.append(" • ").append(Tempo.brief(fare,timeMin));}catch(Throwable ignored){}
+        try{long[] car=carRule();if(car!=null)b.append(" • régua: mínima R$").append(RotaNegociaPolicy.input(car[1])).append(" e R$").append(RotaNegociaPolicy.input(car[0])).append("/km");else b.append(" • acima do piso do Rota");}catch(Throwable ignored){}
+        return b.toString();
+    }
     private String manualReason(long fare,double rate){
         if(fare<0)return "preço não confirmado";
         if(timeNeed>0&&timeMin>0)return "abaixo de "+Tempo.rateTxt()+" (tempo: "+Tempo.brief(fare,timeMin)+"; pede "+money(timeNeed)+")"; // 5.136
@@ -475,7 +489,7 @@ public final class Rota77Acceptor implements Runnable {
         if(busy99()&&!Busy.encaixeNow(System.currentTimeMillis())){lastMessage="Uma corrida por vez • corrida ou pedido da 99 em andamento";trail("não aceitou "+(fare>=0?String.format(java.util.Locale.ROOT,"R$%d,%02d",fare/100,fare%100):"")+": corrida ou pedido da 99 em andamento");return false;} // 5.133: última trava antes do toque
         if(!ledger.canAttempt(offerId) || !gate.allows(offerId,SystemClock.uptimeMillis()))return false;
         gate.attempted(SystemClock.uptimeMillis());
-        trail("aceitou "+(fare>=0?String.format(java.util.Locale.ROOT,"R$%d,%02d",fare/100,fare%100):"valor não lido")+(Double.isNaN(checkedRate)?"":String.format(java.util.Locale.ROOT," a R$%.2f/km",checkedRate))+" • "+lastMessage); // 5.133: o aceite rápido não aparecia no diagnóstico
+        trail("aceitou "+(fare>=0?String.format(java.util.Locale.ROOT,"R$%d,%02d",fare/100,fare%100):"valor não lido")+(Double.isNaN(checkedRate)?"":String.format(java.util.Locale.ROOT," a R$%.2f/km",checkedRate))+" • "+lastMessage+" • toque "+(SystemClock.uptimeMillis()-tickT0)+" ms depois de ler a tela"); // 5.133: o aceite rápido não aparecia no diagnóstico
         boolean retry=ledger.attempts(offerId)>=1;
         boolean done=false;
         // If ACTION_CLICK was acknowledged but the same offer remains, try a real tap.
@@ -488,7 +502,7 @@ public final class Rota77Acceptor implements Runnable {
             else ledger.actionResult(offerId,System.currentTimeMillis(),"accessibility_action_accepted");
         }
         ledger.attempt(offerId,System.currentTimeMillis(),fare,checkedRate,"accessibility");
-        if(fare>0)Voz.say(service,timeMin>0?Voz.corridaTempo("do Rota",fare,timeMin,destOf(lastRaw)):Voz.corrida("do Rota",fare,Double.isNaN(checkedRate)?0:Math.round(checkedRate*100),destOf(lastRaw))); // 5.135/5.136
+        if(fare>0)Ultima.set(service,"Rota 77",fare,kmOf(fare,checkedRate),timeMin,acceptReason(fare,checkedRate),lastRaw,true); // 5.159: cartão da bolinha (voz só se ligada)
         return done;
     }
     private boolean tap(Rect rect, int windowId) {
@@ -711,7 +725,7 @@ public final class Rota77Acceptor implements Runnable {
         if(windowChanged){lastMessage="Oferta lida; atualizando imagem antes do aceite";pendingUrgent=true;return;}
         if(gate.allows(offerId,SystemClock.uptimeMillis())) {
             if(busy99()&&!Busy.encaixeNow(System.currentTimeMillis())){lastMessage="Uma corrida por vez • corrida ou pedido da 99 em andamento";trail("não aceitou (imagem) "+money(fare)+": corrida ou pedido da 99 em andamento");return;} // 5.135: última trava também pela imagem
-            ledger.attempt(offerId,System.currentTimeMillis(),fare,rate,"image");trail("aceitou (imagem) "+money(fare)+" "+rateTxt(rate));if(fare>0)Voz.say(service,timeMin>0?Voz.corridaTempo("do Rota",fare,timeMin,destOf(imageRaw+"\n"+currentRaw)):Voz.corrida("do Rota",fare,Double.isNaN(rate)?0:Math.round(rate*100),destOf(imageRaw+"\n"+currentRaw))); // 5.135/5.136
+            ledger.attempt(offerId,System.currentTimeMillis(),fare,rate,"image");trail("aceitou (imagem) "+money(fare)+" "+rateTxt(rate));if(fare>0)Ultima.set(service,"Rota 77",fare,kmOf(fare,rate),timeMin,acceptReason(fare,rate),imageRaw+"\n"+currentRaw,true); // 5.135/5.136
 gate.attempted(SystemClock.uptimeMillis());
             if(tap(button,windowId))sent(key,"image");
         }

@@ -44,7 +44,8 @@ public final class BubbleMenu {
                 Rota77App.setAutomatic(c, !rota); toast(c, rota ? "Rota 77 pausado" : "Rota 77 no automático"); said(c, rota ? "Rota pausado" : "Rota ligado", rota ? "Rota PAUSADO pelo menu da bolinha" : "Rota ligado pelo menu da bolinha"); }));
             box.addView(item(c, d, n99 ? "⏸ Pausar 99" : "▶ Ligar 99 (aceita e negocia)", n99 ? "99 aceitando e negociando sozinho" : "99 pausada", n99 ? 0xFF2F855A : 0xFF9C4221, () -> {
                 Store.prefs(c).edit().putBoolean(Negocia99.PREF, !n99).apply(); try { Negocia99.load(c); } catch (Throwable ignored) { } toast(c, n99 ? "99 pausada" : "99 aceitando e negociando sozinho"); said(c, n99 ? "Noventa e nove pausada" : "Noventa e nove ligada", n99 ? "99 PAUSADA pelo menu da bolinha" : "99 ligada pelo menu da bolinha"); }));
-            if (Bloqueio.applied() > 0) box.addView(item(c, d, "📶 Religar internet dos apps", "Cortada: " + Bloqueio.names(Bloqueio.applied()) + " • toque se a corrida já acabou", 0xFF2F855A, () -> { Bloqueio.releaseNow(c); toast(c, "Internet de volta em todos os apps"); })); // 5.157
+            final int cut = Bloqueio.applied(); /* 5.159 (Eric 06:00): o religar fica sempre na bolinha */
+            box.addView(item(c, d, "📶 Religar internet dos apps", cut > 0 ? "Cortada: " + Bloqueio.names(cut) + " • toque se a corrida já acabou" : "Internet dos apps ligada • toque para garantir e liberar", cut > 0 ? 0xFF2F855A : 0xFF3A4A3F, () -> { Bloqueio.releaseNow(c); toast(c, "Internet de volta em todos os apps"); })); // 5.157
             if (busy != null) {
                 final String why = busy;
                 box.addView(item(c, d, "🔓 Liberar agora", why, 0xFFB7791F, () -> { Bloqueio.releaseNow(c); toast(c, "Liberado: volta a aceitar e negociar e a internet volta"); })); // 5.157: libera a internet junto
@@ -53,8 +54,10 @@ public final class BubbleMenu {
             box.addView(item(c, d, any ? "⏹ Pausar tudo" : "⏯ Ligar tudo", any ? "Rota e 99 param de aceitar e negociar" : "Rota e 99 no automático", 0xFF4A5568, () -> {
                 Rota77App.setAutomatic(c, !any); Store.prefs(c).edit().putBoolean(Negocia99.PREF, !any).apply(); try { Negocia99.load(c); } catch (Throwable ignored) { } toast(c, any ? "Tudo pausado" : "Rota e 99 no automático"); said(c, any ? "Tudo pausado" : "Rota e noventa e nove ligados", any ? "Rota e 99 PAUSADOS pelo menu da bolinha" : "Rota e 99 ligados pelo menu da bolinha"); }));
             if (Updater.available(c)) box.addView(item(c, d, "⬆ Atualizar para " + Updater.name(c), "Versão nova do Corrida Certa", 0xFF3B4CCA, () -> openPainel(c, "atualizar"))); // 5.99
-            box.addView(item(c, d, "⚡ Lançar recarga", "Quanto pagou pra carregar o carro", 0xFF2B6CB0, () -> openPainel(c, "recarga"))); // 5.101
-            box.addView(item(c, d, "🛍 Lançar venda", "Bala, perfume… custo e preço já preenchidos", 0xFF805AD5, () -> openSale(c))); // 5.97
+            final Ultima.R ult = Ultima.get(System.currentTimeMillis()); // 5.159: no lugar de recarga e venda
+            box.addView(item(c, d, "🚗 Dados da corrida", ult != null ? ult.app + " • " + Ultima.money(ult.cents) + (ult.dest.isEmpty() ? "" : " • " + ult.dest) + " • por que aceitou" : "Nenhuma corrida aceita nas últimas 3 horas", 0xFF8A6D1F, () -> { if (Ultima.get(System.currentTimeMillis()) != null) Ultima.show(c); else toast(c, "Nenhuma corrida aceita nas últimas 3 horas"); }));
+            final int si = BubbleFace.sizeIndex(c), next = (si + 1) % BubbleFace.SIZES.length;
+            box.addView(item(c, d, "⚪ Tamanho da bolinha: " + BubbleFace.SIZE_NAMES[si], "Toque para " + BubbleFace.SIZE_NAMES[next], 0xFF4A5568, () -> { BubbleFace.setSize(c, next); toast(c, "Bolinha " + BubbleFace.SIZE_NAMES[next]); }));
             box.addView(item(c, d, "📸 Print sem a bolinha", "Esconde a bolinha e tira o print da tela", 0xFF2C7A7B, () -> printSem(c))); // 5.94
             box.addView(item(c, d, "📊 Abrir painel", null, 0xFF3B4CCA, () -> open(c)));
             box.addView(item(c, d, "Fechar", null, 0xFF2D3748, () -> { }));
