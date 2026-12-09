@@ -411,7 +411,7 @@ public final class Rota77Acceptor implements Runnable {
         }
         if(Negocia99.curtaRuim(fare,!Double.isNaN(rate)&&rate>0?fare/100.0/rate:0)||(fare>=0&&fare<Negocia99.CURTA_MIN_CENTS)){lastMessage="Recusa • corridinha abaixo de R$8,50 ou de R$2,70/km";return false;} // 5.131
         boolean pk=Negocia99.picoOn&&Negocia99.peakNow&&!Negocia99.idleNow; // 5.110: no pico vale só a regra do pico (volta e curta ficam pra fora do pico)
-        if(!pk&&volta!=null&&fare>=Negocia99.foraMinCents&&!Double.isNaN(rate)&&Math.round(rate*100)>=VoltaCentro.voltaRateCents){lastMessage="Aceita • "+volta;return true;} // 5.88: longe e voltando pro centro: R$1,50/km
+        if(volta!=null&&fare>=(pk?Math.max(Negocia99.foraMinCents,Negocia99.picoMinCents-Negocia99.TOL_MIN_CENTS):Negocia99.foraMinCents)&&!Double.isNaN(rate)&&Math.round(rate*100)>=VoltaCentro.rateFor(pk)){lastMessage="Aceita • "+volta+(pk?" (pico: a partir de R$1,90/km)":"");return true;} // 5.88: longe e voltando pro centro: R$1,50/km; 5.162: no pico também, a partir de R$1,90/km
         long[] car=carRule();
         if(!pk&&car!=null&&Negocia99.shortOk(fare,!Double.isNaN(rate)&&rate>0?fare/100.0/rate:0,car[1]))return true; // 5.87: curta a R$2,50/km+
         if(car!=null)return fare>=car[1] && !Double.isNaN(rate) && !Double.isInfinite(rate) && Math.round(rate*100)>=(RotaNegociaPolicy.shortRuleOn&&fare<RotaNegociaPolicy.shortFareCents?Math.max(car[0],RotaNegociaPolicy.shortRateCents):car[0]); // 5.75: curta (abaixo de R$16) fora do pico só a partir de R$1,85/km

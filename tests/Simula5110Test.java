@@ -74,7 +74,7 @@ public class Simula5110Test {
             // R1: nunca aceita abaixo de R$1,10/km
             if (p.kind == 3 && rate < 1.10) why.add("aceitou abaixo de R$1,10/km");
             // R2: no pico só aceita com a regra do pico (com margem) ou corridinha a R$2,50+
-            if (p.kind == 3 && peak && !idle && !(offer >= kmT * (pr - 8) - 1e-6 && offer >= pm - 80)) why.add("pico: aceitou abaixo da regra (" + money(pr) + "/km, mín " + money(pm - 80) + ")");
+            if (p.kind == 3 && peak && !idle && !(offer >= kmT * (pr - 8) - 1e-6 && offer >= pm - 80) && !(volta && rate >= 1.90 - 1e-9 && offer >= 1000)) why.add("pico: aceitou abaixo da regra (" + money(pr) + "/km, mín " + money(pm - 80) + ")");
             // R3: no pico, pedido por botão só se pagar a regra do pico
             if (p.kind == 1 && peak && !idle && (p.cents < kmT * pr - 1e-6 || p.cents < pm)) why.add("pico: pediu botão abaixo da regra");
             if (p.kind == 2 && peak && !idle && p.cents < pm) why.add("pico: pediu no lápis abaixo da mínima");
@@ -93,7 +93,7 @@ public class Simula5110Test {
             // R9: volta pro centro fora do pico: a partir de R$1,60 aceita
             if (!peak && volta && !curta && rate >= 1.60 && offer >= 850 && p.kind == 0) why.add("volta pro centro a " + String.format(Locale.ROOT, "%.2f", rate) + " não aceita");
             // R10: volta pro centro no pico não pode passar por cima da regra do pico
-            if (peak && !idle && volta && p.kind == 3 && offer < kmT * (pr - 8) - 1e-6) why.add("pico: aceitou pela volta pro centro abaixo da regra do pico");
+            if (peak && !idle && volta && p.kind == 3 && rate < 1.90 - 1e-9) why.add("pico: aceitou pela volta pro centro abaixo de R$1,90/km"); /* 5.162 (Eric, 09/12): no pico a volta vale a partir de R$1,90/km */
             // R14 (5.112, Eric 05/12 08:35): no pico (parado ou não) só negocia oferta a partir de R$1,70/km; abaixo é X
             if (peak && (p.kind == 1 || p.kind == 2) && offer < kmT * 170 - 1e-6) why.add("pico: negociou abaixo de R$1,70/km");
             if (peak && p.kind == 0 && !(dismiss && !leave) && offer < kmT * 170 - 1e-6) why.add("pico: abaixo de R$1,70/km e não foi pro X (" + act + ")");

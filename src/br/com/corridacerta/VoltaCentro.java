@@ -150,6 +150,17 @@ public final class VoltaCentro {
         return "volta pro centro: você está em " + recentFar + " → " + to;
     }
 
+    /** 5.162 (Eric, 09/12 08:19: deixou passageiro na BR-386, Montanha, e o app recusou as corridas de volta pra Av. Avelino Talini):
+     *  bairro com nome "do centro" pode ser longe (Montanha vai até a BR). Em Lajeado, carro a 3,8 km ou mais do Centro = longe. */
+    public static final double CENTRO_LAT = -29.46782, CENTRO_LON = -51.96267, FAR_GPS_KM = 3.8;
+    public static String farByGps(double lat, double lon, String city) {
+        if (Double.isNaN(lat) || city == null || !norm(city).equals("lajeado")) return null;
+        double d = Geo.distKm(lat, lon, CENTRO_LAT, CENTRO_LON);
+        return d >= FAR_GPS_KM && d < 12 ? String.format(Locale.ROOT, "%.1f km do Centro", d).replace('.', ',') : null;
+    }
+    /** 5.162: na volta pro centro, no pico vale a partir de R$1,90/km (fora do pico segue a da volta, R$1,60). */
+    public static final long PICO_RATE_CENTS = 190;
+    public static long rateFor(boolean peak) { return peak ? Math.max(voltaRateCents, PICO_RATE_CENTS) : voltaRateCents; }
     /** Pura (testável): o endereço do GPS cai num bairro/cidade da lista "longe"? */
     public static String hereFar(String hereText, String longe) { if (hereText == null || hereText.isEmpty()) return null; return hit(norm(hereText), longe); }
 
@@ -208,6 +219,7 @@ public final class VoltaCentro {
             // 5.123: o GPS manda. Se o endereço do GPS é recente, vale onde o carro está (longe ou não); senão, onde deixou o último passageiro.
             String far = lastFarDrop; long at = lastFarDropAt;
             if (Geo.hereFresh()) { far = hereFar(Geo.hereText, longe); at = far == null ? 0 : now; }
+            if (far == null && Geo.live()) { String g = farByGps(Geo.lat, Geo.lon, Mapa.cityNear(Geo.lat, Geo.lon)); if (g != null) { far = g; at = now; } } // 5.162
             return match(raw, longe, p.getString(PREF_CENTRO, DEFAULT_CENTRO), far, at, now);
         } catch (Throwable t) { return null; }
     }
