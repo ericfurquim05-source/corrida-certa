@@ -84,10 +84,10 @@ public final class UberReader {
         try {
             android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
             for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) {
-                AccessibilityNodeInfo r = w.getRoot(); if (r == null) continue;
-                boolean uber = isUber(r.getPackageName()); r.recycle(); if (!uber) continue;
+                AccessibilityNodeInfo r = w.getRoot(); CharSequence title = android.os.Build.VERSION.SDK_INT >= 24 ? w.getTitle() : null;
+                boolean uber = r != null ? isUber(r.getPackageName()) : title != null && title.toString().toLowerCase(Locale.ROOT).contains("uber"); if (r != null) r.recycle(); if (!uber) continue;
                 android.graphics.Rect b = new android.graphics.Rect(); w.getBoundsInScreen(b);
-                if (b.width() > dm.widthPixels * 0.6f && b.height() > dm.heightPixels * 0.2f && (!w.isActive() || b.height() < dm.heightPixels * 0.9f)) return true;
+                if (b.width() > dm.widthPixels * 0.6f && b.height() > dm.heightPixels * 0.15f) return true; // 5.166: o cartão por cima da tela inicial às vezes vem como janela ativa e grande
             }
         } catch (Throwable ignored) { }
         return false;
@@ -228,12 +228,12 @@ public final class UberReader {
         xSpot = null; int w = s.getResources().getDisplayMetrics().widthPixels;
         int priceY = -1; for (int i = 0; i < read.size(); i++) { android.graphics.Rect b = boxes.get(i); if (b != null && PRICE.matcher(read.get(i)).find() && !read.get(i).contains("/km") && !read.get(i).trim().startsWith("+")) { priceY = b.centerY(); break; } }
         xSpot = xSpotOf(read, boxes, w, s.getResources().getDisplayMetrics().heightPixels); // 5.159: o X do cartão novo fica na linha do Aceitar
-        String key = f[0] + "|" + f[1] + "|" + f[2];
-        if (!uberVisible(s)) { synchronized (UberReader.class) { if (!key.equals(notUberKey)) { notUberKey = key; Trail.log(s.getFilesDir(), "uber", "cartão parecido com Uber numa tela que não é do Uber (vídeo, print...): ignorado"); } } return; } // 5.159 (09/12: leu um vídeo do Instagram e tocou no "X")
+        String key = f[0] + "|" + f[1] + "|" + f[2] + "|" + buttonKind(joined); // 5.166: o "Tenho interesse" (radar) e o "Aceitar" (chamada) da mesma viagem são duas ofertas
+        if (!uberVisible(s)) { synchronized (UberReader.class) { if (!key.equals(notUberKey)) { notUberKey = key; Trail.log(s.getFilesDir(), "uber", "cartão parecido com Uber numa tela que não é do Uber (vídeo, print...): ignorado • janelas: " + windowsDesc(s)); } } return; } // 5.159 (09/12: leu um vídeo do Instagram e tocou no "X")
         synchronized (UberReader.class) {
             if (key.equals(lastKey)) { // 5.159: a mesma oferta continua na tela depois do X: toca de novo
                 long now = System.currentTimeMillis();
-                if (key.equals(xKey) && xSpot != null && xTries < 3 && now - xAt > 1000) { xTries++; xAt = now; final android.graphics.Rect xs = xSpot; tapAt(s, xs.left, xs.top); Trail.log(s.getFilesDir(), "uber", "X de novo (" + xTries + "ª): o cartão continuou na tela"); }
+                if (key.equals(xKey) && xSpot != null && xTries < 5 && now - xAt > 1200) { xTries++; xAt = now; final android.graphics.Rect xs = xSpot; tapAt(s, xs.left + (xTries % 2 == 0 ? -12 : 12), xs.top + (xTries % 2 == 0 ? 10 : -10), xTries >= 3 ? 160 : 90); Trail.log(s.getFilesDir(), "uber", "X de novo (" + xTries + "ª): o cartão continuou na tela"); }
                 return;
             }
             lastKey = key; String d = describe(f); offers.add(d); while (offers.size() > 40) offers.remove(0); Trail.log(s.getFilesDir(), "uber", "oferta vista (imagem): " + d); }
@@ -303,7 +303,24 @@ public final class UberReader {
         for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo ch = n.getChild(i); if (ch == null) continue; AccessibilityNodeInfo r = findX(ch, depth + 1); ch.recycle(); if (r != null) return r; }
         return null;
     }
-    static void tapAt(CopilotService s, int x, int y) {
+    /** 5.166: o tipo do botão do cartão (radar "Tenho interesse" ou chamada "Aceitar"). */
+    public static String buttonKind(String text) { String n = Receipt99.normalized(text == null ? "" : text); return n.contains("tenho interesse") ? "radar" : n.contains("aceitar") ? "chamada" : "?"; }
+    /** 5.166: para o diagnóstico, as janelas na tela quando a leitura não achou o Uber. */
+    static String windowsDesc(CopilotService s) {
+        StringBuilder b = new StringBuilder();
+        try { for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) { android.graphics.Rect r = new android.graphics.Rect(); w.getBoundsInScreen(r); AccessibilityNodeInfo root = w.getRoot(); String pkg = root == null ? "?" : String.valueOf(root.getPackageName()); if (root != null) root.recycle();
+            CharSequence t = android.os.Build.VERSION.SDK_INT >= 24 ? w.getTitle() : null; b.append(pkg).append('/').append(t == null ? "" : t).append(" t").append(w.getType()).append(w.isActive() ? " ativa" : "").append(' ').append(r.width()).append('x').append(r.height()).append("; "); } } catch (Throwable ignored) { }
+        return b.length() > 400 ? b.substring(0, 400) : b.toString();
+    }
+    static void tapAt(CopilotService s, int x, int y) { tapAt(s, x, y, 90); }
+    static void tapAt(final CopilotService s, final int x, final int y, long ms) {
+        try { android.graphics.Path p = new android.graphics.Path(); p.moveTo(x, y);
+            s.dispatchGesture(new android.accessibilityservice.GestureDescription.Builder().addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(p, 0, ms)).build(), new android.accessibilityservice.AccessibilityService.GestureResultCallback() {
+                @Override public void onCancelled(android.accessibilityservice.GestureDescription g) { Trail.log(s.getFilesDir(), "uber", "o Android cancelou o toque em " + x + "," + y); }
+            }, null);
+        } catch (Throwable ignored) { }
+    }
+    static void tapAtOld(CopilotService s, int x, int y) {
         try { android.graphics.Path p = new android.graphics.Path(); p.moveTo(x, y); s.dispatchGesture(new android.accessibilityservice.GestureDescription.Builder().addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(p, 0, 60)).build(), null, null); } catch (Throwable ignored) { }
     }
     static void speak(CopilotService s, String what) {
