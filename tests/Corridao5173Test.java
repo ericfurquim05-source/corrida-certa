@@ -16,7 +16,7 @@ public class Corridao5173Test {
         ok(!UberReader.corridao(3000, 18.0, min, rate), "R$30 a R$1,67/km: não avisa");
         ok(!UberReader.corridao(2500, 0, min, rate), "sem km: não avisa");
         String u = read("src/br/com/corridacerta/UberReader.java");
-        ok(u.contains("Aceita! Uber, ") && u.contains("banner(s, o, rk0);") && u.contains("FLAG_NOT_TOUCHABLE") && u.contains("if (Uber.busy(s, now)) return;") && u.contains("Filtros.block(o.pickupKm, o.km(), o.cents) != null) return;"), "fala só o corridão, nunca em corrida, respeita o Só perto");
+        ok(u.contains("Aceita! Uber, ") && u.contains("banner(s, o, rk0, true);") && u.contains("FLAG_NOT_TOUCHABLE") && u.contains("if (emCorrida) return;") && u.contains("Filtros.block(o.pickupKm, o.km(), o.cents) != null) return;"), "fala só o corridão, nunca em corrida, respeita o Só perto");
         String m = read("apktool/AndroidManifest.xml");
         ok(m.contains("<queries>") && m.contains("com.app99.driver") && m.contains("com.ubercab.driver") && m.contains("br.com.rota77.taxi.drivermachine") && m.contains("android.intent.category.LAUNCHER\"/></intent>"), "manifesto deixa ver a 99, o Uber e o Rota");
         ok(read("src/br/com/corridacerta/Conecta.java").contains("queryIntentActivities(q, 0)"), "abre o app mesmo sem a intent padrão");
@@ -34,6 +34,9 @@ public class Corridao5173Test {
         ok(pa.indexOf("jornadaCard(); //") < pa.indexOf("pertoCard(); //"), "5.180: Só perto desceu (topo é para os números)");
         String rr = read("src/br/com/corridacerta/Receipt99Reader.java");
         ok(rr.contains("UberReader.notified(service)") && u.contains("new long[]{350, 1100, 1900, 2700, 3700, 5000}"), "5.184: notificação do Uber faz ler a tela várias vezes");
+        ok(UberReader.boa(1400, 5.2, min, rate), "5.185: R$14 em 5,2 km (R$2,69/km) avisa");
+        ok(!UberReader.boa(900, 3.0, min, rate) && !UberReader.boa(1300, 9.4, min, rate), "5.185: R$9 (abaixo de R$10) e R$13 a R$1,38/km não");
+        ok(u.contains("if (ocrBusy && now - ocrAt > 6000) { ocrBusy = false;") && u.contains("banner(s, o, Math.round(o.cents / o.km()), false)"), "5.185: leitura destrava e cartão pequeno em todas as ofertas");
         System.out.println("ok 5.173 corridão no Uber e iniciar acha os apps");
     }
 }
