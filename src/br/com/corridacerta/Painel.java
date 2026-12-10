@@ -355,6 +355,12 @@ public final class Painel extends Activity {
         h.addView(text(date.substring(0, 1).toUpperCase(BR) + date.substring(1), 13, Tema.GOLD_LIGHT, false));
         TextView lab = text("Ganhos de hoje", 15, MUTED, true); lab.setPadding(0, dp(10), 0, 0); h.addView(lab);
         h.addView(text(money(s.optLong("income_cents")), 40, ACCENT, true));
+        { // 5.170 (Eric, 09/12 21:54): 99 e Uber lidos da tela dos apps; Rota pela nossa conta
+            long g99 = Ganhos.lido(this, Conecta.N99), gUb = Ganhos.lido(this, Conecta.UBER);
+            String l = "Rota " + money(s.optLong("rota_cents")) + "  •  99 " + money(s.optLong("other99_cents")) + (g99 >= 0 ? " ✓" : "") + "  •  Uber " + money(s.optLong("uber_cents")) + (gUb >= 0 ? " ✓" : "");
+            TextView ap = text(l, 13, INK, false); ap.setPadding(0, dp(4), 0, 0); h.addView(ap);
+            if (g99 >= 0 || gUb >= 0) h.addView(text("✓ = lido da tela do app", 11, MUTED, false));
+        }
         LinearLayout m = row(); m.setPadding(0, dp(14), 0, 0);
         double profit = PerformanceMetrics.profit(s);
         m.addView(headTile("lucro", moneyOr(profit)));
@@ -368,7 +374,7 @@ public final class Painel extends Activity {
     }
     private LinearLayout headTile(String label, String value) {
         LinearLayout c = column();
-        GradientDrawable tb = round(0x14ffffff, 14); tb.setStroke(Math.max(1, dp(1)), 0x22d4af37); c.setBackground(tb);
+        GradientDrawable tb = round(0x14ffffff, 14); tb.setStroke(Math.max(1, dp(1)), 0x22000000 | (Tema.GOLD & 0xffffff)); c.setBackground(tb);
         c.setPadding(dp(8), dp(8), dp(8), dp(8));
         TextView v = text(value, 14, INK, true); v.setSingleLine(true); v.setEllipsize(android.text.TextUtils.TruncateAt.END);
         c.addView(v);
@@ -486,10 +492,75 @@ public final class Painel extends Activity {
     }
 
     // ---------- Início ----------
+    // ---------- 5.170: jornada ----------
+    private TextView jornadaTimer; private final android.os.Handler tick = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable tickRun = new Runnable() { public void run() { TextView t = jornadaTimer; if (t == null || !t.isAttachedToWindow()) return; t.setText(Jornada.hms(Jornada.elapsed(Painel.this, System.currentTimeMillis()))); tick.postDelayed(this, 1000); } };
+    private TextView bigButton(String label, int bg, int fg, Runnable run) {
+        TextView b = text(label, 15, fg, true); b.setGravity(Gravity.CENTER); b.setBackground(round(bg, 16)); b.setPadding(dp(8), dp(12), dp(8), dp(12));
+        b.setOnClickListener(v -> { try { run.run(); } catch (Throwable t) { fail(t); } render(); }); return b;
+    }
+    private void jornadaCard() {
+        LinearLayout c = card(); int st = Jornada.state(this);
+        LinearLayout top = row();
+        LinearLayout left = column(); left.addView(text("Jornada", 13, MUTED, true));
+        jornadaTimer = text(Jornada.hms(Jornada.elapsed(this, System.currentTimeMillis())), 34, st == Jornada.ANDAMENTO ? ACCENT : INK, true); left.addView(jornadaTimer);
+        top.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView badge = text(Jornada.label(this), 13, st == Jornada.ANDAMENTO ? ON : INK, true); badge.setBackground(round(st == Jornada.ANDAMENTO ? GOOD : st == Jornada.PAUSADA ? WARN : SOFT, 12)); badge.setPadding(dp(10), dp(4), dp(10), dp(4));
+        top.addView(badge); c.addView(top);
+        LinearLayout b = row(); b.setPadding(0, dp(12), 0, 0);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, -2, 1); bp.setMargins(dp(3), 0, dp(3), 0);
+        if (st != Jornada.ANDAMENTO) b.addView(bigButton(st == Jornada.PAUSADA ? "▶ Retomar" : "▶ Iniciar", ACCENT, ON, () -> Jornada.iniciar(this, "tela inicial")), bp);
+        if (st == Jornada.ANDAMENTO) b.addView(bigButton("⏸ Pausar", SOFT, INK, () -> Jornada.pausar(this, "tela inicial")), bp);
+        if (st != Jornada.PARADA) b.addView(bigButton("⏹ Finalizar", SOFT, BAD, () -> Jornada.finalizar(this, "tela inicial")), new LinearLayout.LayoutParams(bp));
+        c.addView(b);
+        c.addView(text(st == Jornada.ANDAMENTO ? "Iniciar ligou 99, Uber e Rota. Se um cair, o app reconecta (nunca em corrida)." : "Iniciar fica online na 99, no Uber e no Rota e liga o automático. Pausar e Finalizar desligam tudo.", 12, MUTED, false));
+        // apps
+        LinearLayout ap = row(); ap.setPadding(0, dp(10), 0, 0);
+        for (String a : new String[]{Conecta.N99, Conecta.UBER, Conecta.ROTA}) { int on = Jornada.status(a);
+            TextView t = text((on == Conecta.ON ? "● " : on == Conecta.OFF ? "○ " : "◌ ") + a + (on == Conecta.ON ? " online" : on == Conecta.OFF ? " offline" : ""), 13, on == Conecta.ON ? GOOD : on == Conecta.OFF ? BAD : MUTED, true);
+            t.setPadding(0, 0, dp(14), 0); ap.addView(t); }
+        c.addView(ap);
+        // auto aceita / auto rejeita
+        LinearLayout tg = row(); tg.setPadding(0, dp(10), 0, 0);
+        final boolean ac = Jornada.aceita(this), rj = Jornada.rejeita(this);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1); tp.setMargins(dp(3), 0, dp(3), 0);
+        tg.addView(bigButton((ac ? "✓ " : "✕ ") + "Auto Aceita", ac ? GOOD : SOFT, ac ? ON : MUTED, () -> Jornada.setAceita(this, !ac)), tp);
+        tg.addView(bigButton((rj ? "✓ " : "✕ ") + "Auto Rejeita", rj ? GOOD : SOFT, rj ? ON : MUTED, () -> Jornada.setRejeita(this, !rj)), new LinearLayout.LayoutParams(tp));
+        c.addView(tg);
+        if (!Conecta.last.isEmpty()) { TextView l = text(Conecta.last, 12, MUTED, false); l.setPadding(0, dp(8), 0, 0); c.addView(l); }
+        content.addView(c);
+        tick.removeCallbacks(tickRun); if (st == Jornada.ANDAMENTO) tick.postDelayed(tickRun, 1000);
+    }
+    // ---------- 5.170: Só perto ----------
+    private void pertoCard() {
+        LinearLayout c = card(); final Filtros.Cfg f = Filtros.cfg(this);
+        LinearLayout hd = row(); TextView tt = text("Só perto", 17, INK, true); hd.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
+        if (Filtros.anyOn(this)) { TextView on = text("ligado", 12, ON, true); on.setBackground(round(ACCENT, 10)); on.setPadding(dp(8), dp(2), dp(8), dp(2)); hd.addView(on); }
+        c.addView(hd);
+        c.addView(text("Pra quando estiver cansado ou perto de casa. Ligado, recusa o que passar do máximo (99, Uber e Rota).", 12, MUTED, false));
+        c.addView(stepper("Busca máxima", f.buscaOn, Filtros.km(f.buscaKm) + " km", Filtros.BUSCA_ON, Filtros.BUSCA_KM, Filtros.BUSCA_DEFAULT, 5, 5, 150));
+        c.addView(stepper("Corrida máxima (busca + viagem)", f.corridaOn, Filtros.km(f.corridaKm) + " km", Filtros.CORRIDA_ON, Filtros.CORRIDA_KM, Filtros.CORRIDA_DEFAULT, 10, 20, 600));
+        c.addView(stepper("Valor máximo", f.valorOn, money(f.valorMax), Filtros.VALOR_ON, Filtros.VALOR_MAX, Filtros.VALOR_DEFAULT, 500, 1000, 20000));
+        content.addView(c);
+    }
+    private View stepper(String label, final boolean on, String value, final String onKey, final String valKey, final int def, final int step, final int min, final int max) {
+        LinearLayout r = row(); r.setPadding(0, dp(12), 0, 0);
+        LinearLayout l = column(); l.addView(text(label, 14, on ? INK : MUTED, true)); l.addView(text(on ? value : "desligado", 20, on ? ACCENT : MUTED, true));
+        r.addView(l, new LinearLayout.LayoutParams(0, -2, 1));
+        final android.content.SharedPreferences p = Store.prefs(this);
+        if (on) for (final int sign : new int[]{-1, 1}) { TextView b = text(sign < 0 ? "−" : "+", 22, INK, true); b.setGravity(Gravity.CENTER); b.setBackground(round(SOFT, 14));
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(46), dp(46)); bp.setMargins(dp(4), 0, dp(4), 0); r.addView(b, bp);
+            b.setOnClickListener(v -> { int nv = Math.max(min, Math.min(max, p.getInt(valKey, def) + sign * step)); p.edit().putInt(valKey, nv).apply(); render(); }); }
+        Switch sw = new Switch(this); sw.setChecked(on); sw.setOnCheckedChangeListener((v, x) -> { p.edit().putBoolean(onKey, x).apply(); render(); }); r.addView(sw);
+        return r;
+    }
+
     private void home() throws Exception {
         String day0 = today();
         JSONObject s0 = summary(day0, day0);
         homeHeader(s0, new WorkTime(getFilesDir()).range(s0, System.currentTimeMillis()));
+        jornadaCard(); // 5.170: jornada (tempo, iniciar/pausar/finalizar, auto aceita/rejeita, apps online)
+        pertoCard(); // 5.170: "Só perto" (busca, corrida e valor máximos)
         homeGoalStrip(); // 5.147: meta da semana logo abaixo dos ganhos de hoje
         if (Bloqueio.applied() > 0) { // 5.157: internet cortada agora: botão para religar
             LinearLayout bc = card(); bc.setBackground(round(ACCENT_SOFT, 22));
@@ -1258,6 +1329,8 @@ public final class Painel extends Activity {
         n99.addView(action(ub ? "Uber automático: ligado" : "Uber automático: desligado", ub ? "Corrida do Uber que paga a regra (a mesma da 99 no valor fixo): aceita. Não paga: aperta o X na hora. Toque para desligar." : "Toque para ligar", () -> { Store.prefs(this).edit().putBoolean(Uber.PREF, !ub).apply(); render(); }));
         n99.addView(divider());
         final boolean uvz = Store.prefs(this).getBoolean(UberReader.PREF_VOZ, true); // 5.169
+        { final boolean l28 = Alertas.lista280(this); // 5.170 (Eric, 09/12 21:48)
+          n99.addView(action(l28 ? "Locais da lista: R$2,80/km, sem recusar pelo lugar" : "Locais da lista: regra antiga", l28 ? "Bairros, vilas, mercados, perigosos e destinos longe: aceita com R$2,80 por km rodado (busca + viagem) e R$10, de dia e de noite. Abaixo disso, recusa. Toque para voltar à regra antiga." : "Perigoso e bairro de noite vão direto pro X; destino longe pela regra de tempo e km. Toque para usar R$2,80/km em todos.", () -> { Store.prefs(this).edit().putBoolean(Alertas.PREF_280, !l28).apply(); try { Negocia99.load(this); } catch (Throwable ignored) { } render(); })); }
         n99.addView(action(uvz ? "Falar a oferta do Uber: ligado" : "Falar a oferta do Uber: desligado", uvz ? "O Uber esconde o cartão do app, então ele não consegue aceitar nem recusar sozinho. Em vez disso ele fala a oferta (valor, R$/km, destino e se compensa), pra você decidir sem olhar o celular. Toque para desligar." : "Toque para ligar", () -> { Store.prefs(this).edit().putBoolean(UberReader.PREF_VOZ, !uvz).apply(); render(); }));
         n99.addView(divider());
         final boolean cut = Bloqueio.enabled(this) && Bloqueio.permitted(this);

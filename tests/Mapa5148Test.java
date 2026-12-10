@@ -24,7 +24,7 @@ public class Mapa5148Test {
         List<int[]> b = new ArrayList<>(); for (int i = 0; i < l.size(); i++) b.add(i < 8 ? new int[]{0, i * 100, 800, i * 100 + 60} : new int[]{(i - 8) * 260, 900, (i - 8) * 260 + 220, 960});
         return Negocia99.planAll(l, b).get(0);
     }
-    public static void main(String[] a) throws Exception {
+    public static void main(String[] a) throws Exception { Alertas.sim280 = false; /* 5.170: regra antiga (Ajustes desliga a lista R$2,80) */
         try (FileInputStream in = new FileInputStream("apktool/assets/mapa_vale.tsv")) { Mapa.load(in); }
         String L = VoltaCentro.DEFAULT_LONGE;
         if (!"Estrela".equals(Mapa.cityOf("rua joao inacio sulzbach, 1375, estados", "Lajeado"))) throw new AssertionError("João Inácio Sulzbach é em Estrela: " + Mapa.cityOf("rua joao inacio sulzbach, 1375, estados", "Lajeado"));
@@ -40,7 +40,7 @@ public class Mapa5148Test {
         if ((p.kind == 1 || p.kind == 2) && p.cents < Math.round(5.9 * 190) - 5) throw new AssertionError("pediu pouco pra Estrela: " + p.cents + " " + p.why);
         // mercado/bairro da lista: tempo E a regra da lista
         String n = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Negocia99.java")), "UTF-8");
-        if (!n.contains("if (c.timeAlt != null) m = both(c.timeAlt, m);") || !n.contains("res.timeAlt = t; return res;")) throw new AssertionError("lista fecha tempo E km");
+        if (!n.contains("if (c.timeAlt != null && !Alertas.lista280()) m = both(c.timeAlt, m);") || !n.contains("res.timeAlt = t; return res;")) throw new AssertionError("lista fecha tempo E km");
         if (!n.contains("TEXTO DA ACEITA")) throw new AssertionError("texto da aceita no diagnóstico");
         System.out.println("ok 5.148 Estrela pelo mapa (sem o nome da cidade); mercado fecha tempo e km");
     }

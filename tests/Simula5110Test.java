@@ -1,3 +1,4 @@
+import br.com.corridacerta.Alertas;
 import br.com.corridacerta.Negocia99;
 import br.com.corridacerta.VoltaCentro;
 import java.util.*;
@@ -29,7 +30,7 @@ public class Simula5110Test {
     static String money(long c) { return String.format(Locale.ROOT, "R$%d,%02d", c / 100, c % 100); }
     static String km(double v) { return String.format(new Locale("pt", "BR"), "%.1f", v); }
 
-    public static void main(String[] a) {
+    public static void main(String[] a) { Alertas.sim280 = false; /* 5.170: regra antiga (Ajustes desliga a lista R$2,80) */
         VoltaCentro.simDefaults = true;
         Random r = new Random(a.length > 0 ? Long.parseLong(a[0]) : 5110);
         int N = a.length > 1 ? Integer.parseInt(a[1]) : 5000, bad = 0, x = 0, acc = 0, ask = 0, analisa = 0;

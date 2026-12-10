@@ -18,7 +18,7 @@ public class Premium5147Test {
         r = Semana.of(152000, 160000, 3); if (!r.hit() || r.leftCents != 0 || r.perDayCents != 0 || r.pct != 1) throw new AssertionError("batida");
         r = Semana.of(152000, -5000, 0); if (r.perDayCents != 157000 || r.pct != 0) throw new AssertionError("domingo à noite no prejuízo");
         // tema: preto e dourado
-        if (Tema.BG != 0xff0a0a0c || Tema.GOLD != 0xffd4af37) throw new AssertionError("paleta");
+        if (Tema.BG != 0xff0b1322 || Tema.GOLD != 0xfffacc15) throw new AssertionError("paleta (5.170: azul-marinho e amarelo)");
         String p = read("src/br/com/corridacerta/Painel.java"), c = read("src/br/com/corridacerta/CarroMeta.java"), m = read("apktool/AndroidManifest.xml");
         if (!p.contains("INK = Tema.INK") || !c.contains("INK = Tema.INK")) throw new AssertionError("telas usam o Tema");
         if (p.contains("0xffffffff") || c.contains("0xffffffff")) throw new AssertionError("sobrou texto branco do tema claro");

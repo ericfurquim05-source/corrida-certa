@@ -135,6 +135,7 @@ public final class VoltaCentro {
     public static long longeFloor(Context c, String raw) {
         try {
             if (c == null) c = CopilotService.instance;
+            if (Alertas.lista280(c)) return 0; // 5.170: destino longe agora é "local da lista" (R$2,80/km, só o km), não a regra de tempo E km
             if (c == null) return simDefaults && farDestination(raw, DEFAULT_LONGE) != null ? LONGE_RATE_CENTS : 0;
             android.content.SharedPreferences p = Store.prefs(c);
             if (!p.getBoolean(PREF_LONGE_ON, true)) return 0;

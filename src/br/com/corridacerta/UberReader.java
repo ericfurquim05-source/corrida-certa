@@ -106,6 +106,7 @@ public final class UberReader {
             ArrayList<String> labels = new ArrayList<>();
             try { for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) { AccessibilityNodeInfo r = w.getRoot(); if (r == null) continue; if (isUber(r.getPackageName())) collect(r, labels, 0); r.recycle(); } } catch (Throwable ignored) { }
             if (labels.isEmpty()) { AccessibilityNodeInfo root = s.getRootInActiveWindow(); if (root != null && isUber(root.getPackageName())) collect(root, labels, 0); if (root != null) root.recycle(); }
+            try { if (!labels.isEmpty()) { Jornada.saw(s, Conecta.UBER, labels, now); Ganhos.uberSaw(s, labels, now); } } catch (Throwable ignored) { } // 5.170: online/offline e ganhos de hoje
             if (labels.isEmpty()) { if (uberVisible(s)) ocr(s, now); return; } // 5.159: o Uber manda evento mesmo atrás de outro app; só lê a imagem com o Uber na tela
             String joined = String.join(" | ", labels);
             try { Uber.screen(s, Receipt99.normalized(joined), now); } catch (Throwable ignored) { } // 5.156: viagem do Uber e fim (salva nos ganhos)
@@ -128,6 +129,7 @@ public final class UberReader {
         String[] why = {""}; int d = Uber.decide(o, Uber.busy(s, now), why);
         sayOffer(s, o, d); // 5.169 (Eric, 09/12 20:19): o X do Uber não vai (tela protegida); então o app FALA a oferta, pra ele decidir de ouvido sem olhar pro celular
         if (d == Uber.LEAVE) { Trail.log(s.getFilesDir(), "uber", "deixou para você: " + why[0]); return; }
+        if (d == Uber.REFUSE && !Jornada.rejeitaAgora()) { Trail.log(s.getFilesDir(), "uber", "auto rejeita desligado: não tocou no X (" + why[0] + ")"); return; } // 5.170
         if (d == Uber.REFUSE) {
             if (now - acceptedAt < 4000) { Trail.log(s.getFilesDir(), "uber", "não tocou no X: acabou de aceitar uma (" + why[0] + ")"); return; }
             Trail.log(s.getFilesDir(), "uber", "X: " + why[0]);
@@ -162,7 +164,8 @@ public final class UberReader {
         final double km = f[1] + f[2];
         String danger = null; try { danger = Alertas.dangerMatch(joined.replace(" | ", "\n"), Store.prefs(s).getString(Alertas.PERIGOSOS, "")); } catch (Throwable ignored) { }
         String bairro = null; try { bairro = Alertas.blockReason(joined.replace(" | ", "\n")); } catch (Throwable ignored) { } // 5.68: bairro da lista
-        if (danger == null && bairro != null && bairro.contains("Bairro:")) { if (Alertas.bairroAtNight(bairro)) danger = "bairro depois das 18h: " + Alertas.bairroName(bairro); else { rate0 = Math.max(rate0, Alertas.rateCents()); min0 = Math.max(min0, Alertas.minCents()); } }
+        if (Alertas.lista280()) { danger = null; if (bairro != null) { rate0 = Math.max(rate0, Alertas.rateCents()); min0 = Math.max(min0, Alertas.minCents()); } } // 5.170: todo local da lista (perigoso, longe, mercado, bairro) = R$2,80/km e R$10
+        else if (danger == null && bairro != null && bairro.contains("Bairro:")) { if (Alertas.bairroAtNight(bairro)) danger = "bairro depois das 18h: " + Alertas.bairroName(bairro); else { rate0 = Math.max(rate0, Alertas.rateCents()); min0 = Math.max(min0, Alertas.minCents()); } }
         final long min = min0, rate = rate0;
         final int v = danger != null ? 0 : verdict(f[0], km, min, rate);
         final String head = danger != null ? "UBER • PERIGOSO ✗" : v == 2 ? "UBER • BOA ✓" : v == 1 ? "UBER • NO LIMITE" : "UBER • RUIM ✗";

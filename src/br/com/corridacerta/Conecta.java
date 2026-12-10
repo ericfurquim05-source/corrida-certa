@@ -1,0 +1,211 @@
+package br.com.corridacerta;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Rect;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * 5.170 (Eric, 09/12 21:48, olhando o Gentilly): "iniciar jornada liga a 99, o Uber e o Rota"; "pausar e finalizar desligam todos os aplicativos".
+ * Abre cada app, acha pelo texto da tela o botão de ficar online (ou offline) e toca nele; depois volta para o app que estava na frente.
+ * Só toca em botões com o nome exato da lista (nunca "Sair", "Iniciar", "Aceitar", "Recusar", "Cancelar"). Tudo vai pro diagnóstico.
+ * O Rota é às cegas na primeira vez: o app nunca viu a tela de conectar dele; se não achar, grava os textos da tela para a próxima versão.
+ */
+public final class Conecta {
+    private Conecta() {}
+    public static final String N99 = "99", UBER = "Uber", ROTA = "Rota";
+    public static final int ON = 1, OFF = 0, UNKNOWN = -1;
+
+    // ---------- funções puras (testadas) ----------
+    public static String norm(String s) {
+        if (s == null) return "";
+        String n = Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        return n.toLowerCase(Locale.ROOT).replace(' ', ' ').replaceAll("\\s+", " ").trim();
+    }
+    static final String[] ONLINE = {"ficar online", "voltar a ficar online", "ficar on-line", "voltar a ficar on-line", "conectar", "conecte-se", "ficar disponivel", "ir online", "ficar online agora"};
+    static final String[] OFFLINE = {"ficar offline", "ficar off-line", "desconectar", "sim, desconectar", "desconectar agora", "ficar indisponivel", "sim, ficar offline", "ficar offline agora"};
+    static final String[] NEVER = {"sair", "iniciar", "aceitar", "recusar", "cancelar", "excluir", "apagar", "encerrar"};
+
+    /** O texto é exatamente um botão de ligar (online=true) ou desligar? */
+    public static boolean isTarget(String label, boolean online) {
+        String n = norm(label);
+        if (n.isEmpty() || n.length() > 30) return false;
+        for (String bad : NEVER) if (n.contains(bad)) return false;
+        for (String t : online ? ONLINE : OFFLINE) if (n.equals(t)) return true;
+        return false;
+    }
+
+    /** Pela tela do app: online (1), offline (0) ou não dá pra saber (-1). */
+    public static int state(String app, List<String> texts) {
+        boolean on = false, off = false;
+        if (texts == null) return UNKNOWN;
+        for (String t : texts) {
+            String n = norm(t);
+            if (n.isEmpty()) continue;
+            if (UBER.equals(app)) {
+                if (n.startsWith("voce esta offline") || n.startsWith("voce esta off-line")) off = true;
+                else if (n.startsWith("voce esta online") || n.startsWith("voce esta on-line")) on = true;
+            } else if (N99.equals(app)) {
+                if (n.contains("conecte-se para") || n.equals("desconectado") || n.startsWith("voce esta desconectad") || n.startsWith("voce esta offline")) off = true;
+                else if (n.equals("conectado") || n.startsWith("voce esta conectad") || n.startsWith("buscando") || n.startsWith("voce esta online")) on = true;
+            } else {
+                if (n.equals("desconectado") || n.equals("offline") || n.equals("indisponivel")) off = true;
+                else if (n.equals("conectado") || n.equals("online") || n.equals("disponivel")) on = true;
+            }
+        }
+        if (off && !on) return OFF;
+        if (on && !off) return ON;
+        if (UBER.equals(app) && !on && !off) { // o botão diz o contrário do estado
+            for (String t : texts) { String n = norm(t); if (n.equals("ficar offline")) on = true; if (n.equals("ficar online") || n.equals("voltar a ficar online")) off = true; }
+            if (off != on) return off ? OFF : ON;
+        }
+        return UNKNOWN;
+    }
+
+    /** Onde tocar quando o botão não aparece na acessibilidade (só com o offline confirmado): proporção da tela, do Gentilly (1080 x 2340). */
+    public static float[] fallback(String app) {
+        if (N99.equals(app)) return new float[]{0.5f, 1916.5f / 2340f};
+        if (UBER.equals(app)) return new float[]{0.5f, 1923.5f / 2340f};
+        return null; // Rota: às cegas, sem toque no escuro
+    }
+
+    // ---------- pacotes ----------
+    public static String[] pkgs(Context c, String app) {
+        if (N99.equals(app)) return new String[]{"com.app99.driver", "com.taxis99"};
+        if (UBER.equals(app)) return new String[]{"com.ubercab.driver"};
+        String x = null; try { x = Store.prefs(c).getString("pkg_rota77", ""); } catch (Throwable ignored) { }
+        return x != null && !x.trim().isEmpty() && !x.trim().equals("br.com.rota77.taxi.drivermachine") ? new String[]{x.trim(), "br.com.rota77.taxi.drivermachine"} : new String[]{"br.com.rota77.taxi.drivermachine"};
+    }
+    public static String appOf(Context c, CharSequence pkg) {
+        if (pkg == null) return null; String p = pkg.toString();
+        for (String a : new String[]{N99, UBER, ROTA}) for (String k : pkgs(c, a)) if (k.equalsIgnoreCase(p)) return a;
+        return null;
+    }
+
+    // ---------- execução ----------
+    private static volatile boolean running; private static volatile long runningSince;
+    public static volatile String last = "";
+    public static boolean running() { return running && System.currentTimeMillis() - runningSince < 90_000L; }
+    private static Handler h;
+
+    /** Liga (online=true) ou desliga os apps, um de cada vez, e volta pro app que estava na frente. */
+    public static void run(Context any, final boolean online, final String[] apps, final String why, final boolean goBack) {
+        final CopilotService s = CopilotService.instance;
+        Context c = s != null ? s : any;
+        if (s == null) { log(c, "sem a acessibilidade ligada: não deu para " + (online ? "conectar" : "desconectar") + " os apps"); return; }
+        if (running()) { log(s, "já está conectando/desconectando; pedido ignorado: " + why); return; }
+        running = true; runningSince = System.currentTimeMillis();
+        if (h == null) h = new Handler(Looper.getMainLooper());
+        String prev = null; try { AccessibilityNodeInfo r = s.getRootInActiveWindow(); if (r != null && r.getPackageName() != null) prev = r.getPackageName().toString(); } catch (Throwable ignored) { }
+        log(s, (online ? "conectar " : "desconectar ") + String.join(", ", apps) + " (" + why + ")");
+        new Job(s, online, apps, goBack ? prev : null).next();
+    }
+
+    /** App já na frente (reconectar): só procura e toca, sem abrir nada nem voltar. */
+    public static void here(final CopilotService s, final String app, final boolean online, final String why) {
+        if (s == null || running() || !front(s, app)) return; // só com o app na frente
+        running = true; runningSince = System.currentTimeMillis();
+        if (h == null) h = new Handler(Looper.getMainLooper());
+        log(s, (online ? "reconectar " : "desconectar ") + app + " (" + why + ")");
+        Job j = new Job(s, online, new String[]{app}, null); j.i = 0; j.launched = true; h.postDelayed(j::check, 300);
+    }
+
+    private static final class Job {
+        final CopilotService s; final boolean online; final String[] apps; final String back;
+        int i = -1, tries, clicks; boolean fallbackDone, launched; String pkg;
+        Job(CopilotService s, boolean online, String[] apps, String back) { this.s = s; this.online = online; this.apps = apps; this.back = back; }
+        void next() {
+            i++; tries = 0; clicks = 0; fallbackDone = false; launched = false;
+            if (i >= apps.length) { finish(); return; }
+            String app = apps[i];
+            Intent in = null; pkg = null;
+            for (String p : pkgs(s, app)) { try { in = s.getPackageManager().getLaunchIntentForPackage(p); } catch (Throwable ignored) { } if (in != null) { pkg = p; break; } }
+            if (in == null) { log(s, app + ": app não encontrado no celular"); next(); return; }
+            try { in.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED); s.startActivity(in); launched = true; } catch (Throwable t) { log(s, app + ": não abriu (" + t.getClass().getSimpleName() + ")"); next(); return; }
+            h.postDelayed(this::check, 2600);
+        }
+        void check() {
+            try {
+                String app = apps[i];
+                AccessibilityNodeInfo root = rootOf(s, app);
+                if (root == null) { if (++tries >= 6) { log(s, app + ": a tela do app não apareceu"); next(); } else h.postDelayed(this::check, 1200); return; }
+                List<String> texts = new ArrayList<>(); collect(root, texts, 0);
+                int st = state(app, texts);
+                if (st == (online ? ON : OFF)) { log(s, app + (clicks > 0 ? ": ficou " : ": já estava ") + (online ? "online" : "offline")); Jornada.status(app, st); next(); return; }
+                AccessibilityNodeInfo b = clicks < 3 ? find(root, online, 0) : null;
+                if (b == null && !online && clicks > 0 && clicks < 3) b = confirm(root, 0); // depois do "Desconectar": a pergunta "Sim"/"Confirmar"
+                if (b != null) {
+                    String label = label(b); boolean ok = click(s, b); clicks++;
+                    log(s, app + ": toquei em \"" + label + "\"" + (ok ? "" : " (pela tela)"));
+                    h.postDelayed(this::check, 1800); return;
+                }
+                float[] fb = fallback(app);
+                if (online && st == OFF && !fallbackDone && fb != null && front(s, app)) { // toque no escuro só com o app na frente
+                    fallbackDone = true; android.util.DisplayMetrics m = new android.util.DisplayMetrics();
+                    try { ((android.view.WindowManager) s.getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(m); } catch (Throwable t) { m = s.getResources().getDisplayMetrics(); }
+                    int x = Math.round(m.widthPixels * fb[0]), y = Math.round(m.heightPixels * fb[1]);
+                    UberReader.tapAt(s, x, y, 90); log(s, app + ": offline e sem botão com nome; toque no botão de baixo (" + x + "," + y + ")");
+                    h.postDelayed(this::check, 1800); return;
+                }
+                if (++tries >= 4) {
+                    String sample = String.join(" | ", texts.subList(0, Math.min(30, texts.size())));
+                    log(s, app + ": não achei o botão de " + (online ? "ficar online" : "ficar offline") + (st == UNKNOWN ? " (estado não lido)" : "") + ". Tela: " + (sample.length() > 500 ? sample.substring(0, 500) : sample));
+                    next(); return;
+                }
+                h.postDelayed(this::check, 1200);
+            } catch (Throwable t) { log(s, "erro ao conectar: " + t); next(); }
+        }
+        void finish() {
+            running = false;
+            if (back == null || appOf(s, back) != null) return;
+            try { Intent in = s.getPackageManager().getLaunchIntentForPackage(back); if (in != null) { in.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED); s.startActivity(in); } else s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME); } catch (Throwable ignored) { }
+        }
+    }
+
+    static AccessibilityNodeInfo rootOf(CopilotService s, String app) {
+        try { AccessibilityNodeInfo r = s.getRootInActiveWindow(); if (r != null && app.equals(appOf(s, r.getPackageName()))) return r; } catch (Throwable ignored) { }
+        try { List<AccessibilityWindowInfo> ws = s.getWindows(); if (ws != null) for (AccessibilityWindowInfo w : ws) { AccessibilityNodeInfo r = w.getRoot(); if (r != null && app.equals(appOf(s, r.getPackageName()))) return r; } } catch (Throwable ignored) { }
+        return null;
+    }
+    static boolean front(CopilotService s, String app) { try { AccessibilityNodeInfo r = s.getRootInActiveWindow(); return r != null && app.equals(appOf(s, r.getPackageName())); } catch (Throwable t) { return false; } }
+    static void collect(AccessibilityNodeInfo n, List<String> out, int depth) {
+        if (n == null || depth > 40 || out.size() > 400) return;
+        CharSequence t = n.getText(), d = n.getContentDescription();
+        if (t != null && t.length() > 0) out.add(t.toString()); else if (d != null && d.length() > 0) out.add(d.toString());
+        for (int k = 0; k < n.getChildCount(); k++) { AccessibilityNodeInfo ch = n.getChild(k); if (ch != null) collect(ch, out, depth + 1); }
+    }
+    static String label(AccessibilityNodeInfo n) { CharSequence t = n.getText(), d = n.getContentDescription(); return String.valueOf(t != null && t.length() > 0 ? t : d); }
+    static AccessibilityNodeInfo find(AccessibilityNodeInfo n, boolean online, int depth) {
+        if (n == null || depth > 40) return null;
+        CharSequence t = n.getText(), d = n.getContentDescription();
+        if ((t != null && isTarget(t.toString(), online)) || (d != null && isTarget(d.toString(), online))) { if (n.isVisibleToUser()) return n; }
+        for (int k = 0; k < n.getChildCount(); k++) { AccessibilityNodeInfo r = find(n.getChild(k), online, depth + 1); if (r != null) return r; }
+        return null;
+    }
+    static final String[] CONFIRM = {"sim", "confirmar", "ok", "sim, desconectar", "sim, ficar offline"};
+    public static boolean isConfirm(String label) { String n = norm(label); for (String c : CONFIRM) if (n.equals(c)) return true; return false; }
+    static AccessibilityNodeInfo confirm(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 40) return null;
+        CharSequence t = n.getText(), d = n.getContentDescription();
+        if (((t != null && isConfirm(t.toString())) || (d != null && isConfirm(d.toString()))) && n.isVisibleToUser()) return n;
+        for (int k = 0; k < n.getChildCount(); k++) { AccessibilityNodeInfo r = confirm(n.getChild(k), depth + 1); if (r != null) return r; }
+        return null;
+    }
+    static boolean click(CopilotService s, AccessibilityNodeInfo n) {
+        AccessibilityNodeInfo c = n; for (int up = 0; c != null && up < 5; up++) { if (c.isClickable() && c.isEnabled()) { try { if (c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true; } catch (Throwable ignored) { } break; } c = c.getParent(); }
+        try { Rect r = new Rect(); n.getBoundsInScreen(r); UberReader.tapAt(s, r.centerX(), r.centerY(), 90); } catch (Throwable ignored) { }
+        return false;
+    }
+    static void log(Context c, String msg) {
+        last = new java.text.SimpleDateFormat("HH:mm", Locale.ROOT).format(new java.util.Date()) + " " + msg;
+        try { if (c != null) Trail.log(c.getFilesDir(), "jornada", msg); } catch (Throwable ignored) { }
+    }
+}

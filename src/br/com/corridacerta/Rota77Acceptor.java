@@ -322,7 +322,7 @@ public final class Rota77Acceptor implements Runnable {
     private void trailOnce(String msg){String k=msg.length()>60?msg.substring(0,60):msg;if(k.equals(trailed))return;trailed=k;trail(msg);}
     private static String money(long c){return c<0?"valor não lido":String.format(java.util.Locale.ROOT,"R$%.2f",c/100.0).replace('.',',');}
     private static String rateTxt(double r){return Double.isNaN(r)||Double.isInfinite(r)?"R$/km não lido":String.format(java.util.Locale.ROOT,"R$%.2f/km",r).replace('.',',');}
-    private static AccessibilityNodeInfo findRefuse(AccessibilityNodeInfo n,int depth){if(n==null||depth>40)return null;CharSequence t=n.getText(),d=n.getContentDescription();String v=Rota77Policy.normalize(String.valueOf(t!=null?t:d!=null?d:"")).trim();if(v.matches("recusar(?: corrida)?")){AccessibilityNodeInfo c=n;int up=0;while(c!=null&&!c.isClickable()&&up<3){c=c.getParent();up++;}if(c!=null&&c.isClickable())return c;}for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo r=findRefuse(n.getChild(i),depth+1);if(r!=null)return r;}return null;}
+    private static AccessibilityNodeInfo findRefuse(AccessibilityNodeInfo n,int depth){if(n==null||depth>40)return null;if(depth==0&&!Jornada.rejeitaAgora())return null; /* 5.170: auto rejeita desligado (em corrida o X continua) */CharSequence t=n.getText(),d=n.getContentDescription();String v=Rota77Policy.normalize(String.valueOf(t!=null?t:d!=null?d:"")).trim();if(v.matches("recusar(?: corrida)?")){AccessibilityNodeInfo c=n;int up=0;while(c!=null&&!c.isClickable()&&up<3){c=c.getParent();up++;}if(c!=null&&c.isClickable())return c;}for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo r=findRefuse(n.getChild(i),depth+1);if(r!=null)return r;}return null;}
     private void collect(AccessibilityNodeInfo n, List<String> texts, List<AccessibilityNodeInfo> buttons, int[] count) {
         if (n == null || count[0]++ > 800) return;
         if (n.isVisibleToUser()) {
@@ -401,6 +401,7 @@ public final class Rota77Acceptor implements Runnable {
     /** 5.136: regra por tempo da oferta atual (calculada no eligible): quanto tem que pagar e os minutos (busca + viagem); -1 sem a regra. */
     private long timeNeed=-1; private double timeMin=-1;
     private boolean eligible(long fare,double rate){
+        try{double[] fl=Tempo.legs(lastRaw);String fb=fl==null?null:Filtros.block(fl[2],fl[2]+fl[3],fare);if(fb!=null){lastMessage="Recusa • "+fb;return false;}}catch(Throwable ignored){} /* 5.170: filtros "Só perto" */
         timeNeed=-1;timeMin=-1;
         if(Tempo.active()){ // 5.155: no pico só o km • 5.136 (Eric, 07/12 21:21): só o tempo decide (R$1,00/min), com a mínima e o piso de bairro longe
             boolean pk0=Negocia99.picoOn&&Negocia99.peakNow&&!Negocia99.idleNow;

@@ -62,6 +62,7 @@ public final class Receipt99Reader {
     public static void event(CopilotService service, AccessibilityEvent event) {
         if (event == null) return;
         if (event.getEventType() == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) { notification(service, event); return; } // 5.159
+        if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) { try { StringBuilder cb = new StringBuilder(); for (CharSequence ct : event.getText()) if (ct != null) cb.append(ct); if (cb.length() == 0 && event.getContentDescription() != null) cb.append(event.getContentDescription()); Jornada.clicked(service, Conecta.appOf(service, event.getPackageName()), cb.toString()); } catch (Throwable ignored) { } } // 5.170
         UberReader.event(service, event); // 5.54: Uber só leitura
         if (!panelMigrated) {
             panelMigrated = true;
@@ -109,6 +110,7 @@ public final class Receipt99Reader {
             String t = b.toString().trim(); if (t.length() > 160) t = t.substring(0, 160);
             String key = pkg + "|" + t; if (key.equals(lastNote)) return; lastNote = key;
             if (rota) try { Rota77Acceptor.scan(service); } catch (Throwable ignored) { }
+            try { Jornada.notification(service, rota ? Conecta.ROTA : n99 ? Conecta.N99 : Conecta.UBER, t); } catch (Throwable ignored) { } // 5.170: reconectar
             Trail.log(service.getFilesDir(), "notificação", (rota ? "Rota" : n99 ? "99" : "Uber") + " " + new java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(new java.util.Date()) + ": " + (t.isEmpty() ? "(sem texto)" : t));
         } catch (Throwable ignored) { }
     }
@@ -150,6 +152,7 @@ public final class Receipt99Reader {
             int[] nodes = {0};
             collect(root, lines, nodes, 0, period);
             lastNodes = nodes[0];
+            try { Jornada.saw(service, Conecta.N99, lines, now); Ganhos.n99Saw(service, lines, now); } catch (Throwable ignored) { } // 5.170
             lastReadAt = now;
             reads++;
             String key = period[0] + "\n" + String.join("\n", lines);

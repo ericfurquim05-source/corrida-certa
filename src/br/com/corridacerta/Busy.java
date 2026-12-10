@@ -81,6 +81,7 @@ public final class Busy {
             ride99Lat = ride99Text.isEmpty() ? Double.NaN : last99Lat; ride99Lon = last99Lon;
             if (!ride99Text.isEmpty()) Geo.prefetch(ride99Text);
         }
+        if (since > 0 && since != ride99Since && active != null) { try { Ultima.started(CopilotService.instance, "99", active.optLong("price_cents"), -1, -1, ride99Text); } catch (Throwable ignored) { } } // 5.170: aceite na mão também vai pro Dados da corrida
         if (since > 0 && since != ride99Since) { try { CopilotService s = CopilotService.instance; if (s != null && enabled(s) && inRota(s, System.currentTimeMillis())) conflict(System.currentTimeMillis()); } catch (Throwable ignored) { } } // 5.135
         ride99Since = since;
         if (since > 0 && ask99At > 0 && since >= ask99At - 5000) askFreeAt = Math.max(askFreeAt, since); // 5.133: o pedido virou a corrida em andamento: daqui em diante vale o in99

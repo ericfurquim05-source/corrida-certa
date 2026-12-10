@@ -46,7 +46,8 @@ public final class Uber {
     /** Telas da viagem do Uber (leitura de tela): trava os outros apps enquanto aparecem (aceite na mão também). */
     public static void screen(CopilotService s, String joinedNorm, long now) {
         if (TRIP.matcher(joinedNorm).find()) {
-            if (now - tripAt > 30 * 60_000L || tripAt < savedAt) { if (chosen == null && lastSeen != null && now - lastSeenAt < 5 * 60_000L) { chosen = lastSeen; chosenAt = lastSeenAt; } }
+            if (now - tripAt > 30 * 60_000L || tripAt < savedAt) { if (chosen == null && lastSeen != null && now - lastSeenAt < 5 * 60_000L) { chosen = lastSeen; chosenAt = lastSeenAt; }
+                Offer ch = chosen; if (ch != null && now - chosenAt < 5 * 60_000L) try { Ultima.started(s, "Uber", ch.cents, ch.km(), ch.minutes(), ch.text); } catch (Throwable ignored) { } } // 5.170: corrida do Uber no Dados da corrida
             tripAt = now; if (uberUntil < now + 10 * 60_000L) { if (!inRide(now)) uberSince = now; uberUntil = now + 10 * 60_000L; }
         }
         if (joinedNorm.contains("como foi a viagem") || joinedNorm.contains("avaliar usuario")) finished(s, now);
@@ -86,6 +87,7 @@ public final class Uber {
     public static int decide(Offer o, boolean busy, String[] why) {
         String danger = Alertas.dangerReason(o.text);
         if (danger != null) { why[0] = "local perigoso (" + danger + ")"; return REFUSE; }
+        String fb = Filtros.block(o.pickupKm, o.km(), o.cents); if (fb != null) { why[0] = fb; return REFUSE; } // 5.170: filtros "Só perto"
         long[] fw = Negocia99.fixedWant(o.cents, o.pickupKm, o.km(), o.text);
         long want = fw[0];
         String list = Alertas.blockReason(o.text);

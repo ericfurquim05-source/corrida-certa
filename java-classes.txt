@@ -53,3 +53,7 @@ Semana
 Bloqueio
 Uber
 Ultima
+Filtros
+Conecta
+Jornada
+Ganhos

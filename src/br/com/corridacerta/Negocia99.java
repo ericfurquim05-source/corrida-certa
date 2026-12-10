@@ -68,6 +68,7 @@ public final class Negocia99 {
                 android.content.SharedPreferences.Editor e5 = p.edit().putInt("n99_fora_rate", 200).putInt("n99_fora_curta", 200).putInt("n99_fora_min", 1000).putInt("n99_pico_rate", 260).putInt("n99_pico_noite", 260).putInt(Tempo.PREF_RATE_OFF, 110).putBoolean(Tempo.PREF_ON, true).putBoolean("n99_v5155", true);
                 e5.putInt("n99_rate_big", 200).putInt("n99_rate_small", 200); if (p.getInt("n99_rate_near", 200) < 200) e5.putInt("n99_rate_near", 200); // a régua base também (fora do pico vale o menor entre ela e a do fora)
                 if (p.getInt("n99_pico_fds", 270) < 260) e5.putInt("n99_pico_fds", 260); if (p.getInt("n99_pico_min", 1200) < 1000) e5.putInt("n99_pico_min", 1000); e5.apply(); }
+            Alertas.migrate5170(c); // 5.170
             if (!p.getBoolean("n99_v5164", false)) { // 5.164 (Eric, 09/12 12:49: "fiquei 40 minutos esperando... fora dos horários de pico, vamos botar 1,80 novamente")
                 android.content.SharedPreferences.Editor e6 = p.edit().putInt("n99_fora_rate", 180).putInt("n99_fora_curta", 180).putInt("n99_rate_big", 180).putInt("n99_rate_small", 180).putBoolean("n99_v5164", true);
                 if (p.getInt("n99_rate_near", 200) > 180) e6.putInt("n99_rate_near", 180); e6.apply(); }
@@ -970,7 +971,7 @@ public final class Negocia99 {
                 // 5.25: a leitura às vezes perde o nome do bairro/mercado; a oferta que já caiu na lista continua na lista
                 String dz = Alertas.dangerReason(c.text); // 5.52: local perigoso (embarque ou destino) -> X direto, nem negocia
                 if (dz != null) { Plan x = new Plan(0, -1, -1, null, LIST_WHY + " (" + dz + ")"); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); listed.put(c.key, now); listedWhy.put(c.key, "Perigoso: " + dz); continue; }
-                { String ow = listedWhy.get(c.key); Long ot = listed.get(c.key); if (ow != null && ow.startsWith("Perigoso") && ot != null && now - ot < 120_000L) { Plan x = new Plan(0, -1, -1, null, LIST_WHY + " (" + ow.substring(10) + ")"); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); continue; } }
+                { String ow = listedWhy.get(c.key); Long ot = listed.get(c.key); if (!Alertas.lista280() && ow != null && ow.startsWith("Perigoso") && ot != null && now - ot < 120_000L) { Plan x = new Plan(0, -1, -1, null, LIST_WHY + " (" + ow.substring(10) + ")"); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); continue; } }
                 String lw = Alertas.blockReason(c.text);
                 // 5.43: mercado no destino (ex.: Bom Pastor → Via Atacadista) não é mercado: segue a regra normal (o bairro da lista continua valendo).
                 // Sem conseguir separar embarque e destino, não vai pro X por mercado: fica com a regra de local da lista (R$14 e R$2,80/km).
@@ -990,7 +991,7 @@ public final class Negocia99 {
                     continue;
                 }
                 m.text = c.text; if (m.key.isEmpty()) m.key = c.key;
-                if (c.timeAlt != null) m = both(c.timeAlt, m); // 5.148 (Eric, 08/12 20:26: "mercado continua a mesma regra, tem que ser caro"): a regra da lista E o tempo
+                if (c.timeAlt != null && !Alertas.lista280()) m = both(c.timeAlt, m); /* 5.170: lista = só o km (R$2,80/km rodado) */ // 5.148 (Eric, 08/12 20:26: "mercado continua a mesma regra, tem que ser caro"): a regra da lista E o tempo
                 if (m.kind == 0 && XREASON.matcher(m.why).lookingAt()) {
                     Plan x = new Plan(0, m.line, -1, m.box, LIST_WHY + " (" + money(Alertas.minCents()) + " e " + money(Alertas.rateCents()) + "/km)");
                     x.key = m.key; x.text = m.text; x.km = m.km; x.pickupKm = m.pickupKm; x.offerCents = m.offerCents; m = x;
@@ -998,6 +999,9 @@ public final class Negocia99 {
                 plans.set(i, m);
             }
             for (int i = 0; i < plans.size(); i++) plans.set(i, barrinha(plans.get(i))); // 5.161: 3ª barrinha sempre, sem lápis
+            for (int i = 0; i < plans.size(); i++) { Plan c = plans.get(i); if (c.kind < 1 || c.kind > 3) continue; // 5.170: filtros "Só perto" (busca/corrida/valor máximos)
+                String fb = Filtros.block(c.pickupKm, c.km, c.offerCents > 0 ? c.offerCents : c.cents); if (fb == null) continue;
+                Plan x = new Plan(0, -1, -1, null, "não vale negociar: " + fb); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); }
             // 5.08: corrida do Rota 77 em andamento: não aceita nem negocia na 99 (o X das ruins continua); volta sozinho quando ela termina
             boolean rotaBusy = Busy.enabled(s) && (Busy.inRota(s, now) || Busy.justAccepted99(now) || Uber.inRide(now) || Busy.in99(s.getFilesDir(), now)); /* 5.164 (Eric, 09/12 12:49): em corrida da 99 também, oferta nova leva X */ /* 5.153: corrida do Uber também trava */ // 5.86: acabou de aceitar uma da 99 também trava
             // 5.13: encaixe entre apps: oferta da 99 que embarca perto do destino da corrida do Rota passa
@@ -1035,7 +1039,7 @@ public final class Negocia99 {
             for (Plan c : plans) if (c.kind == 0 && !why.containsKey(c.key) && (all.contains("aceitar") || c.offerCents > 0)) { why.put(c.key, now); log(s, "não negociou: " + c.why); } // 5.114: valor fixo também deixa o motivo
             if (p == null) {
                 // 4.90/4.96: oferta que não vale negociar, ou de valor fixo (sem Negocia) abaixo da regra, é recusada no "X Não afeta a TA" na primeira leitura, para a próxima vir logo.
-                if (dismissOn && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= STALE_MS && plans.size() == 1 && plans.get(0).kind == 0
+                if ((dismissOn || rotaBusy) && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= STALE_MS && plans.size() == 1 && plans.get(0).kind == 0
                         && xReason(plans.get(0).why)
                         && xAllowed("x|" + plans.get(0).key, now)
                         && !xBlockedAfterAsk(now, askTapAt)
@@ -1061,8 +1065,8 @@ public final class Negocia99 {
                         xr = new Rect(x - 5, y - 5, x + 5, y + 5);
                     }
                     xMark("x|" + plans.get(0).key, now); tap(s, xr); OfferLog99.mark(s.getFilesDir(), plans.get(0).key, OfferLog99.X, now); log(s, "recusou no X em " + xr.centerX() + "," + xr.centerY() + ": " + plans.get(0).why);
-                } else if (dismissOn && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= STALE_MS) fastX(s, lines, boxes, plans, now);
-                else if (dismissOn && now - shotAt > STALE_MS && plans.size() >= 1 && plans.get(0).kind == 0 && xReason(plans.get(0).why)) { if (!why.containsKey("xvelha|" + plans.get(0).key)) { why.put("xvelha|" + plans.get(0).key, now); log(s, "X esperando leitura nova (" + (now - shotAt) + " ms)"); } reread(s); } // 5.159 (Eric, 09/12: "99 demorando demais pra recusar")
+                } else if ((dismissOn || rotaBusy) && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= STALE_MS) fastX(s, lines, boxes, plans, now);
+                else if ((dismissOn || rotaBusy) && now - shotAt > STALE_MS && plans.size() >= 1 && plans.get(0).kind == 0 && xReason(plans.get(0).why)) { if (!why.containsKey("xvelha|" + plans.get(0).key)) { why.put("xvelha|" + plans.get(0).key, now); log(s, "X esperando leitura nova (" + (now - shotAt) + " ms)"); } reread(s); } // 5.159 (Eric, 09/12: "99 demorando demais pra recusar")
                 return;
             }
             // 4.79: nunca começa outra negociação com a tela "Sua oferta" ainda em andamento,

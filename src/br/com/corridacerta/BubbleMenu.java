@@ -36,6 +36,17 @@ public final class BubbleMenu {
             head.setPadding(0, 0, 0, (int) (8 * d)); box.addView(head);
             try { Compensa.Result cr = Compensa.cached(c); if (cr == null) throw new IllegalStateException(); TextView cl = new TextView(c); cl.setText(cr.line()); cl.setTextColor(cr.faltam > 0 ? 0xFFFBD38D : 0xFF9AE6B4); cl.setTextSize(14); cl.setPadding(0, 0, 0, (int) (6 * d)); box.addView(cl); } catch (Throwable ignored) { } // 5.90
 
+            { // 5.170: jornada e situação dos apps
+                final int js = Jornada.state(c); String tm = Jornada.hms(Jornada.elapsed(c, System.currentTimeMillis()));
+                StringBuilder dots = new StringBuilder(); for (String a : new String[]{Conecta.N99, Conecta.UBER, Conecta.ROTA}) { int on = Jornada.status(a); dots.append(on == Conecta.ON ? "● " : on == Conecta.OFF ? "○ " : "◌ ").append(a).append(on == Conecta.ON ? " on   " : on == Conecta.OFF ? " off   " : "   "); }
+                TextView dl = new TextView(c); dl.setText(dots.toString().trim()); dl.setTextColor(0xFFCBD5E1); dl.setTextSize(13); dl.setPadding(0, 0, 0, (int) (6 * d)); box.addView(dl);
+                if (js != Jornada.ANDAMENTO) box.addView(item(c, d, js == Jornada.PAUSADA ? "▶ Retomar jornada" : "▶ Iniciar jornada", (js == Jornada.PAUSADA ? "Pausada em " + tm + " • " : "") + "Fica online na 99, Uber e Rota e liga o automático", 0xFF2F855A, () -> Jornada.iniciar(c, "bolinha")));
+                if (js == Jornada.ANDAMENTO) box.addView(item(c, d, "⏸ Pausar jornada", "Em andamento: " + tm + " • desliga 99, Uber e Rota", 0xFFB7791F, () -> Jornada.pausar(c, "bolinha")));
+                if (js != Jornada.PARADA) box.addView(item(c, d, "⏹ Finalizar jornada", "Tempo: " + tm + " • desliga 99, Uber e Rota", 0xFF9C4221, () -> Jornada.finalizar(c, "bolinha")));
+                final boolean ac = Jornada.aceita(c), rj = Jornada.rejeita(c);
+                box.addView(item(c, d, (ac ? "✓" : "✕") + " Auto Aceita", ac ? "Ligado: aceita e negocia sozinho (Rota e 99) • toque para desligar" : "Desligado • toque para ligar", ac ? 0xFF2F855A : 0xFF4A5568, () -> { Jornada.setAceita(c, !ac); toast(c, ac ? "Auto Aceita desligado" : "Auto Aceita ligado"); }));
+                box.addView(item(c, d, (rj ? "✓" : "✕") + " Auto Rejeita", rj ? "Ligado: X nas ruins • toque para desligar" : "Desligado (em corrida o X continua) • toque para ligar", rj ? 0xFF2F855A : 0xFF4A5568, () -> { Jornada.setRejeita(c, !rj); toast(c, rj ? "Auto Rejeita desligado" : "Auto Rejeita ligado"); }));
+            }
             final boolean rota = Rota77App.automatic(c);
             final boolean n99 = Store.prefs(c).getBoolean(Negocia99.PREF, false);
             String busy = null; try { busy = Busy.status(c); } catch (Throwable ignored) { }
@@ -50,9 +61,6 @@ public final class BubbleMenu {
                 final String why = busy;
                 box.addView(item(c, d, "🔓 Liberar agora", why, 0xFFB7791F, () -> { Bloqueio.releaseNow(c); toast(c, "Liberado: volta a aceitar e negociar e a internet volta"); })); // 5.157: libera a internet junto
             }
-            final boolean any = rota || n99;
-            box.addView(item(c, d, any ? "⏹ Pausar tudo" : "⏯ Ligar tudo", any ? "Rota e 99 param de aceitar e negociar" : "Rota e 99 no automático", 0xFF4A5568, () -> {
-                Rota77App.setAutomatic(c, !any); Store.prefs(c).edit().putBoolean(Negocia99.PREF, !any).apply(); try { Negocia99.load(c); } catch (Throwable ignored) { } toast(c, any ? "Tudo pausado" : "Rota e 99 no automático"); said(c, any ? "Tudo pausado" : "Rota e noventa e nove ligados", any ? "Rota e 99 PAUSADOS pelo menu da bolinha" : "Rota e 99 ligados pelo menu da bolinha"); }));
             if (Updater.available(c)) box.addView(item(c, d, "⬆ Atualizar para " + Updater.name(c), "Versão nova do Corrida Certa", 0xFF3B4CCA, () -> openPainel(c, "atualizar"))); // 5.99
             final Ultima.R ult = Ultima.get(System.currentTimeMillis()); // 5.159: no lugar de recarga e venda
             box.addView(item(c, d, "🚗 Dados da corrida", ult != null ? ult.app + " • " + Ultima.money(ult.cents) + (ult.dest.isEmpty() ? "" : " • " + ult.dest) + " • por que aceitou" : "Nenhuma corrida aceita nas últimas 3 horas", 0xFF8A6D1F, () -> { if (Ultima.get(System.currentTimeMillis()) != null) Ultima.show(c); else toast(c, "Nenhuma corrida aceita nas últimas 3 horas"); }));

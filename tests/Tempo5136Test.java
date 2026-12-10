@@ -1,3 +1,4 @@
+import br.com.corridacerta.Alertas;
 import br.com.corridacerta.Negocia99;
 import br.com.corridacerta.Tempo;
 import br.com.corridacerta.VoltaCentro;
@@ -28,7 +29,7 @@ public class Tempo5136Test {
         List<int[]> b = new ArrayList<>(); for (int i = 0; i < l.size(); i++) b.add(i < 8 ? new int[]{0, i * 100, 800, i * 100 + 60} : new int[]{(i - 8) * 260, 900, (i - 8) * 260 + 220, 960});
         return Negocia99.planAll(l, b).get(0);
     }
-    public static void main(String[] a) { Negocia99.foraNegFromCents = 110; Negocia99.picoNegFromCents = 170; /* 5.155 subiu: R$1,80 fora e R$1,90 no pico (testado no Regua5155Test) */
+    public static void main(String[] a) { Alertas.sim280 = false; /* 5.170: regra antiga (Ajustes desliga a lista R$2,80) */ Negocia99.foraNegFromCents = 110; Negocia99.picoNegFromCents = 170; /* 5.155 subiu: R$1,80 fora e R$1,90 no pico (testado no Regua5155Test) */
         // 1) leitura dos minutos
         double[] l99 = Tempo.legs("4 min (1,2 km) Rua A - Centro 6 min (2,0 km) Rua B - Americano");
         if (l99 == null || l99[0] != 4 || l99[1] != 6) throw new AssertionError("minutos da 99: " + Arrays.toString(l99));

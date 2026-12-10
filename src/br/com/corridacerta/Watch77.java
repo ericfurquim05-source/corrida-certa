@@ -43,6 +43,7 @@ final class Watch77 {
             if (root == null || !"rota77".equals(Store.platformFor(service, root.getPackageName()))) return;
             ArrayList<String> lines = new ArrayList<>();
             collect(root, lines, new int[]{0}, 0);
+            try { Jornada.saw(service, Conecta.ROTA, lines, now); } catch (Throwable ignored) { } // 5.170
             long cents = homeTotal(lines);
             if (cents < 0) return;
             String joined = String.join(" | ", lines);

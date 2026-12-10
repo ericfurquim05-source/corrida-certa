@@ -2,7 +2,7 @@ package br.com.corridacerta;
 import android.app.*;import android.os.*;import android.content.*;import android.graphics.Typeface;import android.graphics.drawable.GradientDrawable;import android.provider.Settings;import android.text.InputType;import android.view.*;import android.widget.*;import java.util.*;import org.json.*;
 /** Simple, period-first dashboard. Offer submission is never counted as income. */
 public final class Rota77Dashboard extends Activity {
- private static final int BG=0xff0a0a0c,CARD=0xff151518,INK=0xfff4f0e6,MUTED=0xff9d988c,GREEN=0xffd4af37,SOFT=0xff1e1e23,HERO=0xff1b170e,RED=0xfff87171; /* 5.147: preto e dourado (o smali foi trocado junto) */
+ private static final int BG=0xff0b1322,CARD=0xff132036,INK=0xfff1f5f9,MUTED=0xff94a3b8,GREEN=0xfffacc15,SOFT=0xff1b2a45,HERO=0xff15284a,RED=0xfff87171; /* 5.170: azul-marinho e amarelo (o smali foi trocado junto) */
  private LinearLayout page;private Rota77Ledger ledger;private Rota77Finance book;private int tab,rideTab,platform,limit=30;private boolean editing;
  private String mode="today",anchor,from,to,odoDay;private final Handler handler=new Handler(Looper.getMainLooper());private volatile int generation;private final java.util.concurrent.ExecutorService calc=java.util.concurrent.Executors.newSingleThreadExecutor();private final Map<String,String[]> drafts=new HashMap<>();private long lastSummaryMs;
 
