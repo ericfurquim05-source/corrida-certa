@@ -55,7 +55,9 @@ public final class Painel extends Activity {
 
     private TextView text(String value, float size, int color, boolean bold) {
         TextView t = new TextView(this);
-        t.setText(value); t.setTextSize(size); t.setTextColor(color);
+        // 5.182 (Eric, 10/12 11:21: letra do celular maior cortava tudo em "R$..."): segue a letra do celular só até 15% a mais
+        float fs = 1f; try { fs = getResources().getConfiguration().fontScale; } catch (Throwable ignored) { }
+        t.setText(value); t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size * Math.min(Math.max(fs, 0.85f), 1.15f)); t.setTextColor(color);
         if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         return t;
     }
@@ -365,14 +367,16 @@ public final class Painel extends Activity {
             h.addView(tiles);
             if (g99 >= 0 || gUb >= 0) h.addView(text("✓ = lido da tela do app", 11, MUTED, false));
         }
-        LinearLayout m = row(); m.setPadding(0, dp(14), 0, 0);
+        LinearLayout m = row(); m.setPadding(0, dp(14), 0, 0); // 5.182: duas linhas (3 + 2), sem "R$..."
         double profit = PerformanceMetrics.profit(s);
         m.addView(headTile("lucro", moneyOr(profit)));
         m.addView(headTile("km", s.optInt("missing_km") > 0 ? "—" : num(s.optDouble("km", 0), 0)));
         m.addView(headTile("R$/km", num(PerformanceMetrics.perKm(s), 2)));
-        m.addView(headTile("R$/h", num(PerformanceMetrics.perHour(s, time), 0)));
-        m.addView(headTile("R$/min", perMinTxt(PerformanceMetrics.perHour(s, time)))); // 5.144 (Eric, 08/12 12:45): quanto rende o minuto trabalhado
         h.addView(m);
+        LinearLayout m2 = row(); m2.setPadding(0, dp(6), 0, 0);
+        m2.addView(headTile("R$/hora", num(PerformanceMetrics.perHour(s, time), 0)));
+        m2.addView(headTile("R$/min", perMinTxt(PerformanceMetrics.perHour(s, time)))); // 5.144 (Eric, 08/12 12:45): quanto rende o minuto trabalhado
+        h.addView(m2);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.setMargins(0, 0, 0, dp(6));
         content.addView(h, hp);
     }
@@ -380,7 +384,8 @@ public final class Painel extends Activity {
         LinearLayout c = column();
         GradientDrawable tb = round(0x14ffffff, 14); tb.setStroke(Math.max(1, dp(1)), 0x22000000 | (Tema.GOLD & 0xffffff)); c.setBackground(tb);
         c.setPadding(dp(8), dp(8), dp(8), dp(8));
-        TextView v = text(value, 14, INK, true); v.setSingleLine(true); v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        TextView v = text(value, 16, INK, true); v.setSingleLine(true);
+        if (android.os.Build.VERSION.SDK_INT >= 26) try { v.setAutoSizeTextTypeUniformWithConfiguration(10, 18, 1, android.util.TypedValue.COMPLEX_UNIT_DIP); } catch (Throwable ignored) { } // 5.182: diminui a letra para caber, em vez de "..."
         c.addView(v);
         c.addView(text(label, 11, Tema.GOLD_LIGHT, false));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); p.setMargins(dp(3), 0, dp(3), 0);
@@ -527,8 +532,8 @@ public final class Painel extends Activity {
         // apps
         LinearLayout ap = row(); ap.setPadding(0, dp(10), 0, 0);
         for (String a : new String[]{Conecta.N99, Conecta.UBER, Conecta.ROTA}) { int on = Jornada.status(a);
-            TextView t = text((on == Conecta.ON ? "● " : on == Conecta.OFF ? "○ " : "◌ ") + a + (on == Conecta.ON ? " online" : on == Conecta.OFF ? " offline" : ""), 13, on == Conecta.ON ? GOOD : on == Conecta.OFF ? BAD : MUTED, true);
-            t.setPadding(0, 0, dp(14), 0); ap.addView(t); }
+            TextView t = text((on == Conecta.ON ? "● " : on == Conecta.OFF ? "○ " : "◌ ") + a + (on == Conecta.ON ? "\nonline" : on == Conecta.OFF ? "\noffline" : "\n—"), 13, on == Conecta.ON ? GOOD : on == Conecta.OFF ? BAD : MUTED, true);
+            t.setGravity(Gravity.CENTER); ap.addView(t, new LinearLayout.LayoutParams(0, -2, 1)); } // 5.182: 3 colunas iguais, não corta com letra grande
         c.addView(ap);
         // auto aceita / auto rejeita
         LinearLayout tg = row(); tg.setPadding(0, dp(10), 0, 0);
