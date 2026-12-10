@@ -102,6 +102,8 @@ public final class BubbleFace {
     }
 
     /** 5.115: atualiza na hora (depois de pausar/ligar pelo menu). */
+    /** 5.174: onde a bolinha está na tela {x, y, largura, altura}, ou null. */
+    public static int[] screenRect() { TextView v = ref.get(); if (v == null || !v.isAttachedToWindow()) return null; int[] l = new int[2]; v.getLocationOnScreen(l); return new int[]{l[0], l[1], v.getWidth(), v.getHeight()}; }
     public static void refresh() { final TextView v = ref.get(); if (v != null) try { v.post(() -> apply(v)); } catch (Throwable ignored) { } }
 
     /** Esconde a bolinha por 'ms' (para tirar print sem ela). */

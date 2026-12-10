@@ -63,6 +63,8 @@ public final class Bloqueio extends VpnService {
      *  de vez, não corta de novo por 15 min e deixa 99, Uber e Rota online. */
     public static final long FORCE_MS = 15 * 60_000L; static volatile long forceUntil;
     public static boolean forced(long now) { return now < forceUntil; }
+    /** 5.174: na bolinha, tocar em Liberar de novo em até 3 min = forçar. Pura. */
+    public static boolean forcarAgora(long lastRelease, long now) { return lastRelease > 0 && now - lastRelease < 3 * 60_000L; }
     public static void forcar(Context c) {
         long now = System.currentTimeMillis(); forceUntil = now + FORCE_MS; netRelAt = now;
         releaseNow(c);

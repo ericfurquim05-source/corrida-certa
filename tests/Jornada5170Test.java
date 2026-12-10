@@ -121,7 +121,7 @@ public class Jornada5170Test {
         ok(r.net(Double.NaN) == Long.MIN_VALUE, "sem custo do carro: sem líquido");
         ok(Math.abs(r.perKm() - 2.0) < 1e-9 && Math.abs(r.perHour() - 45) < 1e-9, "R$/km e R$/hora");
         String u = read("src/br/com/corridacerta/Ultima.java");
-        ok(u.contains("Ganho líquido estimado") && u.contains("Abrir rota no Google Maps") && u.contains("Recolher") && u.contains("PREF_LAST"), "cartão igual ao pedido, guardado");
+        ok(u.contains("\"LÍQUIDO\"") && u.contains("Abrir no Maps") && u.contains("Recolher") && u.contains("PREF_LAST"), "cartão igual ao pedido, guardado");
         ok(read("src/br/com/corridacerta/Rota77Ledger.java").contains("Ultima.started(CopilotService.instance,\"Rota 77\"") && read("src/br/com/corridacerta/Busy.java").contains("Ultima.started(CopilotService.instance, \"99\"") && read("src/br/com/corridacerta/Uber.java").contains("Ultima.started(s, \"Uber\""), "aceite na mão entra no Dados da corrida");
 
         // ---- cores ----

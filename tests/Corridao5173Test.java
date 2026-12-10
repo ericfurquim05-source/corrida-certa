@@ -20,6 +20,13 @@ public class Corridao5173Test {
         ok(m.contains("<queries>") && m.contains("com.app99.driver") && m.contains("com.ubercab.driver") && m.contains("br.com.rota77.taxi.drivermachine") && m.contains("android.intent.category.LAUNCHER\"/></intent>"), "manifesto deixa ver a 99, o Uber e o Rota");
         ok(read("src/br/com/corridacerta/Conecta.java").contains("queryIntentActivities(q, 0)"), "abre o app mesmo sem a intent padrão");
         ok(read("src/br/com/corridacerta/Painel.java").contains("corridaoCard();"), "Corridão no Uber no Início");
+        String j = read("src/br/com/corridacerta/Jornada.java");
+        ok(j.contains("if (abrir(c)) Conecta.run(c, true,") && j.contains("getBoolean(ABRIR, true)"), "5.174: abrir e ligar os apps ao iniciar (ligado por padrão)");
+        ok(read("src/br/com/corridacerta/Painel.java").contains("Abrir e ligar 99, Uber e Rota ao iniciar"), "5.174: chave na jornada");
+        String bm = read("src/br/com/corridacerta/BubbleMenu.java");
+        ok(bm.contains("BubbleFace.screenRect()") && bm.contains("WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT"), "5.174: menu pequeno ao lado da bolinha, não tampa a tela");
+        ok(Bloqueio.forcarAgora(System.currentTimeMillis() - 60_000, System.currentTimeMillis()) && !Bloqueio.forcarAgora(0, System.currentTimeMillis()) && !Bloqueio.forcarAgora(System.currentTimeMillis() - 4 * 60_000, System.currentTimeMillis()), "5.174: liberar de novo em até 3 min = forçar");
+        ok(read("src/br/com/corridacerta/Ultima.java").contains("p.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL") && read("src/br/com/corridacerta/Ultima.java").contains("(int) (380 * d)"), "5.174: Dados da corrida compacto em cima");
         System.out.println("ok 5.173 corridão no Uber e iniciar acha os apps");
     }
 }

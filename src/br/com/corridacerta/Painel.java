@@ -507,6 +507,12 @@ public final class Painel extends Activity {
         top.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
         TextView badge = text(Jornada.label(this), 13, st == Jornada.ANDAMENTO ? ON : INK, true); badge.setBackground(round(st == Jornada.ANDAMENTO ? GOOD : st == Jornada.PAUSADA ? WARN : SOFT, 12)); badge.setPadding(dp(10), dp(4), dp(10), dp(4));
         top.addView(badge); c.addView(top);
+        { // 5.174: "Abrir e ligar os apps ao iniciar" (igual o da Gentilly)
+            LinearLayout ab = row(); ab.setPadding(dp(12), dp(10), dp(12), dp(10)); ab.setBackground(round(SOFT, 14));
+            TextView at = text("Abrir e ligar 99, Uber e Rota ao iniciar", 14, INK, true); ab.addView(at, new LinearLayout.LayoutParams(0, -2, 1));
+            Switch asw = new Switch(this); asw.setChecked(Jornada.abrir(this)); asw.setOnCheckedChangeListener((v, x) -> Store.prefs(this).edit().putBoolean(Jornada.ABRIR, x).apply()); ab.addView(asw);
+            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, -2); alp.setMargins(0, dp(12), 0, 0); c.addView(ab, alp);
+        }
         LinearLayout b = row(); b.setPadding(0, dp(12), 0, 0);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, -2, 1); bp.setMargins(dp(3), 0, dp(3), 0);
         if (st != Jornada.ANDAMENTO) b.addView(bigButton(st == Jornada.PAUSADA ? "▶ Retomar" : "▶ Iniciar", ACCENT, ON, () -> Jornada.iniciar(this, "tela inicial")), bp);

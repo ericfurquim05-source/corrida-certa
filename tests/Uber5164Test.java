@@ -43,7 +43,7 @@ public class Uber5164Test {
         ok(!Bloqueio.netOffFor(botao + 1000, botao, botao + 5000), "corrida nova depois do botão: corta");
         ok(!Bloqueio.netOffFor(ride, 0, botao), "sem botão: corta");
         String bm = src("BubbleMenu.java");
-        ok(bm.contains("Bloqueio.releaseInternet(c)") && bm.contains("Bloqueio.releaseNow(c); toast(c, \"Liberado"), "Religar = só internet; Liberar = tudo");
+        ok(bm.contains("Bloqueio.releaseNow(c); liberouAt") && src("Painel.java").contains("Bloqueio.releaseInternet(this)"), "bolinha: Liberar = tudo (5.174, um botão); Início: Religar = só internet");
         ok(src("Painel.java").contains("Bloqueio.releaseInternet(this)"), "Painel: religar só a internet");
         // 99: em corrida da 99 também leva X; fora do pico R$1,80
         String n99 = src("Negocia99.java");

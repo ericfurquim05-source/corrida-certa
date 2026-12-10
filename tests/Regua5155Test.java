@@ -42,7 +42,7 @@ public class Regua5155Test {
         if (p.kind != 3) throw new AssertionError("pico: R$16 em 5,5 km (R$2,91/km) aceita: " + p.why);
         // botão de religar e Uber salvo sozinho
         String b = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/BubbleMenu.java")), "UTF-8"), pa = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Painel.java")), "UTF-8");
-        if (!b.contains("Religar internet dos apps") || !pa.contains("Religar internet dos apps")) throw new AssertionError("botão de religar na bolinha e no Início");
+        if (!b.contains("\"Liberar apps\"") || !pa.contains("Religar internet dos apps")) throw new AssertionError("botão de liberar na bolinha (5.174: um só) e religar no Início");
         java.io.File dir = Files.createTempDirectory("uber").toFile();
         Receipt99 rc = new Receipt99(dir);
         if (!rc.addUber("2026-12-08", "k1", 1900, 5.2, 1_800_000_000_000L) || rc.addUber("2026-12-08", "k1", 1900, 5.2, 1_800_000_000_100L)) throw new AssertionError("salva a corrida do Uber uma vez só");

@@ -22,106 +22,94 @@ public final class BubbleMenu {
     private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
     private static final Runnable CLOSE = BubbleMenu::hide;
 
+    /** 5.174 (Eric, 10/12 00:32, print da Gentilly: "3 botões que fazem a mesma coisa não faz sentido; as coisonas tampam toda a tela;
+     *  pequenininho, profissional; o Dados da corrida tem que ser a primeira coisa"): menu em pílulas ao lado da bolinha, um botão redondo por ação. */
+    static long liberouAt;
     public static void show(final Context c) {
         try {
             if (!(c instanceof AccessibilityService)) { open(c); return; }
             if (view != null) { hide(); return; } // tocar na bolinha com o menu aberto fecha o menu
             final float d = c.getResources().getDisplayMetrics().density;
-            LinearLayout box = new LinearLayout(c); box.setOrientation(LinearLayout.VERTICAL);
-            int pad = (int) (14 * d); box.setPadding(pad, pad, pad, pad);
-            GradientDrawable bg = new GradientDrawable(); bg.setColor(0xF0121826); bg.setCornerRadius(18 * d); box.setBackground(bg);
-            LinearLayout head = new LinearLayout(c); head.setOrientation(LinearLayout.HORIZONTAL); head.setGravity(Gravity.CENTER_VERTICAL);
-            TextView title = new TextView(c); title.setText("Corrida Certa"); title.setTextColor(0xFFFFFFFF); title.setTextSize(17); head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-            TextView x = new TextView(c); x.setText("✕"); x.setTextColor(0xFFFFFFFF); x.setTextSize(22); x.setPadding((int) (14 * d), (int) (4 * d), (int) (6 * d), (int) (4 * d)); x.setOnClickListener(v -> hide()); head.addView(x);
-            head.setPadding(0, 0, 0, (int) (8 * d)); box.addView(head);
-            try { Compensa.Result cr = Compensa.cached(c); if (cr == null) throw new IllegalStateException(); TextView cl = new TextView(c); cl.setText(cr.line()); cl.setTextColor(cr.faltam > 0 ? 0xFFFBD38D : 0xFF9AE6B4); cl.setTextSize(14); cl.setPadding(0, 0, 0, (int) (6 * d)); box.addView(cl); } catch (Throwable ignored) { } // 5.90
+            final int sw = c.getResources().getDisplayMetrics().widthPixels, sh = c.getResources().getDisplayMetrics().heightPixels;
+            final int[] b = BubbleFace.screenRect();
+            final boolean right = b == null || b[0] + b[2] / 2 > sw / 2; // bolinha na direita: botões na direita (igual a Gentilly)
+            LinearLayout box = new LinearLayout(c); box.setOrientation(LinearLayout.VERTICAL); box.setGravity(right ? Gravity.END : Gravity.START);
+            final long now = System.currentTimeMillis();
 
-            { // 5.170: jornada e situação dos apps
-                final int js = Jornada.state(c); String tm = Jornada.hms(Jornada.elapsed(c, System.currentTimeMillis()));
-                StringBuilder dots = new StringBuilder(); for (String a : new String[]{Conecta.N99, Conecta.UBER, Conecta.ROTA}) { int on = Jornada.status(a); dots.append(on == Conecta.ON ? "● " : on == Conecta.OFF ? "○ " : "◌ ").append(a).append(on == Conecta.ON ? " on   " : on == Conecta.OFF ? " off   " : "   "); }
-                TextView dl = new TextView(c); dl.setText(dots.toString().trim()); dl.setTextColor(0xFFCBD5E1); dl.setTextSize(13); dl.setPadding(0, 0, 0, (int) (6 * d)); box.addView(dl);
-                if (js != Jornada.ANDAMENTO) box.addView(item(c, d, js == Jornada.PAUSADA ? "▶ Retomar jornada" : "▶ Iniciar jornada", (js == Jornada.PAUSADA ? "Pausada em " + tm + " • " : "") + "Fica online na 99, Uber e Rota e liga o automático", 0xFF2F855A, () -> Jornada.iniciar(c, "bolinha")));
-                if (js == Jornada.ANDAMENTO) box.addView(item(c, d, "⏸ Pausar jornada", "Em andamento: " + tm + " • desliga 99, Uber e Rota", 0xFFB7791F, () -> Jornada.pausar(c, "bolinha")));
-                if (js != Jornada.PARADA) box.addView(item(c, d, "⏹ Finalizar jornada", "Tempo: " + tm + " • desliga 99, Uber e Rota", 0xFF9C4221, () -> Jornada.finalizar(c, "bolinha")));
-                final boolean ac = Jornada.aceita(c), rj = Jornada.rejeita(c);
-                box.addView(item(c, d, (ac ? "✓" : "✕") + " Auto Aceita", ac ? "Ligado: aceita e negocia sozinho (Rota e 99) • toque para desligar" : "Desligado • toque para ligar", ac ? 0xFF2F855A : 0xFF4A5568, () -> { Jornada.setAceita(c, !ac); toast(c, ac ? "Auto Aceita desligado" : "Auto Aceita ligado"); }));
-                box.addView(item(c, d, (rj ? "✓" : "✕") + " Auto Rejeita", rj ? "Ligado: X nas ruins • toque para desligar" : "Desligado (em corrida o X continua) • toque para ligar", rj ? 0xFF2F855A : 0xFF4A5568, () -> { Jornada.setRejeita(c, !rj); toast(c, rj ? "Auto Rejeita desligado" : "Auto Rejeita ligado"); }));
-            }
-            final boolean rota = Rota77App.automatic(c);
-            final boolean n99 = Store.prefs(c).getBoolean(Negocia99.PREF, false);
-            String busy = null; try { busy = Busy.status(c); } catch (Throwable ignored) { }
+            // situação dos apps (pílula pequena)
+            StringBuilder dots = new StringBuilder(); for (String a : new String[]{Conecta.N99, Conecta.UBER, Conecta.ROTA}) { int on = Jornada.status(a); dots.append(on == Conecta.ON ? "● " : on == Conecta.OFF ? "○ " : "◌ ").append(a).append("   "); }
+            box.addView(pill(c, d, dots.toString().trim(), 0xFFCBD5E1, 12, right));
 
-            box.addView(item(c, d, rota ? "⏸ Pausar Rota 77" : "▶ Ligar Rota 77", rota ? "Rota está no automático" : "Rota está pausado", rota ? 0xFF2F855A : 0xFF9C4221, () -> {
-                Rota77App.setAutomatic(c, !rota); toast(c, rota ? "Rota 77 pausado" : "Rota 77 no automático"); said(c, rota ? "Rota pausado" : "Rota ligado", rota ? "Rota PAUSADO pelo menu da bolinha" : "Rota ligado pelo menu da bolinha"); }));
-            box.addView(item(c, d, n99 ? "⏸ Pausar 99" : "▶ Ligar 99 (aceita e negocia)", n99 ? "99 aceitando e negociando sozinho" : "99 pausada", n99 ? 0xFF2F855A : 0xFF9C4221, () -> {
-                Store.prefs(c).edit().putBoolean(Negocia99.PREF, !n99).apply(); try { Negocia99.load(c); } catch (Throwable ignored) { } toast(c, n99 ? "99 pausada" : "99 aceitando e negociando sozinho"); said(c, n99 ? "Noventa e nove pausada" : "Noventa e nove ligada", n99 ? "99 PAUSADA pelo menu da bolinha" : "99 ligada pelo menu da bolinha"); }));
-            final int cut = Bloqueio.applied(); /* 5.159 (Eric 06:00): o religar fica sempre na bolinha */
-            box.addView(item(c, d, "📶 Religar internet dos apps", cut > 0 ? "Cortada: " + Bloqueio.names(cut) + " • só religa a internet (ofertas seguem com X na corrida)" : "Internet dos apps ligada", cut > 0 ? 0xFF2F855A : 0xFF3A4A3F, () -> { Bloqueio.releaseInternet(c); toast(c, "Internet de volta em todos os apps"); })); // 5.157
-            { // 5.171 (Eric, 09/12 22:39: "deixa a bolinha também liberar aplicativos; caso não venha funcionar, forçar")
-                final String why = busy;
-                box.addView(item(c, d, "🔓 Liberar aplicativos", why != null ? why + " • libera a corrida e a internet" : "Solta a trava de corrida e religa a internet dos apps", 0xFFB7791F, () -> { Bloqueio.releaseNow(c); toast(c, "Liberado: volta a aceitar e negociar e a internet volta"); }));
-                box.addView(item(c, d, "⚡ Forçar apps a voltar", "Se liberar não resolveu: desliga o corte de vez por 15 min e deixa 99, Uber e Rota online de novo", 0xFF9C4221, () -> { Bloqueio.forcar(c); toast(c, "Forçando: internet liberada por 15 min e apps ficando online"); }));
-            }
-            if (Updater.available(c)) box.addView(item(c, d, "⬆ Atualizar para " + Updater.name(c), "Versão nova do Corrida Certa", 0xFF3B4CCA, () -> openPainel(c, "atualizar"))); // 5.99
-            final Ultima.R ult = Ultima.get(System.currentTimeMillis()); // 5.159: no lugar de recarga e venda
-            box.addView(item(c, d, "🚗 Dados da corrida", ult != null ? ult.app + " • " + Ultima.money(ult.cents) + (ult.dest.isEmpty() ? "" : " • " + ult.dest) + " • por que aceitou" : "Nenhuma corrida aceita nas últimas 3 horas", 0xFF8A6D1F, () -> { if (Ultima.get(System.currentTimeMillis()) != null) Ultima.show(c); else toast(c, "Nenhuma corrida aceita nas últimas 3 horas"); }));
-            box.addView(sizeRow(c, d)); // 5.171: regulador de 10 a 40
-            box.addView(item(c, d, "📸 Print sem a bolinha", "Esconde a bolinha e tira o print da tela", 0xFF2C7A7B, () -> printSem(c))); // 5.94
-            box.addView(item(c, d, "📊 Abrir painel", null, 0xFF3B4CCA, () -> open(c)));
-            box.addView(item(c, d, "Fechar", null, 0xFF2D3748, () -> { }));
+            final Ultima.R ult = Ultima.get(now);
+            box.addView(row(c, d, right, "Dados da corrida", "🚗", 0xFFFACC15, () -> { if (Ultima.get(System.currentTimeMillis()) != null) Ultima.show(c); else toast(c, "Nenhuma corrida aceita nas últimas 3 horas"); }));
+            final int js = Jornada.state(c); String tm = Jornada.curto(Jornada.elapsed(c, now));
+            if (js == Jornada.ANDAMENTO) box.addView(row(c, d, right, "Pausar jornada · " + tm, "⏸", 0xFFFBBF24, () -> Jornada.pausar(c, "bolinha")));
+            else box.addView(row(c, d, right, js == Jornada.PAUSADA ? "Retomar jornada" : "Iniciar jornada", "▶", 0xFF4ADE80, () -> Jornada.iniciar(c, "bolinha")));
+            if (js != Jornada.PARADA) box.addView(row(c, d, right, "Finalizar jornada", "■", 0xFFF87171, () -> Jornada.finalizar(c, "bolinha")));
+            final boolean ac = Jornada.aceita(c), rj = Jornada.rejeita(c);
+            box.addView(row(c, d, right, "Auto Aceita · " + (ac ? "Ligado" : "Desligado"), "⚡", ac ? 0xFF4ADE80 : 0xFF94A3B8, () -> { Jornada.setAceita(c, !ac); toast(c, ac ? "Auto Aceita desligado" : "Auto Aceita ligado"); said(c, ac ? "Auto aceita desligado" : "Auto aceita ligado", "Auto Aceita " + (ac ? "DESLIGADO" : "ligado") + " pela bolinha"); }));
+            box.addView(row(c, d, right, "Auto Rejeita · " + (rj ? "Ligado" : "Desligado"), "✕", rj ? 0xFF4ADE80 : 0xFF94A3B8, () -> { Jornada.setRejeita(c, !rj); toast(c, rj ? "Auto Rejeita desligado (em corrida o X continua)" : "Auto Rejeita ligado"); }));
+            // um botão só para liberar (antes eram 3): 1º toque libera; tocou de novo em até 3 min = força
+            final boolean force = Bloqueio.forcarAgora(liberouAt, now); final int cut = Bloqueio.applied();
+            box.addView(row(c, d, right, force ? "Forçar apps a voltar" : cut > 0 ? "Liberar apps · internet cortada" : "Liberar apps", "🔓", force ? 0xFFF87171 : 0xFFFBBF24, () -> {
+                if (force) { Bloqueio.forcar(c); liberouAt = 0; toast(c, "Forçando: corte desligado por 15 min e apps ficando online"); }
+                else { Bloqueio.releaseNow(c); liberouAt = System.currentTimeMillis(); toast(c, "Liberado. Se não voltar, toque de novo em Liberar para forçar"); } }));
+            if (Updater.available(c)) box.addView(row(c, d, right, "Atualizar para " + Updater.name(c), "⬆", 0xFF93C5FD, () -> openPainel(c, "atualizar"))); // 5.99
+            box.addView(sizeRow(c, d, right));
+            box.addView(row(c, d, right, "Abrir Corrida Certa", "↗", 0xFFFACC15, () -> open(c)));
 
             wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE);
-            WindowManager.LayoutParams lp = new WindowManager.LayoutParams((int) (300 * d), WindowManager.LayoutParams.WRAP_CONTENT,
-                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH, PixelFormat.TRANSLUCENT);
-            lp.gravity = Gravity.CENTER;
-            lp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
-            android.widget.ScrollView sv = new android.widget.ScrollView(c); sv.addView(box); sv.setBackground(null);
-            int maxH = (int) (c.getResources().getDisplayMetrics().heightPixels * 0.75);
-            box.measure(View.MeasureSpec.makeMeasureSpec((int) (300 * d), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-            if (box.getMeasuredHeight() > maxH) lp.height = maxH;
-            sv.setOnTouchListener((v, e) -> { MAIN.removeCallbacks(CLOSE); MAIN.postDelayed(CLOSE, AUTO_CLOSE_MS); if (e.getAction() == android.view.MotionEvent.ACTION_OUTSIDE) { hide(); return true; } return false; });
-            view = sv; wm.addView(sv, lp);
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT);
+            box.measure(View.MeasureSpec.makeMeasureSpec(sw, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            int mw = box.getMeasuredWidth(), mh = box.getMeasuredHeight(), gap = (int) (8 * d);
+            lp.gravity = Gravity.TOP | Gravity.START;
+            if (b != null) {
+                lp.x = right ? Math.max(0, b[0] + b[2] - mw) : Math.max(0, b[0]);
+                int below = b[1] + b[3] + gap, above = b[1] - gap - mh;
+                lp.y = below + mh <= sh ? below : above >= 0 ? above : Math.max(0, sh - mh);
+            } else { lp.x = Math.max(0, sw - mw - gap); lp.y = Math.max(0, (sh - mh) / 2); }
+            box.setOnTouchListener((v, e) -> { MAIN.removeCallbacks(CLOSE); MAIN.postDelayed(CLOSE, AUTO_CLOSE_MS); if (e.getAction() == android.view.MotionEvent.ACTION_OUTSIDE) { hide(); return true; } return false; });
+            view = box; wm.addView(box, lp);
             MAIN.removeCallbacks(CLOSE); MAIN.postDelayed(CLOSE, AUTO_CLOSE_MS);
         } catch (Throwable t) { open(c); }
     }
 
-    /** 5.171 (Eric, 09/12 22:39: "regulador de tamanho de 10 até 40"): barra + botões − e +, muda a bolinha na hora. */
-    static View sizeRow(final Context c, float d) {
-        LinearLayout row = new LinearLayout(c); row.setOrientation(LinearLayout.VERTICAL);
-        int ph = (int) (14 * d), pv = (int) (10 * d); row.setPadding(ph, pv, ph, pv);
-        GradientDrawable bg = new GradientDrawable(); bg.setColor(0xFF4A5568); bg.setCornerRadius(12 * d); row.setBackground(bg);
-        final TextView t = new TextView(c); t.setTextColor(0xFFFFFFFF); t.setTextSize(16); row.addView(t);
-        LinearLayout line = new LinearLayout(c); line.setOrientation(LinearLayout.HORIZONTAL); line.setGravity(Gravity.CENTER_VERTICAL);
-        final android.widget.SeekBar sb = new android.widget.SeekBar(c); sb.setMax(BubbleFace.LEVEL_MAX - BubbleFace.LEVEL_MIN);
-        final int[] cur = {BubbleFace.level(c)}; sb.setProgress(cur[0] - BubbleFace.LEVEL_MIN);
-        final Runnable show = () -> t.setText("⚪ Tamanho da bolinha: " + cur[0] + "  (10 a 40)");
-        show.run();
-        for (final int sign : new int[]{-1, 1}) {
-            TextView b = new TextView(c); b.setText(sign < 0 ? "−" : "+"); b.setTextColor(0xFFFFFFFF); b.setTextSize(22); b.setGravity(Gravity.CENTER);
-            GradientDrawable bb = new GradientDrawable(); bb.setColor(0x33FFFFFF); bb.setCornerRadius(10 * d); b.setBackground(bb);
-            b.setOnClickListener(v -> { cur[0] = Math.max(BubbleFace.LEVEL_MIN, Math.min(BubbleFace.LEVEL_MAX, cur[0] + sign)); sb.setProgress(cur[0] - BubbleFace.LEVEL_MIN); BubbleFace.setLevel(c, cur[0]); show.run(); MAIN.removeCallbacks(CLOSE); MAIN.postDelayed(CLOSE, AUTO_CLOSE_MS); });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams((int) (40 * d), (int) (40 * d));
-            if (sign < 0) line.addView(b, lp); else { line.addView(sb, new LinearLayout.LayoutParams(0, -2, 1)); line.addView(b, lp); }
-        }
-        sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(android.widget.SeekBar s, int p, boolean user) { if (!user) return; cur[0] = BubbleFace.LEVEL_MIN + p; show.run(); BubbleFace.setLevel(c, cur[0]); MAIN.removeCallbacks(CLOSE); MAIN.postDelayed(CLOSE, AUTO_CLOSE_MS); }
-            public void onStartTrackingTouch(android.widget.SeekBar s) { }
-            public void onStopTrackingTouch(android.widget.SeekBar s) { }
-        });
-        row.addView(line);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = (int) (8 * d); row.setLayoutParams(lp);
-        return row;
+    private static GradientDrawable rounded(int color, float radius) { GradientDrawable g = new GradientDrawable(); g.setColor(color); g.setCornerRadius(radius); return g; }
+    private static TextView pill(Context c, float d, String text, int color, float sp, boolean right) {
+        TextView t = new TextView(c); t.setText(text); t.setTextColor(color); t.setTextSize(sp); t.setSingleLine(true);
+        t.setPadding((int) (12 * d), (int) (5 * d), (int) (12 * d), (int) (5 * d)); t.setBackground(rounded(0xEE0E1829, 14 * d));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.bottomMargin = (int) (4 * d); t.setLayoutParams(lp); return t;
+    }
+    /** Uma ação: pílula com o nome + botão redondo com o ícone. */
+    private static View row(final Context c, float d, boolean right, String label, String icon, int iconColor, final Runnable action) {
+        LinearLayout r = new LinearLayout(c); r.setOrientation(LinearLayout.HORIZONTAL); r.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = new TextView(c); t.setText(label); t.setTextColor(0xFFF1F5F9); t.setTextSize(15); t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); t.setSingleLine(true);
+        t.setPadding((int) (14 * d), (int) (8 * d), (int) (14 * d), (int) (8 * d)); t.setBackground(rounded(0xF00E1829, 18 * d));
+        TextView i = new TextView(c); i.setText(icon); i.setTextColor(iconColor); i.setTextSize(18); i.setGravity(Gravity.CENTER); i.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        GradientDrawable ib = new GradientDrawable(); ib.setShape(GradientDrawable.OVAL); ib.setColor(0xF0132036); ib.setStroke(Math.max(1, (int) d), 0x33FFFFFF); i.setBackground(ib);
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams((int) (44 * d), (int) (44 * d)), tp = new LinearLayout.LayoutParams(-2, -2);
+        if (right) { tp.rightMargin = (int) (8 * d); r.addView(t, tp); r.addView(i, ip); } else { tp.leftMargin = (int) (8 * d); r.addView(i, ip); r.addView(t, tp); }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.topMargin = (int) (6 * d); r.setLayoutParams(lp);
+        r.setOnClickListener(v -> { try { action.run(); } catch (Throwable ignored) { } hide(); });
+        return r;
     }
 
-    private static View item(final Context c, float d, String label, String sub, int color, final Runnable action) {
-        LinearLayout row = new LinearLayout(c); row.setOrientation(LinearLayout.VERTICAL);
-        int ph = (int) (14 * d), pv = (int) (10 * d); row.setPadding(ph, pv, ph, pv);
-        GradientDrawable bg = new GradientDrawable(); bg.setColor(color); bg.setCornerRadius(12 * d); row.setBackground(bg);
-        TextView t = new TextView(c); t.setText(label); t.setTextColor(0xFFFFFFFF); t.setTextSize(16); row.addView(t);
-        if (sub != null) { TextView s = new TextView(c); s.setText(sub); s.setTextColor(0xCCFFFFFF); s.setTextSize(12); row.addView(s); }
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = (int) (8 * d); row.setLayoutParams(lp);
-        row.setOnClickListener(v -> { try { action.run(); } catch (Throwable ignored) { } hide(); });
-        return row;
+    /** 5.171/5.174: tamanho da bolinha de 10 a 40, numa pílula com − e + (não fecha o menu). */
+    static View sizeRow(final Context c, float d, boolean right) {
+        LinearLayout r = new LinearLayout(c); r.setOrientation(LinearLayout.HORIZONTAL); r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding((int) (6 * d), (int) (4 * d), (int) (6 * d), (int) (4 * d)); r.setBackground(rounded(0xF00E1829, 18 * d));
+        final TextView t = new TextView(c); t.setTextColor(0xFFF1F5F9); t.setTextSize(14); t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); t.setGravity(Gravity.CENTER);
+        final int[] cur = {BubbleFace.level(c)}; final Runnable show = () -> t.setText("Bolinha " + cur[0]); show.run();
+        for (final int sign : new int[]{-1, 1}) {
+            TextView b = new TextView(c); b.setText(sign < 0 ? "−" : "+"); b.setTextColor(0xFFFACC15); b.setTextSize(20); b.setGravity(Gravity.CENTER); b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            GradientDrawable bb = new GradientDrawable(); bb.setShape(GradientDrawable.OVAL); bb.setColor(0xFF1B2A45); b.setBackground(bb);
+            b.setOnClickListener(v -> { cur[0] = Math.max(BubbleFace.LEVEL_MIN, Math.min(BubbleFace.LEVEL_MAX, cur[0] + sign * 2)); BubbleFace.setLevel(c, cur[0]); show.run(); MAIN.removeCallbacks(CLOSE); MAIN.postDelayed(CLOSE, AUTO_CLOSE_MS); });
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams((int) (36 * d), (int) (36 * d));
+            if (sign < 0) { r.addView(b, bp); LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams((int) (92 * d), -2); r.addView(t, tp); } else r.addView(b, bp);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.topMargin = (int) (6 * d); r.setLayoutParams(lp);
+        return r;
     }
 
     /** 5.94 (Eric, 03/12): esconde a bolinha, espera o menu sumir e pede o print ao Android (ação do serviço de acessibilidade). */

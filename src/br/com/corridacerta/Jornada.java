@@ -17,7 +17,9 @@ public final class Jornada {
     private Jornada() {}
     public static final int PARADA = 0, ANDAMENTO = 1, PAUSADA = 2;
     public static final String STATE = "jornada_estado", SINCE = "jornada_desde", ACC = "jornada_acum", DAY = "jornada_dia", LAST = "jornada_ultima",
-            REJEITA = "auto_rejeita", RECONECTA = "auto_reconecta";
+            REJEITA = "auto_rejeita", RECONECTA = "auto_reconecta", ABRIR = "jornada_abrir_apps";
+    /** 5.174 (Eric, 10/12 00:29, print da Gentilly "Abrir apps ao iniciar jornada"): liga/desliga; ligado por padrão. */
+    public static boolean abrir(Context c) { try { return p(c).getBoolean(ABRIR, true); } catch (Throwable t) { return true; } }
     public static final long RECONNECT_MS = 3 * 60_000L;
 
     // ---------- puras (testadas) ----------
@@ -44,7 +46,7 @@ public final class Jornada {
         manualOff.clear(); lastTry.clear();
         setAceita(c, true);
         Conecta.log(c, "jornada iniciada (" + origem + ")");
-        Conecta.run(c, true, new String[]{Conecta.N99, Conecta.UBER, Conecta.ROTA}, "iniciar jornada", true);
+        if (abrir(c)) Conecta.run(c, true, new String[]{Conecta.N99, Conecta.UBER, Conecta.ROTA}, "iniciar jornada", true);
     }
     public static void pausar(Context c, String origem) { parar(c, PAUSADA, origem); }
     public static void finalizar(Context c, String origem) { parar(c, PARADA, origem); }
@@ -56,7 +58,7 @@ public final class Jornada {
         e.apply();
         setAceita(c, false);
         Conecta.log(c, "jornada " + (to == PARADA ? "finalizada" : "pausada") + " com " + curto(total) + " (" + origem + ")");
-        Conecta.run(c, false, new String[]{Conecta.N99, Conecta.UBER, Conecta.ROTA}, to == PARADA ? "finalizar jornada" : "pausar jornada", true);
+        if (abrir(c)) Conecta.run(c, false, new String[]{Conecta.N99, Conecta.UBER, Conecta.ROTA}, to == PARADA ? "finalizar jornada" : "pausar jornada", true);
     }
 
     // ---------- auto aceita / auto rejeita (bolinha) ----------
