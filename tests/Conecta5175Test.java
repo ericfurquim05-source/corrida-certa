@@ -27,6 +27,13 @@ public class Conecta5175Test {
         ok(Zonas.kind(0, 20 * 60) == 0, "pouco tempo: não diz nada");
         ok(Zonas.kind(9, 3600) == -1 && Zonas.kind(15, 3600) == 1 && Zonas.kind(12, 3600) == 0, "5.176: menos de 10 ofertas/h = seca, 15+/h = boa");
         ok(new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Geo.java")), "UTF-8").contains("Zonas.tick(c, lat, lon, now)"), "aprende com o GPS");
+        // 5.177: diagnóstico 10/12 06:03 — o Rota tocou "Começar" duas vezes e não achou o "Sim" de "Ficar Conectado?"
+        ok(Conecta.confirmOk(Arrays.asList("Confirmar", "Ficar Conectado?", "Sim", "Não"), true), "5.177: 'Ficar Conectado?' confirma para ligar");
+        ok(!Conecta.confirmOk(Arrays.asList("Confirmar", "Ficar Conectado?", "Sim", "Não"), false), "5.177: 'Ficar Conectado?' não confirma para desligar");
+        ok(Conecta.confirmOk(Arrays.asList("Ficar Desconectado?", "Sim"), false) && !Conecta.confirmOk(Arrays.asList("Ficar Desconectado?", "Sim"), true), "5.177: 'Ficar Desconectado?'");
+        String c2 = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Conecta.java")), "UTF-8");
+        ok(c2.contains("if (b == null && clicks == 0 && st != UNKNOWN) { AccessibilityNodeInfo tg = findToggle("), "5.177: Começar só uma vez");
+        ok(c2.contains("return v != null ? v : confirm(n, depth, false);"), "5.177: acha o Sim mesmo sem marca de visível");
         System.out.println("ok 5.175 conectar Rota (Começar + Sim), Uber (painel de baixo) e 99 (Carregando)");
     }
 }

@@ -49,7 +49,7 @@ public final class Conecta {
     /** A pergunta da tela vai no sentido certo? ("Você quer ficar online?" só quando é para ligar.) Pura. */
     public static boolean confirmOk(List<String> texts, boolean online) {
         boolean asksOn = false, asksOff = false;
-        for (String t : texts) { String n = norm(t); if (!n.contains("?")) continue; /* só a pergunta da tela */ if (n.contains("ficar offline") || n.contains("ficar off-line") || n.contains("desconectar") || n.contains("parar de receber")) asksOff = true; else if (n.contains("ficar online") || n.contains("ficar on-line") || n.contains("conectar") || n.contains("receber corridas")) asksOn = true; }
+        for (String t : texts) { String n = norm(t); if (!n.contains("?")) continue; /* só a pergunta da tela */ if (n.contains("ficar offline") || n.contains("ficar off-line") || n.contains("desconectar") || n.contains("ficar desconectad") || n.contains("parar de receber")) asksOff = true; else if (n.contains("ficar online") || n.contains("ficar on-line") || n.contains("conectar") || n.contains("ficar conectad") || n.contains("receber corridas")) asksOn = true; }
         return online ? !asksOff : !asksOn;
     }
     /** Pela tela do app: online (1), offline (0) ou não dá pra saber (-1). */
@@ -130,10 +130,10 @@ public final class Conecta {
 
     private static final class Job {
         final CopilotService s; final boolean online; final String[] apps; final String back;
-        int i = -1, tries, clicks, checks; boolean fallbackDone, launched, swiped; String pkg;
+        int i = -1, tries, clicks, checks; boolean fallbackDone, launched, swiped, toggled; String pkg;
         Job(CopilotService s, boolean online, String[] apps, String back) { this.s = s; this.online = online; this.apps = apps; this.back = back; }
         void next() {
-            i++; tries = 0; clicks = 0; checks = 0; fallbackDone = false; launched = false; swiped = false;
+            i++; tries = 0; clicks = 0; checks = 0; fallbackDone = false; launched = false; swiped = false; toggled = false;
             if (i >= apps.length) { finish(); return; }
             String app = apps[i];
             Intent in = null; pkg = null;
@@ -156,22 +156,23 @@ public final class Conecta {
                 AccessibilityNodeInfo b = null;
                 if (clicks > 0 && clicks < 4) { b = confirm(root, 0); if (b != null && !confirmOk(texts, online)) { log(s, app + ": a pergunta da tela é para o outro lado; não confirmei"); b = null; } } // "Você quer ficar online? Sim"
                 if (b == null && clicks < 3) b = find(root, online, 0);
-                if (b == null && clicks < 3 && st != UNKNOWN) { AccessibilityNodeInfo tg = findToggle(root, app, 0); if (tg != null) b = tg; } // Rota: "Começar"
+                if (b == null && clicks == 0 && st != UNKNOWN) { AccessibilityNodeInfo tg = findToggle(root, app, 0); if (tg != null) { b = tg; toggled = true; } } // Rota: "Começar" (5.177: uma vez só; tocar de novo desfazia)
                 if (b == null && UBER.equals(app) && !swiped && front(s, app)) { swiped = true; swipeUp(s); log(s, "Uber: puxei o painel de baixo pra cima"); h.postDelayed(this::check, 1500); return; } // 5.175: o botão fica no painel de baixo
                 if (b != null) {
                     String label = label(b); boolean ok = click(s, b); clicks++;
                     log(s, app + ": toquei em \"" + label + "\"" + (ok ? "" : " (pela tela)"));
-                    h.postDelayed(this::check, 1800); return;
+                    h.postDelayed(this::check, toggled && clicks == 1 ? 2500 : 1800); return;
                 }
                 float[] fb = fallback(app);
-                if (online && st == OFF && !fallbackDone && fb != null && front(s, app)) { // toque no escuro só com o app na frente
+                int stFb = st != UNKNOWN ? st : N99.equals(app) && tries >= 3 ? Jornada.status(app) : UNKNOWN; // 5.177: a 99 avisa "Desconectado" na notificação mesmo sem mostrar a tela
+                if (online && stFb == OFF && !fallbackDone && fb != null && front(s, app)) { // toque no escuro só com o app na frente
                     fallbackDone = true; android.util.DisplayMetrics m = new android.util.DisplayMetrics();
                     try { ((android.view.WindowManager) s.getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(m); } catch (Throwable t) { m = s.getResources().getDisplayMetrics(); }
                     int x = Math.round(m.widthPixels * fb[0]), y = Math.round(m.heightPixels * fb[1]);
                     UberReader.tapAt(s, x, y, 90); log(s, app + ": offline e sem botão com nome; toque no botão de baixo (" + x + "," + y + ")");
                     h.postDelayed(this::check, 1800); return;
                 }
-                if (++tries >= 4) {
+                if (++tries >= (toggled ? 6 : 8)) { // 5.177: a 99 demora a mostrar o botão (só o mapa aparece no começo)
                     String sample = String.join(" | ", texts.subList(0, Math.min(30, texts.size())));
                     log(s, app + ": não achei o botão de " + (online ? "ficar online" : "ficar offline") + (st == UNKNOWN ? " (estado não lido)" : "") + ". Tela: " + (sample.length() > 500 ? sample.substring(0, 500) : sample));
                     next(); return;
@@ -232,11 +233,13 @@ public final class Conecta {
     }
     static final String[] CONFIRM = {"sim", "confirmar", "ok", "sim, desconectar", "sim, ficar offline"};
     public static boolean isConfirm(String label) { String n = norm(label); for (String c : CONFIRM) if (n.equals(c)) return true; return false; }
-    static AccessibilityNodeInfo confirm(AccessibilityNodeInfo n, int depth) {
+    /** 5.177 (diagnóstico 10/12 06:03: o "Sim" do "Ficar Conectado?" do Rota não estava marcado como visível): procura visível e, se não tiver, qualquer um. */
+    static AccessibilityNodeInfo confirm(AccessibilityNodeInfo n, int depth) { AccessibilityNodeInfo v = confirm(n, depth, true); return v != null ? v : confirm(n, depth, false); }
+    static AccessibilityNodeInfo confirm(AccessibilityNodeInfo n, int depth, boolean visible) {
         if (n == null || depth > 40) return null;
         CharSequence t = n.getText(), d = n.getContentDescription();
-        if (((t != null && isConfirm(t.toString())) || (d != null && isConfirm(d.toString()))) && n.isVisibleToUser()) return n;
-        for (int k = 0; k < n.getChildCount(); k++) { AccessibilityNodeInfo r = confirm(n.getChild(k), depth + 1); if (r != null) return r; }
+        if (((t != null && isConfirm(t.toString())) || (d != null && isConfirm(d.toString()))) && (!visible || n.isVisibleToUser())) return n;
+        for (int k = 0; k < n.getChildCount(); k++) { AccessibilityNodeInfo r = confirm(n.getChild(k), depth + 1, visible); if (r != null) return r; }
         return null;
     }
     static boolean click(CopilotService s, AccessibilityNodeInfo n) {
