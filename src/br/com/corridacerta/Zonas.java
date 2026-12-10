@@ -18,7 +18,7 @@ public final class Zonas {
     static final String FILE = "zonas_v1.json";
     public static final double DLAT = 0.0045, DLON = 0.0052; // ~500 m em Lajeado
     public static final long MIN_OBS_S = 30 * 60; // 30 min de observação para dizer algo
-    public static final double SECA_POR_H = 2.0, BOA_POR_H = 6.0;
+    public static final double SECA_POR_H = 10.0, BOA_POR_H = 15.0; // 5.176 (Eric, 10/12 01:16: "menos de 10 por hora já é uma merda; zona boa toca uns 15 por hora ou mais")
 
     // ---------- puras (testadas) ----------
     public static String cell(double lat, double lon) { return (long) Math.floor(lat / DLAT) + "_" + (long) Math.floor(lon / DLON); }

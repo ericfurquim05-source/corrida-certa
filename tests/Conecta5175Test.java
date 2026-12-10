@@ -25,7 +25,7 @@ public class Conecta5175Test {
         ok(Zonas.cell(-29.4678, -51.9626).equals(Zonas.cell(-29.4670, -51.9620)) && !Zonas.cell(-29.4678, -51.9626).equals(Zonas.cell(-29.4800, -51.9626)), "quadrados de ~500 m");
         double[] bb = Zonas.bounds(Zonas.cell(-29.4678, -51.9626)); ok(bb[0] <= -29.4678 && -29.4678 <= bb[2] && bb[1] <= -51.9626 && -51.9626 <= bb[3], "quadrado contém o ponto");
         ok(Zonas.kind(0, 20 * 60) == 0, "pouco tempo: não diz nada");
-        ok(Zonas.kind(1, 3600) == -1 && Zonas.kind(8, 3600) == 1 && Zonas.kind(4, 3600) == 0, "1 oferta/h = seca, 8/h = boa");
+        ok(Zonas.kind(9, 3600) == -1 && Zonas.kind(15, 3600) == 1 && Zonas.kind(12, 3600) == 0, "5.176: menos de 10 ofertas/h = seca, 15+/h = boa");
         ok(new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Geo.java")), "UTF-8").contains("Zonas.tick(c, lat, lon, now)"), "aprende com o GPS");
         System.out.println("ok 5.175 conectar Rota (Começar + Sim), Uber (painel de baixo) e 99 (Carregando)");
     }
