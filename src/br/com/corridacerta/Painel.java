@@ -1364,10 +1364,10 @@ public final class Painel extends Activity {
         n99.addView(action(uvz ? "Avisar corridão do Uber: ligado" : "Avisar corridão do Uber: desligado", uvz ? "Só fala as corridas grandes que pagam bem (o valor e o R$/km ficam no Início, em \"Corridão no Uber\"). O resto do Uber fica em silêncio. Toque para desligar." : "Toque para ligar", () -> { Store.prefs(this).edit().putBoolean(UberReader.PREF_VOZ, !uvz).apply(); render(); }));
         n99.addView(divider());
         final boolean cut = Bloqueio.enabled(this) && Bloqueio.permitted(this);
-        n99.addView(action(cut ? "Desligar o outro app na corrida: ligado" : "Desligar o outro app na corrida: desligado", cut
-                ? "Corrida do Rota: 99 e Uber sem internet; corrida da 99: Rota e Uber sem internet. Volta só quando a corrida termina. Toque para desligar."
-                : "Toque para ligar (o Android pede a permissão de VPN uma vez)",
-                () -> { if (cut) { Store.prefs(this).edit().putBoolean(Bloqueio.PREF, false).apply(); render(); } else askVpn(); }));
+        if (cut) { LinearLayout cl = column(); cl.setPadding(0, dp(10), 0, dp(10)); // 5.178: sempre ligado, sem botão (desligou sem querer e continuou recebendo ofertas em corrida)
+            cl.addView(text("Desligar o outro app na corrida: sempre ligado", 16, INK, true));
+            cl.addView(text("Em corrida, os outros apps ficam sem internet até a corrida terminar. Para soltar antes, use Liberar apps na bolinha.", 13, MUTED, false)); n99.addView(cl); }
+        else n99.addView(action("Desligar o outro app na corrida: falta a permissão", "Toque para dar a permissão de VPN (o Android pede uma vez). Sem ela, os outros apps continuam tocando em corrida.", this::askVpn));
         n99.addView(divider());
         LinearLayout one = column(); one.setPadding(0, dp(10), 0, dp(10)); // 5.149: sempre ligado, sem botão (desligou sem querer e aceitou duas corridas juntas)
         one.addView(text("Uma corrida por vez: sempre ligado", 16, INK, true));
