@@ -57,3 +57,4 @@ Filtros
 Conecta
 Jornada
 Ganhos
+Areas

@@ -542,6 +542,17 @@ public final class Painel extends Activity {
         c.addView(stepper("Corrida máxima (busca + viagem)", f.corridaOn, Filtros.km(f.corridaKm) + " km", Filtros.CORRIDA_ON, Filtros.CORRIDA_KM, Filtros.CORRIDA_DEFAULT, 10, 20, 600));
         c.addView(stepper("Valor máximo", f.valorOn, money(f.valorMax), Filtros.VALOR_ON, Filtros.VALOR_MAX, Filtros.VALOR_DEFAULT, 500, 1000, 20000));
         content.addView(c);
+        areasCard(); // 5.172
+    }
+    // ---------- 5.172: áreas no mapa ----------
+    private void areasCard() {
+        LinearLayout c = card(); List<Areas.Area> as = Areas.parse(Store.prefs(this).getString(Areas.PREF, "[]"));
+        c.addView(text("Áreas no mapa", 17, INK, true));
+        c.addView(text(as.isEmpty() ? "Desenhe com o dedo onde a corrida termina. Verde: aceita a partir de R$1,60/km (no pico também). Rosa: só com R$2,80/km e R$10." : Areas.summary(as) + " • verde aceita a partir de R$1,60/km, rosa só com R$2,80/km e R$10 (vale o destino)", 12, MUTED, false));
+        TextView b = text("🗺 Abrir o mapa e desenhar", 15, ON, true); b.setGravity(Gravity.CENTER); b.setBackground(round(ACCENT, 16)); b.setPadding(dp(14), dp(11), dp(14), dp(11));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2); bp.setMargins(0, dp(10), 0, 0); c.addView(b, bp);
+        b.setOnClickListener(v -> Areas.open(this, this::render));
+        content.addView(c);
     }
     private View stepper(String label, final boolean on, String value, final String onKey, final String valKey, final int def, final int step, final int min, final int max) {
         LinearLayout r = row(); r.setPadding(0, dp(12), 0, 0);
