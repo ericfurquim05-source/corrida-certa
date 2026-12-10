@@ -302,7 +302,7 @@ public final class Rota77Acceptor implements Runnable {
                 // 5.64 (Eric, 01/12): abaixo de R$1,50/km rodado nem propõe: aperta Recusar
                 // 5.75 (Eric, 01/12 13:32): sem como negociar (não tem Negocia na tela), também aperta Recusar
                 boolean canNegotiate=false;for(String t:texts){String n=Rota77Policy.normalize(String.valueOf(t));if(n.contains("negocia")||n.contains("oferta customizada")||n.contains("fazer oferta")){canNegotiate=true;break;}}
-                if(fare>0 && !Double.isNaN(rate) && (lowForNeg(fare,rate) || (!canNegotiate && !listed)) && !offerId.equals(refusedId) /* 5.119: no pico abaixo de R$1,70 é Recusar; 5.136: tempo abaixo de R$0,65/min */){AccessibilityNodeInfo rec=findRefuse(root,0);if(rec!=null){refusedId=offerId;boolean ok=rec.performAction(AccessibilityNodeInfo.ACTION_CLICK);String rw=lowForNeg(fare,rate)?lowTxt(rate):"abaixo da regra e sem Negocia ("+manualReason(fare,rate)+")";ledger.manual(offerId,"recusou: "+rw);lastMessage=ok?"Recusou • "+rw:"Manual • Recusar não respondeu";trail("recusou "+offerId+": "+money(fare)+" "+rateTxt(rate)+" • "+rw);return;}}
+                boolean hard=hardRefuse;if(((fare>0 && !Double.isNaN(rate)) || hard) && (hard || lowForNeg(fare,rate) || (!canNegotiate && !listed)) && !offerId.equals(refusedId) /* 5.119: no pico abaixo de R$1,70 é Recusar; 5.136: tempo abaixo de R$0,65/min */){AccessibilityNodeInfo rec=findRefuse(root,0);if(rec!=null){refusedId=offerId;boolean ok=rec.performAction(AccessibilityNodeInfo.ACTION_CLICK);String rw=hard?lastMessage.replace("Recusa • ",""):lowForNeg(fare,rate)?lowTxt(rate):"abaixo da regra e sem Negocia ("+manualReason(fare,rate)+")";ledger.manual(offerId,"recusou: "+rw);lastMessage=ok?"Recusou • "+rw:"Manual • Recusar não respondeu";trail("recusou "+offerId+": "+money(fare)+" "+rateTxt(rate)+" • "+rw);return;}}
                 ledger.manual(offerId,manualReason(fare,rate));
                 lastMessage="Manual • "+manualReason(fare,rate);
                 trailOnce("manual "+offerId+": "+money(fare)+" "+rateTxt(rate)+" • "+(listed?listedReason(alert):manualReason(fare,rate))+(canNegotiate?" • tem Negocia":" • sem Negocia"));
@@ -400,8 +400,9 @@ public final class Rota77Acceptor implements Runnable {
     private long longe=0; // 5.100: destino em bairro longe -> fora do pico a partir de R$1,90/km
     /** 5.136: regra por tempo da oferta atual (calculada no eligible): quanto tem que pagar e os minutos (busca + viagem); -1 sem a regra. */
     private long timeNeed=-1; private double timeMin=-1;
-    private boolean eligible(long fare,double rate){
-        try{double[] fl=Tempo.legs(lastRaw);String fb=fl==null?null:Filtros.block(fl[2],fl[2]+fl[3],fare);if(fb!=null){lastMessage="Recusa • "+fb;return false;}}catch(Throwable ignored){} /* 5.170: filtros "Só perto" */
+    private boolean hardRefuse; // 5.179: Só perto / corrida com parada = aperta Recusar (não deixa pra você nem negocia)
+    private boolean eligible(long fare,double rate){hardRefuse=false;
+        try{double[] fl=Tempo.legs(lastRaw);String fb=fl==null?null:Filtros.block(fl[2],fl[2]+fl[3],fare);if(fb==null)fb=Paradas.block(lastRaw,fare,fl==null?-1:fl[2]+fl[3]);if(fb!=null){lastMessage="Recusa • "+fb;hardRefuse=true;return false;}}catch(Throwable ignored){} /* 5.170: filtros "Só perto"; 5.179: com parada só com R$3,00/km rodado */
         timeNeed=-1;timeMin=-1;
         if(Tempo.active()){ // 5.155: no pico só o km • 5.136 (Eric, 07/12 21:21): só o tempo decide (R$1,00/min), com a mínima e o piso de bairro longe
             boolean pk0=Negocia99.picoOn&&Negocia99.peakNow&&!Negocia99.idleNow;
