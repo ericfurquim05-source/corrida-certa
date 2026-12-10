@@ -37,6 +37,7 @@ public class Corridao5173Test {
         ok(UberReader.boa(1400, 5.2, min, rate), "5.185: R$14 em 5,2 km (R$2,69/km) avisa");
         ok(!UberReader.boa(900, 3.0, min, rate) && !UberReader.boa(1300, 9.4, min, rate), "5.185: R$9 (abaixo de R$10) e R$13 a R$1,38/km não");
         ok(u.contains("if (ocrBusy && now - ocrAt > 6000) { ocrBusy = false;") && u.contains("banner(s, o, Math.round(o.cents / o.km()), false)"), "5.185: leitura destrava e cartão pequeno em todas as ofertas");
+        ok(u.contains("if (isUber(e.getPackageName())) poll(s);") && u.contains("NH.postDelayed(this, 1200);") && u.contains("print da tela falhou (código "), "5.186: com o Uber na tela lê a cada 1,2 s e registra falha de print");
         System.out.println("ok 5.173 corridão no Uber e iniciar acha os apps");
     }
 }

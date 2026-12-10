@@ -96,6 +96,7 @@ public final class UberReader {
         try {
             if (e == null) return;
             long now = System.currentTimeMillis();
+            if (isUber(e.getPackageName())) poll(s); // 5.186: Uber na tela = lê sem depender de evento
             if (!isUber(e.getPackageName())) { // 5.154: com o Uber atrás, o cartão aparece por cima do app que está na frente
                 if (now - overlayAt < 1500) return; overlayAt = now;
                 if (uberCard(s)) ocr(s, now);
@@ -201,8 +202,24 @@ public final class UberReader {
     /** 5.184 (Eric, 10/12 13:11, diagnóstico: a oferta de R$21 do Uber às 12:35 chegou só com a notificação, sem evento do Uber, e não foi lida):
      *  quando o Uber manda notificação, tenta ler a tela 6 vezes nos próximos 5 s. */
     private static android.os.Handler NH;
+    static volatile int shotFails; static volatile long shotFailLog;
+    /** 5.186 (Eric, 10/12 15:52: "não leu porra nenhuma"; diagnóstico 15:48: a oferta de R$6,02 não teve nenhum evento que fizesse ler):
+     *  com o Uber na tela, lê a tela a cada 1,2 s, mesmo sem evento (igual a Gentilly). Para 5 s depois que o Uber sai da tela. */
+    private static volatile boolean polling; private static volatile long pollSeen;
+    static void poll(final CopilotService s) {
+        if (polling || s == null) return;
+        if (NH == null) NH = new android.os.Handler(android.os.Looper.getMainLooper());
+        polling = true; pollSeen = System.currentTimeMillis();
+        NH.post(new Runnable() { public void run() {
+            long now = System.currentTimeMillis();
+            try { if (uberVisible(s)) { pollSeen = now; ocr(s, now); } } catch (Throwable ignored) { }
+            if (now - pollSeen > 5000) { polling = false; return; }
+            NH.postDelayed(this, 1200);
+        } });
+    }
     static void notified(final CopilotService s) {
         if (NH == null) NH = new android.os.Handler(android.os.Looper.getMainLooper());
+        poll(s);
         Trail.log(s.getFilesDir(), "uber", "notificação do Uber: lendo a tela");
         for (long d : new long[]{350, 1100, 1900, 2700, 3700, 5000}) NH.postDelayed(() -> { try { if (uberVisible(s)) ocr(s, System.currentTimeMillis()); } catch (Throwable ignored) { } }, d);
     }
@@ -213,7 +230,7 @@ public final class UberReader {
         ocrAt = now; ocrBusy = true;
         try {
             s.takeScreenshot(0, worker, new android.accessibilityservice.AccessibilityService.TakeScreenshotCallback() {
-                public void onFailure(int error) { ocrBusy = false; }
+                public void onFailure(int error) { ocrBusy = false; shotFails++; long t = System.currentTimeMillis(); if (t - shotFailLog > 30_000L) { shotFailLog = t; try { Trail.log(s.getFilesDir(), "uber", "print da tela falhou (código " + error + ", " + shotFails + " vezes): outro app tirando print ao mesmo tempo?"); } catch (Throwable ignored) { } } }
                 public void onSuccess(android.accessibilityservice.AccessibilityService.ScreenshotResult result) {
                     android.graphics.Bitmap bmp = null;
                     try {
