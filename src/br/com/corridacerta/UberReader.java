@@ -379,11 +379,28 @@ public final class UberReader {
     /** 5.169: fala a oferta do Uber (valor, R$/km, veredito), uma vez por cartão. Ajustes desliga. */
     public static final String PREF_VOZ = "uber_voz";
     private static volatile String spokenKey = ""; private static volatile long spokenAt;
+    /** 5.172 (Eric, 10/12 00:19: "no Uber me avisa das corridas grandes: a partir de R$20 pagando R$2 o km rodado; o restante não precisa"):
+     *  só fala o corridão. Pura (testada). */
+    public static final String PREF_ALERTA_MIN = "uber_alerta_min", PREF_ALERTA_RATE = "uber_alerta_rate";
+    public static final int ALERTA_MIN_DEFAULT = 2000, ALERTA_RATE_DEFAULT = 200;
+    public static boolean corridao(long cents, double kmRodado, long minCents, long rateCents) { return cents >= minCents && kmRodado > 0 && cents / kmRodado >= rateCents - 1e-6; }
     static void sayOffer(CopilotService s, Uber.Offer o, int decision) {
         try {
-            if (!Store.prefs(s).getBoolean(PREF_VOZ, true)) return;
+            android.content.SharedPreferences sp = Store.prefs(s);
+            if (!sp.getBoolean(PREF_VOZ, true)) return;
             String key = o.cents + "|" + Math.round(o.km() * 10); long now = System.currentTimeMillis();
-            if (key.equals(spokenKey) && now - spokenAt < 20_000L) return; spokenKey = key; spokenAt = now;
+            if (key.equals(spokenKey) && now - spokenAt < 20_000L) return;
+            if (!corridao(o.cents, o.km(), sp.getInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT), sp.getInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT))) { Trail.log(s.getFilesDir(), "uber", "sem aviso (não é corridão): " + reais(o.cents)); return; }
+            try { if (Uber.busy(s, now)) return; } catch (Throwable ignored) { } // em corrida: nem avisa
+            if (Filtros.block(o.pickupKm, o.km(), o.cents) != null) return; // "Só perto" ligado
+            try { String lst = Alertas.blockReason(o.text); if (lst != null && !Alertas.passes(o.cents, o.cents / 100.0 / o.km(), Alertas.minCents(), Alertas.rateCents())) return; } catch (Throwable ignored) { } // local da lista/área rosa: R$2,80/km
+            spokenKey = key; spokenAt = now;
+            long rk0 = Math.round(o.cents / o.km());
+            StringBuilder c = new StringBuilder("Corridão no Uber! ").append(reais(o.cents)).append(", ").append(reais(rk0)).append(" por quilômetro");
+            try { String dest = VoltaCentro.destName(o.text); if (dest != null && !dest.isEmpty()) c.append(", ").append(dest); } catch (Throwable ignored) { }
+            Trail.log(s.getFilesDir(), "uber", "aviso de corridão: " + reais(o.cents) + " • " + reais(rk0) + "/km");
+            speak(s, c.toString());
+            if (true) return;
             long rk = o.km() > 0 ? Math.round(o.cents / o.km()) : 0;
             int v = verdict(o.cents / 100.0, o.km(), Negocia99.minNow(), rateNow());
             String veredito = decision == Uber.ACCEPT ? "boa" : v == 1 ? "no limite" : "não compensa";

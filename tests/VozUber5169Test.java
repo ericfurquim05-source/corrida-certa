@@ -12,7 +12,7 @@ public class VozUber5169Test {
         if (!u.contains("sayOffer(s, o, d);")) throw new AssertionError("fala toda oferta do Uber, antes de decidir o que fazer");
         if (!u.contains("getBoolean(PREF_VOZ, true)")) throw new AssertionError("ligado por padrão");
         if (u.indexOf("por quilômetro") < 0) throw new AssertionError("fala o R$/km");
-        if (!new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Painel.java")), "UTF-8").contains("Falar a oferta do Uber")) throw new AssertionError("Ajustes tem o botão");
+        if (!new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Painel.java")), "UTF-8").contains("Avisar corridão do Uber")) throw new AssertionError("Ajustes tem o botão (5.173: avisa só o corridão)");
         System.out.println("ok 5.169 o app fala a oferta do Uber");
     }
 }

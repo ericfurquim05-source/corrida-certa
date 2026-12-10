@@ -543,6 +543,17 @@ public final class Painel extends Activity {
         c.addView(stepper("Valor máximo", f.valorOn, money(f.valorMax), Filtros.VALOR_ON, Filtros.VALOR_MAX, Filtros.VALOR_DEFAULT, 500, 1000, 20000));
         content.addView(c);
         areasCard(); // 5.172
+        corridaoCard(); // 5.172
+    }
+    // ---------- 5.172: corridão no Uber ----------
+    private void corridaoCard() {
+        LinearLayout c = card(); android.content.SharedPreferences p = Store.prefs(this);
+        boolean on = p.getBoolean(UberReader.PREF_VOZ, true);
+        c.addView(text("Corridão no Uber", 17, INK, true));
+        c.addView(text("O app fala só as corridas grandes que pagam bem. O resto do Uber fica em silêncio.", 12, MUTED, false));
+        c.addView(stepper("Avisar a partir de", on, money(p.getInt(UberReader.PREF_ALERTA_MIN, UberReader.ALERTA_MIN_DEFAULT)), UberReader.PREF_VOZ, UberReader.PREF_ALERTA_MIN, UberReader.ALERTA_MIN_DEFAULT, 500, 1000, 10000));
+        c.addView(stepper("Pagando pelo menos (por km rodado)", on, money(p.getInt(UberReader.PREF_ALERTA_RATE, UberReader.ALERTA_RATE_DEFAULT)) + "/km", UberReader.PREF_VOZ, UberReader.PREF_ALERTA_RATE, UberReader.ALERTA_RATE_DEFAULT, 10, 120, 400, false));
+        content.addView(c);
     }
     // ---------- 5.172: áreas no mapa ----------
     private void areasCard() {
@@ -554,7 +565,8 @@ public final class Painel extends Activity {
         b.setOnClickListener(v -> Areas.open(this, this::render));
         content.addView(c);
     }
-    private View stepper(String label, final boolean on, String value, final String onKey, final String valKey, final int def, final int step, final int min, final int max) {
+    private View stepper(String label, final boolean on, String value, final String onKey, final String valKey, final int def, final int step, final int min, final int max) { return stepper(label, on, value, onKey, valKey, def, step, min, max, true); }
+    private View stepper(String label, final boolean on, String value, final String onKey, final String valKey, final int def, final int step, final int min, final int max, boolean withSwitch) {
         LinearLayout r = row(); r.setPadding(0, dp(12), 0, 0);
         LinearLayout l = column(); l.addView(text(label, 14, on ? INK : MUTED, true)); l.addView(text(on ? value : "desligado", 20, on ? ACCENT : MUTED, true));
         r.addView(l, new LinearLayout.LayoutParams(0, -2, 1));
@@ -562,7 +574,7 @@ public final class Painel extends Activity {
         if (on) for (final int sign : new int[]{-1, 1}) { TextView b = text(sign < 0 ? "−" : "+", 22, INK, true); b.setGravity(Gravity.CENTER); b.setBackground(round(SOFT, 14));
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(46), dp(46)); bp.setMargins(dp(4), 0, dp(4), 0); r.addView(b, bp);
             b.setOnClickListener(v -> { int nv = Math.max(min, Math.min(max, p.getInt(valKey, def) + sign * step)); p.edit().putInt(valKey, nv).apply(); render(); }); }
-        Switch sw = new Switch(this); sw.setChecked(on); sw.setOnCheckedChangeListener((v, x) -> { p.edit().putBoolean(onKey, x).apply(); render(); }); r.addView(sw);
+        if (withSwitch) { Switch sw = new Switch(this); sw.setChecked(on); sw.setOnCheckedChangeListener((v, x) -> { p.edit().putBoolean(onKey, x).apply(); render(); }); r.addView(sw); }
         return r;
     }
 
@@ -1342,7 +1354,7 @@ public final class Painel extends Activity {
         final boolean uvz = Store.prefs(this).getBoolean(UberReader.PREF_VOZ, true); // 5.169
         { final boolean l28 = Alertas.lista280(this); // 5.170 (Eric, 09/12 21:48)
           n99.addView(action(l28 ? "Locais da lista: R$2,80/km, sem recusar pelo lugar" : "Locais da lista: regra antiga", l28 ? "Bairros, vilas, mercados, perigosos e destinos longe: aceita com R$2,80 por km rodado (busca + viagem) e R$10, de dia e de noite. Abaixo disso, recusa. Toque para voltar à regra antiga." : "Perigoso e bairro de noite vão direto pro X; destino longe pela regra de tempo e km. Toque para usar R$2,80/km em todos.", () -> { Store.prefs(this).edit().putBoolean(Alertas.PREF_280, !l28).apply(); try { Negocia99.load(this); } catch (Throwable ignored) { } render(); })); }
-        n99.addView(action(uvz ? "Falar a oferta do Uber: ligado" : "Falar a oferta do Uber: desligado", uvz ? "O Uber esconde o cartão do app, então ele não consegue aceitar nem recusar sozinho. Em vez disso ele fala a oferta (valor, R$/km, destino e se compensa), pra você decidir sem olhar o celular. Toque para desligar." : "Toque para ligar", () -> { Store.prefs(this).edit().putBoolean(UberReader.PREF_VOZ, !uvz).apply(); render(); }));
+        n99.addView(action(uvz ? "Avisar corridão do Uber: ligado" : "Avisar corridão do Uber: desligado", uvz ? "Só fala as corridas grandes que pagam bem (o valor e o R$/km ficam no Início, em \"Corridão no Uber\"). O resto do Uber fica em silêncio. Toque para desligar." : "Toque para ligar", () -> { Store.prefs(this).edit().putBoolean(UberReader.PREF_VOZ, !uvz).apply(); render(); }));
         n99.addView(divider());
         final boolean cut = Bloqueio.enabled(this) && Bloqueio.permitted(this);
         n99.addView(action(cut ? "Desligar o outro app na corrida: ligado" : "Desligar o outro app na corrida: desligado", cut

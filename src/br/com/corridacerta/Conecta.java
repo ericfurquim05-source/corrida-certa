@@ -100,7 +100,8 @@ public final class Conecta {
     public static void run(Context any, final boolean online, final String[] apps, final String why, final boolean goBack) {
         final CopilotService s = CopilotService.instance;
         Context c = s != null ? s : any;
-        if (s == null) { log(c, "sem a acessibilidade ligada: não deu para " + (online ? "conectar" : "desconectar") + " os apps"); return; }
+        if (s == null) { log(c, "sem a acessibilidade ligada: não deu para " + (online ? "conectar" : "desconectar") + " os apps"); toast(c, "Ligue a acessibilidade do Corrida Certa para o app " + (online ? "ligar" : "desligar") + " a 99, o Uber e o Rota"); return; }
+        toast(s, (online ? "Ligando " : "Desligando ") + String.join(", ", apps) + "…");
         if (running()) { log(s, "já está conectando/desconectando; pedido ignorado: " + why); return; }
         running = true; runningSince = System.currentTimeMillis();
         if (h == null) h = new Handler(Looper.getMainLooper());
@@ -127,8 +128,8 @@ public final class Conecta {
             if (i >= apps.length) { finish(); return; }
             String app = apps[i];
             Intent in = null; pkg = null;
-            for (String p : pkgs(s, app)) { try { in = s.getPackageManager().getLaunchIntentForPackage(p); } catch (Throwable ignored) { } if (in != null) { pkg = p; break; } }
-            if (in == null) { log(s, app + ": app não encontrado no celular"); next(); return; }
+            for (String p : pkgs(s, app)) { in = launch(s, p); if (in != null) { pkg = p; break; } }
+            if (in == null) { log(s, app + ": app não encontrado no celular"); toast(s, app + ": não achei o app no celular"); next(); return; }
             try { in.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED); s.startActivity(in); launched = true; } catch (Throwable t) { log(s, app + ": não abriu (" + t.getClass().getSimpleName() + ")"); next(); return; }
             h.postDelayed(this::check, 2600);
         }
@@ -164,7 +165,7 @@ public final class Conecta {
             } catch (Throwable t) { log(s, "erro ao conectar: " + t); next(); }
         }
         void finish() {
-            running = false;
+            running = false; toast(s, last);
             if (back == null || appOf(s, back) != null) return;
             try { Intent in = s.getPackageManager().getLaunchIntentForPackage(back); if (in != null) { in.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED); s.startActivity(in); } else s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME); } catch (Throwable ignored) { }
         }
@@ -175,6 +176,15 @@ public final class Conecta {
         try { List<AccessibilityWindowInfo> ws = s.getWindows(); if (ws != null) for (AccessibilityWindowInfo w : ws) { AccessibilityNodeInfo r = w.getRoot(); if (r != null && app.equals(appOf(s, r.getPackageName()))) return r; } } catch (Throwable ignored) { }
         return null;
     }
+    /** Intent para abrir o app; 5.172: com o &lt;queries&gt; no manifesto e, se o Android não der, pela tela inicial do app. */
+    static Intent launch(Context c, String pkg) {
+        try { Intent in = c.getPackageManager().getLaunchIntentForPackage(pkg); if (in != null) return in; } catch (Throwable ignored) { }
+        try { Intent q = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg);
+            List<android.content.pm.ResolveInfo> r = c.getPackageManager().queryIntentActivities(q, 0);
+            if (r != null && !r.isEmpty()) return new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(pkg, r.get(0).activityInfo.name); } catch (Throwable ignored) { }
+        return null;
+    }
+    static void toast(final Context c, final String m) { try { new Handler(Looper.getMainLooper()).post(() -> { try { android.widget.Toast.makeText(c, m, android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } }); } catch (Throwable ignored) { } }
     static boolean front(CopilotService s, String app) { try { AccessibilityNodeInfo r = s.getRootInActiveWindow(); return r != null && app.equals(appOf(s, r.getPackageName())); } catch (Throwable t) { return false; } }
     static void collect(AccessibilityNodeInfo n, List<String> out, int depth) {
         if (n == null || depth > 40 || out.size() > 400) return;
