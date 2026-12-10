@@ -60,3 +60,4 @@ Ganhos
 Areas
 Zonas
 Paradas
+Longa
