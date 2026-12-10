@@ -399,7 +399,7 @@ public final class UberReader {
             StringBuilder c = new StringBuilder("Corridão no Uber! ").append(reais(o.cents)).append(", ").append(reais(rk0)).append(" por quilômetro");
             try { String dest = VoltaCentro.destName(o.text); if (dest != null && !dest.isEmpty()) c.append(", ").append(dest); } catch (Throwable ignored) { }
             Trail.log(s.getFilesDir(), "uber", "aviso de corridão: " + reais(o.cents) + " • " + reais(rk0) + "/km");
-            speak(s, c.toString());
+            buzz(s); speak(s, c.toString());
             if (true) return;
             long rk = o.km() > 0 ? Math.round(o.cents / o.km()) : 0;
             int v = verdict(o.cents / 100.0, o.km(), Negocia99.minNow(), rateNow());
@@ -416,9 +416,17 @@ public final class UberReader {
         long r = cents / 100, c = cents % 100;
         return c == 0 ? r + " rea" + (r == 1 ? "l" : "is") : r + " e " + (c < 10 ? "zero " + c : "" + c);
     }
+    static volatile boolean ttsReady; static volatile String pendingSay;
+    /** 5.180 (Eric, 10/12 07:34: "tocou 2 vezes e ele não me alertou"; o celular fica no vibrar): o corridão também vibra (3 toques longos). */
+    static void buzz(CopilotService s) {
+        try { android.os.Vibrator v = (android.os.Vibrator) s.getSystemService(android.content.Context.VIBRATOR_SERVICE); if (v == null) return;
+            long[] pat = {0, 450, 180, 450, 180, 650};
+            if (android.os.Build.VERSION.SDK_INT >= 26) v.vibrate(android.os.VibrationEffect.createWaveform(pat, -1)); else v.vibrate(pat, -1); } catch (Throwable ignored) { }
+    }
     static void speak(CopilotService s, String what) {
         try {
-            if (tts == null) { final android.speech.tts.TextToSpeech[] h = new android.speech.tts.TextToSpeech[1]; h[0] = new android.speech.tts.TextToSpeech(s.getApplicationContext(), st -> { if (st == android.speech.tts.TextToSpeech.SUCCESS) { h[0].setLanguage(new Locale("pt", "BR")); h[0].speak(what, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "uber"); } }); tts = h[0]; }
+            if (tts == null) { final android.speech.tts.TextToSpeech[] h = new android.speech.tts.TextToSpeech[1]; h[0] = new android.speech.tts.TextToSpeech(s.getApplicationContext(), st -> { if (st == android.speech.tts.TextToSpeech.SUCCESS) { h[0].setLanguage(new Locale("pt", "BR")); try { h[0].setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build()); } catch (Throwable ignored) { } ttsReady = true; String w0 = pendingSay != null ? pendingSay : what; pendingSay = null; h[0].speak(w0, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "uber"); } }); tts = h[0]; }
+            else if (!ttsReady) { pendingSay = what; } // 5.180: ainda iniciando a voz: fala assim que ficar pronta
             else tts.speak(what, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "uber");
         } catch (Throwable ignored) { }
     }

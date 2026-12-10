@@ -357,8 +357,12 @@ public final class Painel extends Activity {
         h.addView(text(money(s.optLong("income_cents")), 40, ACCENT, true));
         { // 5.170 (Eric, 09/12 21:54): 99 e Uber lidos da tela dos apps; Rota pela nossa conta
             long g99 = Ganhos.lido(this, Conecta.N99), gUb = Ganhos.lido(this, Conecta.UBER);
-            String l = "Rota " + money(s.optLong("rota_cents")) + "  •  99 " + money(s.optLong("other99_cents")) + (g99 >= 0 ? " ✓" : "") + "  •  Uber " + money(s.optLong("uber_cents")) + (gUb >= 0 ? " ✓" : "");
-            TextView ap = text(l, 13, INK, false); ap.setPadding(0, dp(4), 0, 0); h.addView(ap);
+            LinearLayout tiles = row(); tiles.setPadding(0, dp(8), 0, dp(2)); // 5.180 (Eric, 10/12 07:34): lado a lado, só o ganho, igual a Gentilly
+            String[][] ps = {{"Rota", money(s.optLong("rota_cents")), ""}, {"99", money(s.optLong("other99_cents")), g99 >= 0 ? " ✓" : ""}, {"Uber", money(s.optLong("uber_cents")), gUb >= 0 ? " ✓" : ""}};
+            for (int k = 0; k < ps.length; k++) { LinearLayout t = column(); t.setBackground(round(SOFT, 14)); t.setPadding(dp(10), dp(8), dp(10), dp(8));
+                t.addView(text(ps[k][0] + ps[k][2], 12, MUTED, true)); TextView v = text(ps[k][1].replace("R$ ", "R$"), 17, INK, true); v.setSingleLine(true); t.addView(v);
+                LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1); if (k > 0) tp.leftMargin = dp(6); tiles.addView(t, tp); }
+            h.addView(tiles);
             if (g99 >= 0 || gUb >= 0) h.addView(text("✓ = lido da tela do app", 11, MUTED, false));
         }
         LinearLayout m = row(); m.setPadding(0, dp(14), 0, 0);
@@ -590,7 +594,6 @@ public final class Painel extends Activity {
         JSONObject s0 = summary(day0, day0);
         homeHeader(s0, new WorkTime(getFilesDir()).range(s0, System.currentTimeMillis()));
         jornadaCard(); // 5.170: jornada (tempo, iniciar/pausar/finalizar, auto aceita/rejeita, apps online)
-        pertoCard(); // 5.170: "Só perto" (busca, corrida e valor máximos)
         homeGoalStrip(); // 5.147: meta da semana logo abaixo dos ganhos de hoje
         if (Bloqueio.applied() > 0) { // 5.157: internet cortada agora: botão para religar
             LinearLayout bc = card(); bc.setBackground(round(ACCENT_SOFT, 22));
@@ -637,15 +640,9 @@ public final class Painel extends Activity {
         String day = today();
         JSONObject s = summary(day, day);
         JSONObject time = new WorkTime(getFilesDir()).range(s, System.currentTimeMillis());
-        LinearLayout hero = card();
-        hero.addView(text("Ganhos por plataforma", 15, INK, true));
-        hero.addView(text(s.optInt("finished") + " corrida(s) concluída(s) no Rota 77" + (s.optInt("pending") > 0 ? " • " + s.optInt("pending") + " em andamento" : ""), 12, MUTED, false));
-        hero.addView(divider());
-        hero.addView(line("Rota 77", money(s.optLong("rota_cents")), INK, false));
-        hero.addView(line("99", money(s.optLong("other99_cents")), INK, false));
-        hero.addView(line("Uber", money(s.optLong("uber_cents")), INK, false));
-        if (s.optInt("missing_km") > 0) { TextView warn = text("Informe o km de hoje para ver lucro e R$/km. Toque aqui ›", 13, WARN, false); warn.setOnClickListener(v -> odometer(day)); hero.addView(warn); }
-        content.addView(hero);
+        // 5.180 (Eric, 10/12 07:34): "Ganhos por plataforma" subiu para o topo (lado a lado, igual a Gentilly); aqui ficam os ajustes do dia
+        if (s.optInt("missing_km") > 0) { LinearLayout wk = card(); TextView warn = text("Informe o km de hoje para ver lucro e R$/km. Toque aqui ›", 13, WARN, false); warn.setOnClickListener(v -> odometer(day)); wk.addView(warn); content.addView(wk); }
+        pertoCard(); // 5.170: "Só perto" + áreas no mapa + corridão no Uber (5.180: desceram, o topo é para os números)
         dayTimelineCard(day);
         homeWeekCard();
 
