@@ -103,6 +103,7 @@ public final class Areas {
             final android.content.SharedPreferences p = Store.prefs(act);
             w.addJavascriptInterface(new Object() {
                 @JavascriptInterface public String load() { return p.getString(PREF, "[]"); }
+                @JavascriptInterface public String zonas() { return Zonas.json(act); } // 5.175: o que o app aprendeu sozinho
                 @JavascriptInterface public void save(String js) { p.edit().putString(PREF, js == null ? "[]" : js).apply(); try { Trail.log(act.getFilesDir(), "areas", "áreas salvas: " + summary(parse(js))); } catch (Throwable ignored) { } }
                 @JavascriptInterface public void close() { act.runOnUiThread(() -> { try { d.dismiss(); } catch (Throwable ignored) { } if (onClose != null) onClose.run(); }); }
             }, "Android");
@@ -135,6 +136,8 @@ public final class Areas {
             + "var map=L.map('m',{zoomControl:false}).setView([" + String.format(Locale.ROOT, "%.6f,%.6f", lat, lon) + "],14);"
             + "L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,attribution:'© OpenStreetMap © CARTO'}).addTo(map);"
             + "var G=L.layerGroup().addTo(map),mode='',del=false,clr=0;"
+            + "try{var Z=JSON.parse(Android.zonas())||[];Z.forEach(function(z){if(z.k==0)return;L.rectangle([[z.b[0],z.b[1]],[z.b[2],z.b[3]]],{color:z.k<0?'#f97316':'#22d3ee',weight:1,fillOpacity:.18,dashArray:'4',interactive:false}).addTo(map).bindTooltip((z.k<0?'Zona seca: ':'Zona boa: ')+z.r+' ofertas/h ('+z.m+' min)')});"
+            + "if(Z.length)base+=' Quadrados laranja = zona seca, azul = zona boa (o app aprendeu sozinho).';hint(base)}catch(e){}"
             + "function col(t){return t=='rosa'?'#ec4899':'#16a34a'}"
             + "function draw(){G.clearLayers();A.forEach(function(a,i){var pg=L.polygon(a.p,{color:col(a.t),weight:2,fillOpacity:.32}).addTo(G);pg.bindTooltip(a.n,{permanent:false});"
             + "pg.on('click',function(){if(!del)return;A.splice(i,1);save();draw();del=false;setMode('');hint('Área apagada. '+base)})})}"

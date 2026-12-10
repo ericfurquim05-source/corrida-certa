@@ -43,6 +43,15 @@ public final class Conecta {
         return false;
     }
 
+    /** 5.175 (Eric, 10/12 00:59: "o Rota só tem que apertar Começar e responder Sim, para ficar online e para ficar offline"):
+     *  botão que liga E desliga. Só no Rota, e só com o estado lido (senão poderia ligar quando era para desligar). */
+    public static boolean isToggle(String app, String label) { return ROTA.equals(app) && norm(label).equals("comecar"); }
+    /** A pergunta da tela vai no sentido certo? ("Você quer ficar online?" só quando é para ligar.) Pura. */
+    public static boolean confirmOk(List<String> texts, boolean online) {
+        boolean asksOn = false, asksOff = false;
+        for (String t : texts) { String n = norm(t); if (!n.contains("?")) continue; /* só a pergunta da tela */ if (n.contains("ficar offline") || n.contains("ficar off-line") || n.contains("desconectar") || n.contains("parar de receber")) asksOff = true; else if (n.contains("ficar online") || n.contains("ficar on-line") || n.contains("conectar") || n.contains("receber corridas")) asksOn = true; }
+        return online ? !asksOff : !asksOn;
+    }
     /** Pela tela do app: online (1), offline (0) ou não dá pra saber (-1). */
     public static int state(String app, List<String> texts) {
         boolean on = false, off = false;
@@ -57,8 +66,8 @@ public final class Conecta {
                 if (n.contains("conecte-se para") || n.equals("desconectado") || n.startsWith("voce esta desconectad") || n.startsWith("voce esta offline")) off = true;
                 else if (n.equals("conectado") || n.startsWith("voce esta conectad") || n.startsWith("buscando") || n.startsWith("voce esta online")) on = true;
             } else {
-                if (n.equals("desconectado") || n.equals("offline") || n.equals("indisponivel")) off = true;
-                else if (n.equals("conectado") || n.equals("online") || n.equals("disponivel")) on = true;
+                if (n.equals("desconectado") || n.equals("offline") || n.equals("indisponivel") || n.startsWith("voce esta desconectad") || n.startsWith("voce esta offline")) off = true;
+                else if (n.equals("conectado") || n.equals("online") || n.equals("disponivel") || n.startsWith("voce esta conectad") || n.startsWith("voce esta online")) on = true;
             }
         }
         if (off && !on) return OFF;
@@ -121,10 +130,10 @@ public final class Conecta {
 
     private static final class Job {
         final CopilotService s; final boolean online; final String[] apps; final String back;
-        int i = -1, tries, clicks; boolean fallbackDone, launched; String pkg;
+        int i = -1, tries, clicks, checks; boolean fallbackDone, launched, swiped; String pkg;
         Job(CopilotService s, boolean online, String[] apps, String back) { this.s = s; this.online = online; this.apps = apps; this.back = back; }
         void next() {
-            i++; tries = 0; clicks = 0; fallbackDone = false; launched = false;
+            i++; tries = 0; clicks = 0; checks = 0; fallbackDone = false; launched = false; swiped = false;
             if (i >= apps.length) { finish(); return; }
             String app = apps[i];
             Intent in = null; pkg = null;
@@ -137,12 +146,18 @@ public final class Conecta {
             try {
                 String app = apps[i];
                 AccessibilityNodeInfo root = rootOf(s, app);
-                if (root == null) { if (++tries >= 6) { log(s, app + ": a tela do app não apareceu"); next(); } else h.postDelayed(this::check, 1200); return; }
+                if (root == null) { if (++tries >= 12) { log(s, app + ": a tela do app não apareceu"); next(); } else h.postDelayed(this::check, 1200); return; }
                 List<String> texts = new ArrayList<>(); collect(root, texts, 0);
                 int st = state(app, texts);
                 if (st == (online ? ON : OFF)) { log(s, app + (clicks > 0 ? ": ficou " : ": já estava ") + (online ? "online" : "offline")); Jornada.status(app, st); next(); return; }
-                AccessibilityNodeInfo b = clicks < 3 ? find(root, online, 0) : null;
-                if (b == null && !online && clicks > 0 && clicks < 3) b = confirm(root, 0); // depois do "Desconectar": a pergunta "Sim"/"Confirmar"
+                if (++checks > 25) { log(s, app + ": demorou demais, desisti"); next(); return; }
+                boolean loading = false; for (String t : texts) if (norm(t).startsWith("carregando")) loading = true;
+                if (loading) { h.postDelayed(this::check, 1200); return; } // 5.175: a 99 mostra "Carregando…" depois do Conectar: espera
+                AccessibilityNodeInfo b = null;
+                if (clicks > 0 && clicks < 4) { b = confirm(root, 0); if (b != null && !confirmOk(texts, online)) { log(s, app + ": a pergunta da tela é para o outro lado; não confirmei"); b = null; } } // "Você quer ficar online? Sim"
+                if (b == null && clicks < 3) b = find(root, online, 0);
+                if (b == null && clicks < 3 && st != UNKNOWN) { AccessibilityNodeInfo tg = findToggle(root, app, 0); if (tg != null) b = tg; } // Rota: "Começar"
+                if (b == null && UBER.equals(app) && !swiped && front(s, app)) { swiped = true; swipeUp(s); log(s, "Uber: puxei o painel de baixo pra cima"); h.postDelayed(this::check, 1500); return; } // 5.175: o botão fica no painel de baixo
                 if (b != null) {
                     String label = label(b); boolean ok = click(s, b); clicks++;
                     log(s, app + ": toquei em \"" + label + "\"" + (ok ? "" : " (pela tela)"));
@@ -193,6 +208,21 @@ public final class Conecta {
         for (int k = 0; k < n.getChildCount(); k++) { AccessibilityNodeInfo ch = n.getChild(k); if (ch != null) collect(ch, out, depth + 1); }
     }
     static String label(AccessibilityNodeInfo n) { CharSequence t = n.getText(), d = n.getContentDescription(); return String.valueOf(t != null && t.length() > 0 ? t : d); }
+    static AccessibilityNodeInfo findToggle(AccessibilityNodeInfo n, String app, int depth) {
+        if (n == null || depth > 40) return null;
+        CharSequence t = n.getText(), d = n.getContentDescription();
+        if (((t != null && isToggle(app, t.toString())) || (d != null && isToggle(app, d.toString()))) && n.isVisibleToUser()) return n;
+        for (int k = 0; k < n.getChildCount(); k++) { AccessibilityNodeInfo r = findToggle(n.getChild(k), app, depth + 1); if (r != null) return r; }
+        return null;
+    }
+    /** 5.175: arrasta o painel de baixo do Uber pra cima (onde ficam "Ficar online"/"Ficar offline"). */
+    static void swipeUp(CopilotService s) {
+        try {
+            android.util.DisplayMetrics m = new android.util.DisplayMetrics(); ((android.view.WindowManager) s.getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(m);
+            android.graphics.Path p = new android.graphics.Path(); p.moveTo(m.widthPixels / 2f, m.heightPixels * 0.90f); p.lineTo(m.widthPixels / 2f, m.heightPixels * 0.50f);
+            s.dispatchGesture(new android.accessibilityservice.GestureDescription.Builder().addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(p, 0, 350)).build(), null, null);
+        } catch (Throwable ignored) { }
+    }
     static AccessibilityNodeInfo find(AccessibilityNodeInfo n, boolean online, int depth) {
         if (n == null || depth > 40) return null;
         CharSequence t = n.getText(), d = n.getContentDescription();

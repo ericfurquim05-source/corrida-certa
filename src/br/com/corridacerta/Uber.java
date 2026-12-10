@@ -41,7 +41,7 @@ public final class Uber {
     // 5.156: corrida do Uber feita (pelo app ou na mão) entra sozinha nos ganhos quando a tela "Como foi a viagem?" aparece
     private static volatile Offer lastSeen, chosen; private static volatile long lastSeenAt, chosenAt, tripAt, savedAt;
     /** Toda oferta lida do Uber (a última antes da viagem começar é a que ele pegou, se foi na mão). */
-    public static void seen(Offer o, long now) { lastSeen = o; lastSeenAt = now; }
+    public static void seen(Offer o, long now) { lastSeen = o; lastSeenAt = now; try { Zonas.offer("Uber", o.cents + "|" + Math.round(o.km() * 10), now); } catch (Throwable ignored) { } }
     private static final Pattern TRIP = Pattern.compile("aguardando usuario|iniciar uber|finalizar viagem|concluir viagem|viagem em dinheiro|encontro com|deslize para|chegou ao local|buscar o usuario");
     /** Telas da viagem do Uber (leitura de tela): trava os outros apps enquanto aparecem (aceite na mão também). */
     public static void screen(CopilotService s, String joinedNorm, long now) {

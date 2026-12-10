@@ -38,6 +38,7 @@ public final class Geo {
         if (l == null) return;
         long now = System.currentTimeMillis();
         lat = l.getLatitude(); lon = l.getLongitude(); fixAt = now;
+        try { Zonas.tick(c, lat, lon, now); } catch (Throwable ignored) { } // 5.175: o app aprende as zonas secas
         maybeBairro(c, now); // 5.123
         // só o GPS soma km (a posição pela rede pula de um lado pro outro e inventaria km)
         if (!android.location.LocationManager.GPS_PROVIDER.equals(l.getProvider())) return;

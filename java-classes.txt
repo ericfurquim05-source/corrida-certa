@@ -58,3 +58,4 @@ Conecta
 Jornada
 Ganhos
 Areas
+Zonas

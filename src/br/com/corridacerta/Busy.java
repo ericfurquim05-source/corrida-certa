@@ -40,7 +40,7 @@ public final class Busy {
     /** Receipt99 avisa a cada gravação se tem corrida da 99 em andamento. */
     // 5.13: texto da oferta da 99 aceita (para saber o destino da corrida da 99 em andamento)
     private static volatile String last99Text = "", accepted99Text = "", ride99Text = ""; private static volatile long last99At, accepted99At;
-    public static void saw99Offer(String text, long now) { if (text != null && !text.isEmpty()) { last99Text = text; last99At = now; last99Lat = Geo.live() ? Geo.lat : Double.NaN; last99Lon = Geo.lon; } }
+    public static void saw99Offer(String text, long now) { if (text != null && !text.isEmpty()) { try { Zonas.offer("99", text.substring(0, Math.min(60, text.length())), now); } catch (Throwable ignored) { } last99Text = text; last99At = now; last99Lat = Geo.live() ? Geo.lat : Double.NaN; last99Lon = Geo.lon; } }
     /** 5.146: onde o carro estava quando a oferta da corrida da 99 em andamento apareceu (para saber qual endereço é o destino). */
     private static volatile double last99Lat = Double.NaN, last99Lon, ride99Lat = Double.NaN, ride99Lon;
     public static double[] ride99Pos() { return new double[]{ride99Lat, ride99Lon}; }
@@ -111,7 +111,7 @@ public final class Busy {
     public static final long ROTA_TAP_MS = 15 * 60_000L;
     private static volatile long rotaManualAt, rotaOfferAt, conflictAt;
     public static void rotaManualTap(long now) { rotaManualAt = now; }
-    public static void rotaOfferSeen(long now) { rotaOfferAt = now; }
+    public static void rotaOfferSeen(long now) { try { if (now - rotaOfferAt > 30_000L) Zonas.offer("Rota", String.valueOf(now / 30_000L), now); } catch (Throwable ignored) { } rotaOfferAt = now; }
     /** 5.146: o encaixe entre apps liberou uma oferta (chegando no destino da corrida da outra plataforma). */
     static final long ENCAIXE_MS = 15 * 60_000L; private static volatile long encaixeAt;
     public static void encaixe(long now) { encaixeAt = now; }
