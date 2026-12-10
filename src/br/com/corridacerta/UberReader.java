@@ -382,11 +382,12 @@ public final class UberReader {
     /** 5.172 (Eric, 10/12 00:19: "no Uber me avisa das corridas grandes: a partir de R$20 pagando R$2 o km rodado; o restante não precisa"):
      *  só fala o corridão. Pura (testada). */
     public static final String PREF_ALERTA_MIN = "uber_alerta_min", PREF_ALERTA_RATE = "uber_alerta_rate";
-    public static final int ALERTA_MIN_DEFAULT = 2000, ALERTA_RATE_DEFAULT = 200;
+    public static final int ALERTA_MIN_DEFAULT = 1500, ALERTA_RATE_DEFAULT = 200; // 5.181 (Eric, 10/12 09:02): "acima de R$15 pagando R$2 o km pode me avisar"
     public static boolean corridao(long cents, double kmRodado, long minCents, long rateCents) { return cents >= minCents && kmRodado > 0 && cents / kmRodado >= rateCents - 1e-6; }
     static void sayOffer(CopilotService s, Uber.Offer o, int decision) {
         try {
             android.content.SharedPreferences sp = Store.prefs(s);
+            if (!sp.getBoolean("uber_alerta_v5181", false)) { android.content.SharedPreferences.Editor e = sp.edit().putBoolean("uber_alerta_v5181", true); if (sp.getInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT) == 2000) e.putInt(PREF_ALERTA_MIN, 1500); e.apply(); } // 5.181: R$20 → R$15
             if (!sp.getBoolean(PREF_VOZ, true)) return;
             String key = o.cents + "|" + Math.round(o.km() * 10); long now = System.currentTimeMillis();
             if (key.equals(spokenKey) && now - spokenAt < 20_000L) return;
@@ -396,7 +397,8 @@ public final class UberReader {
             try { String lst = Alertas.blockReason(o.text); if (lst != null && !Alertas.passes(o.cents, o.cents / 100.0 / o.km(), Alertas.minCents(), Alertas.rateCents())) return; } catch (Throwable ignored) { } // local da lista/área rosa: R$2,80/km
             spokenKey = key; spokenAt = now;
             long rk0 = Math.round(o.cents / o.km());
-            StringBuilder c = new StringBuilder("Corridão no Uber! ").append(reais(o.cents)).append(", ").append(reais(rk0)).append(" por quilômetro");
+            StringBuilder c = new StringBuilder("Aceita! Uber, ").append(reais(o.cents)).append(", ").append(reais(rk0)).append(" o quilômetro"); // 5.181: curto e rápido
+            banner(s, o, rk0);
             try { String dest = VoltaCentro.destName(o.text); if (dest != null && !dest.isEmpty()) c.append(", ").append(dest); } catch (Throwable ignored) { }
             Trail.log(s.getFilesDir(), "uber", "aviso de corridão: " + reais(o.cents) + " • " + reais(rk0) + "/km");
             buzz(s); speak(s, c.toString());
@@ -431,6 +433,24 @@ public final class UberReader {
         } catch (Throwable ignored) { }
     }
     private static android.widget.TextView text(CopilotService s, String t, int sp, boolean bold) { android.widget.TextView v = new android.widget.TextView(s); v.setText(t); v.setTextSize(sp); v.setTextColor(0xFFFFFFFF); if (bold) v.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); return v; }
+    /** 5.181 (Eric, 10/12 09:02: "ou aparecer os cartões em verde"): faixa verde pequena no alto (não cobre o Aceitar do Uber, não pega toque), some em 12 s. */
+    private static android.widget.TextView bannerView;
+    static void banner(final CopilotService s, Uber.Offer o, long rk) {
+        try {
+            final android.view.WindowManager w = (android.view.WindowManager) s.getSystemService(android.content.Context.WINDOW_SERVICE);
+            final float d = s.getResources().getDisplayMetrics().density;
+            if (bannerView != null) try { w.removeView(bannerView); } catch (Throwable ignored) { }
+            android.widget.TextView t = new android.widget.TextView(s);
+            t.setText(String.format(new Locale("pt", "BR"), "✓ ACEITA  •  R$ %.2f  •  R$ %.2f/km  •  %.1f km", o.cents / 100.0, rk / 100.0, o.km()));
+            t.setTextColor(0xFF06210F); t.setTextSize(16); t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); t.setPadding((int) (16 * d), (int) (10 * d), (int) (16 * d), (int) (10 * d));
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(); g.setColor(0xF04ADE80); g.setCornerRadius(16 * d); t.setBackground(g);
+            android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(-2, -2, android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, android.graphics.PixelFormat.TRANSLUCENT);
+            lp.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL; lp.y = (int) (56 * d);
+            bannerView = t; w.addView(t, lp);
+            t.postDelayed(() -> { try { w.removeView(t); } catch (Throwable ignored) { } if (bannerView == t) bannerView = null; }, 12_000L);
+        } catch (Throwable ignored) { }
+    }
     static void hide() { gen++; if (view != null && wm != null) try { wm.removeView(view); } catch (Throwable ignored) { } view = null; }
     private static void collect(AccessibilityNodeInfo n, List<String> out, int depth) {
         if (n == null || depth > 30 || out.size() > 300) return;
