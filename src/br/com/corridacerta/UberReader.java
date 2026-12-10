@@ -27,7 +27,9 @@ public final class UberReader {
     static final Pattern OURS = Pattern.compile("(?i)(rodados|sua regra|uber\\s*[•·]|perigoso ✗|no limite)");
     public static double[] parse(List<String> labels) { return parse(labels, -1); }
     /** 5.187: R$/km rodado acima disso no Uber de Lajeado é leitura errada (o normal é ~R$1, com dinâmica forte ~R$3–4). */
-    public static final double MAX_RATE = 6.0;
+    public static final double MAX_RATE = 6.0, MAX_SHORT = 25.0;
+    /** 5.188: suspeito só valor alto E por km alto (R$143,30 em 12,4 km). Corrida curta de verdade passa (R$14,07 em 2,3 km = R$6,12/km, 10/12 19:42). Pura. */
+    public static boolean suspicious(double price, double km) { return km > 0 && price > MAX_SHORT && price / km > MAX_RATE; }
     private static volatile String lastOnce = "";
     static void logOnce(CopilotService s, String m) { if (m.equals(lastOnce)) return; lastOnce = m; try { Trail.log(s.getFilesDir(), "uber", m); } catch (Throwable ignored) { } }
     private static final Pattern MONEY_OCR = Pattern.compile("(R\\$\\s*)([0-9lIiO|o]{1,4}(?:\\.[0-9lIiO|o]{3})*,[0-9lIiO|o]{2})");
@@ -280,7 +282,7 @@ public final class UberReader {
         int pl = priceLine(read, boxes, s.getResources().getDisplayMetrics().heightPixels);
         if (pl < 0) { logOnce(s, "preço do cartão do Uber não lido (sem R$ entre a categoria e a busca): oferta ignorada"); return; }
         double[] f = parse(read, pl); if (f == null) return; // 5.164: o preço do cartão, não o "R$22,01" do topo
-        if (f[1] + f[2] > 0 && f[0] / (f[1] + f[2]) > MAX_RATE) { logOnce(s, String.format(Locale.ROOT, "leitura suspeita: R$%.2f em %.1f km (R$%.2f/km, acima de R$%.0f/km): oferta ignorada", f[0], f[1] + f[2], f[0] / (f[1] + f[2]), MAX_RATE)); return; }
+        if (suspicious(f[0], f[1] + f[2])) { logOnce(s, String.format(Locale.ROOT, "leitura suspeita: R$%.2f em %.1f km (R$%.2f/km, acima de R$%.0f/km): oferta ignorada", f[0], f[1] + f[2], f[0] / (f[1] + f[2]), MAX_RATE)); return; }
         // onde fica o X: na linha da categoria (UberX, Priority...), na direita do cartão
         xSpot = null; int w = s.getResources().getDisplayMetrics().widthPixels;
         int priceY = -1; for (int i = 0; i < read.size(); i++) { android.graphics.Rect b = boxes.get(i); if (b != null && PRICE.matcher(read.get(i)).find() && !read.get(i).contains("/km") && !read.get(i).trim().startsWith("+")) { priceY = b.centerY(); break; } }
