@@ -31,7 +31,7 @@ public class Rapido5159Test {
         ok(!m.contains("\"⚡ Lançar recarga\"") && !m.contains("\"🛍 Lançar venda\""), "sem lançar recarga e venda");
         ok(m.contains("🚗 Dados da corrida") && m.contains("Tamanho da bolinha"), "Dados da corrida e tamanho no menu");
         ok(m.contains("box.addView(item(c, d, \"📶 Religar internet dos apps\"") && !m.contains("if (Bloqueio.applied() > 0) box.addView(item(c, d, \"📶 Religar"), "religar internet sempre na bolinha (06:00)");
-        ok(m.contains("🔓 Liberar agora"), "liberar continua");
+        ok(m.contains("🔓 Liberar aplicativos"), "liberar continua (5.171: sempre visível, com novo nome)");
         // 4) voz da corrida desligada; todos os aceites vão para o cartão
         String u1 = src("src/br/com/corridacerta/Ultima.java");
         ok(u1.contains("getBoolean(PREF_VOZ, false)"), "voz desligada por padrão");

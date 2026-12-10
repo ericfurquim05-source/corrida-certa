@@ -59,6 +59,18 @@ public final class Bloqueio extends VpnService {
         try { c.startService(new Intent(c, Bloqueio.class).putExtra("mask", 0)); } catch (Throwable ignored) { }
         applied = 0; lastTick = System.currentTimeMillis(); log(c, "internet religada na mão (botão)");
     }
+    /** 5.171 (Eric, 09/12 22:39: "caso não venha funcionar, forçar os aplicativos voltar a funcionar"): libera tudo, derruba a VPN
+     *  de vez, não corta de novo por 15 min e deixa 99, Uber e Rota online. */
+    public static final long FORCE_MS = 15 * 60_000L; static volatile long forceUntil;
+    public static boolean forced(long now) { return now < forceUntil; }
+    public static void forcar(Context c) {
+        long now = System.currentTimeMillis(); forceUntil = now + FORCE_MS; netRelAt = now;
+        releaseNow(c);
+        try { c.stopService(new Intent(c, Bloqueio.class)); } catch (Throwable ignored) { }
+        try { Bloqueio b = inst; if (b != null) { b.close(); b.stopSelf(); } } catch (Throwable ignored) { }
+        applied = 0; log(c, "FORÇAR: corte desligado por 15 min, VPN derrubada, apps ficando online");
+        try { Conecta.run(c, true, new String[]{Conecta.N99, Conecta.UBER, Conecta.ROTA}, "forçar apps a voltar", true); } catch (Throwable ignored) { }
+    }
     /** 5.154: o que o corte viu na última vez (diagnóstico). */
     private static volatile String lastState = "nunca conferiu"; private static volatile boolean failedLogged;
     public static String state() { return lastState; }
@@ -79,6 +91,7 @@ public final class Bloqueio extends VpnService {
             long rideSince = rota ? (rs > 0 ? rs : tap) : r99 ? Busy.ride99Since() : ru ? Uber.rideSince() : 0;
             boolean arriving = false; // 5.152 (Eric, 08/12 21:25: "só volta a funcionar os outros aplicativos quando eu efetivamente terminar a corrida"): não libera mais chegando no destino
             int m = want(on, rota, r99, ru, arriving, rideSince, now);
+            if (m != 0 && forced(now)) m = 0; // 5.171: forçar = 15 min sem corte
             if (m != 0 && netOffFor(rideSince, netRelAt, now)) m = 0; // 5.164: "Religar internet" vale para a corrida em andamento (a trava continua)
             lastState = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date(now)) + " ligado=" + on + " rota=" + rota + " 99=" + r99 + " uber=" + ru + " corta=" + names(m) + " aplicado=" + names(Math.max(0, applied)) + (applied < 0 ? " (sem permissão)" : "");
             apply(c, m, arriving ? "chegando no destino" : null);

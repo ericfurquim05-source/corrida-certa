@@ -1344,8 +1344,15 @@ public final class Painel extends Activity {
         one.addView(text("Fazendo corrida (ou com pedido aberto) numa plataforma, a outra não aceita nem negocia sozinha. Só o encaixe chegando no destino passa.", 13, MUTED, false));
         n99.addView(one);
         n99.addView(divider()); // 5.159 (Eric, 09/12 05:57): bolinha menor e sem voz; o cartão "Dados da corrida" mostra o porquê
-        final int bsz = BubbleFace.sizeIndex(this), bnx = (bsz + 1) % BubbleFace.SIZES.length;
-        n99.addView(action("Tamanho da bolinha: " + BubbleFace.SIZE_NAMES[bsz], "Toque para " + BubbleFace.SIZE_NAMES[bnx] + " (Mini, Pequena, Média, Grande). Também muda pelo menu da bolinha.", () -> { BubbleFace.setSize(this, bnx); render(); }));
+        { // 5.171 (Eric, 09/12 22:39): regulador de 10 a 40 (o BubbleFace.setSize antigo segue para Mini/Pequena/Média/Grande)
+            LinearLayout sz = column(); sz.setPadding(0, dp(10), 0, dp(10)); final TextView st = text("Tamanho da bolinha: " + BubbleFace.level(this) + " (10 a 40)", 16, INK, true); sz.addView(st);
+            android.widget.SeekBar sb = new android.widget.SeekBar(this); sb.setMax(BubbleFace.LEVEL_MAX - BubbleFace.LEVEL_MIN); sb.setProgress(BubbleFace.level(this) - BubbleFace.LEVEL_MIN);
+            sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                public void onProgressChanged(android.widget.SeekBar s, int p, boolean u) { if (!u) return; BubbleFace.setLevel(Painel.this, BubbleFace.LEVEL_MIN + p); st.setText("Tamanho da bolinha: " + (BubbleFace.LEVEL_MIN + p) + " (10 a 40)"); }
+                public void onStartTrackingTouch(android.widget.SeekBar s) { } public void onStopTrackingTouch(android.widget.SeekBar s) { } });
+            sz.addView(sb); sz.addView(text("Arraste: muda a bolinha na hora. Também dá pra mudar no menu da bolinha.", 12, MUTED, false));
+            n99.addView(sz);
+        }
         n99.addView(divider());
         final boolean vz = Ultima.voiceOn(this);
         n99.addView(action(vz ? "Falar a corrida aceita: ligado" : "Falar a corrida aceita: desligado", vz ? "Fala valor e destino quando aceita. Toque para desligar." : "Calada. Toque na bolinha → Dados da corrida para ver valor, destino e por que aceitou. Toque para ligar a voz.", () -> { Store.prefs(this).edit().putBoolean(Ultima.PREF_VOZ, !vz).apply(); render(); }));

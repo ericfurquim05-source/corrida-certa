@@ -23,13 +23,22 @@ public final class BubbleFace {
     public static final float[] SIZES = {38f, 46f, 54f, 62f};
     public static final int SIZE_DEFAULT = 1;
     public static int sizeIndex(Context c) { try { int i = Store.prefs(c).getInt(PREF_SIZE, SIZE_DEFAULT); return i < 0 || i >= SIZES.length ? SIZE_DEFAULT : i; } catch (Throwable t) { return SIZE_DEFAULT; } }
+    /** 5.171 (Eric, 09/12 22:39: "um regulador de tamanho de 10 até 40"): tamanho em número, 10 a 40. 20 = a Pequena de antes (46 dp). */
+    public static final String PREF_LEVEL = "bubble_nivel"; public static final int LEVEL_MIN = 10, LEVEL_MAX = 40;
+    public static float dpOf(int level) { return 22f + 1.2f * Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, level)); }
+    public static int levelOfIndex(int i) { return Math.round((SIZES[Math.max(0, Math.min(SIZES.length - 1, i))] - 22f) / 1.2f); }
+    public static int level(Context c) { try { android.content.SharedPreferences p = Store.prefs(c); int l = p.getInt(PREF_LEVEL, -1); if (l < 0) l = levelOfIndex(sizeIndex(c)); return Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, l)); } catch (Throwable t) { return levelOfIndex(SIZE_DEFAULT); } }
     /** Chamado pelo Overlay (smali) ao montar a bolinha. */
-    public static float sizeDp(Context c) { return SIZES[sizeIndex(c)]; }
+    public static float sizeDp(Context c) { return dpOf(level(c)); }
+    public static void setLevel(Context c, int l) { try { Store.prefs(c).edit().putInt(PREF_LEVEL, Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, l))).apply(); } catch (Throwable ignored) { } applyNow(); }
     /** Pura: tamanho da letra para a bolinha de 'dp' com o texto 't' (na de 62 era 20/16). */
     public static float textSp(float dp, String t) { float base = t != null && t.length() <= 3 ? 20f : 16f; return Math.max(9f, Math.round(base * dp / 62f * 2f) / 2f); }
     /** Muda o tamanho e aplica na hora na bolinha que está na tela. */
     public static void setSize(Context c, int i) {
-        try { Store.prefs(c).edit().putInt(PREF_SIZE, Math.max(0, Math.min(SIZES.length - 1, i))).apply(); } catch (Throwable ignored) { }
+        try { Store.prefs(c).edit().putInt(PREF_SIZE, Math.max(0, Math.min(SIZES.length - 1, i))).putInt(PREF_LEVEL, levelOfIndex(i)).apply(); } catch (Throwable ignored) { }
+        applyNow();
+    }
+    static void applyNow() {
         final TextView v = ref.get(); if (v == null) return;
         try { v.post(() -> { try {
             float d = v.getResources().getDisplayMetrics().density; int px = Math.round(sizeDp(v.getContext()) * d);
