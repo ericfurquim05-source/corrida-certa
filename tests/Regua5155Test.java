@@ -37,7 +37,7 @@ public class Regua5155Test {
         config(true); Negocia99.picoRateCents = 260; Negocia99.tardeRateCents = 260; Negocia99.turnosOn = true; Negocia99.morningNow = false;
         if (Tempo.active()) throw new AssertionError("no pico a regra por tempo não vale");
         p = card(3300, 5, 3.0, 25, 12.0);
-        if (p.kind == 3) throw new AssertionError("pico: R$33 em 30 min e 15 km (R$2,20/km) não aceita: " + p.why);
+        if (p.kind == 3 && !p.why.contains("corrida longa")) throw new AssertionError("pico: R$33 em 30 min e 15 km (R$2,20/km) não aceita: " + p.why); // 5.184: corrida longa
         p = card(1600, 3, 1.0, 7, 4.5);
         if (p.kind != 3) throw new AssertionError("pico: R$16 em 5,5 km (R$2,91/km) aceita: " + p.why);
         // botão de religar e Uber salvo sozinho

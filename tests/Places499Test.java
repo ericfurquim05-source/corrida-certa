@@ -34,7 +34,7 @@ public class Places499Test {
         if (p.kind == 3) throw new AssertionError("manhã não aceita 1,40");
         Negocia99.morningNow = false;
         p = plan("R$20,50", "R$1,95/km", "2,5", "8,0");
-        if (p.kind == 3) throw new AssertionError("tarde não aceita 1,95: " + p.why);
+        if (p.kind == 3 && !p.why.contains("corrida longa")) throw new AssertionError("tarde não aceita 1,95: " + p.why); // 5.184: R$18+ a R$1,50/km rodado é aceita (corrida longa)
         p = plan("R$21,00", "R$2,10/km", "2,0", "8,0");
         if (p.kind != 3) throw new AssertionError("tarde aceita 2,10: " + p.why);
         p = plan("R$15,00", "R$1,50/km", "2,0", "8,0");

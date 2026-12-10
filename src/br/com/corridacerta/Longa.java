@@ -7,9 +7,10 @@ package br.com.corridacerta;
  */
 public final class Longa {
     private Longa() {}
-    public static final double KM = 18.0; public static final long RATE_CENTS = 150;
-    /** Pura: corrida longa (busca + viagem ≥ 18 km) pagando pelo menos R$1,50 por km rodado. */
+    /** 5.184 (Eric, 10/12 13:09): "a partir de R$18" (antes 18 km rodados). */
+    public static final long MIN_CENTS = 1800, RATE_CENTS = 150;
     /** Destino fora da lista (bairro longe, perigoso, mercado, área rosa) e sem piso de bairro longe: a volta não é vazia. */
     public static boolean placeOk(String raw) { try { return Alertas.blockReason(raw) == null && VoltaCentro.longeFloor(null, raw) <= 0; } catch (Throwable t) { return false; } }
-    public static boolean ok(double kmRodado, long cents) { return kmRodado >= KM - 1e-9 && cents > 0 && cents >= kmRodado * RATE_CENTS - 0.5; }
+    /** Pura: corrida de R$18 ou mais pagando pelo menos R$1,50 por km rodado (busca + viagem). */
+    public static boolean ok(double kmRodado, long cents) { return kmRodado > 0 && cents >= MIN_CENTS && cents >= kmRodado * RATE_CENTS - 0.5; }
 }

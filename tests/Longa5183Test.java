@@ -8,7 +8,8 @@ public class Longa5183Test {
     static void ok(boolean b, String m) { if (!b) throw new AssertionError(m); }
     public static void main(String[] a) throws Exception {
         ok(Longa.ok(18.2, 2850) && Longa.ok(18.0, 2700), "18,2 km por R$28,50 (R$1,57/km) e 18 km por R$27: aceita");
-        ok(!Longa.ok(17.9, 3000), "17,9 km não é longa");
+        ok(Longa.ok(12.0, 1800) && !Longa.ok(11.0, 1750), "5.184: a partir de R$18 (R$18 em 12 km sim; R$17,50 não)");
+        ok(Longa.ok(17.9, 3000), "5.184: não precisa mais de 18 km");
         ok(!Longa.ok(20.0, 2900), "20 km por R$29 (R$1,45/km): não");
         ok(!Longa.ok(25.0, -1), "sem valor: não");
         // 99 no pico: corrida longa para o Centro

@@ -111,6 +111,7 @@ public final class Receipt99Reader {
             String key = pkg + "|" + t; if (key.equals(lastNote)) return; lastNote = key;
             if (rota) try { Rota77Acceptor.scan(service); } catch (Throwable ignored) { }
             try { Jornada.notification(service, rota ? Conecta.ROTA : n99 ? Conecta.N99 : Conecta.UBER, t); } catch (Throwable ignored) { } // 5.170: reconectar
+            if (!rota && !n99) try { UberReader.notified(service); } catch (Throwable ignored) { } // 5.184: a oferta do Uber chega com notificação: lê a tela várias vezes
             Trail.log(service.getFilesDir(), "notificação", (rota ? "Rota" : n99 ? "99" : "Uber") + " " + new java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(new java.util.Date()) + ": " + (t.isEmpty() ? "(sem texto)" : t));
         } catch (Throwable ignored) { }
     }

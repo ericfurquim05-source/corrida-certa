@@ -198,6 +198,14 @@ public final class UberReader {
     private static final Pattern CAT = Pattern.compile("(?i)\\b(uber\\s*x|priority|comfort|black|flash|juntos|moto|uber\\s*green|xl)\\b");
     private static final Pattern CHIP = Pattern.compile("(?i)^\\s*(uberx|uber x|priority|comfort|black|flash|juntos|moto|uber\\s*\\w*|x)\\s*$");
     public static final long OCR_GAP_MS = 900;
+    /** 5.184 (Eric, 10/12 13:11, diagnóstico: a oferta de R$21 do Uber às 12:35 chegou só com a notificação, sem evento do Uber, e não foi lida):
+     *  quando o Uber manda notificação, tenta ler a tela 6 vezes nos próximos 5 s. */
+    private static android.os.Handler NH;
+    static void notified(final CopilotService s) {
+        if (NH == null) NH = new android.os.Handler(android.os.Looper.getMainLooper());
+        Trail.log(s.getFilesDir(), "uber", "notificação do Uber: lendo a tela");
+        for (long d : new long[]{350, 1100, 1900, 2700, 3700, 5000}) NH.postDelayed(() -> { try { if (uberVisible(s)) ocr(s, System.currentTimeMillis()); } catch (Throwable ignored) { } }, d);
+    }
     static void ocr(CopilotService s, long now) {
         if (android.os.Build.VERSION.SDK_INT < 30 || ocrBusy || now - ocrAt < OCR_GAP_MS) return; // 5.154: no máximo a cada 1,5 s; 5.159: 0,9 s
         if (!ShotGate.take(android.os.SystemClock.uptimeMillis())) return;
