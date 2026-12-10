@@ -26,6 +26,22 @@ public final class UberReader {
     /** 5.164: linhas do nosso próprio aviso ("UBER • RUIM ✗ / R$27,01 • 27,0 km rodados • R$1,00/km / sua regra...") que a leitura da tela pegava. */
     static final Pattern OURS = Pattern.compile("(?i)(rodados|sua regra|uber\\s*[•·]|perigoso ✗|no limite)");
     public static double[] parse(List<String> labels) { return parse(labels, -1); }
+    /** 5.187: R$/km rodado acima disso no Uber de Lajeado é leitura errada (o normal é ~R$1, com dinâmica forte ~R$3–4). */
+    public static final double MAX_RATE = 6.0;
+    private static volatile String lastOnce = "";
+    static void logOnce(CopilotService s, String m) { if (m.equals(lastOnce)) return; lastOnce = m; try { Trail.log(s.getFilesDir(), "uber", m); } catch (Throwable ignored) { } }
+    private static final Pattern MONEY_OCR = Pattern.compile("(R\\$\\s*)([0-9lIiO|o]{1,4}(?:\\.[0-9lIiO|o]{3})*,[0-9lIiO|o]{2})");
+    /** Pura (testada): troca l, I, i, | por 1 e O, o por 0 dentro do valor em R$ lido da imagem ("R$ 13,0l" → "R$ 13,01"). */
+    public static List<String> fixMoney(List<String> read) {
+        List<String> out = new ArrayList<>(read.size());
+        for (String l : read) {
+            if (l == null || !l.contains("R$")) { out.add(l); continue; }
+            Matcher m = MONEY_OCR.matcher(l); StringBuffer sb = new StringBuffer();
+            while (m.find()) m.appendReplacement(sb, Matcher.quoteReplacement(m.group(1) + m.group(2).replaceAll("[lIi|]", "1").replaceAll("[Oo]", "0")));
+            m.appendTail(sb); out.add(sb.toString());
+        }
+        return out;
+    }
     /** priceAt: índice da linha do preço já escolhida pela posição (cartão), ou -1 para a primeira. */
     public static double[] parse(List<String> labels0, int priceAt) {
         List<String> labels = new ArrayList<>(); String chosen = priceAt >= 0 && priceAt < labels0.size() ? labels0.get(priceAt) : null;
@@ -122,6 +138,7 @@ public final class UberReader {
         } catch (Throwable ignored) { }
     }
     /** 5.154: decide e age (Uber automático): paga = toca em Aceitar/Tenho interesse; não paga = X; corrida em outro app = deixa. */
+    public static final boolean NO_ACCEPT = true;
     static void handle(CopilotService s, double[] f, String text, android.graphics.Rect acceptBox, android.graphics.Rect xBox) {
         if (!Uber.on(s)) { act(s, card(s, f, text)); return; } // 5.164 (Eric: "quando a corrida é ruim não precisa nem gerar o bagulho"): no automático, sem o aviso na tela
         Uber.Offer o = new Uber.Offer(); o.cents = Math.round(f[0] * 100); o.pickupKm = f[1]; o.tripKm = f[2]; o.text = Receipt99.normalized(text).replace('\n', ' ');
@@ -141,6 +158,8 @@ public final class UberReader {
                 Trail.log(s.getFilesDir(), "uber", node != null ? "apertou o X pela acessibilidade (" + node + ")" : "tocou no X na hora (" + xBox.left + "," + xBox.top + ") • sem botão X na acessibilidade: " + cardNodes(s)); return; }
             act(s, 0); return;
         }
+        // 5.187 (Eric, 09/12 23:17: "aceitar no Uber eu não quero mesmo"; 10/12 16:39 o app leu R$13,01 como R$143,30 e aceitou sozinho): no Uber o app NUNCA toca em Aceitar.
+        if (NO_ACCEPT) { Trail.log(s.getFilesDir(), "uber", "boa: avisou e deixou você aceitar (" + why[0] + ")"); return; }
         if (acceptBox == null) { Trail.log(s.getFilesDir(), "uber", "paga, mas o botão Aceitar não foi achado na imagem: " + why[0]); speak(s, "aceita"); return; }
         tapAt(s, acceptBox.centerX(), acceptBox.centerY()); acceptedAt = now;
         Uber.accepted(now, o.minutes(), o.text);
@@ -257,7 +276,11 @@ public final class UberReader {
         String joined = String.join(" | ", read);
         if (!(joined.contains("Tenho interesse") || joined.contains("Aceitar") || joined.contains("incluíd") || joined.contains("Est. de"))) return;
         synchronized (UberReader.class) { if (!joined.equals(lastJoined)) { lastJoined = joined; samples.add("ocr " + new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date()) + " " + (joined.length() > 1500 ? joined.substring(0, 1500) : joined)); while (samples.size() > 15) samples.remove(0); } }
-        double[] f = parse(read, priceLine(read, boxes, s.getResources().getDisplayMetrics().heightPixels)); if (f == null) return; // 5.164: o preço do cartão, não o "R$22,01" do topo
+        read = fixMoney(read); // 5.187: "R$ 13,0l" (l no lugar do 1) não era lido e o app pegava outro R$ da tela (R$143,30)
+        int pl = priceLine(read, boxes, s.getResources().getDisplayMetrics().heightPixels);
+        if (pl < 0) { logOnce(s, "preço do cartão do Uber não lido (sem R$ entre a categoria e a busca): oferta ignorada"); return; }
+        double[] f = parse(read, pl); if (f == null) return; // 5.164: o preço do cartão, não o "R$22,01" do topo
+        if (f[1] + f[2] > 0 && f[0] / (f[1] + f[2]) > MAX_RATE) { logOnce(s, String.format(Locale.ROOT, "leitura suspeita: R$%.2f em %.1f km (R$%.2f/km, acima de R$%.0f/km): oferta ignorada", f[0], f[1] + f[2], f[0] / (f[1] + f[2]), MAX_RATE)); return; }
         // onde fica o X: na linha da categoria (UberX, Priority...), na direita do cartão
         xSpot = null; int w = s.getResources().getDisplayMetrics().widthPixels;
         int priceY = -1; for (int i = 0; i < read.size(); i++) { android.graphics.Rect b = boxes.get(i); if (b != null && PRICE.matcher(read.get(i)).find() && !read.get(i).contains("/km") && !read.get(i).trim().startsWith("+")) { priceY = b.centerY(); break; } }
@@ -469,7 +492,10 @@ public final class UberReader {
     private static android.widget.TextView text(CopilotService s, String t, int sp, boolean bold) { android.widget.TextView v = new android.widget.TextView(s); v.setText(t); v.setTextSize(sp); v.setTextColor(0xFFFFFFFF); if (bold) v.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); return v; }
     /** 5.181 (Eric, 10/12 09:02: "ou aparecer os cartões em verde"): faixa verde pequena no alto (não cobre o Aceitar do Uber, não pega toque), some em 12 s. */
     private static android.widget.TextView bannerView;
-    static void banner(final CopilotService s, Uber.Offer o, long rk, boolean good) {
+    /** 5.187: a faixa era criada na linha da leitura da imagem (sem Looper) e o Android recusava em silêncio: nunca apareceu. Agora vai para a linha da tela. */
+    static void banner(final CopilotService s, final Uber.Offer o, final long rk, final boolean good) {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> banner(s, o, rk, good)); return; }
+        if (good) notifyGood(s, o, rk);
         try {
             final android.view.WindowManager w = (android.view.WindowManager) s.getSystemService(android.content.Context.WINDOW_SERVICE);
             final float d = s.getResources().getDisplayMetrics().density;
@@ -483,6 +509,19 @@ public final class UberReader {
             lp.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL; lp.y = (int) (56 * d);
             bannerView = t; w.addView(t, lp);
             t.postDelayed(() -> { try { w.removeView(t); } catch (Throwable ignored) { } if (bannerView == t) bannerView = null; }, good ? 12_000L : 6_000L);
+        } catch (Throwable ignored) { }
+    }
+    /** 5.187: além da faixa, a corrida boa vira uma notificação que aparece no alto (o Android desenha; não depende do app). */
+    static final String CH_GOOD = "uber_boa";
+    static void notifyGood(CopilotService s, Uber.Offer o, long rk) {
+        try {
+            android.app.NotificationManager nm = (android.app.NotificationManager) s.getSystemService(android.content.Context.NOTIFICATION_SERVICE); if (nm == null) return;
+            if (nm.getNotificationChannel(CH_GOOD) == null) { android.app.NotificationChannel ch = new android.app.NotificationChannel(CH_GOOD, "Corrida boa no Uber", android.app.NotificationManager.IMPORTANCE_HIGH); ch.enableVibration(true); ch.setVibrationPattern(new long[]{0, 450, 180, 450, 180, 650}); nm.createNotificationChannel(ch); }
+            String t = String.format(new Locale("pt", "BR"), "✓ ACEITA • R$ %.2f • R$ %.2f/km", o.cents / 100.0, rk / 100.0);
+            String b = String.format(new Locale("pt", "BR"), "%.1f km rodados (busca %.1f + viagem %.1f)", o.km(), o.pickupKm, o.tripKm);
+            android.app.Notification n = new android.app.Notification.Builder(s, CH_GOOD).setSmallIcon(android.R.drawable.star_big_on).setContentTitle(t).setContentText(b)
+                    .setCategory(android.app.Notification.CATEGORY_MESSAGE).setAutoCancel(true).setTimeoutAfter(20_000L).setColor(0xFF22C55E).build();
+            nm.notify(7701, n);
         } catch (Throwable ignored) { }
     }
     static void hide() { gen++; if (view != null && wm != null) try { wm.removeView(view); } catch (Throwable ignored) { } view = null; }
