@@ -448,7 +448,7 @@ public final class UberReader {
             boolean emCorrida = false; try { emCorrida = Uber.busy(s, now); } catch (Throwable ignored) { }
             if (!boa(o.cents, o.km(), sp.getInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT), sp.getInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT))) {
                 Trail.log(s.getFilesDir(), "uber", "sem aviso (não é corridão): " + reais(o.cents));
-                if (!emCorrida && o.km() > 0) banner(s, o, Math.round(o.cents / o.km()), false); // 5.185: "nenhuma oferta apareceu o cartão": cartão pequeno em todas
+                if (o.km() > 0) offerCard(s, o, false, emCorrida); // 5.189: o cartão de antes (que funcionava), em todas as ofertas
                 return;
             }
             if (emCorrida) return; // em corrida: nem avisa
@@ -457,7 +457,7 @@ public final class UberReader {
             spokenKey = key; spokenAt = now;
             long rk0 = Math.round(o.cents / o.km());
             StringBuilder c = new StringBuilder("Aceita! Uber, ").append(reais(o.cents)).append(", ").append(reais(rk0)).append(" o quilômetro"); // 5.181: curto e rápido
-            banner(s, o, rk0, true);
+            offerCard(s, o, true, false); notifyGood(s, o, rk0); // 5.189
             try { String dest = VoltaCentro.destName(o.text); if (dest != null && !dest.isEmpty()) c.append(", ").append(dest); } catch (Throwable ignored) { }
             Trail.log(s.getFilesDir(), "uber", "aviso de corridão: " + reais(o.cents) + " • " + reais(rk0) + "/km");
             buzz(s); speak(s, c.toString());
@@ -512,6 +512,37 @@ public final class UberReader {
             bannerView = t; w.addView(t, lp);
             t.postDelayed(() -> { try { w.removeView(t); } catch (Throwable ignored) { } if (bannerView == t) bannerView = null; }, good ? 12_000L : 6_000L);
         } catch (Throwable ignored) { }
+    }
+    /** 5.189 (Eric, 10/12 21:20: "antes funcionava o cartão; foi alguma coisa que a gente fez"): desde a 5.164 o cartão só aparecia com o
+     *  "Uber automático" desligado. Volta o mesmo cartão (o mesmo jeito de desenhar, que sempre funcionou), menor, com o lucro, em toda oferta. */
+    static void offerCard(final CopilotService s, final Uber.Offer o, final boolean good, final boolean inRide) {
+        final double km = o.km(); final double rate = km > 0 ? o.cents / 100.0 / km : 0;
+        double fuel = 0.28; try { fuel = OfferCard.fuelPerKm(s); } catch (Throwable ignored) { }
+        final double profit = OfferCard.profit(o.cents / 100.0, km, fuel);
+        final boolean mid = !good && o.cents >= 1000 && rate >= 1.80;
+        final String head = inRide ? "UBER • EM CORRIDA" : good ? "UBER • BOA ✓  aceita" : mid ? "UBER • NO LIMITE" : "UBER • RUIM ✗";
+        final String line = String.format(new Locale("pt", "BR"), "R$ %.2f • %.1f km • R$ %.2f/km", o.cents / 100.0, km, rate);
+        final String rule = String.format(new Locale("pt", "BR"), "lucro R$ %.2f • busca %.1f + viagem %.1f km", Double.isNaN(profit) ? 0 : profit, o.pickupKm, o.tripKm);
+        final int color = inRide ? 0xF0475569 : good ? 0xF02E7D32 : mid ? 0xF0B7791F : 0xF0C62828;
+        main().post(() -> {
+            try {
+                float d = s.getResources().getDisplayMetrics().density;
+                if (view == null) {
+                    wm = (android.view.WindowManager) s.getSystemService(android.content.Context.WINDOW_SERVICE);
+                    view = new android.widget.LinearLayout(s); view.setOrientation(1);
+                    int pad = Math.round(10 * d); view.setPadding(pad + pad / 2, pad, pad + pad / 2, pad);
+                    android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(s.getResources().getDisplayMetrics().widthPixels - Math.round(24 * d), -2, android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, android.graphics.PixelFormat.TRANSLUCENT);
+                    lp.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL; lp.y = Math.round(40 * d);
+                    wm.addView(view, lp);
+                }
+                view.removeAllViews();
+                android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(); bg.setColor(color); bg.setCornerRadius(18 * d); view.setBackground(bg);
+                view.addView(text(s, head, 17, true)); view.addView(text(s, line, 19, true)); view.addView(text(s, rule, 13, false));
+                final int token = ++gen;
+                main().postDelayed(() -> { if (token == gen) hide(); }, good ? 12000 : 7000);
+            } catch (Throwable t) { try { Trail.log(s.getFilesDir(), "uber", "cartão não abriu: " + t); } catch (Throwable ignored) { } }
+        });
     }
     /** 5.187: além da faixa, a corrida boa vira uma notificação que aparece no alto (o Android desenha; não depende do app). */
     static final String CH_GOOD = "uber_boa";

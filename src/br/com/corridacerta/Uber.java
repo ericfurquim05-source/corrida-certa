@@ -59,8 +59,8 @@ public final class Uber {
         boolean ride = o != null && now - at < 3 * 3600_000L && at > savedAt && (tripAt > at || inRide(now));
         if (!ride) return;
         String key = o.cents + "|" + Math.round(o.pickupKm * 10) + "|" + Math.round(o.tripKm * 10) + "|" + (at / 60_000L);
-        if (Ganhos.lido(s, Conecta.UBER) >= 0) { log(s, "corrida do Uber terminou: o ganho de hoje vem da tela inicial do Uber (não somei " + money(o.cents) + ")"); savedAt = now; chosen = null; release(); return; } // 5.187: somava em cima do valor lido (e somou R$143,30 lido errado)
-        try { if (new Receipt99(s.getFilesDir()).addUber(Rota77Ledger.day(now), key, o.cents, o.km(), now)) log(s, "corrida do Uber salva nos ganhos: " + money(o.cents) + " (" + String.format(new Locale("pt", "BR"), "%.1f", o.km()) + " km)"); } catch (Throwable t) { log(s, "não salvou a corrida do Uber: " + t); }
+        boolean somar = Ganhos.lido(s, Conecta.UBER) < 0; // 5.187: com o ganho lido da tela do Uber, não soma em cima (só guarda no Histórico)
+        try { if (new Receipt99(s.getFilesDir()).addUberRide(Rota77Ledger.day(now), key, o.cents, o.km(), now, o.text, at, somar)) log(s, (somar ? "corrida do Uber salva nos ganhos e no Histórico: " : "corrida do Uber salva no Histórico (o ganho vem da tela do Uber): ") + money(o.cents) + " (" + String.format(new Locale("pt", "BR"), "%.1f", o.km()) + " km)"); } catch (Throwable t) { log(s, "não salvou a corrida do Uber: " + t); }
         savedAt = now; chosen = null; release();
     }
     /** Corrida ou pedido em andamento em outra plataforma (ou do próprio Uber): não aceita. */

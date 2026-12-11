@@ -26,7 +26,7 @@ public class Uber5187Test {
         ok(u.contains("if (pl < 0) { logOnce(s, \"preço do cartão do Uber não lido"), "sem preço do cartão: não chuta outro R$ da tela");
         ok(u.contains("android.os.Looper.myLooper() != android.os.Looper.getMainLooper()") && u.contains("post(() -> banner(s, o, rk, good))"), "faixa desenhada na linha da tela");
         ok(u.contains("notifyGood(s, o, rk)") && u.contains("IMPORTANCE_HIGH"), "corrida boa também vira notificação no alto");
-        ok(read("src/br/com/corridacerta/Uber.java").contains("if (Ganhos.lido(s, Conecta.UBER) >= 0)"), "não soma corrida em cima do ganho lido da tela do Uber");
+        ok(read("src/br/com/corridacerta/Uber.java").contains("boolean somar = Ganhos.lido(s, Conecta.UBER) < 0;"), "não soma corrida em cima do ganho lido da tela do Uber (5.189: só guarda no Histórico)");
         ok(UberReader.suspicious(143.30, 12.4) && !UberReader.suspicious(14.07, 2.3) && !UberReader.suspicious(22.02, 9.1), "5.188: R$143,30 em 12,4 km suspeito; R$14,07 em 2,3 km não");
         String n = read("src/br/com/corridacerta/Negocia99.java");
         ok(n.contains("ud = ut == null ? null : ut.optJSONObject(today); if (ud != null) { uberTodayCents = ud.optLong(\"cents\"); carIncomeCents += uberTodayCents; }"), "5.188: ganho do Uber entra na bolinha e no pagar o carro");

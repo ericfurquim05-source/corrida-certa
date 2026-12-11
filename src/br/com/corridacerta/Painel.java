@@ -953,7 +953,7 @@ public final class Painel extends Activity {
 
     // ---------- Histórico ----------
     private void history() throws Exception {
-        header("Histórico", "Corridas do Rota 77 e da 99");
+        header("Histórico", "Corridas do Rota 77, da 99 e do Uber");
         periodChips();
         String[] w = window();
         JSONObject s = summary(w[0], w[1]);
@@ -968,9 +968,11 @@ public final class Painel extends Activity {
         for (int i = 0; i < 3; i++) { final int st = i; tabs.addView(chip(names[i], rideState == i, () -> { rideState = st; render(); })); }
         content.addView(tabs);
         // 4.58: as corridas da 99 entram no Histórico junto com as do Rota 77.
-        JSONArray all = DashboardData.rides(Receipt99.merge(getFilesDir(), Rota77App.ledger(this).snapshot()), 0, rideState, w[0], w[1]);
+        JSONObject merged = Receipt99.merge(getFilesDir(), Rota77App.ledger(this).snapshot());
+        if (rideState == 0) { JSONArray ub = Receipt99.uberHistory(getFilesDir()), mo = merged.getJSONArray("offers"); for (int i = 0; i < ub.length(); i++) mo.put(ub.get(i)); } // 5.189: corridas do Uber no Histórico
+        JSONArray all = DashboardData.rides(merged, 0, rideState, w[0], w[1]);
         JSONArray rides = new JSONArray();
-        for (int i = 0; i < all.length(); i++) { JSONObject o = all.getJSONObject(i); String pf = o.optString("platform", "rota"); if ("uber".equals(pf)) continue; if ("99".equals(pf) && rideState == 0 && o.optLong("paid_cents", -1) == 0) continue; rides.put(o); }
+        for (int i = 0; i < all.length(); i++) { JSONObject o = all.getJSONObject(i); String pf = o.optString("platform", "rota"); if ("uber".equals(pf) && rideState != 0) continue; if ("99".equals(pf) && rideState == 0 && o.optLong("paid_cents", -1) == 0) continue; rides.put(o); }
         if (rides.length() == 0) {
             LinearLayout c = card();
             c.addView(text("Nenhuma corrida aqui neste período", 16, INK, true));
@@ -1013,10 +1015,10 @@ public final class Painel extends Activity {
             int color = band == 2 ? GOOD : band == 1 ? WARN : band == 0 ? BAD : MUTED;
             LinearLayout c = card();
             LinearLayout head = row();
-            final boolean is99 = "99".equals(o.optString("platform"));
-            TextView badge = text(is99 ? "99" : "R77", 13, is99 ? ON : ACCENT, true);
+            final boolean is99 = "99".equals(o.optString("platform")), isUber = "uber".equals(o.optString("platform"));
+            TextView badge = text(is99 ? "99" : isUber ? "UB" : "R77", 13, is99 ? ON : isUber ? INK : ACCENT, true);
             badge.setGravity(Gravity.CENTER);
-            badge.setBackground(round(is99 ? 0xfffacc15 : HEAD, 12));
+            badge.setBackground(round(is99 ? 0xfffacc15 : isUber ? 0xff000000 : HEAD, 12));
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(44), dp(44)); bp.rightMargin = dp(12);
             head.addView(badge, bp);
             LinearLayout texts = column();
@@ -1026,7 +1028,7 @@ public final class Painel extends Activity {
             fr.addView(hour);
             texts.addView(fr);
             String os = o.optString("order");
-            texts.addView(text(is99 ? "Corrida da 99" : (o.has("proposed_cents") ? "Negociada" : o.optBoolean("manual_accept") ? "Aceite manual" : "Aceite") + (os.isEmpty() ? "" : " • OS " + os), 13, MUTED, false));
+            texts.addView(text(is99 ? "Corrida da 99" : isUber ? "Corrida do Uber" : (o.has("proposed_cents") ? "Negociada" : o.optBoolean("manual_accept") ? "Aceite manual" : "Aceite") + (os.isEmpty() ? "" : " • OS " + os), 13, MUTED, false));
             head.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
             head.addView(text("● " + (band == 2 ? "Boa" : band == 1 ? "Média" : band == 0 ? "Ruim" : "Sem km"), 14, color, true));
             c.addView(head);
