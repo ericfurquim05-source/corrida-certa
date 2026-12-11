@@ -21,6 +21,7 @@ public final class Alertas {
  public static String blockReason(String raw){try{Context c=CopilotService.instance;if(raw==null)return null;if(c==null){String sx=sim280&&VoltaCentro.simDefaults?extra280(raw,"",VoltaCentro.DEFAULT_LONGE):null;String sa=Areas.pinkReason(raw);return sx==null?sa:sa==null?sx:sx+" • "+sa;} /* 5.170: simulações */android.content.SharedPreferences p=Store.prefs(c);
   String m=p.getBoolean("alertaBloqueia",true)?message(Collections.singletonList(raw),p.getString(BAIRROS,""),p.getString(MERCADOS,"")):null;
   {String ar=Areas.pinkReason(raw);if(ar!=null)m=m==null?ar:m+" • "+ar;} // 5.172: área rosa no mapa (destino) = local da lista
+  {String dd=Destino.blockReason(raw);if(dd!=null)m=m==null?dd:m+" • "+dd;} // 5.191: destino definido (Gentilly): corrida que não leva pro ponto = R$2,80/km
   if(!lista280(c))return m;
   // 5.170 (Eric, 09/12 21:48: "tirar auto-rejeite de todos os bairros... bairro e vila R$2,80 km rodado"): perigoso e destino longe também viram "local da lista" (R$2,80/km), sem X
   String extra=extra280(raw,p.getString(PERIGOSOS,""),p.getString(VoltaCentro.PREF_LONGE,VoltaCentro.DEFAULT_LONGE));

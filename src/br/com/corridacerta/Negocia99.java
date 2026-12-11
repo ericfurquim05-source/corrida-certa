@@ -452,6 +452,10 @@ public final class Negocia99 {
     static boolean hasFixedAccept(List<String> lines) { for (String l : lines) if (FIXED_ACCEPT.matcher(Receipt99.normalized(l).trim()).matches()) return true; return false; }
     /** 5.17: botão de aceitar da oferta de valor fixo: "Aceitar", "Aceitar corrida" ou "Aceitar R$ 9,50". */
     static final java.util.regex.Pattern FIXED_ACCEPT = java.util.regex.Pattern.compile("aceitar(?: a| esta| essa| proxima| a proxima)?(?: corrida| viagem)?(?: r\\$ ?\\d{1,3}(?:[.,]\\d{2})?)?"); // 5.114: também "Aceitar próxima corrida"
+    /** 5.191: último toque em Aceitar (para conferir se pegou, como a Gentilly). */
+    private static String accTapKey = ""; private static long accTapAt; private static boolean accRetried; private static int[] accBox;
+    /** Pura (testável): tela lida pelo menos 1,2 s depois do toque, ainda com a mesma oferta, até 7 s: toca de novo uma vez. */
+    public static boolean retryAccept(long tapAt, long shotAt, long now, boolean retried) { return !retried && tapAt > 0 && shotAt - tapAt >= 1200 && now - tapAt <= 7000; }
     public static boolean xReason(String why) { return why != null && (why.startsWith("corridinha:") || XREASON.matcher(why).lookingAt() || why.startsWith(LIST_WHY) || why.startsWith(ROTA_WHY)); }
     public static final class Plan {
         public final int kind; // 0 nada, 1 tocar botão de valor, 2 tocar lápis, 3 aceitar
@@ -1036,6 +1040,8 @@ public final class Negocia99 {
                     if (!why.containsKey(tag)) { why.put(tag, now); log(s, Busy.ASK_WHY.equals(w[0]) ? "pausado: " + w[0] : (r == Geo.ALLOW ? "encaixe com o Rota 77: " : r == Geo.WAIT ? "esperando o mapa (corrida do Rota): " : "pausado: corrida do Rota 77 em andamento (") + w[0] + (r == Geo.ALLOW || r == Geo.WAIT ? "" : ")")); }
                 }
             }
+            if (retryAccept(accTapAt, shotAt, now, accRetried) && accBox != null) for (Plan c : plans) if (c.key.equals(accTapKey)) { // 5.191 (Gentilly): o aceite não pegou
+                accRetried = true; tap(s, new Rect(accBox[0], accBox[1], accBox[2], accBox[3])); log(s, "a oferta continuou na tela depois do aceite; tocou de novo em Aceitar"); return; }
             Plan p = null;
             for (int pass = 0; pass < 2 && p == null; pass++)
                 for (Plan c : plans) {
@@ -1110,6 +1116,7 @@ public final class Negocia99 {
             OfferLog99.mark(s.getFilesDir(), p.key, p.kind == 3 ? OfferLog99.ACEITOU : OfferLog99.NEGOCIOU, now);
             Busy.accepted99(p.text, now);
             if (p.kind == 1) { Busy.asked99(now); Busy.askValues(p.offerCents, p.cents); log(s, "tocou no valor " + money(p.cents)); logText(s, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); remember(p.cents, p.km, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); /* 5.151: fala só quando a corrida começa */ askTapAt = now; noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
+            if (p.kind == 3) { accTapKey = p.key; accTapAt = now; accRetried = false; accBox = p.box.clone(); }
             if (p.kind == 3) { Busy.acceptedReal99(now, p.cents); Busy.accepted99(p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text, now); /* 5.146: destino da corrida pro encaixe */ VoltaCentro.noteAccepted(s, String.join(" \n ", lines), now); log(s, "aceitou sozinho: " + p.why); logText(s, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); sayRide(s, p.cents, p.km, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text, p.why, true); return; } // 5.135: "Corrida da 99, R$X, a R$Y o km, pra Z"
             acceptBox = acceptBox(lines, boxes); dialogText = p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text;
             unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; incompleteSince = 0; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;

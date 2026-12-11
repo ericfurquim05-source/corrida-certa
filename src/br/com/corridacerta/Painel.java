@@ -575,6 +575,7 @@ public final class Painel extends Activity {
         LinearLayout c = card(); List<Areas.Area> as = Areas.parse(Store.prefs(this).getString(Areas.PREF, "[]"));
         c.addView(text("Áreas no mapa", 17, INK, true));
         c.addView(text(as.isEmpty() ? "Desenhe com o dedo onde a corrida termina. Verde: aceita a partir de R$1,60/km (no pico também). Rosa: só com R$2,80/km e R$10." : Areas.summary(as) + " • verde aceita a partir de R$1,60/km, rosa só com R$2,80/km e R$10 (vale o destino)", 12, MUTED, false));
+        if (Destino.on(this)) c.addView(text("📍 Destino definido LIGADO: na 99 e no Rota, corrida que não leva pro ponto marcado só com R$2,80/km. Desliga ao chegar ou ao finalizar a jornada.", 13, ACCENT, true));
         c.addView(text("Zonas que o app aprende sozinho (ofertas por hora onde você espera): " + Zonas.summary(this) + ". Aparecem no mapa depois de 30 min parado num lugar.", 12, MUTED, false));
         TextView b = text("🗺 Abrir o mapa e desenhar", 15, ON, true); b.setGravity(Gravity.CENTER); b.setBackground(round(ACCENT, 16)); b.setPadding(dp(14), dp(11), dp(14), dp(11));
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2); bp.setMargins(0, dp(10), 0, 0); c.addView(b, bp);

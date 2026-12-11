@@ -104,6 +104,9 @@ public final class Areas {
             w.addJavascriptInterface(new Object() {
                 @JavascriptInterface public String load() { return p.getString(PREF, "[]"); }
                 @JavascriptInterface public String zonas() { return Zonas.json(act); } // 5.175: o que o app aprendeu sozinho
+                @JavascriptInterface public String dest() { return Destino.json(act); } // 5.191: destino definido
+                @JavascriptInterface public void setDest(double lat, double lon) { Destino.set(act, lat, lon); }
+                @JavascriptInterface public void destOff() { Destino.off(act, "desligado no mapa"); }
                 @JavascriptInterface public void save(String js) { p.edit().putString(PREF, js == null ? "[]" : js).apply(); try { Trail.log(act.getFilesDir(), "areas", "áreas salvas: " + summary(parse(js))); } catch (Throwable ignored) { } }
                 @JavascriptInterface public void close() { act.runOnUiThread(() -> { try { d.dismiss(); } catch (Throwable ignored) { } if (onClose != null) onClose.run(); }); }
             }, "Android");
@@ -118,15 +121,15 @@ public final class Areas {
         return "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'>"
             + "<link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'>"
             + "<script src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'></script>"
-            + "<style>html,body{margin:0;height:100%;background:#0b1322;font-family:sans-serif;color:#f1f5f9}#m{position:absolute;top:56px;bottom:132px;left:0;right:0}"
+            + "<style>html,body{margin:0;height:100%;background:#0b1322;font-family:sans-serif;color:#f1f5f9}#m{position:absolute;top:56px;bottom:184px;left:0;right:0}"
             + "#top{position:absolute;top:0;left:0;right:0;height:56px;display:flex;align-items:center;padding:0 14px;background:#0b1322;box-sizing:border-box}"
             + "#top b{font-size:18px;flex:1}#hint{position:absolute;top:56px;left:0;right:0;z-index:999;background:rgba(11,19,34,.88);font-size:13px;padding:8px 14px;color:#fde68a}"
-            + "#bar{position:absolute;bottom:0;left:0;right:0;height:132px;background:#0b1322;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px;box-sizing:border-box}"
-            + "button{border:0;border-radius:14px;font-size:16px;font-weight:bold;padding:0 8px;color:#0b1322}.v{background:#4ade80}.r{background:#f9a8d4}.g{background:#1b2a45;color:#f1f5f9}.on{outline:3px solid #facc15}"
+            + "#bar{position:absolute;bottom:0;left:0;right:0;height:184px;background:#0b1322;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px;box-sizing:border-box}"
+            + "button{border:0;border-radius:14px;font-size:16px;font-weight:bold;padding:0 8px;color:#0b1322}.v{background:#4ade80}.r{background:#f9a8d4}.g{background:#1b2a45;color:#f1f5f9}.d{background:#60a5fa;grid-column:1/3}.on{outline:3px solid #facc15}"
             + "#ok{background:#facc15;color:#0b1322;border:0;border-radius:12px;font-weight:bold;font-size:15px;padding:8px 14px}</style></head><body>"
             + "<div id='top'><b>Áreas no mapa</b><button id='ok'>Pronto</button></div><div id='m'></div><div id='hint'></div>"
             + "<div id='bar'><button class='v' id='bv'>✏ Desenhar verde</button><button class='r' id='br'>✏ Desenhar rosa</button>"
-            + "<button class='g' id='bd'>🗑 Apagar uma</button><button class='g' id='bc'>Limpar tudo</button></div>"
+            + "<button class='g' id='bd'>🗑 Apagar uma</button><button class='g' id='bc'>Limpar tudo</button><button class='d' id='bdst'>📍 Destino definido</button></div>"
             + "<script>(function(){"
             + "var A=[];try{A=JSON.parse(Android.load())||[]}catch(e){A=[]}"
             + "var H=document.getElementById('hint');function hint(t){H.textContent=t}"
@@ -156,6 +159,12 @@ public final class Areas {
             + "el.addEventListener('touchend',function(e){if(!mode||!line)return;e.preventDefault();map.removeLayer(line);line=null;"
             + "if(pts.length>=3){var n=A.filter(function(a){return a.t==mode}).length+1;A.push({t:mode,n:(mode=='rosa'?'Rosa ':'Verde ')+n,p:pts.map(function(x){return[+x.lat.toFixed(6),+x.lng.toFixed(6)]})});save();draw();hint('Área '+mode+' salva. '+base)}"
             + "else hint('Desenho muito pequeno. Tente de novo.');setMode('')},{passive:false});"
+            + "var D={on:false};try{D=JSON.parse(Android.dest())||{on:false}}catch(e){}var dm=null,pick=false,bd2=document.getElementById('bdst');"
+            + "function dshow(){if(dm){map.removeLayer(dm);dm=null}if(D.lat!=null){dm=L.circleMarker([D.lat,D.lon],{radius:11,color:'#1d4ed8',weight:3,fillColor:'#60a5fa',fillOpacity:D.on?.9:.3}).addTo(map).bindTooltip(D.on?'Destino definido (ligado)':'Destino (desligado)')}"
+            + "bd2.textContent=pick?'Toque no mapa onde quer chegar':D.on?'📍 Destino ligado • toque p/ desligar':'📍 Destino definido'}"
+            + "bd2.onclick=function(){setMode('');del=false;if(D.on){try{Android.destOff()}catch(e){}D.on=false;pick=false;hint('Destino desligado. '+base)}else{pick=!pick;hint(pick?'Toque no mapa no ponto onde quer chegar (casa, eletroposto, centro). Corrida que não leva pra lá só com R$2,80/km.':base)}dshow()};"
+            + "map.on('click',function(e){if(!pick)return;pick=false;D={on:true,lat:+e.latlng.lat.toFixed(6),lon:+e.latlng.lng.toFixed(6)};try{Android.setDest(D.lat,D.lon)}catch(x){}dshow();hint('Destino ligado: na 99 e no Rota, corrida que não chega perto daqui só com R$2,80/km. Desliga sozinho ao chegar.')});"
+            + "dshow();"
             + "draw();"
             + "})();</script></body></html>";
     }

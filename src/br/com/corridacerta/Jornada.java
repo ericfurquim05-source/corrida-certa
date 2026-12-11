@@ -49,7 +49,7 @@ public final class Jornada {
         if (abrir(c)) Conecta.run(c, true, new String[]{Conecta.N99, Conecta.UBER, Conecta.ROTA}, "iniciar jornada", true);
     }
     public static void pausar(Context c, String origem) { parar(c, PAUSADA, origem); }
-    public static void finalizar(Context c, String origem) { parar(c, PARADA, origem); }
+    public static void finalizar(Context c, String origem) { parar(c, PARADA, origem); try { Destino.off(c, "jornada finalizada"); } catch (Throwable ignored) { } } // 5.191
     private static void parar(Context c, int to, String origem) {
         long now = System.currentTimeMillis(); SharedPreferences q = p(c);
         long total = elapsed(q.getInt(STATE, PARADA), q.getLong(ACC, 0), q.getLong(SINCE, 0), now);

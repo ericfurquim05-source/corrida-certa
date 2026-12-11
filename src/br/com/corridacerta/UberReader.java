@@ -34,6 +34,12 @@ public final class UberReader {
     static void logOnce(CopilotService s, String m) { if (m.equals(lastOnce)) return; lastOnce = m; try { Trail.log(s.getFilesDir(), "uber", m); } catch (Throwable ignored) { } }
     private static final Pattern MONEY_OCR = Pattern.compile("(R\\$\\s*)([0-9lIiO|o]{1,4}(?:\\.[0-9lIiO|o]{3})*,[0-9lIiO|o]{2})");
     /** Pura (testada): troca l, I, i, | por 1 e O, o por 0 dentro do valor em R$ lido da imagem ("R$ 13,0l" → "R$ 13,01"). */
+    /** 5.191 (Gentilly faz igual): "2,l km" / "I2 min (3,| km)": l, I e | grudados num número antes de km/min viram 1. */
+    private static final Pattern KM_OCR = Pattern.compile("(?<![A-Za-z])([0-9lI|]*[0-9][0-9lI|]*(?:[.,][0-9lI|]+)?|[lI|][.,][0-9lI|]+)(?=\\s*(?:km|m|min)\\b)");
+    public static String fixKm(String l) {
+        if (l == null) return null; Matcher m = KM_OCR.matcher(l); StringBuffer sb = new StringBuffer();
+        while (m.find()) m.appendReplacement(sb, Matcher.quoteReplacement(m.group(1).replaceAll("[lI|]", "1"))); m.appendTail(sb); return sb.toString();
+    }
     public static List<String> fixMoney(List<String> read) {
         List<String> out = new ArrayList<>(read.size());
         for (String l : read) {
@@ -42,6 +48,7 @@ public final class UberReader {
             while (m.find()) m.appendReplacement(sb, Matcher.quoteReplacement(m.group(1) + m.group(2).replaceAll("[lIi|]", "1").replaceAll("[Oo]", "0")));
             m.appendTail(sb); out.add(sb.toString());
         }
+        for (int i = 0; i < out.size(); i++) { String l = out.get(i); if (l != null) out.set(i, fixKm(l)); } // 5.191
         return out;
     }
     /** priceAt: índice da linha do preço já escolhida pela posição (cartão), ou -1 para a primeira. */
