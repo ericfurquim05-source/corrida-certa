@@ -38,7 +38,7 @@ private static android.accessibilityservice.AccessibilityService owner;
     if(shown>=target+50){phase=0;status="Rota: valor acima do ajuste esperado; manual";return;}
    }
    if((phase==2 && shown==target) || (phase==3 && shown>=target && shown<target+50)){
-    if(enabled(s) && root(s)!=null && click(confirm)){sent=key;sentAt=now;phase=0;Busy.rotaManualTap(System.currentTimeMillis());/* 5.135: proposta enviada no Rota = o passageiro pode aceitar; trava a 99 até resolver */try{Voz.say(s,sayMin>0?Voz.corridaTempo("do Rota",shown,sayMin,sayDest):Voz.corrida("do Rota",shown,sayKm>0?Math.round(shown/sayKm):0,sayDest));}catch(Throwable ignored){}status="Rota: proposta de R$"+RotaNegociaPolicy.input(shown)+" enviada; aguardando passageiro";Rota77App.ledger(s).proposal(record,shown,System.currentTimeMillis());android.widget.Toast.makeText(s,status,android.widget.Toast.LENGTH_LONG).show();}return;
+    if(enabled(s) && root(s)!=null && click(confirm)){sent=key;sentAt=now;phase=0;Busy.rotaAsked(System.currentTimeMillis());/* 5.190: proposta trava 5 min (era o toque, 15 min); 5.135: proposta enviada no Rota = o passageiro pode aceitar; trava a 99 até resolver */try{Voz.say(s,sayMin>0?Voz.corridaTempo("do Rota",shown,sayMin,sayDest):Voz.corrida("do Rota",shown,sayKm>0?Math.round(shown/sayKm):0,sayDest));}catch(Throwable ignored){}status="Rota: proposta de R$"+RotaNegociaPolicy.input(shown)+" enviada; aguardando passageiro";Rota77App.ledger(s).proposal(record,shown,System.currentTimeMillis());android.widget.Toast.makeText(s,status,android.widget.Toast.LENGTH_LONG).show();}return;
    }
    return;
   }

@@ -28,7 +28,7 @@ public class Corridao5173Test {
         ok(bm.contains("BubbleFace.screenRect()") && bm.contains("WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT"), "5.174: menu pequeno ao lado da bolinha, não tampa a tela");
         ok(Bloqueio.forcarAgora(System.currentTimeMillis() - 60_000, System.currentTimeMillis()) && !Bloqueio.forcarAgora(0, System.currentTimeMillis()) && !Bloqueio.forcarAgora(System.currentTimeMillis() - 4 * 60_000, System.currentTimeMillis()), "5.174: liberar de novo em até 3 min = forçar");
         ok(read("src/br/com/corridacerta/Ultima.java").contains("p.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL") && read("src/br/com/corridacerta/Ultima.java").contains("(int) (380 * d)"), "5.174: Dados da corrida compacto em cima");
-        ok(u.contains("buzz(s); speak(s, c.toString());") && u.contains("USAGE_ASSISTANCE_NAVIGATION_GUIDANCE") && u.contains("pendingSay = what"), "5.180: corridão vibra e a voz não se perde enquanto inicia");
+        ok(u.contains("buzz(s); speak(s, c.toString());") && u.contains("Voz.say(s, what, true)") /* 5.190: pela voz do app (20% só para falar; a fala espera a voz iniciar) */, "5.180: corridão vibra e a voz não se perde enquanto inicia");
         String pa = read("src/br/com/corridacerta/Painel.java");
         ok(pa.contains("String[][] ps = {{\"Rota\"") && !pa.contains("hero.addView(text(\"Ganhos por plataforma\""), "5.180: ganhos por plataforma lado a lado no topo");
         ok(pa.indexOf("jornadaCard(); //") < pa.indexOf("pertoCard(); //"), "5.180: Só perto desceu (topo é para os números)");

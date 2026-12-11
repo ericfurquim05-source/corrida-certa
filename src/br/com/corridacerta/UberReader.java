@@ -484,13 +484,8 @@ public final class UberReader {
             long[] pat = {0, 450, 180, 450, 180, 650};
             if (android.os.Build.VERSION.SDK_INT >= 26) v.vibrate(android.os.VibrationEffect.createWaveform(pat, -1)); else v.vibrate(pat, -1); } catch (Throwable ignored) { }
     }
-    static void speak(CopilotService s, String what) {
-        try {
-            if (tts == null) { final android.speech.tts.TextToSpeech[] h = new android.speech.tts.TextToSpeech[1]; h[0] = new android.speech.tts.TextToSpeech(s.getApplicationContext(), st -> { if (st == android.speech.tts.TextToSpeech.SUCCESS) { h[0].setLanguage(new Locale("pt", "BR")); try { h[0].setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build()); } catch (Throwable ignored) { } ttsReady = true; String w0 = pendingSay != null ? pendingSay : what; pendingSay = null; h[0].speak(w0, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "uber"); } }); tts = h[0]; }
-            else if (!ttsReady) { pendingSay = what; } // 5.180: ainda iniciando a voz: fala assim que ficar pronta
-            else tts.speak(what, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "uber");
-        } catch (Throwable ignored) { }
-    }
+    /** 5.190: fala pela mesma voz do app (sobe o volume a 20% só para falar e depois volta para 0). */
+    static void speak(CopilotService s, String what) { try { Voz.say(s, what, true); } catch (Throwable ignored) { } }
     private static android.widget.TextView text(CopilotService s, String t, int sp, boolean bold) { android.widget.TextView v = new android.widget.TextView(s); v.setText(t); v.setTextSize(sp); v.setTextColor(0xFFFFFFFF); if (bold) v.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); return v; }
     /** 5.181 (Eric, 10/12 09:02: "ou aparecer os cartões em verde"): faixa verde pequena no alto (não cobre o Aceitar do Uber, não pega toque), some em 12 s. */
     private static android.widget.TextView bannerView;

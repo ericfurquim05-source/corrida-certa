@@ -32,7 +32,7 @@ public final class Busy {
     public static String status(Context c) {
         if (!enabled(c)) return null;
         long now = System.currentTimeMillis();
-        if (inRota(c, now)) return "99 pausada: corrida do Rota 77 em andamento";
+        if (inRota(c, now)) return onlyAsk(c, now) ? "99 pausada: " + ASK_WHY : "99 pausada: corrida do Rota 77 em andamento";
         if (in99(c.getFilesDir(), now)) return "Rota 77 pausado: corrida da 99 em andamento";
         return null;
     }
@@ -104,13 +104,32 @@ public final class Busy {
             // 5.135 (Eric, 07/12 20:49: o app aceitou R$15,61 no Rota com a 99 na frente; a tela da viagem do Rota nunca apareceu,
             // então a 99 seguiu negociando às 20:56 e 20:58): o toque no aceitar do Rota já conta como corrida do Rota até resolver.
             long tap = Math.max(l.pendingTapSince(now), rotaManualAt); if (tap > 0 && l.lastConfirmedAt() >= tap - 5000) tap = 0;
-            return tapPending(tap, rotaOfferAt, releasedAt, now);
+            if (tapPending(tap, rotaOfferAt, releasedAt, now)) return true;
+            return askPending(rotaAskAt, rotaOfferAt, releasedAt, l.lastConfirmedAt(), now);
         } catch (Throwable t) { return false; }
     }
     /** 5.135: toque no aceitar do Rota sem a tela da viagem: vale por até 15 min, até a viagem aparecer ou até o Rota mostrar outra oferta (1 min depois do toque). */
     public static final long ROTA_TAP_MS = 15 * 60_000L;
     private static volatile long rotaManualAt, rotaOfferAt, conflictAt;
     public static void rotaManualTap(long now) { rotaManualAt = now; }
+    /** 5.190 (Eric, 11/12 11:44: a 99 recusou duas vezes uma de R$12,17 a R$2,97/km "corrida do Rota em andamento" — era a proposta de R$28,60
+     *  no Rota esperando o passageiro, que travava a 99 por até 15 min). Proposta enviada trava só 5 min: as aceitas no histórico vieram em 12 s a 4,8 min. */
+    public static final long ROTA_ASK_MS = 5 * 60_000L;
+    private static volatile long rotaAskAt;
+    public static void rotaAsked(long now) { rotaAskAt = now; }
+    /** Pura (testável): proposta do Rota ainda pode virar corrida? */
+    public static boolean askPending(long askAt, long lastOfferAt, long released, long lastConfirmed, long now) {
+        return askAt > 0 && askAt > released && now >= askAt && now - askAt < ROTA_ASK_MS && !(lastOfferAt > askAt + 60_000L) && lastConfirmed < askAt - 5000;
+    }
+    /** A trava do Rota agora é só a proposta esperando o passageiro (sem corrida nem toque no aceitar). */
+    public static boolean onlyAsk(Context c, long now) {
+        try { Rota77Ledger l = Rota77App.ledger(c); if (l.activeRideSince(now) > 0) return false;
+            long tap = Math.max(l.pendingTapSince(now), rotaManualAt); if (tap > 0 && l.lastConfirmedAt() >= tap - 5000) tap = 0;
+            if (tapPending(tap, rotaOfferAt, releasedAt, now)) return false;
+            return askPending(rotaAskAt, rotaOfferAt, releasedAt, l.lastConfirmedAt(), now);
+        } catch (Throwable t) { return false; }
+    }
+    public static final String ASK_WHY = "proposta no Rota esperando o passageiro (até 5 min)";
     public static void rotaOfferSeen(long now) { try { if (now - rotaOfferAt > 30_000L) Zonas.offer("Rota", String.valueOf(now / 30_000L), now); } catch (Throwable ignored) { } rotaOfferAt = now; }
     /** 5.146: o encaixe entre apps liberou uma oferta (chegando no destino da corrida da outra plataforma). */
     static final long ENCAIXE_MS = 15 * 60_000L; private static volatile long encaixeAt;

@@ -61,3 +61,4 @@ Areas
 Zonas
 Paradas
 Longa
+Cartao

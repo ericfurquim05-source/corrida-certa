@@ -6,7 +6,7 @@ public class Analisa5104Test {
         if (!Negocia99.analisa(1142, 7.0)) throw new AssertionError("R$11,42 em 7 km (1,63/km) fica para analisar");
         if (Negocia99.analisa(1000, 8.0)) throw new AssertionError("R$1,25/km vai pro X");
         if (Negocia99.analisa(700, 2.0)) throw new AssertionError("abaixo de R$8 vai pro X");
-        if (Voz.target(15) != 6 || Voz.target(25) != 10) throw new AssertionError("40% do volume");
+        if (Voz.target(15) != 3 || Voz.target(25) != 5) throw new AssertionError("20% do volume (5.190)");
         // opção mais cara: Aceitar por R$11,42 e, embaixo, três botões
         List<String> lines = Arrays.asList("Aceitar por R$11,42", "R$12,00", "R$12,80", "R$13,50");
         List<int[]> boxes = Arrays.asList(new int[]{100, 1000, 980, 1100}, new int[]{100, 1150, 360, 1230}, new int[]{400, 1150, 660, 1230}, new int[]{700, 1150, 960, 1230});

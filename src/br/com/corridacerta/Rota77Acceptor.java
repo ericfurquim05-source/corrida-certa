@@ -292,10 +292,12 @@ public final class Rota77Acceptor implements Runnable {
         if(!ledger.canAttempt(offerId) || !gate.allows(offerId,SystemClock.uptimeMillis()))return;
         double screenRate=Rota77Policy.hasRate(texts)?Rota77Policy.uniqueRate(texts):Double.NaN;
         boolean missingFare=false,eligibleSeen=false,clickSent=false;
+        cardFare=-1;
         for (AccessibilityNodeInfo button : buttons) {
             long fare=readOfferCents(button);
             double rate=Double.isNaN(screenRate)?readOfferRate(button):screenRate;
             if(fare<0)fare=cardFareCents(texts,rate); // 5.51: botão só "Aceitar (10)"
+            if(fare>0){cardFare=fare;cardRate=rate;}
             if(!eligible(fare,rate) || (listed && !Alertas.passes(fare,rate,Alertas.minCents(),Alertas.rateCents()))) {
                 missingFare |= fare<0 || Double.isNaN(rate);
                 if(listed && eligible(fare,rate)){ledger.manual(offerId,listedReason(alert));lastMessage="Manual • "+listedReason(alert);continue;}
@@ -312,9 +314,16 @@ public final class Rota77Acceptor implements Runnable {
             if(!lastMessage.startsWith("Aceita"))lastMessage="Aceita • passou na regra do km"; /* 5.149: o diagnóstico mostrava o motivo da oferta anterior ("Recusou") */
             if (click(button,fare,rate)) { clickSent=true; sent(key, "accessibility"); break; }
         }
+        rotaCard(clickSent);
         if(Rota77Policy.needsImageFallback(missingFare,eligibleSeen,clickSent))screenshot(root.getWindowId(),true);
         // Under R$12 or unreadable: retain flags/history; leave acceptance manual.
     }
+    /** 5.190 (Eric, 11/12 11:46: "Rota 77 não tá aparecendo cartão"): cartão pequeno em toda oferta do Rota, com o que o app fez. */
+    private long cardFare=-1;private double cardRate=Double.NaN;
+    private void rotaCard(boolean accepted){try{if(cardFare<=0)return;String m=lastMessage==null?"":lastMessage;int v;String why=m.replaceFirst("^[^•]*•\\s*","");
+        if(accepted||m.startsWith("Aceita"))v=Cartao.BOA;else if(m.startsWith("Recus"))v=Cartao.RUIM;else if(m.startsWith("Uma corrida")||m.contains("corrida do Rota 77 em andamento"))v=Cartao.EM_CORRIDA;else if(m.startsWith("Manual"))v=Cartao.MANUAL;else return;
+        if(v==Cartao.BOA)why="";double km=!Double.isNaN(cardRate)&&cardRate>0?cardFare/100.0/cardRate:-1;double pk=-1;try{double[] fl=Tempo.legs(lastRaw);if(fl!=null){pk=fl[2];if(km<=0)km=fl[2]+fl[3];}}catch(Throwable ignored){}
+        Cartao.show(service,"Rota",cardFare,km,pk,v,why);}catch(Throwable ignored){}}
     private String refusedId="";
     /** 5.80: cada decisão do Rota vai para o diagnóstico (antes só aparecia o "expirada", sem saber o porquê). */
     private String trailed="";
@@ -687,8 +696,8 @@ public final class Rota77Acceptor implements Runnable {
         if(fare<0)fare=cardFareCents(texts,Rota77Policy.hasRate(texts)?Rota77Policy.uniqueRate(texts):Double.NaN); // 5.51
         offerPresent(true);
         record(key,texts,"image",fare);
-        try { decideImage(key,texts,imageRaw,currentRaw,fare,buttons.get(0),imageLines,sx,sy,active,windowChanged,windowId); }
-        finally { show(key,texts,"image"); }
+        try { cardFare=-1; decideImage(key,texts,imageRaw,currentRaw,fare,buttons.get(0),imageLines,sx,sy,active,windowChanged,windowId); }
+        finally { show(key,texts,"image"); rotaCard(lastMessage.startsWith("Aceita")); }
     }
     private void decideImage(String key,List<String> texts,String imageRaw,String currentRaw,long fare,Rect button,List<Text.Line> imageLines,float sx,float sy,AccessibilityNodeInfo active,boolean windowChanged,int windowId){
         if(areaGuard(imageRaw) || areaGuard(currentRaw)){trailOnce("sem ação (imagem) "+offerId+": "+lastMessage);return;}
@@ -710,6 +719,7 @@ public final class Rota77Acceptor implements Runnable {
         }
         double rate=Rota77Policy.uniqueRate(rateLabels);
         ledger.rate(offerId,rate);
+        if(fare>0){cardFare=fare;cardRate=rate;}
         if(!eligible(fare,rate)) {
             // 5.80: pela imagem também aperta Recusar (abaixo de R$1,50/km, ou sem Negocia para propor)
             String allTxt=Rota77Policy.normalize(imageRaw+"\n"+currentRaw);boolean canNeg=allTxt.contains("negocia")||allTxt.contains("oferta customizada");

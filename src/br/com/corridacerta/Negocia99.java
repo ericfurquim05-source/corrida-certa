@@ -1026,13 +1026,14 @@ public final class Negocia99 {
                         r = Geo.encaixeRule(true, rs > 0 ? Geo.destRota(s, cur) : new double[0], Geo.live(), Geo.lat, Geo.lon, rs, now, c.pickupKm, w);
                         if (r == Geo.ALLOW) Busy.encaixe(now);
                     }
+                    if (r == Geo.BLOCK && !Busy.justAccepted99(now) && Busy.onlyAsk(s, now)) w[0] = Busy.ASK_WHY; // 5.190: não é corrida, é a proposta esperando
                     if (r == Geo.WAIT) { Long w0 = why.get("w0|" + c.key); if (w0 == null) why.put("w0|" + c.key, now); else if (now - w0 > 4000) { r = Geo.BLOCK; w[0] = "mapa não respondeu a tempo"; } }
                     if (r == Geo.BLOCK) { // 5.21: não entra na corrida do Rota: X na hora, para a próxima oferta vir logo
                         Plan x = new Plan(0, c.line, -1, c.box, ROTA_WHY + " (" + w[0] + ")");
                         x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x);
                     } else if (r != Geo.ALLOW) blocked.add(c.key);
                     String tag = (r == Geo.ALLOW ? "ok|" : r == Geo.WAIT ? "wait|" : "rota|") + c.key;
-                    if (!why.containsKey(tag)) { why.put(tag, now); log(s, (r == Geo.ALLOW ? "encaixe com o Rota 77: " : r == Geo.WAIT ? "esperando o mapa (corrida do Rota): " : "pausado: corrida do Rota 77 em andamento (") + w[0] + (r == Geo.ALLOW || r == Geo.WAIT ? "" : ")")); }
+                    if (!why.containsKey(tag)) { why.put(tag, now); log(s, Busy.ASK_WHY.equals(w[0]) ? "pausado: " + w[0] : (r == Geo.ALLOW ? "encaixe com o Rota 77: " : r == Geo.WAIT ? "esperando o mapa (corrida do Rota): " : "pausado: corrida do Rota 77 em andamento (") + w[0] + (r == Geo.ALLOW || r == Geo.WAIT ? "" : ")")); }
                 }
             }
             Plan p = null;
@@ -1042,6 +1043,10 @@ public final class Negocia99 {
                     if ((pass == 0) != (c.kind == 3)) continue; // primeiro aceita o que já paga, depois negocia os outros
                     p = c; break;
                 }
+            if (plans.size() == 1) { Plan c0 = plans.get(0); long cc = c0.offerCents > 0 ? c0.offerCents : c0.cents; // 5.190: cartão em toda oferta da 99
+                int v = c0.kind == 3 ? Cartao.BOA : c0.kind == 1 || c0.kind == 2 ? Cartao.NEGOCIA : c0.why != null && c0.why.startsWith(ROTA_WHY) ? Cartao.EM_CORRIDA : Cartao.RUIM;
+                String wy = c0.kind == 1 ? "pede " + money(c0.cents) : c0.kind == 0 ? (c0.why != null && c0.why.startsWith(ROTA_WHY) && c0.why.contains(Busy.ASK_WHY) ? Busy.ASK_WHY : c0.why) : "";
+                if (c0.kind != 0 || (c0.why != null && !c0.why.isEmpty())) Cartao.show(s, "99", cc, c0.km, c0.pickupKm, v, wy); }
             for (Plan c : plans) if (c.kind == 0 && !why.containsKey(c.key) && (all.contains("aceitar") || c.offerCents > 0)) { why.put(c.key, now); log(s, "não negociou: " + c.why); } // 5.114: valor fixo também deixa o motivo
             if (p == null) {
                 // 4.90/4.96: oferta que não vale negociar, ou de valor fixo (sem Negocia) abaixo da regra, é recusada no "X Não afeta a TA" na primeira leitura, para a próxima vir logo.

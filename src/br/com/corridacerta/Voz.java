@@ -7,17 +7,20 @@ import android.speech.tts.TextToSpeech;
 import java.util.Locale;
 
 /** 5.104 (Eric, 04/12 21:38): o celular fica no silencioso. O app fala o que fez ("Corrida aceita na 99, onze reais")
- *  e pede para olhar quando deixa a oferta para ele analisar. Sobe o volume de mídia até 40% se estiver mais baixo. */
+ *  e pede para olhar quando deixa a oferta para ele analisar.
+ *  5.190 (Eric, 11/12 11:46): sobe o volume de mídia até 20% só para falar e depois volta para onde estava (0), para o toque das ofertas não ficar alto. */
 public final class Voz {
     private Voz() { }
     public static final String PREF_ON = "voz_on";
     private static TextToSpeech tts; private static boolean ready; private static String pending;
     private static long lastAt; private static String lastText = "";
 
-    public static void say(Context c, String text) {
+    public static void say(Context c, String text) { say(c, text, false); }
+    /** always: fala mesmo com a voz desligada nos Ajustes (aviso do corridão do Uber). */
+    public static void say(Context c, String text, boolean always) {
         try {
             if (c == null) c = CopilotService.instance; if (c == null || text == null) return;
-            if (!Store.prefs(c).getBoolean(PREF_ON, true)) return;
+            if (!always && !Store.prefs(c).getBoolean(PREF_ON, true)) return;
             long now = System.currentTimeMillis();
             if (text.equals(lastText) && now - lastAt < 8000) return; // não repete a mesma frase
             lastText = text; lastAt = now;
@@ -27,7 +30,7 @@ public final class Voz {
                 pending = text;
                 tts = new TextToSpeech(app, st -> {
                     ready = st == TextToSpeech.SUCCESS;
-                    if (ready) { try { tts.setLanguage(new Locale("pt", "BR")); } catch (Throwable ignored) { } if (pending != null) { speak(pending); pending = null; } }
+                    if (ready) { try { tts.setLanguage(new Locale("pt", "BR")); } catch (Throwable ignored) { } listen(app); if (pending != null) { speak(pending); pending = null; } }
                 });
                 return;
             }
@@ -40,16 +43,44 @@ public final class Voz {
         tts.speak(t, TextToSpeech.QUEUE_FLUSH, b, "cc" + System.nanoTime());
     }
 
-    /** Volume de mídia no mínimo em 40%. */
+    /** 5.190: volume que estava antes da fala (-1 = não mexeu) e o que o app pôs. */
+    private static volatile int restoreTo = -1, setTo = -1; private static volatile long restoreGen;
+    private static android.os.Handler h;
+    private static android.os.Handler handler() { if (h == null) h = new android.os.Handler(android.os.Looper.getMainLooper()); return h; }
+    /** Volume de mídia no mínimo em 20% enquanto fala. */
     static void volume(Context c) {
         try {
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE); if (am == null) return;
             int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), want = target(max), cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
-            if (cur < want) am.setStreamVolume(AudioManager.STREAM_MUSIC, want, 0);
+            restoreGen++;
+            if (cur < want) { if (restoreTo < 0) restoreTo = cur; setTo = want; am.setStreamVolume(AudioManager.STREAM_MUSIC, want, 0); }
+            final Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c; final long g = restoreGen;
+            handler().postDelayed(() -> { if (g == restoreGen) restore(app); }, 20_000L); // se o fim da fala não avisar
         } catch (Throwable ignored) { }
     }
-    /** Pura (testável): 40% do volume máximo, arredondado para cima. */
-    public static int target(int max) { return (int) Math.ceil(max * 0.4); }
+    /** Volta o volume de antes (se o motorista não mexeu no meio). */
+    static void restore(Context c) {
+        try {
+            int back = restoreTo; if (back < 0) return; restoreTo = -1;
+            AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE); if (am == null) return;
+            if (keep(am.getStreamVolume(AudioManager.STREAM_MUSIC), setTo)) return;
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, back, 0);
+        } catch (Throwable ignored) { }
+    }
+    /** Pura (testável): o motorista mudou o volume durante a fala? Então não mexe. */
+    public static boolean keep(int now, int setTo) { return setTo >= 0 && now != setTo; }
+    private static void listen(final Context app) {
+        try {
+            tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                @Override public void onStart(String id) { }
+                @Override public void onDone(String id) { later(app); }
+                @Override public void onError(String id) { later(app); }
+            });
+        } catch (Throwable ignored) { }
+    }
+    private static void later(final Context app) { final long g = restoreGen; handler().postDelayed(() -> { try { if (g == restoreGen && (tts == null || !tts.isSpeaking())) restore(app); } catch (Throwable ignored) { } }, 600); }
+    /** Pura (testável): 20% do volume máximo, arredondado para cima. */
+    public static int target(int max) { return (int) Math.ceil(max * 0.2); }
 
     /** "R$11,42" falado como "onze reais e quarenta e dois" fica a cargo do TTS; aqui só "11 reais e 42". */
     /** 5.135 (Eric, 07/12 21:01: "só falar: corrida R$17 a 1,80 pra tal lugar"): o mesmo formato para aceite e pedido, no Rota e na 99.
