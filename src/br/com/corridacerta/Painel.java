@@ -565,9 +565,10 @@ public final class Painel extends Activity {
         LinearLayout c = card(); android.content.SharedPreferences p = Store.prefs(this);
         boolean on = p.getBoolean(UberReader.PREF_VOZ, true);
         c.addView(text("Corridão no Uber", 17, INK, true));
-        c.addView(text("O app fala só as corridas grandes que pagam bem. O resto do Uber fica em silêncio.", 12, MUTED, false));
+        c.addView(text("O app fala \"Aceita!\" nas corridas grandes que pagam bem e nas corridinhas a partir de R$10 que pagam o km rodado de baixo. Também na próxima corrida que o Uber manda no fim da viagem. O resto fica em silêncio.", 12, MUTED, false));
         c.addView(stepper("Avisar a partir de", on, money(p.getInt(UberReader.PREF_ALERTA_MIN, UberReader.ALERTA_MIN_DEFAULT)), UberReader.PREF_VOZ, UberReader.PREF_ALERTA_MIN, UberReader.ALERTA_MIN_DEFAULT, 500, 1000, 10000));
         c.addView(stepper("Pagando pelo menos (por km rodado)", on, money(p.getInt(UberReader.PREF_ALERTA_RATE, UberReader.ALERTA_RATE_DEFAULT)) + "/km", UberReader.PREF_VOZ, UberReader.PREF_ALERTA_RATE, UberReader.ALERTA_RATE_DEFAULT, 10, 120, 400, false));
+        c.addView(stepper("Corridinha de R$10 a R$15: pagando pelo menos", on, money(p.getInt(UberReader.PREF_CURTA_RATE, UberReader.CURTA_RATE)) + "/km", UberReader.PREF_VOZ, UberReader.PREF_CURTA_RATE, UberReader.CURTA_RATE, 10, 150, 400, false)); // 5.192
         content.addView(c);
     }
     // ---------- 5.172: áreas no mapa ----------

@@ -64,6 +64,9 @@ public final class Uber {
         savedAt = now; chosen = null; release();
     }
     /** Corrida ou pedido em andamento em outra plataforma (ou do próprio Uber): não aceita. */
+    /** 5.192 (Eric, 11/12 18:29: as corridinhas boas de R$13 vieram no fim de uma viagem do Uber e o app disse "em corrida"):
+     *  ocupado só com Rota ou 99. A próxima corrida do próprio Uber (fila do fim da viagem) é avaliada e falada normal. */
+    public static boolean busyOther(CopilotService s, long now) { return Busy.enabled(s) && (Busy.inRota(s, now) || Busy.in99(s.getFilesDir(), now) || Busy.justAccepted99(now) || Busy.pendingAsk99(now)); }
     public static boolean busy(CopilotService s, long now) { return Busy.enabled(s) && (Busy.inRota(s, now) || Busy.in99(s.getFilesDir(), now) || Busy.justAccepted99(now) || Busy.pendingAsk99(now) || inRide(now)); }
 
     /** Uma oferta lida do Uber. */

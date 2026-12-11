@@ -153,7 +153,7 @@ public final class UberReader {
         Uber.Offer o = new Uber.Offer(); o.cents = Math.round(f[0] * 100); o.pickupKm = f[1]; o.tripKm = f[2]; o.text = Receipt99.normalized(text).replace('\n', ' ');
         double[] lg = Tempo.legs(o.text); o.pickupMin = lg != null ? lg[0] : 0; o.tripMin = lg != null ? lg[1] : 0;
         long now = System.currentTimeMillis(); Uber.seen(o, now); // 5.156
-        String[] why = {""}; int d = Uber.decide(o, Uber.busy(s, now), why);
+        String[] why = {""}; int d = Uber.decide(o, Uber.busyOther(s, now), why); // 5.192: em corrida do Uber, a próxima do Uber é avaliada normal
         sayOffer(s, o, d); // 5.169 (Eric, 09/12 20:19): o X do Uber não vai (tela protegida); então o app FALA a oferta, pra ele decidir de ouvido sem olhar pro celular
         if (d == Uber.LEAVE) { Trail.log(s.getFilesDir(), "uber", "deixou para você: " + why[0]); return; }
         if (d == Uber.REFUSE && !Jornada.rejeitaAgora()) { Trail.log(s.getFilesDir(), "uber", "auto rejeita desligado: não tocou no X (" + why[0] + ")"); return; } // 5.170
@@ -443,8 +443,11 @@ public final class UberReader {
     public static final int ALERTA_MIN_DEFAULT = 1500, ALERTA_RATE_DEFAULT = 200; // 5.181 (Eric, 10/12 09:02): "acima de R$15 pagando R$2 o km pode me avisar"
     public static boolean corridao(long cents, double kmRodado, long minCents, long rateCents) { return cents >= minCents && kmRodado > 0 && cents / kmRodado >= rateCents - 1e-6; }
     /** 5.185 (Eric, 10/12 15:29: "R$14 em uns 5 km, passageiro perto, R$2,70 o km: esse tipo de corrida é boa também"): curtinha que paga muito. Pura. */
-    public static final int CURTA_MIN = 1000, CURTA_RATE = 250;
-    public static boolean boa(long cents, double kmRodado, long minCents, long rateCents) { return corridao(cents, kmRodado, minCents, rateCents) || corridao(cents, kmRodado, CURTA_MIN, CURTA_RATE); }
+    /** 5.192 (Eric, 11/12 18:29: "corridinha de R$13 pra andar 4 km é excelente... acima de R$10 e acima de R$2,10 o km rodado é só falar"): R$2,50 → R$2,10 (ajustável). */
+    public static final int CURTA_MIN = 1000, CURTA_RATE = 210;
+    public static final String PREF_CURTA_RATE = "uber_curta_rate";
+    public static boolean boa(long cents, double kmRodado, long minCents, long rateCents) { return boa(cents, kmRodado, minCents, rateCents, CURTA_RATE); }
+    public static boolean boa(long cents, double kmRodado, long minCents, long rateCents, long curtaRate) { return corridao(cents, kmRodado, minCents, rateCents) || corridao(cents, kmRodado, CURTA_MIN, curtaRate); }
     static void sayOffer(CopilotService s, Uber.Offer o, int decision) {
         try {
             android.content.SharedPreferences sp = Store.prefs(s);
@@ -452,8 +455,8 @@ public final class UberReader {
             if (!sp.getBoolean(PREF_VOZ, true)) return;
             String key = o.cents + "|" + Math.round(o.km() * 10); long now = System.currentTimeMillis();
             if (key.equals(spokenKey) && now - spokenAt < 20_000L) return;
-            boolean emCorrida = false; try { emCorrida = Uber.busy(s, now); } catch (Throwable ignored) { }
-            if (!boa(o.cents, o.km(), sp.getInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT), sp.getInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT))) {
+            boolean emCorrida = false; try { emCorrida = Uber.busyOther(s, now); } catch (Throwable ignored) { } // 5.192: a próxima corrida do próprio Uber (no fim da viagem) também fala
+            if (!boa(o.cents, o.km(), sp.getInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT), sp.getInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT), sp.getInt(PREF_CURTA_RATE, CURTA_RATE))) {
                 Trail.log(s.getFilesDir(), "uber", "sem aviso (não é corridão): " + reais(o.cents));
                 if (o.km() > 0) offerCard(s, o, false, emCorrida); // 5.189: o cartão de antes (que funcionava), em todas as ofertas
                 return;

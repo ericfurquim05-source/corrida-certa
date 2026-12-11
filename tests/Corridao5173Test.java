@@ -36,6 +36,11 @@ public class Corridao5173Test {
         ok(rr.contains("UberReader.notified(service)") && u.contains("new long[]{350, 1100, 1900, 2700, 3700, 5000}"), "5.184: notificação do Uber faz ler a tela várias vezes");
         ok(UberReader.boa(1400, 5.2, min, rate), "5.185: R$14 em 5,2 km (R$2,69/km) avisa");
         ok(!UberReader.boa(900, 3.0, min, rate) && !UberReader.boa(1300, 9.4, min, rate), "5.185: R$9 (abaixo de R$10) e R$13 a R$1,38/km não");
+        ok(UberReader.boa(1300, 4.0, min, rate) && UberReader.boa(1007, 4.7, min, rate), "5.192: R$13 em 4 km (R$3,25) e R$10,07 a R$2,14/km falam");
+        ok(!UberReader.boa(1007, 5.0, min, rate) && !UberReader.boa(1206, 6.4, min, rate), "5.192: R$10,07 a R$2,01/km e R$12,06 a R$1,88/km não");
+        ok(UberReader.boa(1300, 5.2, min, rate, 260) == false && UberReader.boa(1300, 5.2, min, rate, 210), "5.192: o mínimo da corridinha é ajustável");
+        String ur = read("src/br/com/corridacerta/UberReader.java");
+        ok(ur.contains("emCorrida = Uber.busyOther(s, now)") && ur.contains("Uber.decide(o, Uber.busyOther(s, now), why)"), "5.192: a próxima corrida do Uber no fim da viagem não é 'em corrida'");
         ok(u.contains("if (ocrBusy && now - ocrAt > 6000) { ocrBusy = false;") && u.contains("if (o.km() > 0) offerCard(s, o, false, emCorrida);"), "5.185: leitura destrava e cartão pequeno em todas as ofertas");
         ok(u.contains("if (isUber(e.getPackageName())) poll(s);") && u.contains("NH.postDelayed(this, 1200);") && u.contains("print da tela falhou (código "), "5.186: com o Uber na tela lê a cada 1,2 s e registra falha de print");
         System.out.println("ok 5.173 corridão no Uber e iniciar acha os apps");
