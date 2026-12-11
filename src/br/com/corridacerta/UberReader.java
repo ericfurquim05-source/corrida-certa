@@ -444,7 +444,7 @@ public final class UberReader {
     public static boolean corridao(long cents, double kmRodado, long minCents, long rateCents) { return cents >= minCents && kmRodado > 0 && cents / kmRodado >= rateCents - 1e-6; }
     /** 5.185 (Eric, 10/12 15:29: "R$14 em uns 5 km, passageiro perto, R$2,70 o km: esse tipo de corrida é boa também"): curtinha que paga muito. Pura. */
     /** 5.192 (Eric, 11/12 18:29: "corridinha de R$13 pra andar 4 km é excelente... acima de R$10 e acima de R$2,10 o km rodado é só falar"): R$2,50 → R$2,10 (ajustável). */
-    public static final int CURTA_MIN = 1000, CURTA_RATE = 210;
+    public static final int CURTA_MIN = 1000, CURTA_RATE = 250; // 5.193 (Eric, 11/12 18:33: "tá certo, é 2,50 km rodado")
     public static final String PREF_CURTA_RATE = "uber_curta_rate";
     public static boolean boa(long cents, double kmRodado, long minCents, long rateCents) { return boa(cents, kmRodado, minCents, rateCents, CURTA_RATE); }
     public static boolean boa(long cents, double kmRodado, long minCents, long rateCents, long curtaRate) { return corridao(cents, kmRodado, minCents, rateCents) || corridao(cents, kmRodado, CURTA_MIN, curtaRate); }

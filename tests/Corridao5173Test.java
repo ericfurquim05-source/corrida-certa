@@ -36,7 +36,7 @@ public class Corridao5173Test {
         ok(rr.contains("UberReader.notified(service)") && u.contains("new long[]{350, 1100, 1900, 2700, 3700, 5000}"), "5.184: notificação do Uber faz ler a tela várias vezes");
         ok(UberReader.boa(1400, 5.2, min, rate), "5.185: R$14 em 5,2 km (R$2,69/km) avisa");
         ok(!UberReader.boa(900, 3.0, min, rate) && !UberReader.boa(1300, 9.4, min, rate), "5.185: R$9 (abaixo de R$10) e R$13 a R$1,38/km não");
-        ok(UberReader.boa(1300, 4.0, min, rate) && UberReader.boa(1007, 4.7, min, rate), "5.192: R$13 em 4 km (R$3,25) e R$10,07 a R$2,14/km falam");
+        ok(UberReader.boa(1300, 4.0, min, rate) && UberReader.boa(1409, 5.1, min, rate) && !UberReader.boa(1007, 4.7, min, rate), "5.193: R$13 em 4 km e R$14,09 a R$2,76 falam; R$10,07 a R$2,14/km não (é R$2,50)");
         ok(!UberReader.boa(1007, 5.0, min, rate) && !UberReader.boa(1206, 6.4, min, rate), "5.192: R$10,07 a R$2,01/km e R$12,06 a R$1,88/km não");
         ok(UberReader.boa(1300, 5.2, min, rate, 260) == false && UberReader.boa(1300, 5.2, min, rate, 210), "5.192: o mínimo da corridinha é ajustável");
         String ur = read("src/br/com/corridacerta/UberReader.java");
