@@ -16,7 +16,7 @@ public final class UberReader {
     private UberReader() { }
     static boolean isUber(CharSequence p) { return p != null && p.toString().startsWith("com.ubercab.driver"); }
     private static long lastAt; private static String lastKey = "", lastJoined = "";
-    private static final ArrayList<String> samples = new ArrayList<>(), offers = new ArrayList<>();
+    private static final ArrayList<String> samples = new ArrayList<>(), offers = new ArrayList<>(), ocrSamples = new ArrayList<>(); // 5.195: leituras da imagem à parte (as da acessibilidade empurravam elas pra fora)
     private static final Pattern PRICE = Pattern.compile("(?<![+\\d])R\\$\\s*(\\d{1,4}(?:\\.\\d{3})*,\\d{2})(?!\\s*/\\s*km)");
     private static final Pattern EST = Pattern.compile("(?i)est\\.?\\s*de\\s*R\\$\\s*(\\d+,\\d{2})\\s*/\\s*km");
     private static final Pattern LEG = Pattern.compile("(\\d{1,3})\\s*min(?:uto)?s?\\s*[•·.()]?\\s*\\(?(\\d+(?:[.,]\\d+)?)\\s*(km|m)\\b", Pattern.CASE_INSENSITIVE);
@@ -283,8 +283,12 @@ public final class UberReader {
     private static volatile android.graphics.Rect xSpot;
     static void fromImage(CopilotService s, List<String> read, List<android.graphics.Rect> boxes) {
         String joined = String.join(" | ", read);
-        if (!(joined.contains("Tenho interesse") || joined.contains("Aceitar") || joined.contains("incluíd") || joined.contains("Est. de"))) return;
-        synchronized (UberReader.class) { if (!joined.equals(lastJoined)) { lastJoined = joined; samples.add("ocr " + new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date()) + " " + (joined.length() > 1500 ? joined.substring(0, 1500) : joined)); while (samples.size() > 15) samples.remove(0); } }
+        if (!(joined.contains("Tenho interesse") || joined.contains("Aceitar") || joined.contains("incluíd") || joined.contains("Est. de"))) {
+            // 5.195 (Eric, 11/12 20:00: oferta de R$17 em ~5 km sem aviso e sem nenhum registro): tela do Uber com R$ e km mas sem o botão conhecido fica guardada no diagnóstico
+            if (joined.contains("R$") && joined.matches("(?s).*\\d\\s*km.*")) synchronized (UberReader.class) { if (!joined.equals(lastJoined)) { lastJoined = joined; ocrSamples.add("sem botão " + new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date()) + " " + (joined.length() > 1500 ? joined.substring(0, 1500) : joined)); while (ocrSamples.size() > 12) ocrSamples.remove(0); } }
+            return;
+        }
+        synchronized (UberReader.class) { if (!joined.equals(lastJoined)) { lastJoined = joined; ocrSamples.add(new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date()) + " " + (joined.length() > 1500 ? joined.substring(0, 1500) : joined)); while (ocrSamples.size() > 12) ocrSamples.remove(0); } }
         read = fixMoney(read); // 5.187: "R$ 13,0l" (l no lugar do 1) não era lido e o app pegava outro R$ da tela (R$143,30)
         int pl = priceLine(read, boxes, s.getResources().getDisplayMetrics().heightPixels);
         if (pl < 0) { logOnce(s, "preço do cartão do Uber não lido (sem R$ entre a categoria e a busca): oferta ignorada"); return; }
@@ -571,7 +575,7 @@ public final class UberReader {
     }
     public static synchronized JSONObject diagnostic() {
         JSONObject o = new JSONObject();
-        try { o.put("ofertas", new JSONArray(offers)).put("amostras_tela", new JSONArray(samples)); } catch (Throwable ignored) { }
+        try { o.put("ofertas", new JSONArray(offers)).put("amostras_tela", new JSONArray(samples)).put("leituras_imagem", new JSONArray(ocrSamples)); } catch (Throwable ignored) { }
         return o;
     }
 }
