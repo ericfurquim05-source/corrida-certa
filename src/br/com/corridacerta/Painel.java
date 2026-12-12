@@ -516,6 +516,14 @@ public final class Painel extends Activity {
         top.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
         TextView badge = text(Jornada.label(this), 13, st == Jornada.ANDAMENTO ? ON : INK, true); badge.setBackground(round(st == Jornada.ANDAMENTO ? GOOD : st == Jornada.PAUSADA ? WARN : SOFT, 12)); badge.setPadding(dp(10), dp(4), dp(10), dp(4));
         top.addView(badge); c.addView(top);
+        { // 5.196: botão do corte de internet (VPN)
+            LinearLayout vb = row(); vb.setPadding(dp(12), dp(10), dp(12), dp(10)); vb.setBackground(round(SOFT, 14));
+            LinearLayout vt = column(); vt.addView(text("Cortar internet dos outros apps em corrida (VPN)", 14, INK, true));
+            vt.addView(text(Bloqueio.enabled(this) ? "Ligado: em corrida, os outros apps ficam sem internet." : "Desligado: os outros apps continuam tocando em corrida. O app não aceita duas corridas juntas.", 12, MUTED, false));
+            vb.addView(vt, new LinearLayout.LayoutParams(0, -2, 1));
+            Switch vsw = new Switch(this); vsw.setChecked(Bloqueio.enabled(this)); vsw.setOnCheckedChangeListener((v, x) -> { Bloqueio.setEnabled(this, x); render(); }); vb.addView(vsw);
+            LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-1, -2); vlp.setMargins(0, dp(12), 0, 0); c.addView(vb, vlp);
+        }
         { // 5.174: "Abrir e ligar os apps ao iniciar" (igual o da Gentilly)
             LinearLayout ab = row(); ab.setPadding(dp(12), dp(10), dp(12), dp(10)); ab.setBackground(round(SOFT, 14));
             TextView at = text("Abrir e ligar 99, Uber e Rota ao iniciar", 14, INK, true); ab.addView(at, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1371,8 +1379,9 @@ public final class Painel extends Activity {
         n99.addView(divider());
         final boolean cut = Bloqueio.enabled(this) && Bloqueio.permitted(this);
         if (cut) { LinearLayout cl = column(); cl.setPadding(0, dp(10), 0, dp(10)); // 5.178: sempre ligado, sem botão (desligou sem querer e continuou recebendo ofertas em corrida)
-            cl.addView(text("Desligar o outro app na corrida: sempre ligado", 16, INK, true));
+            cl.addView(text("Desligar o outro app na corrida: ligado (o botão fica no cartão da jornada)", 16, INK, true));
             cl.addView(text("Em corrida, os outros apps ficam sem internet até a corrida terminar. Para soltar antes, use Liberar apps na bolinha.", 13, MUTED, false)); n99.addView(cl); }
+        else if (!Bloqueio.enabled(this)) { LinearLayout cl = column(); cl.setPadding(0, dp(10), 0, dp(10)); cl.addView(text("Desligar o outro app na corrida: desligado no botão do cartão da jornada", 16, INK, true)); n99.addView(cl); }
         else n99.addView(action("Desligar o outro app na corrida: falta a permissão", "Toque para dar a permissão de VPN (o Android pede uma vez). Sem ela, os outros apps continuam tocando em corrida.", this::askVpn));
         n99.addView(divider());
         LinearLayout one = column(); one.setPadding(0, dp(10), 0, dp(10)); // 5.149: sempre ligado, sem botão (desligou sem querer e aceitou duas corridas juntas)

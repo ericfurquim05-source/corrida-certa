@@ -39,7 +39,13 @@ public final class Bloqueio extends VpnService {
 
     /** 5.178 (Eric, 10/12 06:26: "ainda recebo ofertas de outros apps"; o diagnóstico mostrou o corte desligado em Ajustes, o botão fica logo
      *  abaixo do "Avisar corridão do Uber"): sempre ligado, igual a "uma corrida por vez" (5.149). Só o Forçar pausa (15 min). */
-    public static boolean enabled(Context c) { return true; }
+    /** 5.196 (Eric, 12/12 09:03: "só faz a opção de desligar o VPN, só pra mim testar hoje"): volta o botão, ligado por padrão (chave nova). */
+    public static final String PREF_ON = "corte_on_5196";
+    public static boolean enabled(Context c) { try { return c == null || Store.prefs(c).getBoolean(PREF_ON, true); } catch (Throwable t) { return true; } }
+    public static void setEnabled(Context c, boolean on) {
+        try { Store.prefs(c).edit().putBoolean(PREF_ON, on).apply(); log(c, on ? "corte de internet LIGADO no botão" : "corte de internet DESLIGADO no botão (os outros apps ficam com internet em corrida; uma corrida por vez continua)");
+            lastTick = 0; tick(c); } catch (Throwable ignored) { }
+    }
     public static boolean permitted(Context c) { try { return VpnService.prepare(c) == null; } catch (Throwable t) { return false; } }
     public static int applied() { return applied; }
     /** 5.157 (Eric, 08/12 22:54: "cancelei uma corrida na 99 e não voltou a funcionar os aplicativos; precisa de um botão pra religar"):
