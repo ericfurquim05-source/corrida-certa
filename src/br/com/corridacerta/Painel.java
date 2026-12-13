@@ -360,7 +360,8 @@ public final class Painel extends Activity {
         { // 5.170 (Eric, 09/12 21:54): 99 e Uber lidos da tela dos apps; Rota pela nossa conta
             long g99 = Ganhos.lido(this, Conecta.N99), gUb = Ganhos.lido(this, Conecta.UBER);
             LinearLayout tiles = row(); tiles.setPadding(0, dp(8), 0, dp(2)); // 5.180 (Eric, 10/12 07:34): lado a lado, só o ganho, igual a Gentilly
-            String[][] ps = {{"Rota", money(s.optLong("rota_cents")), ""}, {"99", money(s.optLong("other99_cents")), g99 >= 0 ? " ✓" : ""}, {"Uber", money(s.optLong("uber_cents")), gUb >= 0 ? " ✓" : ""}};
+            String[][] ps0 = {{"Rota", money(s.optLong("rota_cents")), ""}, {"99", money(s.optLong("other99_cents")), g99 >= 0 ? " ✓" : ""}, {"Uber", money(s.optLong("uber_cents")), gUb >= 0 ? " ✓" : ""}};
+            String[][] ps = ps0; if (s.optLong("blabla_cents") > 0) { ps = java.util.Arrays.copyOf(ps0, 4); ps[3] = new String[]{"BlaBla", money(s.optLong("blabla_cents")), ""}; } // 5.198
             for (int k = 0; k < ps.length; k++) { LinearLayout t = column(); t.setBackground(round(SOFT, 14)); t.setPadding(dp(10), dp(8), dp(10), dp(8));
                 t.addView(text(ps[k][0] + ps[k][2], 12, MUTED, true)); TextView v = text(ps[k][1].replace("R$ ", "R$"), 17, INK, true); v.setSingleLine(true); t.addView(v);
                 LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1); if (k > 0) tp.leftMargin = dp(6); tiles.addView(t, tp); }
@@ -569,6 +570,37 @@ public final class Painel extends Activity {
         corridaoCard(); // 5.172
     }
     // ---------- 5.172: corridão no Uber ----------
+    /** 5.198 (Eric, 13/12 11:13): ganhos do BlaBlaCar, lançados à mão (subida e descida). Toque numa viagem para apagar. */
+    private void blablaCard() {
+        LinearLayout c = card(); String day = today();
+        org.json.JSONArray trips = BlaBla.day(getFilesDir(), day); long tot = BlaBla.dayCents(getFilesDir(), day);
+        String wk0 = Rota77Ledger.day(System.currentTimeMillis() - 6 * 86_400_000L);
+        c.addView(text("BlaBlaCar", 17, INK, true));
+        c.addView(text("Hoje: " + money(tot) + (trips.length() > 0 ? " em " + trips.length() + (trips.length() == 1 ? " viagem" : " viagens") : "") + "  •  7 dias: " + money(BlaBla.rangeCents(getFilesDir(), wk0, day)) + " (" + BlaBla.rangeTrips(getFilesDir(), wk0, day) + ")", 13, MUTED, false));
+        for (int i = 0; i < trips.length(); i++) { final org.json.JSONObject t = trips.optJSONObject(i);
+            String hm = new SimpleDateFormat("HH:mm", BR).format(new Date(t.optLong("at")));
+            TextView v = text(hm + "  " + ("ida".equals(t.optString("dir")) ? "Subida" : "Descida") + " • " + t.optInt("pax") + (t.optInt("pax") == 1 ? " passageiro" : " passageiros") + " • " + money(t.optLong("cents")), 14, INK, false);
+            v.setPadding(0, dp(6), 0, dp(6));
+            v.setOnClickListener(x -> new AlertDialog.Builder(this).setMessage("Apagar esta viagem do BlaBlaCar (" + money(t.optLong("cents")) + ")?").setPositiveButton("Apagar", (d, w) -> { try { BlaBla.remove(getFilesDir(), t.optString("id")); render(); } catch (Throwable e) { fail(e); } }).setNegativeButton("Voltar", null).show());
+            c.addView(v); }
+        LinearLayout b = row(); b.setPadding(0, dp(8), 0, 0);
+        for (final boolean ida : new boolean[]{true, false}) {
+            TextView bt = text(ida ? "+ Subida" : "+ Descida", 15, INK, true); bt.setGravity(android.view.Gravity.CENTER); bt.setPadding(dp(10), dp(12), dp(10), dp(12)); bt.setBackground(round(SOFT, 14));
+            bt.setOnClickListener(x -> blablaAdd(ida)); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); if (!ida) lp.leftMargin = dp(8); b.addView(bt, lp); }
+        c.addView(b);
+        content.addView(c);
+    }
+    private void blablaAdd(final boolean ida) {
+        LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
+        final EditText value = field(box, "Total recebido nessa viagem (R$)", "");
+        final EditText pax = field(box, "Passageiros (1 a 4)", "2"); pax.setInputType(InputType.TYPE_CLASS_NUMBER);
+        new AlertDialog.Builder(this).setTitle(ida ? "BlaBlaCar • subida" : "BlaBlaCar • descida").setView(box).setPositiveButton("Lançar", (d, w) -> {
+            try { long cents = Math.round(km(value.getText().toString()) * 100); int n = Integer.parseInt(pax.getText().toString().trim());
+                BlaBla.add(getFilesDir(), today(), cents, n, ida, System.currentTimeMillis());
+                Toast.makeText(this, "BlaBlaCar: " + money(cents) + " lançado", Toast.LENGTH_SHORT).show(); render(); } catch (Throwable t) { fail(t); }
+        }).setNegativeButton("Cancelar", null).show();
+    }
+
     private void corridaoCard() {
         LinearLayout c = card(); android.content.SharedPreferences p = Store.prefs(this);
         boolean on = p.getBoolean(UberReader.PREF_VOZ, true);
@@ -610,6 +642,7 @@ public final class Painel extends Activity {
         homeHeader(s0, new WorkTime(getFilesDir()).range(s0, System.currentTimeMillis()));
         jornadaCard(); // 5.170: jornada (tempo, iniciar/pausar/finalizar, auto aceita/rejeita, apps online)
         homeGoalStrip(); // 5.147: meta da semana logo abaixo dos ganhos de hoje
+        blablaCard(); // 5.198
         if (Bloqueio.applied() > 0) { // 5.157: internet cortada agora: botão para religar
             LinearLayout bc = card(); bc.setBackground(round(ACCENT_SOFT, 22));
             bc.addView(text("Internet cortada: " + Bloqueio.names(Bloqueio.applied()), 16, INK, true));

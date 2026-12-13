@@ -30,7 +30,7 @@ public class Corridao5173Test {
         ok(read("src/br/com/corridacerta/Ultima.java").contains("p.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL") && read("src/br/com/corridacerta/Ultima.java").contains("(int) (380 * d)"), "5.174: Dados da corrida compacto em cima");
         ok(u.contains("buzz(s); speak(s, c.toString());") && u.contains("Voz.say(s, what, true)") /* 5.190: pela voz do app (20% só para falar; a fala espera a voz iniciar) */, "5.180: corridão vibra e a voz não se perde enquanto inicia");
         String pa = read("src/br/com/corridacerta/Painel.java");
-        ok(pa.contains("String[][] ps = {{\"Rota\"") && !pa.contains("hero.addView(text(\"Ganhos por plataforma\""), "5.180: ganhos por plataforma lado a lado no topo");
+        ok(pa.contains("String[][] ps0 = {{\"Rota\"") && !pa.contains("hero.addView(text(\"Ganhos por plataforma\""), "5.180: ganhos por plataforma lado a lado no topo");
         ok(pa.indexOf("jornadaCard(); //") < pa.indexOf("pertoCard(); //"), "5.180: Só perto desceu (topo é para os números)");
         String rr = read("src/br/com/corridacerta/Receipt99Reader.java");
         ok(rr.contains("UberReader.notified(service)") && u.contains("new long[]{350, 1100, 1900, 2700, 3700, 5000}"), "5.184: notificação do Uber faz ler a tela várias vezes");
