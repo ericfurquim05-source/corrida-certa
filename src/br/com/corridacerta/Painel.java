@@ -573,13 +573,15 @@ public final class Painel extends Activity {
     /** 5.198 (Eric, 13/12 11:13): ganhos do BlaBlaCar, lançados à mão (subida e descida). Toque numa viagem para apagar. */
     private void blablaCard() {
         LinearLayout c = card(); String day = today();
-        org.json.JSONArray trips = BlaBla.day(getFilesDir(), day); long tot = BlaBla.dayCents(getFilesDir(), day);
+        org.json.JSONArray trips = BlaBla.day(getFilesDir(), day); long tot = BlaBla.dayCents(getFilesDir(), day), cst = BlaBla.dayCostCents(getFilesDir(), day);
         String wk0 = Rota77Ledger.day(System.currentTimeMillis() - 6 * 86_400_000L);
-        c.addView(text("BlaBlaCar", 17, INK, true));
-        c.addView(text("Hoje: " + money(tot) + (trips.length() > 0 ? " em " + trips.length() + (trips.length() == 1 ? " viagem" : " viagens") : "") + "  •  7 dias: " + money(BlaBla.rangeCents(getFilesDir(), wk0, day)) + " (" + BlaBla.rangeTrips(getFilesDir(), wk0, day) + ")", 13, MUTED, false));
+        long wg = BlaBla.rangeCents(getFilesDir(), wk0, day), wc = BlaBla.rangeCostCents(getFilesDir(), wk0, day);
+        c.addView(text("BlaBlaCar e viagem", 17, INK, true));
+        c.addView(text("Hoje: ganhos " + money(tot) + " • custos " + money(cst) + " • sobra " + money(tot - cst), 14, INK, true)); // 5.199
+        c.addView(text("7 dias: ganhos " + money(wg) + " (" + BlaBla.rangeTrips(getFilesDir(), wk0, day) + " viagens) • custos " + money(wc) + " • sobra " + money(wg - wc), 12, MUTED, false));
         for (int i = 0; i < trips.length(); i++) { final org.json.JSONObject t = trips.optJSONObject(i);
             String hm = new SimpleDateFormat("HH:mm", BR).format(new Date(t.optLong("at")));
-            TextView v = text(hm + "  " + ("ida".equals(t.optString("dir")) ? "Subida" : "Descida") + " • " + t.optInt("pax") + (t.optInt("pax") == 1 ? " passageiro" : " passageiros") + " • " + money(t.optLong("cents")), 14, INK, false);
+            TextView v = text(BlaBla.isCost(t) ? hm + "  − " + t.optString("note", "Pedágio") + " • " + money(t.optLong("cents")) : hm + "  " + ("ida".equals(t.optString("dir")) ? "Subida" : "Descida") + " • " + t.optInt("pax") + (t.optInt("pax") == 1 ? " passageiro" : " passageiros") + " • " + money(t.optLong("cents")), 14, BlaBla.isCost(t) ? MUTED : INK, false);
             v.setPadding(0, dp(6), 0, dp(6));
             v.setOnClickListener(x -> new AlertDialog.Builder(this).setMessage("Apagar esta viagem do BlaBlaCar (" + money(t.optLong("cents")) + ")?").setPositiveButton("Apagar", (d, w) -> { try { BlaBla.remove(getFilesDir(), t.optString("id")); render(); } catch (Throwable e) { fail(e); } }).setNegativeButton("Voltar", null).show());
             c.addView(v); }
@@ -588,7 +590,19 @@ public final class Painel extends Activity {
             TextView bt = text(ida ? "+ Subida" : "+ Descida", 15, INK, true); bt.setGravity(android.view.Gravity.CENTER); bt.setPadding(dp(10), dp(12), dp(10), dp(12)); bt.setBackground(round(SOFT, 14));
             bt.setOnClickListener(x -> blablaAdd(ida)); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1); if (!ida) lp.leftMargin = dp(8); b.addView(bt, lp); }
         c.addView(b);
+        TextView pg = text("− Pedágio / gasto da viagem", 15, INK, true); pg.setGravity(android.view.Gravity.CENTER); pg.setPadding(dp(10), dp(12), dp(10), dp(12)); pg.setBackground(round(SOFT, 14)); // 5.199
+        pg.setOnClickListener(x -> blablaCost()); LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, -2); pl.topMargin = dp(8); c.addView(pg, pl);
         content.addView(c);
+    }
+    /** 5.199: pedágio (R$6,30 por padrão, o de Bento) ou outro gasto da viagem; entra no custo do dia. */
+    private void blablaCost() {
+        LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
+        final EditText value = field(box, "Valor (R$)", "6,30");
+        final EditText note = new EditText(this); note.setHint("O que foi"); note.setText("Pedágio"); note.setSingleLine(true); box.addView(note);
+        new AlertDialog.Builder(this).setTitle("Custo da viagem").setView(box).setPositiveButton("Lançar", (d, w) -> {
+            try { long cents = Math.round(km(value.getText().toString()) * 100); BlaBla.addCost(getFilesDir(), today(), cents, note.getText().toString(), System.currentTimeMillis());
+                Toast.makeText(this, note.getText().toString().trim() + ": " + money(cents) + " lançado", Toast.LENGTH_SHORT).show(); render(); } catch (Throwable t) { fail(t); }
+        }).setNegativeButton("Cancelar", null).show();
     }
     private void blablaAdd(final boolean ida) {
         LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);

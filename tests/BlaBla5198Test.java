@@ -20,6 +20,11 @@ public class BlaBla5198Test {
         ok(n.contains("carIncomeCents += BlaBla.dayCents("), "paga o carro");
         String p = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Painel.java")), "UTF-8");
         ok(p.contains("blablaCard();") && p.contains("\"BlaBla\""), "cartão e quadradinho no topo");
-        System.out.println("ok 5.198 BlaBlaCar nos ganhos");
+        // 5.199: pedágio
+        BlaBla.addCost(dir, "2026-12-13", 630, "Pedágio", 4000); BlaBla.addCost(dir, "2026-12-13", 630, "", 5000);
+        ok(BlaBla.dayCostCents(dir, "2026-12-13") == 1260 && BlaBla.dayCents(dir, "2026-12-13") == 2500, "pedágio ida e volta é custo, não ganho");
+        ok(BlaBla.rangeTrips(dir, "2026-12-07", "2026-12-13") == 2 && BlaBla.rangeCostCents(dir, "2026-12-07", "2026-12-13") == 1260, "custo não conta como viagem");
+        ok(r.contains("BlaBla.dayCostCents(dir,day)") && r.contains("\"cost_cents\""), "pedágio entra no custo do dia");
+        System.out.println("ok 5.198/5.199 BlaBlaCar: ganhos e pedágio");
     }
 }
