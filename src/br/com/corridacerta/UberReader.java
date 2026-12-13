@@ -19,7 +19,9 @@ public final class UberReader {
     private static final ArrayList<String> samples = new ArrayList<>(), offers = new ArrayList<>(), ocrSamples = new ArrayList<>(); // 5.195: leituras da imagem à parte (as da acessibilidade empurravam elas pra fora)
     private static final Pattern PRICE = Pattern.compile("(?<![+\\d])R\\$\\s*(\\d{1,4}(?:\\.\\d{3})*,\\d{2})(?!\\s*/\\s*km)");
     private static final Pattern EST = Pattern.compile("(?i)est\\.?\\s*de\\s*R\\$\\s*(\\d+,\\d{2})\\s*/\\s*km");
-    private static final Pattern LEG = Pattern.compile("(\\d{1,3})\\s*min(?:uto)?s?\\s*[•·.()]?\\s*\\(?(\\d+(?:[.,]\\d+)?)\\s*(km|m)\\b", Pattern.CASE_INSENSITIVE);
+    /** 5.197 (Eric, 13/12 08:14: "1 h 9 min (88.3 km)" lido "lhe9 min (88.3 km)" virou 9 min e 8,8 km, e a de R$108,65 a R$1/km saiu como R$3,72/km):
+     *  a hora antes dos minutos ("1 h", "1h e", "lh", "Ih") entra na conta. Grupos: 1 = horas (pode faltar), 2 = minutos, 3 = km, 4 = unidade. */
+    private static final Pattern LEG = Pattern.compile("(?:(?<![0-9A-Za-z])([0-9lI|]{1,2})\\s*h\\s*(?:e\\s*)?)?(\\d{1,3})\\s*min(?:uto)?s?\\s*[•·.()]?\\s*\\(?(\\d+(?:[.,]\\d+)?)\\s*(km|m)\\b", Pattern.CASE_INSENSITIVE);
 
     /** Função pura (testada): {preço, busca km, viagem km} ou null. */
     private static volatile long acceptedAt;
@@ -36,6 +38,7 @@ public final class UberReader {
     /** Pura (testada): troca l, I, i, | por 1 e O, o por 0 dentro do valor em R$ lido da imagem ("R$ 13,0l" → "R$ 13,01"). */
     /** 5.191 (Gentilly faz igual): "2,l km" / "I2 min (3,| km)": l, I e | grudados num número antes de km/min viram 1. */
     private static final Pattern KM_OCR = Pattern.compile("(?<![A-Za-z])([0-9lI|]*[0-9][0-9lI|]*(?:[.,][0-9lI|]+)?|[lI|][.,][0-9lI|]+)(?=\\s*(?:km|m|min)\\b)");
+    static int hours(String h) { if (h == null) return 0; try { return Integer.parseInt(h.replaceAll("[lI|]", "1")); } catch (Exception e) { return 0; } }
     public static String fixKm(String l) {
         if (l == null) return null; Matcher m = KM_OCR.matcher(l); StringBuffer sb = new StringBuffer();
         while (m.find()) m.appendReplacement(sb, Matcher.quoteReplacement(m.group(1).replaceAll("[lI|]", "1"))); m.appendTail(sb); return sb.toString();
@@ -61,8 +64,10 @@ public final class UberReader {
         if (price <= 0) for (String l : labels) { if (l.contains("/km") || l.trim().startsWith("+")) continue; Matcher m = PRICE.matcher(l); if (m.find()) { price = Double.parseDouble(m.group(1).replace(".", "").replace(',', '.')); break; } }
         if (price <= 0) return null;
         Matcher g = LEG.matcher(String.join(" ", labels).replaceAll("\\s+", " ")); double[] km = new double[2]; int n = 0;
-        while (g.find() && n < 2) { double v = Double.parseDouble(g.group(2).replace(',', '.')); v = "m".equalsIgnoreCase(g.group(3)) ? v / 1000 : v;
-            double mins = Double.parseDouble(g.group(1)); if (v > mins * 1.6 + 1 && v >= 10) v = v / 10; // 5.164: "7.8 km" lido "78 km" (78 km em 13 min não existe)
+        boolean longa = all.toLowerCase(Locale.ROOT).contains("viagem longa"); // 5.197: a Uber avisa "Viagem longa (mais de 45 min)"
+        while (g.find() && n < 2) { double v = Double.parseDouble(g.group(3).replace(',', '.')); v = "m".equalsIgnoreCase(g.group(4)) ? v / 1000 : v;
+            double mins = Double.parseDouble(g.group(2)) + hours(g.group(1)) * 60;
+            if (!longa && v > mins * 1.6 + 1 && v >= 10) v = v / 10; // 5.164: "7.8 km" lido "78 km" (78 km em 13 min não existe)
             km[n++] = v; }
         if (n < 2) return null;
         // 5.60: a leitura por imagem às vezes perde a vírgula ("7.8 km" vira "78 km"). A própria Uber mostra "Est. de R$x/km" sobre o total
