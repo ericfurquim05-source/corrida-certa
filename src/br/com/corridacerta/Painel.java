@@ -525,6 +525,14 @@ public final class Painel extends Activity {
             Switch vsw = new Switch(this); vsw.setChecked(Bloqueio.enabled(this)); vsw.setOnCheckedChangeListener((v, x) -> { Bloqueio.setEnabled(this, x); render(); }); vb.addView(vsw);
             LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-1, -2); vlp.setMargins(0, dp(12), 0, 0); c.addView(vb, vlp);
         }
+        { // 5.200: régua única
+            LinearLayout rb = row(); rb.setPadding(dp(12), dp(10), dp(12), dp(10)); rb.setBackground(round(SOFT, 14));
+            LinearLayout rt = column(); rt.addView(text("Régua única: R$10 e R$2,20/km rodado", 14, INK, true));
+            rt.addView(text(Negocia99.reguaEnabled(this) ? "Ligada: 99 aceita a partir de R$10 e R$2,20/km a qualquer hora; abaixo negocia ou recusa. Rota só corridão (R$20+ e R$2,20/km)." : "Desligada: valem as regras antigas (pico, fora do pico, encaixe, tempo).", 12, MUTED, false));
+            rb.addView(rt, new LinearLayout.LayoutParams(0, -2, 1));
+            Switch rsw = new Switch(this); rsw.setChecked(Negocia99.reguaEnabled(this)); rsw.setOnCheckedChangeListener((v, x) -> { Negocia99.setRegua(this, x); render(); }); rb.addView(rsw);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2); rlp.setMargins(0, dp(12), 0, 0); c.addView(rb, rlp);
+        }
         { // 5.174: "Abrir e ligar os apps ao iniciar" (igual o da Gentilly)
             LinearLayout ab = row(); ab.setPadding(dp(12), dp(10), dp(12), dp(10)); ab.setBackground(round(SOFT, 14));
             TextView at = text("Abrir e ligar 99, Uber e Rota ao iniciar", 14, INK, true); ab.addView(at, new LinearLayout.LayoutParams(0, -2, 1));
