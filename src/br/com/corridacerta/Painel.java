@@ -527,8 +527,8 @@ public final class Painel extends Activity {
         }
         { // 5.200: régua única
             LinearLayout rb = row(); rb.setPadding(dp(12), dp(10), dp(12), dp(10)); rb.setBackground(round(SOFT, 14));
-            LinearLayout rt = column(); rt.addView(text("Régua única: R$10 e R$2,20/km rodado", 14, INK, true));
-            rt.addView(text(Negocia99.reguaEnabled(this) ? "Ligada: 99 aceita a partir de R$10 e R$2,20/km a qualquer hora; abaixo negocia ou recusa. Rota só corridão (R$20+ e R$2,20/km)." : "Desligada: valem as regras antigas (pico, fora do pico, encaixe, tempo).", 12, MUTED, false));
+            LinearLayout rt = column(); rt.addView(text("Régua única: R$2,10/km rodado (pico R$2,70)", 14, INK, true));
+            rt.addView(text(Negocia99.reguaEnabled(this) ? "Ligada: 99 aceita R$10+ a R$2,10/km rodado (pico R$2,70); abaixo de R$10 só a R$3,00/km. Negocia o que paga R$1,50/km+, o resto recusa. Rota só corridão (R$20+)." : "Desligada: valem as regras antigas (pico, fora do pico, encaixe, tempo).", 12, MUTED, false));
             rb.addView(rt, new LinearLayout.LayoutParams(0, -2, 1));
             Switch rsw = new Switch(this); rsw.setChecked(Negocia99.reguaEnabled(this)); rsw.setOnCheckedChangeListener((v, x) -> { Negocia99.setRegua(this, x); render(); }); rb.addView(rsw);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2); rlp.setMargins(0, dp(12), 0, 0); c.addView(rb, rlp);
