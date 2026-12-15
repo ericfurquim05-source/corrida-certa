@@ -164,7 +164,8 @@ public final class Negocia99 {
             if (peakNow && mod < MANHA_ATE_MIN) picoRateCents = picoManhaCents; // 5.163: o primeiro pico (manhã) tem régua própria
             if (picoOn) { turnosOn = true; morningNow = !peakNow; manhaRateCents = foraRateCents; manhaMinCents = foraMinCents; tardeRateCents = picoRateCents; if (peakNow) minCents = Math.max(minCents, picoMinCents); }
             RotaNegociaPolicy.carRateCents = picoOn ? (peakNow ? picoRateCents : foraRateCents) : carModeOn ? (carPaid ? tardeRateCents : payRateCents) : 0; // 5.39: Rota 77 na mesma régua
-            reguaOn = p.getBoolean(PREF_REGUA, true); if (reguaOn) applyRegua(); // 5.200
+            reguaOn = p.getBoolean(PREF_REGUA, true);
+            if (reguaOn) { double kt = kmTodayUsed; mediaDayCents = mediaDay(carIncomeCents, kt); mediaRateCents = mediaNeed(carIncomeCents, kt, p.getInt("n99_km_dia", MEDIA_KM_DIA), MEDIA_ALVO_CENTS, REGUA_RATE_CENTS, MEDIA_TETO_CENTS); applyRegua(); } else mediaRateCents = 0; // 5.200 • 5.202: média do dia
         } catch (Throwable ignored) { }
     }
     /** 5.200 (Eric, 15/12 11:59: "corrida mínima R$10, mínimo no km rodado 2,20. Pra longe, pra perto, pra tudo 2,20"; Rota "só corridão, 20, 30 pila").
@@ -177,7 +178,21 @@ public final class Negocia99 {
     public static final long REGUA_PICO_CENTS = 270, REGUA_CURTA_RATE = 300, REGUA_CURTA_MIN = 600, REGUA_NEG_FROM = 150;
     /** Pura: a régua de agora (pico ou não). */
     public static long reguaRate(boolean peak) { return peak ? REGUA_PICO_CENTS : REGUA_RATE_CENTS; }
-    static long reguaRateNow() { return reguaRate(picoOn && peakNow); }
+    static long reguaRateNow() { return Math.max(reguaRate(picoOn && peakNow), mediaRateCents); }
+    /** 5.202 (Eric, 15/12 12:32: "a 99 não consegue calcular isso sozinha, conforme a gente for fazendo as corridas do Uber?"): a 99 sobe a régua sozinha
+     *  para o dia fechar em R$2,10 por km rodado, contando tudo que entrou hoje (Uber, 99, Rota, BlaBla) e o km do dia. Nunca abaixo de R$2,10, no máximo R$3,00. */
+    public static final long MEDIA_ALVO_CENTS = 210, MEDIA_TETO_CENTS = 300; public static final int MEDIA_KM_DIA = 250, MEDIA_RESTO_MIN_KM = 60, MEDIA_KM_INICIO = 20;
+    public static volatile long mediaRateCents = 0; public static volatile long mediaDayCents = -1;
+    /** Pura: R$/km que as próximas corridas precisam pagar para o dia fechar na média alvo (planejando kmDia; sobra pelo menos 60 km). */
+    public static long mediaNeed(long incomeCents, double kmToday, int kmDia, long alvo, long base, long teto) {
+        if (!(kmToday >= MEDIA_KM_INICIO)) return base;
+        double rest = Math.max(MEDIA_RESTO_MIN_KM, kmDia - kmToday);
+        long need = (long) Math.ceil((alvo * (kmToday + rest) - incomeCents) / rest / 10.0 - 1e-9) * 10;
+        return Math.max(base, Math.min(teto, need));
+    }
+    /** Pura: média do dia em centavos por km (-1 sem km). */
+    public static long mediaDay(long incomeCents, double kmToday) { return kmToday >= 1 ? Math.round(incomeCents / kmToday) : -1; }
+    public static String mediaInfo() { if (!reguaOn) return ""; String m = mediaDayCents < 0 ? "sem km hoje ainda" : "média do dia " + money(mediaDayCents) + "/km"; return m + " • 99 pedindo " + money(reguaRateNow()) + "/km" + (mediaRateCents > REGUA_RATE_CENTS ? " pra puxar pra R$2,10" : ""); }
     public static volatile boolean reguaOn = false;
     public static boolean reguaEnabled(android.content.Context c) { try { return Store.prefs(c).getBoolean(PREF_REGUA, true); } catch (Throwable t) { return true; } }
     public static void setRegua(android.content.Context c, boolean on) { try { Store.prefs(c).edit().putBoolean(PREF_REGUA, on).apply(); load(c); } catch (Throwable ignored) { } }
