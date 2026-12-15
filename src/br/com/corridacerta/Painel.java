@@ -530,6 +530,7 @@ public final class Painel extends Activity {
             LinearLayout rt = column(); rt.addView(text("Régua única: média R$2,10/km rodado", 14, INK, true));
             rt.addView(text(Negocia99.reguaEnabled(this) ? "Ligada: 99 aceita R$10+ a R$2,10/km rodado (pico R$2,70) e sobe sozinha até R$3,00 quando o Uber baixa a média do dia; abaixo de R$10 só a R$3,00/km. Negocia o que paga R$1,50/km+, o resto recusa. Rota só corridão (R$20+)." : "Desligada: valem as regras antigas (pico, fora do pico, encaixe, tempo).", 12, MUTED, false));
             if (Negocia99.reguaEnabled(this)) rt.addView(text(Negocia99.mediaInfo(), 12, INK, true)); // 5.202
+            if (Negocia99.reguaEnabled(this)) rt.addView(action("Km de viagem hoje (fora da média)", Math.round(Negocia99.foraKmHoje) + " km • a energia continua no gasto do dia", this::foraKmDialog)); // 5.203
             rb.addView(rt, new LinearLayout.LayoutParams(0, -2, 1));
             Switch rsw = new Switch(this); rsw.setChecked(Negocia99.reguaEnabled(this)); rsw.setOnCheckedChangeListener((v, x) -> { Negocia99.setRegua(this, x); render(); }); rb.addView(rsw);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2); rlp.setMargins(0, dp(12), 0, 0); c.addView(rb, rlp);
@@ -825,6 +826,13 @@ public final class Painel extends Activity {
     }
 
     /** 5.42: corrida mínima da 99 e do Rota 77 num lugar só (vale pagando o carro e depois de pago). */
+    /** 5.203: km de viagem/deslocamento de hoje que não entram na média da régua. */
+    private void foraKmDialog() {
+        LinearLayout box = ruleBox("Km que tu rodou hoje de viagem ou deslocamento, sem corrida (ex.: voltar de outra cidade). Saem da média do dia, pra 99 não pedir demais. A energia deles continua no gasto do dia.");
+        final EditText km = field(box, "Km fora da média hoje", String.valueOf(Math.round(Negocia99.foraKmHoje)));
+        ruleDialog("Km de viagem hoje", box, () -> { String t = km.getText().toString().trim().replace(',', '.'); double v = t.isEmpty() ? 0 : Double.parseDouble(t); if (v < 0 || v > 1500) throw new IllegalArgumentException("Use entre 0 e 1.500 km"); Negocia99.setForaKmHoje(this, v); });
+    }
+
     private void rulesMinFare() {
         Negocia99.load(this);
         LinearLayout box = ruleBox("O app não aceita sozinho corrida abaixo desses valores, nem pagando o carro nem depois. Na 99, oferta abaixo do mínimo com Negocia pede sempre o mínimo (até o dobro que a 99 deixa); o passageiro aceita ou não.");
