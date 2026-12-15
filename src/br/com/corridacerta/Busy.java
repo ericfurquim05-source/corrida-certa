@@ -69,7 +69,12 @@ public final class Busy {
         long lo = Math.min(askOffer, askAsked) - 5, hi = Math.max(askOffer, askAsked) + 150;
         if (ask99At > 0 && now - ask99At > ASK_MIN_MS && cents > 0 && (cents < lo || cents > hi)) askFreeAt = now;
     }
-    public static boolean justAccepted99(long now) { return real99At > 0 && now - real99At < 180_000L && real99At > releasedAt; }
+    /** 5.206 (Eric, 15/12 16:44: "vi corrida a R$3 o km e ele não aceitou"): aceite na lista "Solicitações / escolha uma" é só um lance; se a lista continua
+     *  mostrando ofertas, ninguém escolheu ainda. Lá a trava do aceite dura 20 s, não 3 min. */
+    public static volatile boolean list99; public static final long LIST_LOCK_MS = 20_000L;
+    /** Pura: o texto aceito era da lista de solicitações (negocia)? */
+    public static boolean isList99(String t) { String n = t == null ? "" : Receipt99.normalized(t); return n.contains("escolha uma") || n.contains("solicitacoes"); }
+    public static boolean justAccepted99(long now) { return real99At > 0 && now - real99At < (list99 ? LIST_LOCK_MS : 180_000L) && real99At > releasedAt; }
     public static boolean pendingAsk99(long now) { return ask99At > 0 && now - ask99At < ASK_MAX_MS && ask99At > releasedAt && askFreeAt < ask99At; } // 5.94: 90 s (03/12 16:54: pediu na 99 e o Rota aceitou 15 s depois)
 
     static void note99(JSONObject active) {
