@@ -40,11 +40,14 @@ public final class Rota77Finance{
    for(int i=0;i<l.length();i++){JSONObject x=l.optJSONObject(i);if(x==null)continue;String c=x.optString("cat","");try{out.put(c,out.optLong(c)+x.optLong("cents"));}catch(Exception ignored){}}}
   return out;}
  /** 5.106: gastos de 04/12 que o Eric passou (almoço e janta R$25; bala energética R$125). Uma vez só. */
- /** 5.204 (Eric, 15/12 13:09: "essas viagens tu coloca como custo... carreguei 150% e andei uns 420 km... bota uns 20% a mais"): Lajeado → Gramado → Novo Hamburgo → Lajeado (14 e 15/12).
-  *  150% da bateria do Dolphin (44,9 kWh) = 67,4 kWh a R$2,50/kWh + 20% (R$3,00/kWh) = R$202, dividido pelos km de cada dia (220 e 200).
-  *  Entra como gasto extra (energia da viagem) e os km saem da conta do km (como uso pessoal), para a energia não entrar duas vezes. */
- public static final long VIAGEM_1214_CENTS=10600,VIAGEM_1215_CENTS=9600;public static final double VIAGEM_1214_KM=220,VIAGEM_1215_KM=200;
- public synchronized boolean viagem20261215(){if(data.optBoolean("viagem_20261215"))return false;addExtra("2026-12-14",VIAGEM_1214_CENTS,"energia da viagem a Gramado (220 km)","viagem");addExtra("2026-12-15",VIAGEM_1215_CENTS,"energia da volta por Novo Hamburgo (200 km)","viagem");personalKm("2026-12-14",personalKm("2026-12-14")+VIAGEM_1214_KM);personalKm("2026-12-15",personalKm("2026-12-15")+VIAGEM_1215_KM);data.put("viagem_20261215",true);save();return true;}
+ /** 5.204 (Eric, 15/12 13:09: "essas viagens tu coloca como custo... carreguei 150% e andei uns 420 km"): Lajeado → Gramado → Novo Hamburgo → Lajeado (14 e 15/12).
+  *  5.205 (Eric, 15/12 13:15: "não foi R$2,50... aqui é R$1,50, ali R$2,80, em Gramado 2 pila; a média vai ficar 2, 2,10"): 150% da bateria do Dolphin (44,9 kWh) = 67,4 kWh
+  *  a R$2,10/kWh = R$141, dividido pelos km de cada dia (220 e 200). Entra como gasto extra (energia da viagem) e os km saem da conta do km (como uso pessoal),
+  *  para a energia não entrar duas vezes. Se a 5.204 já lançou R$106 e R$96, troca pelos valores novos (os km não somam de novo). */
+ public static final long VIAGEM_1214_CENTS=7400,VIAGEM_1215_CENTS=6700;public static final double VIAGEM_1214_KM=220,VIAGEM_1215_KM=200;
+ static final String VIAGEM_1214_NOTE="energia da viagem a Gramado (220 km)",VIAGEM_1215_NOTE="energia da volta por Novo Hamburgo (200 km)";
+ private void dropExtra(String day,String note)throws Exception{JSONObject all=data.optJSONObject("extras");JSONArray l=all==null?null:all.optJSONArray(day);if(l==null)return;JSONArray k=new JSONArray();for(int i=0;i<l.length();i++){JSONObject o=l.getJSONObject(i);if(!note.equals(o.optString("note")))k.put(o);}all.put(day,k);}
+ public synchronized boolean viagem20261215(){try{if(data.optBoolean("viagem_20261215b"))return false;boolean old=data.optBoolean("viagem_20261215");if(old){dropExtra("2026-12-14",VIAGEM_1214_NOTE);dropExtra("2026-12-15",VIAGEM_1215_NOTE);}addExtra("2026-12-14",VIAGEM_1214_CENTS,VIAGEM_1214_NOTE,"viagem");addExtra("2026-12-15",VIAGEM_1215_CENTS,VIAGEM_1215_NOTE,"viagem");if(!old){personalKm("2026-12-14",personalKm("2026-12-14")+VIAGEM_1214_KM);personalKm("2026-12-15",personalKm("2026-12-15")+VIAGEM_1215_KM);}data.put("viagem_20261215",true).put("viagem_20261215b",true);save();return true;}catch(Exception e){throw new IllegalStateException(e);}}
  public synchronized boolean fixGastos20261204(){if(data.optBoolean("fix_gastos_20261204"))return false;addExtra("2026-12-04",2500,"almoço e janta","alimentacao");addExtra("2026-12-04",12500,"bala energética","energetico");data.put("fix_gastos_20261204",true);save();return true;}
  /** 5.117 (Eric, 06/12: "gesto duplicado"): 03/12 tinha R$40 lançado duas vezes em 2 s (toque duplo) e 04/12 tinha o energético de R$125
   *  duas vezes (o lançado por ele + o da correção 5.106). Tira só as cópias. Uma vez só. */
