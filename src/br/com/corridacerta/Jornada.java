@@ -35,11 +35,23 @@ public final class Jornada {
     static SharedPreferences p(Context c) { return Store.prefs(c); }
     public static int state(Context c) { try { return p(c).getInt(STATE, PARADA); } catch (Throwable t) { return PARADA; } }
     public static boolean ativa(Context c) { return state(c) == ANDAMENTO; }
-    public static long elapsed(Context c, long now) { try { SharedPreferences q = p(c); return elapsed(q.getInt(STATE, PARADA), q.getLong(ACC, 0), q.getLong(SINCE, 0), now); } catch (Throwable t) { return 0; } }
+    /** 5.207 (Eric, 16/12 05:58: "o dia do aplicativo nunca se encerra... tá trabalhando 72 horas; quando finalizou o dia, começa outro dia na contagem"):
+     *  virou o dia, a contagem da jornada recomeça do zero (sem desligar nada). Pura: {acc, since} do dia novo, ou null se é o mesmo dia. */
+    public static long[] roll(int state, String storedDay, String today, long now) {
+        if (storedDay == null || storedDay.isEmpty() || storedDay.equals(today)) return null;
+        return new long[]{0, state == ANDAMENTO ? now : 0};
+    }
+    static void roll(Context c, long now) {
+        try { SharedPreferences q = p(c); String today = Rota77Ledger.day(now); int st = q.getInt(STATE, PARADA); long[] r = roll(st, q.getString(DAY, ""), today, now);
+            if (r == null) return; long total = elapsed(st, q.getLong(ACC, 0), q.getLong(SINCE, 0), now);
+            q.edit().putLong(ACC, r[0]).putLong(SINCE, r[1]).putString(DAY, today).putLong(LAST, total).apply();
+            Conecta.log(c, "virou o dia: jornada de ontem fechou com " + curto(total) + "; contagem de hoje começa do zero"); } catch (Throwable ignored) { }
+    }
+    public static long elapsed(Context c, long now) { roll(c, now); try { SharedPreferences q = p(c); return elapsed(q.getInt(STATE, PARADA), q.getLong(ACC, 0), q.getLong(SINCE, 0), now); } catch (Throwable t) { return 0; } }
     public static String label(Context c) { int s = state(c); return s == ANDAMENTO ? "Em andamento" : s == PAUSADA ? "Pausada" : "Parada"; }
 
     public static void iniciar(Context c, String origem) {
-        long now = System.currentTimeMillis(); SharedPreferences q = p(c); String day = Rota77Ledger.day(now);
+        long now = System.currentTimeMillis(); roll(c, now); SharedPreferences q = p(c); String day = Rota77Ledger.day(now);
         long acc = q.getInt(STATE, PARADA) == PARADA && !day.equals(q.getString(DAY, "")) ? 0 : q.getLong(ACC, 0);
         if (q.getInt(STATE, PARADA) == ANDAMENTO) return;
         q.edit().putInt(STATE, ANDAMENTO).putLong(SINCE, now).putLong(ACC, acc).putString(DAY, day).apply();
@@ -51,7 +63,7 @@ public final class Jornada {
     public static void pausar(Context c, String origem) { parar(c, PAUSADA, origem); }
     public static void finalizar(Context c, String origem) { parar(c, PARADA, origem); try { Destino.off(c, "jornada finalizada"); } catch (Throwable ignored) { } } // 5.191
     private static void parar(Context c, int to, String origem) {
-        long now = System.currentTimeMillis(); SharedPreferences q = p(c);
+        long now = System.currentTimeMillis(); roll(c, now); SharedPreferences q = p(c);
         long total = elapsed(q.getInt(STATE, PARADA), q.getLong(ACC, 0), q.getLong(SINCE, 0), now);
         SharedPreferences.Editor e = q.edit().putInt(STATE, to).putLong(SINCE, 0);
         if (to == PARADA) e.putLong(ACC, 0).putLong(LAST, total); else e.putLong(ACC, total);

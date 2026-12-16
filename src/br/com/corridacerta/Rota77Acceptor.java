@@ -411,7 +411,7 @@ public final class Rota77Acceptor implements Runnable {
     private long timeNeed=-1; private double timeMin=-1;
     private boolean hardRefuse; // 5.179: Só perto / corrida com parada = aperta Recusar (não deixa pra você nem negocia)
     private boolean eligible(long fare,double rate){hardRefuse=false;
-        if(Negocia99.reguaOn){boolean ok=Negocia99.rotaCorridaoOk(fare,rate);lastMessage=(ok?"Aceita • ":"Recusa • ")+"Rota só corridão: a partir de "+money(Negocia99.ROTA_CORRIDAO_CENTS)+" e "+money(Negocia99.REGUA_RATE_CENTS)+"/km rodado";hardRefuse=!ok;return ok;} // 5.200 (Eric, 15/12): o resto recusa, sem negociar
+        if(Negocia99.reguaOn){boolean ok=Negocia99.rotaCorridaoOk(fare,rate);lastMessage=(ok?"Aceita • ":"Recusa • ")+"Rota só corridão: a partir de "+money(Negocia99.ROTA_CORRIDAO_CENTS)+" e "+money(Negocia99.CORRIDAO_RATE)+"/km rodado";hardRefuse=!ok;return ok;} // 5.200 (Eric, 15/12): o resto recusa, sem negociar
         try{double[] fl=Tempo.legs(lastRaw);String fb=fl==null?null:Filtros.block(fl[2],fl[2]+fl[3],fare);if(fb==null)fb=Paradas.block(lastRaw,fare,fl==null?-1:fl[2]+fl[3]);if(fb!=null){lastMessage="Recusa • "+fb;hardRefuse=true;return false;}if(fl!=null&&Longa.ok(fl[2]+fl[3],fare)&&Longa.placeOk(lastRaw)){lastMessage="Aceita • corrida longa: "+String.format(java.util.Locale.ROOT,"%.1f",fl[2]+fl[3])+" km a "+money(Math.round(fare/(fl[2]+fl[3])))+"/km (a partir de R$18 e R$1,50/km rodado, no pico também)";return true;} /* 5.183 */}catch(Throwable ignored){} /* 5.170: filtros "Só perto"; 5.179: com parada só com R$3,00/km rodado */
         timeNeed=-1;timeMin=-1;
         if(Tempo.active()){ // 5.155: no pico só o km • 5.136 (Eric, 07/12 21:21): só o tempo decide (R$1,00/min), com a mínima e o piso de bairro longe
