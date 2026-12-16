@@ -144,6 +144,7 @@ public final class Conecta {
         }
         void check() {
             try {
+                if (online && Jornada.busy(s, System.currentTimeMillis())) { running = false; log(s, (i >= 0 && i < apps.length ? apps[i] : "apps") + ": corrida em andamento, parei de mexer nos apps"); return; } // 5.208 (15/12 21:56: o reconectar puxou o painel do Uber 1 s depois do aceite)
                 String app = apps[i];
                 AccessibilityNodeInfo root = rootOf(s, app);
                 if (root == null) { if (++tries >= 12) { log(s, app + ": a tela do app não apareceu"); next(); } else h.postDelayed(this::check, 1200); return; }

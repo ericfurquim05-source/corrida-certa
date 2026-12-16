@@ -51,9 +51,13 @@ public final class Uber {
             tripAt = now; if (uberUntil < now + 10 * 60_000L) { if (!inRide(now)) uberSince = now; uberUntil = now + 10 * 60_000L; }
         }
         if (joinedNorm.contains("como foi a viagem") || joinedNorm.contains("avaliar usuario")) finished(s, now);
-        else if (inRide(now) && (joinedNorm.contains("viagem cancelada") || joinedNorm.contains("cancelou a viagem") || (joinedNorm.contains("voce esta online") && !TRIP.matcher(joinedNorm).find() && now - Math.max(tripAt, uberSince) > 60_000L))) {
+        else if (inRide(now) && (joinedNorm.contains("viagem cancelada") || joinedNorm.contains("cancelou a viagem") || (joinedNorm.contains("voce esta online") && !TRIP.matcher(joinedNorm).find() && homeEnds(tripAt, uberSince, now)))) {
             release(); chosen = null; log(s, "corrida do Uber encerrada (cancelada ou voltou pra tela inicial): internet de volta"); } // 5.158
     }
+    /** 5.208 (Eric, 16/12 06:10: "o VPN não está funcionando"; 15/12 21:56 aceitou no Uber e 73 s depois a internet voltou): a tela inicial do Uber
+     *  ("você está online") só encerra a corrida depois de 4 min sem nenhuma tela da viagem. Cancelamento continua soltando na hora. Pura. */
+    public static final long HOME_END_MS = 240_000L;
+    public static boolean homeEnds(long tripAt, long since, long now) { return now - Math.max(tripAt, since) > HOME_END_MS; }
     static void finished(CopilotService s, long now) {
         Offer o = chosen; long at = chosenAt;
         boolean ride = o != null && now - at < 3 * 3600_000L && at > savedAt && (tripAt > at || inRide(now));
