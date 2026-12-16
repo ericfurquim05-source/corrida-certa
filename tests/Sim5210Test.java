@@ -6,7 +6,7 @@ import java.util.*;
 public class Sim5210Test {
     static void ok(boolean b, String m) { if (!b) throw new AssertionError(m); }
     public static void main(String[] a) throws Exception {
-        ok(Negocia99.rotaCorridaoOk(1500, 1.50) && Negocia99.rotaCorridaoOk(1000, 2.00) && !Negocia99.rotaCorridaoOk(1400, 1.90) && !Negocia99.rotaCorridaoOk(1600, 1.45), "Rota: R$15+ a 1,50 ou R$10+ a 2,00");
+        ok(!Negocia99.rotaCorridaoOk(1500, 1.50) && Negocia99.rotaCorridaoOk(1000, 2.00) && !Negocia99.rotaCorridaoOk(1400, 1.90), "Rota (5.212): R$10+ a 2,00");
         ok(Negocia99.voltaOk(1900, 11.0, 160) && !Negocia99.voltaOk(1600, 11.0, 160) && !Negocia99.voltaOk(900, 4.0, 160), "volta pro centro: R$10+ a R$1,60/km");
         // R$19 a R$1,90 saindo de Estrela pro Centro: a régua de R$1,70 pra R$15+ já aceita; e a volta aceita até R$1,60
         VoltaCentro.simDefaults = true; Geo.class.getName();

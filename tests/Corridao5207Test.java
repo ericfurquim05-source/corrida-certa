@@ -13,12 +13,14 @@ public class Corridao5207Test {
     public static void main(String[] a) {
         ok(Negocia99.corridaoOk(2400, 15.0) && !Negocia99.corridaoOk(2200, 15.0) && !Negocia99.corridaoOk(1900, 12.0), "corridão: R$20+ a R$1,50/km");
         ok(Negocia99.corridaoOk(1700, 10.0) && !Negocia99.corridaoOk(1650, 10.0) && !Negocia99.corridaoOk(1450, 8.0), "R$15+ a R$1,70/km");
+        Negocia99.grandesOn = true;
         Negocia99.Plan p = plan("R$24,00", "2,0", "13,0");
         ok(p.kind == 3, "99: R$24 em 15 km (R$1,60) aceita mesmo com a média pedindo R$2,50 — " + p.kind + " " + p.why);
         Negocia99.Plan q = plan("R$21,00", "2,0", "13,0");
         ok(q.kind != 3, "99: R$21 em 15 km (R$1,40) não aceita direto — " + q.why);
         ok(Negocia99.fixedWant(2400, 2.0, 15.0, "")[0] == 2400, "valor fixo: corridão passa");
-        ok(Negocia99.rotaCorridaoOk(2000, 1.50) && !Negocia99.rotaCorridaoOk(2000, 1.49), "Rota: R$20 a R$1,50/km (5.210: R$15+)");
+        Negocia99.grandesOn = false; Negocia99.mediaRateCents = 0; Negocia99.applyRegua(); ok(Negocia99.fixedWant(2400, 2.0, 15.0, "")[0] == 3000, "5.212: faixas desligadas, pede R$2,00/km");
+        ok(Negocia99.rotaCorridaoOk(2000, 2.00) && !Negocia99.rotaCorridaoOk(2000, 1.60), "Rota (5.212): R$2,00/km");
         long now = 1_800_000_000_000L;
         long[] r = Jornada.roll(Jornada.ANDAMENTO, "2026-12-15", "2026-12-16", now);
         ok(r != null && r[0] == 0 && r[1] == now, "virou o dia em andamento: conta do zero a partir de agora");

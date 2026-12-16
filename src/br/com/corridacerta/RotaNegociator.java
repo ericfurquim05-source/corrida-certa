@@ -15,7 +15,7 @@ private static android.accessibilityservice.AccessibilityService owner;
  private static String logged="",lastSeen="";
  public static void tick(CopilotService s){try{run(s);}catch(Exception e){phase=0;blocked=true;status="Rota: conferir manualmente ("+e.getClass().getSimpleName()+")";}
   try{if(!status.equals(logged)){logged=status;if(status.startsWith("Rota"))Trail.log(s.getFilesDir(),"rota negocia",status);}}catch(Throwable ignored){} /* 5.71: motivo de cada proposta (ou de não propor) vai pro diagnóstico */}
- private static void run(CopilotService s){if(Negocia99.reguaOn){phase=0;blocked=false;status="Rota: régua única (R$15+ a R$1,50/km ou R$10+ a R$2,00/km), sem negociar";return;} /* 5.200 */long now=SystemClock.uptimeMillis();if(owner!=s){owner=s;phase=0;key="";sent="";next=0;previousValue=-1;}if(now<next)return;next=now+250;
+ private static void run(CopilotService s){/* 5.200 travava a negociação do Rota na régua única; 5.212 (Eric, 16/12 14:42: "no Rota a mesma coisa, negociar"): voltou */long now=SystemClock.uptimeMillis();if(owner!=s){owner=s;phase=0;key="";sent="";next=0;previousValue=-1;}if(now<next)return;next=now+250;
   blocked=false;AccessibilityNodeInfo root=root(s);if(root==null){phase=0;return;}
   List<AccessibilityNodeInfo> nodes=new ArrayList<>();collect(root,nodes,new int[]{0});StringBuilder b=new StringBuilder();for(AccessibilityNodeInfo n:nodes)b.append(label(n)).append('\n');String raw=b.toString(),normal=norm(raw);
   if(!enabled(s)){phase=0;status="Rota pausado";return;}

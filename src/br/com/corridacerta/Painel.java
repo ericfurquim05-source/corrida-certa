@@ -527,8 +527,8 @@ public final class Painel extends Activity {
         }
         { // 5.200: régua única
             LinearLayout rb = row(); rb.setPadding(dp(12), dp(10), dp(12), dp(10)); rb.setBackground(round(SOFT, 14));
-            LinearLayout rt = column(); rt.addView(text("Régua única: média R$2,10/km rodado", 14, INK, true));
-            rt.addView(text(Negocia99.reguaEnabled(this) ? "Ligada: 99 aceita R$10+ a R$2,10/km rodado (pico R$2,70) e sobe sozinha até R$3,00 quando o Uber baixa a média do dia; abaixo de R$10 só a R$3,00/km. Negocia o que paga R$1,50/km+, o resto recusa. Rota só corridão (R$20+)." : "Desligada: valem as regras antigas (pico, fora do pico, encaixe, tempo).", 12, MUTED, false));
+            LinearLayout rt = column(); rt.addView(text("Régua única: R$2,00/km rodado (pico R$2,40)", 14, INK, true));
+            rt.addView(text(Negocia99.reguaEnabled(this) ? "Ligada: 99 e Rota aceitam R$10+ a R$2,00/km rodado (pico R$2,40); abaixo de R$10 só a R$3,00/km. Negocia no lápis o que paga R$1,50/km+ (a 99 sobe a régua sozinha até R$3,00 se a média do dia ficar abaixo de R$2,10). Filtro só de mercado e de parada." : "Desligada: valem as regras antigas (pico, fora do pico, encaixe, tempo).", 12, MUTED, false));
             if (Negocia99.reguaEnabled(this)) rt.addView(text(Negocia99.mediaInfo(), 12, INK, true)); // 5.202
             if (Negocia99.reguaEnabled(this)) rt.addView(action("Km de viagem hoje (fora da média)", Math.round(Negocia99.foraKmHoje) + " km • a energia continua no gasto do dia", this::foraKmDialog)); // 5.203
             rb.addView(rt, new LinearLayout.LayoutParams(0, -2, 1));

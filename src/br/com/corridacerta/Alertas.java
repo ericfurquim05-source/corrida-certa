@@ -19,6 +19,7 @@ public final class Alertas {
  static String merge(String have,String add){List<String> out=new ArrayList<>(names(have));Set<String> seen=new HashSet<>();for(String n:out)seen.add(Rota77Policy.normalize(n).trim());for(String n:names(add))if(seen.add(Rota77Policy.normalize(n).trim()))out.add(n);return String.join("\n",out);}
  /** 4.51: oferta com bairro ou mercado da lista não é aceita nem negociada sozinha (Ajustes > Alertas). Devolve o motivo ou null. */
  public static String blockReason(String raw){try{Context c=CopilotService.instance;if(raw==null)return null;if(c==null){String sx=sim280&&VoltaCentro.simDefaults?extra280(raw,"",VoltaCentro.DEFAULT_LONGE):null;String sa=Areas.pinkReason(raw);return sx==null?sa:sa==null?sx:sx+" • "+sa;} /* 5.170: simulações */android.content.SharedPreferences p=Store.prefs(c);
+  if(soMercado(c)){String mm=p.getBoolean("alertaBloqueia",true)?message(Collections.singletonList(raw),"",p.getString(MERCADOS,"")):null;String dd=Destino.blockReason(raw);return mm==null?dd:dd==null?mm:mm+" • "+dd;} // 5.212
   String m=p.getBoolean("alertaBloqueia",true)?message(Collections.singletonList(raw),p.getString(BAIRROS,""),p.getString(MERCADOS,"")):null;
   {String ar=Areas.pinkReason(raw);if(ar!=null)m=m==null?ar:m+" • "+ar;} // 5.172: área rosa no mapa (destino) = local da lista
   {String dd=Destino.blockReason(raw);if(dd!=null)m=m==null?dd:m+" • "+dd;} // 5.191: destino definido (Gentilly): corrida que não leva pro ponto = R$2,80/km
@@ -30,6 +31,10 @@ public final class Alertas {
  public static String extra280(String raw,String perigosos,String longe){String out=null;String d=dangerMatch(raw,perigosos);if(d!=null)out="Perigoso: "+d;
   try{String f=VoltaCentro.farDestination(raw,longe);if(f!=null)out=(out==null?"":out+" • ")+"Destino longe: "+f;}catch(Throwable ignored){}return out;}
  /** 5.170: a regra única dos bairros/vilas/mercados/perigosos/longe: R$2,80 por km rodado e R$10, nunca X só pelo lugar. Ajustes desliga. */
+ /** 5.212 (Eric, 16/12 14:42: "tirar todos os filtros de bairro e tudo mais; só deixar o de mercado, que o mercado é bem chato"): só mercado (e o destino
+  *  que ele marcar) cobra mais; bairro da lista, área rosa, perigoso e destino longe deixam de cobrar R$2,80. */
+ public static final String PREF_SO_MERCADO="so_mercado_5212";
+ public static boolean soMercado(Context c){try{return c!=null&&Store.prefs(c).getBoolean(PREF_SO_MERCADO,true);}catch(Throwable t){return true;}}
  public static final String PREF_280="lista_280";
  public static boolean lista280(Context c){try{return c==null?sim280:Store.prefs(c).getBoolean(PREF_280,true);}catch(Throwable t){return true;}}
  public static boolean lista280(){return lista280(CopilotService.instance);}

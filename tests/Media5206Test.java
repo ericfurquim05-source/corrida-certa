@@ -18,7 +18,7 @@ public class Media5206Test {
         Negocia99.Plan p = plan("R$12,17", "4,6", "2,0", "R$12,78", "R$13,40", "R$14,00");
         if (p.kind != 1 || p.cents != 1400) throw new AssertionError("pede a 3ª barrinha pela régua — " + p.kind + " " + p.cents + " " + p.why);
         // R$12,17 em 6,6 km com a 3ª em R$13,40 (R$2,03/km): nem a régua -> X
-        Negocia99.Plan q = plan("R$12,17", "4,6", "2,0", "R$12,50", "R$13,00", "R$13,40");
+        Negocia99.Plan q = plan("R$12,17", "4,6", "2,0", "R$12,40", "R$12,70", "R$13,00");
         if (q.kind != 0) throw new AssertionError("abaixo da régua continua X — " + q.kind + " " + q.why);
         // corrida que já paga a média aceita direto
         Negocia99.Plan r = plan("R$16,14", "2,5", "2,3", "R$16,90", "R$17,50", "R$18,00");
