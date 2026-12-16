@@ -165,6 +165,7 @@ public final class Negocia99 {
             if (picoOn) { turnosOn = true; morningNow = !peakNow; manhaRateCents = foraRateCents; manhaMinCents = foraMinCents; tardeRateCents = picoRateCents; if (peakNow) minCents = Math.max(minCents, picoMinCents); }
             RotaNegociaPolicy.carRateCents = picoOn ? (peakNow ? picoRateCents : foraRateCents) : carModeOn ? (carPaid ? tardeRateCents : payRateCents) : 0; // 5.39: Rota 77 na mesma régua
             reguaOn = p.getBoolean(PREF_REGUA, true);
+            if (!p.getBoolean("n99_v5211", false)) p.edit().putBoolean(Filtros.CORRIDA_ON, false).putBoolean("n99_v5211", true).apply(); // 5.211 (Eric, 16/12 13:25: "tira a programação que eu coloquei"): "corrida máxima 4 km" recusava R$23,90, R$17,71 e R$13,08 no Rota e quase tudo na 99
             if (!p.getBoolean("n99_v5210", false)) p.edit().putBoolean(PREF_BARS, false).putBoolean("n99_v5210", true).apply(); // 5.210 (Eric, 16/12 08:52: "tem que voltar a usar o lápis no 99")
             if (!p.getBoolean("n99_v5209", false)) { p.edit().putBoolean(Filtros.BUSCA_ON, true).putInt(Filtros.BUSCA_KM, Filtros.BUSCA_DEFAULT).putBoolean("n99_v5209", true).apply(); } // 5.209 (Eric, 16/12 06:55: "passou de 3 km de busca não pega")
             if (!p.getBoolean("n99_v5203", false)) { if ("2026-12-15".equals(Rota77Ledger.day(System.currentTimeMillis()))) p.edit().putFloat(PREF_FORA_KM + "2026-12-15", 200f).apply(); p.edit().putBoolean("n99_v5203", true).apply(); } // 5.203 (Eric, 15/12 12:45): volta de Gramado, 200 km fora da média
