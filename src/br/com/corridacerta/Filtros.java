@@ -31,6 +31,8 @@ public final class Filtros {
         } catch (Throwable ignored) { }
         return f;
     }
+    /** 5.210 (simulação 02 a 11/12): busca máxima de 3 km no Rota cortava ~R$120/dia (o R$/km do Rota já conta a busca). Vale só na 99 e no Uber. */
+    public static volatile boolean buscaNoRota = false;
     public static boolean anyOn(Context c) { Cfg f = cfg(c); return f.buscaOn || f.corridaOn || f.valorOn; }
 
     /** Pura (testada): motivo para recusar pelos filtros, ou null. pickupKm/totalKm < 0 = não lido (não bloqueia por isso). */

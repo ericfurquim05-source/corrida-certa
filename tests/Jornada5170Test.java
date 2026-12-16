@@ -50,7 +50,7 @@ public class Jornada5170Test {
         ok(Filtros.block(f, 1, 5, 3000) == null, "R$30 passa");
         Filtros.sim = null; ok(Filtros.block(9, 30, 9000) == null, "sem celular: filtros desligados");
         ok(read("src/br/com/corridacerta/Uber.java").contains("Filtros.block(o.pickupKm, o.km(), o.cents)"), "Uber usa os filtros");
-        ok(read("src/br/com/corridacerta/Rota77Acceptor.java").contains("Filtros.block(fl[2],fl[2]+fl[3],fare)"), "Rota usa os filtros");
+        ok(read("src/br/com/corridacerta/Rota77Acceptor.java").contains("Filtros.block(Filtros.buscaNoRota?fl[2]:-1,fl[2]+fl[3],fare)"), "Rota usa os filtros");
         ok(n.contains("Filtros.block(c.pickupKm, c.km,"), "99 usa os filtros");
 
         // ---- Conectar / desconectar ----

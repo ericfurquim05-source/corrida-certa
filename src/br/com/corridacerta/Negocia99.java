@@ -165,6 +165,7 @@ public final class Negocia99 {
             if (picoOn) { turnosOn = true; morningNow = !peakNow; manhaRateCents = foraRateCents; manhaMinCents = foraMinCents; tardeRateCents = picoRateCents; if (peakNow) minCents = Math.max(minCents, picoMinCents); }
             RotaNegociaPolicy.carRateCents = picoOn ? (peakNow ? picoRateCents : foraRateCents) : carModeOn ? (carPaid ? tardeRateCents : payRateCents) : 0; // 5.39: Rota 77 na mesma régua
             reguaOn = p.getBoolean(PREF_REGUA, true);
+            if (!p.getBoolean("n99_v5210", false)) p.edit().putBoolean(PREF_BARS, false).putBoolean("n99_v5210", true).apply(); // 5.210 (Eric, 16/12 08:52: "tem que voltar a usar o lápis no 99")
             if (!p.getBoolean("n99_v5209", false)) { p.edit().putBoolean(Filtros.BUSCA_ON, true).putInt(Filtros.BUSCA_KM, Filtros.BUSCA_DEFAULT).putBoolean("n99_v5209", true).apply(); } // 5.209 (Eric, 16/12 06:55: "passou de 3 km de busca não pega")
             if (!p.getBoolean("n99_v5203", false)) { if ("2026-12-15".equals(Rota77Ledger.day(System.currentTimeMillis()))) p.edit().putFloat(PREF_FORA_KM + "2026-12-15", 200f).apply(); p.edit().putBoolean("n99_v5203", true).apply(); } // 5.203 (Eric, 15/12 12:45): volta de Gramado, 200 km fora da média
             foraKmHoje = p.getFloat(PREF_FORA_KM + Rota77Ledger.day(System.currentTimeMillis()), 0f);
@@ -216,7 +217,11 @@ public final class Negocia99 {
     public static boolean reguaOk(long cents, double km) { return reguaOk(cents, km, false); }
     public static boolean reguaOk(long cents, double km, boolean peak) { if (!(km > 0)) return false; if (cents < REGUA_MIN_CENTS) return cents >= REGUA_CURTA_MIN && cents >= km * REGUA_CURTA_RATE - 1e-6; return cents >= km * reguaRate(peak) - 1e-6; }
     /** Pura: corridão do Rota (R$20+ e R$2,20/km rodado). rate em R$/km. */
-    public static boolean rotaCorridaoOk(long fare, double rate) { return fare >= ROTA_CORRIDAO_CENTS && !Double.isNaN(rate) && !Double.isInfinite(rate) && Math.round(rate * 100) >= CORRIDAO_RATE; } // 5.207: R$20+ a R$1,50/km
+    /** 5.210 (simulação com as ofertas de 02 a 11/12): no Rota a regra "R$15+ a R$1,50/km ou R$10+ a R$2,00/km" dá ~R$45/dia a mais que só o corridão. */
+    public static final long ROTA_MEDIA_CENTS = 1500, ROTA_MEDIA_RATE = 150, ROTA_CURTA_CENTS = 1000, ROTA_CURTA_RATE = 200;
+    public static boolean rotaCorridaoOk(long fare, double rate) { if (Double.isNaN(rate) || Double.isInfinite(rate)) return false; long r = Math.round(rate * 100); return (fare >= ROTA_MEDIA_CENTS && r >= ROTA_MEDIA_RATE) || (fare >= ROTA_CURTA_CENTS && r >= ROTA_CURTA_RATE); }
+    /** Pura: volta pro centro (longe e voltando): a partir de R$10 e R$1,60/km (5.210: voltou na régua única; Eric 16/12 08:52 em Estrela). */
+    public static boolean voltaOk(long cents, double km, long rate) { return km > 0 && cents >= REGUA_MIN_CENTS && cents >= km * rate - 1e-6; }
     /** Põe todas as réguas da 99 em R$2,20/km e R$10. */
     public static void applyRegua() {
         long r = reguaRateNow();
@@ -834,6 +839,7 @@ public final class Negocia99 {
     static Plan planRestBase(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double pickupKm, double km, boolean negocia, long floor, long min) {
         if (reguaOn) { // 5.200: régua única • 5.201: corridinha abaixo de R$10 a R$3,00/km aceita direto
             long rr = Math.max(floor, reguaRateNow());
+            if (floor <= 0) { String vc = VoltaCentro.applies(null, String.join(" \n ", lines)); long vr = VoltaCentro.rateFor(picoOn && peakNow); if (vc != null && voltaOk(acceptCents, km, vr)) { int[] acc2 = accept < boxes.size() ? boxes.get(accept) : null; if (acc2 != null) { Plan t = new Plan(3, accept, acceptCents, acc2, "aceitar " + money(acceptCents) + " [volta pro centro: " + vc + ", " + money(Math.round(acceptCents / km)) + "/km, a partir de " + money(vr) + "/km]"); t.rateNeeded = vr; return t; } } } // 5.210
             if (floor <= 0 && corridaoOk(acceptCents, km)) { int[] acc1 = accept < boxes.size() ? boxes.get(accept) : null; if (acc1 != null) { Plan t = new Plan(3, accept, acceptCents, acc1, "aceitar " + money(acceptCents) + " [corrida grande: " + money(Math.round(acceptCents / km)) + "/km; R$20+ a R$1,50/km ou R$15+ a R$1,70/km]"); t.rateNeeded = CORRIDAO_RATE; return t; } } // 5.207
             if (floor <= 0 && shortOk(acceptCents, km, REGUA_MIN_CENTS)) { int[] acc0 = accept < boxes.size() ? boxes.get(accept) : null; if (acc0 != null) { Plan t = new Plan(3, accept, acceptCents, acc0, "aceitar " + money(acceptCents) + " [corridinha: " + money(Math.round(acceptCents / km)) + "/km, a partir de R$3,00/km]"); t.rateNeeded = REGUA_CURTA_RATE; return t; } }
             Plan u = planRest2(lines, boxes, accept, acceptCents, km, negocia, rr, Math.max(min, REGUA_MIN_CENTS), pickupKm >= 0 && pickupKm <= nearKm + 1e-9); u.rateNeeded = rr; return u; }

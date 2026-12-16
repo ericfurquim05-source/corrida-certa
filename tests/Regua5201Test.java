@@ -25,7 +25,7 @@ public class Regua5201Test {
         ok(Negocia99.rateFor(3.0, 3000) == 270 && Negocia99.fixedWant(3000, 1.0, 10.0, "")[0] == 2700, "no pico pede R$2,70/km");
         ok(Negocia99.fixedWant(900, 0.3, 2.5, "")[0] == 900, "no pico a corridinha a R$3,60/km passa");
         Negocia99.picoOn = false; Negocia99.peakNow = false; Negocia99.applyRegua();
-        ok(Negocia99.rotaCorridaoOk(2500, 2.30) && !Negocia99.rotaCorridaoOk(1800, 3.00) && !Negocia99.rotaCorridaoOk(3000, Double.NaN), "Rota só corridão de R$20+");
+        ok(Negocia99.rotaCorridaoOk(2500, 2.30) && !Negocia99.rotaCorridaoOk(900, 3.00) && !Negocia99.rotaCorridaoOk(3000, Double.NaN), "Rota (5.210: R$15+ a 1,50 ou R$10+ a 2,00)");
         String ac = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Rota77Acceptor.java")), "UTF-8");
         ok(ac.contains("if(Negocia99.reguaOn){boolean ok=Negocia99.rotaCorridaoOk(fare,rate)") && ac.contains("hardRefuse=!ok"), "Rota: corridão ou Recusar");
         String rn = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/RotaNegociator.java")), "UTF-8");

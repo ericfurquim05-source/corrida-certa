@@ -18,7 +18,7 @@ public class Corridao5207Test {
         Negocia99.Plan q = plan("R$21,00", "2,0", "13,0");
         ok(q.kind != 3, "99: R$21 em 15 km (R$1,40) não aceita direto — " + q.why);
         ok(Negocia99.fixedWant(2400, 2.0, 15.0, "")[0] == 2400, "valor fixo: corridão passa");
-        ok(Negocia99.rotaCorridaoOk(2000, 1.50) && !Negocia99.rotaCorridaoOk(2000, 1.49) && !Negocia99.rotaCorridaoOk(1900, 3.0), "Rota: R$20+ a R$1,50/km");
+        ok(Negocia99.rotaCorridaoOk(2000, 1.50) && !Negocia99.rotaCorridaoOk(2000, 1.49), "Rota: R$20 a R$1,50/km (5.210: R$15+)");
         long now = 1_800_000_000_000L;
         long[] r = Jornada.roll(Jornada.ANDAMENTO, "2026-12-15", "2026-12-16", now);
         ok(r != null && r[0] == 0 && r[1] == now, "virou o dia em andamento: conta do zero a partir de agora");
