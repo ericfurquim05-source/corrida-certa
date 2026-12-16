@@ -165,6 +165,7 @@ public final class Negocia99 {
             if (picoOn) { turnosOn = true; morningNow = !peakNow; manhaRateCents = foraRateCents; manhaMinCents = foraMinCents; tardeRateCents = picoRateCents; if (peakNow) minCents = Math.max(minCents, picoMinCents); }
             RotaNegociaPolicy.carRateCents = picoOn ? (peakNow ? picoRateCents : foraRateCents) : carModeOn ? (carPaid ? tardeRateCents : payRateCents) : 0; // 5.39: Rota 77 na mesma régua
             reguaOn = p.getBoolean(PREF_REGUA, true);
+            if (!p.getBoolean("n99_v5209", false)) { p.edit().putBoolean(Filtros.BUSCA_ON, true).putInt(Filtros.BUSCA_KM, Filtros.BUSCA_DEFAULT).putBoolean("n99_v5209", true).apply(); } // 5.209 (Eric, 16/12 06:55: "passou de 3 km de busca não pega")
             if (!p.getBoolean("n99_v5203", false)) { if ("2026-12-15".equals(Rota77Ledger.day(System.currentTimeMillis()))) p.edit().putFloat(PREF_FORA_KM + "2026-12-15", 200f).apply(); p.edit().putBoolean("n99_v5203", true).apply(); } // 5.203 (Eric, 15/12 12:45): volta de Gramado, 200 km fora da média
             foraKmHoje = p.getFloat(PREF_FORA_KM + Rota77Ledger.day(System.currentTimeMillis()), 0f);
             if (reguaOn) { double kt = mediaKm(kmTodayUsed, foraKmHoje); mediaDayCents = mediaDay(carIncomeCents, kt); mediaRateCents = mediaNeed(carIncomeCents, kt, p.getInt("n99_km_dia", MEDIA_KM_DIA), MEDIA_ALVO_CENTS, REGUA_RATE_CENTS, MEDIA_TETO_CENTS); applyRegua(); } else mediaRateCents = 0; // 5.200 • 5.202: média do dia

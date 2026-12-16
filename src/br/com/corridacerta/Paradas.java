@@ -24,7 +24,7 @@ public final class Paradas {
     /** Pura: motivo para recusar, ou null. Com parada, só passa com R$3,00 por km rodado. */
     public static String block(String raw, long cents, double kmRodado) {
         int n = count(raw); if (n <= 0) return null;
-        if (kmRodado > 0 && cents >= kmRodado * RATE_CENTS - 0.5) return null;
-        return String.format(new Locale("pt", "BR"), "corrida com %d parada%s: %s (precisa R$3,00/km rodado)", n, n > 1 ? "s" : "", kmRodado > 0 ? String.format(new Locale("pt", "BR"), "R$%.2f/km", cents / 100.0 / kmRodado) : "km não lido");
+        // 5.209 (Eric, 16/12 06:55: "corrida com parada não precisa aceitar nenhuma; eu não ganho por parada, fico muito tempo preso"): recusa todas
+        return String.format(new Locale("pt", "BR"), "corrida com %d parada%s: não pega (fica preso parado sem ganhar)", n, n > 1 ? "s" : "");
     }
 }

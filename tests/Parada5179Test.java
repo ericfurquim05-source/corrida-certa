@@ -14,8 +14,8 @@ public class Parada5179Test {
         ok(Paradas.count("Rua A - Centro → Rua B - Americano 10 min (4 km)") == 0, "sem parada");
         ok(Paradas.count("2 paradas") == 2, "2 paradas");
         ok(Paradas.block(n99, 1688, 9.6) != null, "R$16,88 em 9,6 km (R$1,76/km) com parada: recusa");
-        ok(Paradas.block(n99, 2900, 9.6) == null, "R$29 em 9,6 km (R$3,02/km): passa");
-        ok(Paradas.block(n99, 2880, 9.6) == null, "R$28,80 em 9,6 km = R$3,00/km: passa");
+        ok(Paradas.block(n99, 2900, 9.6) != null, "5.209: com parada recusa sempre, mesmo a R$3,02/km");
+        ok(Paradas.block(n99, 5000, 9.6) != null, "5.209: nem a R$5/km");
         ok(Paradas.block(rota, 3000, -1) != null, "Rota sem km lido e com parada: recusa");
         ok(Paradas.block("Rua A → Rua B", 800, 6) == null, "sem parada não muda nada");
         ok(read("src/br/com/corridacerta/Negocia99.java").contains("Paradas.block(c.text, c.offerCents > 0 ? c.offerCents : c.cents, c.km)"), "99 usa");
