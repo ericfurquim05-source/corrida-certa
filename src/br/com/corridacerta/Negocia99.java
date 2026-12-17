@@ -202,6 +202,8 @@ public final class Negocia99 {
     public static boolean n99Ok(long cents, double km) { if (!(km > 0)) return false; return (cents >= N99_BOA_MIN && cents >= km * N99_BOA_RATE - 1e-6) || (cents >= N99_GRANDE_CENTS && cents >= km * N99_GRANDE_RATE - 1e-6); }
     /** 5.215: Rota R$13+ a R$1,90/km; R$10 a R$13 a R$2,00/km; abaixo de R$10 a R$3,00/km (a partir de R$6). */
     public static final long ROTA_LIMIAR_CENTS = 1300, ROTA_ALTA_RATE = 190; public static final long ROTA_CORRIDAO_RATE = 150; // 5.219: Rota R$20+ a R$1,50/km
+    /** 5.220: a imagem é do cartão de oferta do Uber (UberX/Comfort/Black, "verificado")? Pura. */
+    public static boolean uberScreen(String raw) { String n = raw == null ? "" : raw.toLowerCase(java.util.Locale.ROOT); return n.contains("uberx") || n.contains("uber x ") || n.contains("comfort") || n.contains("uber black") || (n.contains("uber") && n.contains("verificado")); }
     /** 5.219: o motivo da recusa no Rota, com a régua que valeu. Pura. */
     public static String rotaRuleTxt(long fare, double rate) { String r = Double.isNaN(rate) ? "?" : money(Math.round(rate * 100)); if (fare < REGUA_MIN_CENTS) return "abaixo de R$10 precisa R$3,00/km; pagava " + r + "/km"; return (fare >= ROTA_CORRIDAO_CENTS ? "R$20+ precisa R$1,50/km" : fare >= ROTA_LIMIAR_CENTS ? "R$13 a R$20 precisa R$1,90/km" : "R$10 a R$13 precisa R$2,00/km") + "; pagava " + r + "/km"; }
     static long reguaRateNow() { return Math.max(reguaRate(picoOn && peakNow), mediaRateCents); }

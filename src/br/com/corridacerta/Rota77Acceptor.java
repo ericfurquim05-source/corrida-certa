@@ -680,6 +680,7 @@ public final class Rota77Acceptor implements Runnable {
         if(buttons.isEmpty() && Rota77Policy.isTrip(imageRaw))ledger.trackTrip(Rota77App.order(imageRaw),System.currentTimeMillis());
         if (buttons.isEmpty()) { gate.gone(); if (offerKey.startsWith("ocr:")) offerKey=""; if(Rota77Policy.isTrip(String.join("\n",texts))){String id=ledger.confirm(Rota77App.order(String.join("\n",texts)),System.currentTimeMillis());if(!id.isEmpty()){acceptSound(id);if(!sentId.isEmpty())confirm();}} ledger.gone(System.currentTimeMillis()); }
         if(buttons.isEmpty() && Rota77Policy.liveOffer(texts)){observe("ocr:"+Rota77Policy.fingerprint(imageRaw),texts,"image",-1);areaGuard(imageRaw);lastMessage="Oferta lida; botão ainda não localizado";}
+        if(Negocia99.uberScreen(imageRaw)){lastMessage="tela do Uber: não é oferta do Rota";return;} // 5.220 (17/12 09:53–10:09: ofertas do Uber lidas como Rota, \"R$/km não confirmado\")
         if (buttons.size() != 1) return; // avoid an ambiguous image or unrelated text
         String currentOrder=Rota77App.order(currentRaw),imageOrder=Rota77App.order(String.join("\n",texts));
         if(!currentOrder.isEmpty() && !imageOrder.isEmpty() && !currentOrder.equals(imageOrder))return;
