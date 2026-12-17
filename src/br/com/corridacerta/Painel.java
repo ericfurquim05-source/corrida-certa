@@ -93,12 +93,14 @@ public final class Painel extends Activity {
         return r;
     }
 
+    /** 5.214: tamanho da letra do valor do bloco pelo comprimento (3 blocos por linha cabem ~11 caracteres a 12sp). Pura. */
+    public static int metricSp(String v) { int n = v == null ? 0 : v.length(); return n <= 6 ? 17 : n <= 8 ? 15 : n <= 10 ? 13 : 12; }
     /** Bloco de indicador: valor grande e rótulo pequeno. */
     private LinearLayout metric(String label, String value, int color) {
         LinearLayout c = column();
         c.setBackground(round(SOFT, 14));
         c.setPadding(dp(10), dp(10), dp(10), dp(10));
-        TextView v = text(value, 17, color, true); v.setSingleLine(true); v.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        TextView v = text(value, metricSp(value), color, true); v.setMaxLines(2); // 5.214 (Eric, 17/12 05:23: "R$ 1.41…, R$ 2.57… — tudo que tem no aplicativo tem que dar pra ver"): letra menor no valor comprido, sem reticências
         c.addView(v);
         c.addView(text(label, 12, MUTED, false));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
@@ -363,7 +365,7 @@ public final class Painel extends Activity {
             String[][] ps0 = {{"Rota", money(s.optLong("rota_cents")), ""}, {"99", money(s.optLong("other99_cents")), g99 >= 0 ? " ✓" : ""}, {"Uber", money(s.optLong("uber_cents")), gUb >= 0 ? " ✓" : ""}};
             String[][] ps = ps0; if (s.optLong("blabla_cents") > 0) { ps = java.util.Arrays.copyOf(ps0, 4); ps[3] = new String[]{"BlaBla", money(s.optLong("blabla_cents")), ""}; } // 5.198
             for (int k = 0; k < ps.length; k++) { LinearLayout t = column(); t.setBackground(round(SOFT, 14)); t.setPadding(dp(10), dp(8), dp(10), dp(8));
-                t.addView(text(ps[k][0] + ps[k][2], 12, MUTED, true)); TextView v = text(ps[k][1].replace("R$ ", "R$"), 17, INK, true); v.setSingleLine(true); t.addView(v);
+                t.addView(text(ps[k][0] + ps[k][2], 12, MUTED, true)); String pv = ps[k][1].replace("R$ ", "R$"); TextView v = text(pv, metricSp(pv), INK, true); v.setMaxLines(2); t.addView(v); /* 5.214 */
                 LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1); if (k > 0) tp.leftMargin = dp(6); tiles.addView(t, tp); }
             h.addView(tiles);
             if (g99 >= 0 || gUb >= 0) h.addView(text("✓ = lido da tela do app", 11, MUTED, false));
