@@ -66,10 +66,32 @@ public final class Jornada {
             q.edit().putInt(STATE, PAUSADA).putLong(ACC, acc).putLong(SINCE, 0).putBoolean(AUTO, true).apply();
             Conecta.log(c, "pausei sozinho: 20 min sem oferta nem corrida (contei até " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(new java.util.Date(end)) + ")"); } catch (Throwable ignored) { }
     }
+    /** 5.218 (Eric, 17/12 07:27: "tem que ter quanto tempo tu esperou e quanto tempo tu trabalhou"): tempo em corrida (do aceite ao fim) e o resto da
+     *  jornada é espera. Início: "corrida aceita"; fim: Rota finalizada, recibo da 99, Uber salvo/encerrado. */
+    public static final String RIDE_MS = "jornada_em_corrida_ms", RIDE_START = "jornada_corrida_desde", RIDE_DAY = "jornada_corrida_dia";
+    public static final long RIDE_MAX_MS = 2 * 3600_000L;
+    static long dayStartOf(long now) { java.util.Calendar k = java.util.Calendar.getInstance(); k.setTimeInMillis(now); k.set(java.util.Calendar.HOUR_OF_DAY, 0); k.set(java.util.Calendar.MINUTE, 0); k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0); return k.getTimeInMillis(); }
+    /** Pura: a mensagem do Trail encerra a corrida em andamento? */
+    public static boolean rideEnds(String source, String m) { if (m == null) return false; return m.contains("FINALIZADA e contabilizada") || m.contains("RECIBO contabilizado") || m.startsWith("corrida do Uber salva") || m.startsWith("corrida do Uber encerrada") || ("rota77".equals(source) && m.contains("[sem conclusão]")); }
+    /** Pura: soma da corrida que terminou (no máximo 2 h, pra um fim perdido não estragar o dia). */
+    public static long rideAdd(long start, long end) { return start <= 0 || end <= start ? 0 : Math.min(RIDE_MAX_MS, end - start); }
+    static void rideTrail(Context c, String source, String message, boolean accepted, long now) {
+        SharedPreferences q = p(c); String today = Rota77Ledger.day(now); SharedPreferences.Editor e = q.edit(); boolean ch = false;
+        long ms = today.equals(q.getString(RIDE_DAY, "")) ? q.getLong(RIDE_MS, 0) : 0; long st = q.getLong(RIDE_START, 0);
+        if (!today.equals(q.getString(RIDE_DAY, ""))) { e.putString(RIDE_DAY, today).putLong(RIDE_MS, 0); if (st > 0 && !today.equals(Rota77Ledger.day(st))) { st = dayStartOf(now); e.putLong(RIDE_START, st); } ch = true; }
+        if (accepted && st <= 0) { e.putLong(RIDE_START, now); ch = true; }
+        else if (!accepted && st > 0 && rideEnds(source, message)) { e.putLong(RIDE_MS, ms + rideAdd(st, now)).putLong(RIDE_START, 0); ch = true; }
+        if (ch) e.apply();
+    }
+    /** Tempo em corrida hoje (ms). */
+    public static long rideMs(Context c, long now) { try { SharedPreferences q = p(c); String today = Rota77Ledger.day(now); long ms = today.equals(q.getString(RIDE_DAY, "")) ? q.getLong(RIDE_MS, 0) : 0; long st = q.getLong(RIDE_START, 0); return ms + (st > 0 ? rideAdd(Math.max(st, dayStartOf(now)), now) : 0); } catch (Throwable t) { return 0; } }
+    /** "Em corrida 1h20 • esperando 45min". */
+    public static String split(Context c, long now) { long tot = elapsed(c, now), r = Math.min(tot, rideMs(c, now)); return "Em corrida " + curto(r) + " • esperando " + curto(Math.max(0, tot - r)); }
     /** Chamado pelo Trail: oferta vista ou corrida aceita conta como atividade; corrida aceita tira da pausa automática. */
     public static void trail(String source, String message, long now) {
         try { if (source == null || message == null || source.equals("jornada")) return; boolean ride = source.equals("corrida aceita");
             boolean offer = !ride && (message.contains("oferta") || source.endsWith("decisão") || source.equals("99 negocia"));
+            Context c0 = CopilotService.instance; if (c0 != null && (ride || rideEnds(source, message))) try { rideTrail(c0, source, message, ride, now); } catch (Throwable ignored) { } // 5.218
             if (!ride && !offer) return; lastWork = now; Context c = CopilotService.instance; if (c == null) return; SharedPreferences q = p(c);
             if (now - lastWorkSaved > 60_000L) { lastWorkSaved = now; q.edit().putLong(LAST_WORK, now).apply(); }
             if (ride && q.getInt(STATE, PARADA) == PAUSADA && q.getBoolean(AUTO, false)) { q.edit().putInt(STATE, ANDAMENTO).putLong(SINCE, now).putBoolean(AUTO, false).putLong(LAST_WORK, now).apply(); Conecta.log(c, "voltei sozinho da pausa: corrida aceita"); } } catch (Throwable ignored) { }

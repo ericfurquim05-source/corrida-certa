@@ -506,7 +506,7 @@ public final class Painel extends Activity {
     // ---------- Início ----------
     // ---------- 5.170: jornada ----------
     private TextView jornadaTimer; private final android.os.Handler tick = new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable tickRun = new Runnable() { public void run() { TextView t = jornadaTimer; if (t == null || !t.isAttachedToWindow()) return; t.setText(Jornada.hms(Jornada.elapsed(Painel.this, System.currentTimeMillis()))); tick.postDelayed(this, 1000); } };
+    private final Runnable tickRun = new Runnable() { public void run() { TextView t = jornadaTimer; if (t == null || !t.isAttachedToWindow()) return; t.setText(Jornada.hms(Jornada.elapsed(Painel.this, System.currentTimeMillis()))); TextView sp = jornadaSplit; if (sp != null) sp.setText(Jornada.split(Painel.this, System.currentTimeMillis())); tick.postDelayed(this, 1000); } }; private TextView jornadaSplit; // 5.218
     private TextView bigButton(String label, int bg, int fg, Runnable run) {
         TextView b = text(label, 15, fg, true); b.setGravity(Gravity.CENTER); b.setBackground(round(bg, 16)); b.setPadding(dp(8), dp(12), dp(8), dp(12));
         b.setOnClickListener(v -> { try { run.run(); } catch (Throwable t) { fail(t); } render(); }); return b;
@@ -516,6 +516,7 @@ public final class Painel extends Activity {
         LinearLayout top = row();
         LinearLayout left = column(); left.addView(text("Jornada", 13, MUTED, true));
         jornadaTimer = text(Jornada.hms(Jornada.elapsed(this, System.currentTimeMillis())), 34, st == Jornada.ANDAMENTO ? ACCENT : INK, true); left.addView(jornadaTimer);
+        jornadaSplit = text(Jornada.split(this, System.currentTimeMillis()), 13, MUTED, true); left.addView(jornadaSplit); // 5.218: em corrida x esperando
         top.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
         TextView badge = text(Jornada.label(this), 13, st == Jornada.ANDAMENTO ? ON : INK, true); badge.setBackground(round(st == Jornada.ANDAMENTO ? GOOD : st == Jornada.PAUSADA ? WARN : SOFT, 12)); badge.setPadding(dp(10), dp(4), dp(10), dp(4));
         top.addView(badge); c.addView(top);
