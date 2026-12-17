@@ -79,7 +79,7 @@ public final class Bloqueio extends VpnService {
         try { c.stopService(new Intent(c, Bloqueio.class)); } catch (Throwable ignored) { }
         try { Bloqueio b = inst; if (b != null) { b.close(); b.stopSelf(); } } catch (Throwable ignored) { }
         applied = 0; log(c, "FORÇAR: corte desligado por 15 min, VPN derrubada, apps ficando online");
-        try { Conecta.run(c, true, new String[]{Conecta.N99, Conecta.UBER, Conecta.ROTA}, "forçar apps a voltar", true); } catch (Throwable ignored) { }
+        if (Jornada.AUTO_LIGAR) try { Conecta.run(c, true, new String[]{Conecta.N99, Conecta.UBER, Conecta.ROTA}, "forçar apps a voltar", true); } catch (Throwable ignored) { } // 5.213: só religa a internet, não mexe nos apps
     }
     /** 5.154: o que o corte viu na última vez (diagnóstico). */
     private static volatile String lastState = "nunca conferiu"; private static volatile boolean failedLogged;

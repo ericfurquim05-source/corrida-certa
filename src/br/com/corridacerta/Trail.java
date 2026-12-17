@@ -32,6 +32,7 @@ public final class Trail {
             if (key.equals(lastKey) && now - lastAt < 20000) return;
             lastKey = key;
             lastAt = now;
+            if (!"jornada".equals(source)) try { Jornada.trail(source, message, now); } catch (Throwable ignored) { } // 5.213
             SimpleDateFormat f = new SimpleDateFormat("dd/MM HH:mm:ss", Locale.ROOT);
             String line = f.format(new Date(now)) + " [" + source + "] " + message.replace('\n', ' ');
             lines.addLast(line);

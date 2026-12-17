@@ -165,6 +165,7 @@ public final class Negocia99 {
             if (picoOn) { turnosOn = true; morningNow = !peakNow; manhaRateCents = foraRateCents; manhaMinCents = foraMinCents; tardeRateCents = picoRateCents; if (peakNow) minCents = Math.max(minCents, picoMinCents); }
             RotaNegociaPolicy.carRateCents = picoOn ? (peakNow ? picoRateCents : foraRateCents) : carModeOn ? (carPaid ? tardeRateCents : payRateCents) : 0; // 5.39: Rota 77 na mesma régua
             reguaOn = p.getBoolean(PREF_REGUA, true);
+            if (!p.getBoolean("n99_v5213", false)) p.edit().putBoolean(Filtros.VALOR_ON, false).putBoolean(Filtros.BUSCA_ON, false).putBoolean(Filtros.CORRIDA_ON, false).putBoolean("n99_v5213", true).apply(); // 5.213 (17/12 03:38: "valor máximo R$20" recusou R$24,66 e R$32,78 na 99 e R$21,55 no Rota)
             if (!p.getBoolean("n99_v5212", false)) p.edit().putBoolean(Filtros.BUSCA_ON, false).putBoolean(Filtros.CORRIDA_ON, false).putBoolean("n99_v5212", true).apply(); // 5.212: "tira filtro de tudo" (só mercado e parada continuam)
             if (!p.getBoolean("n99_v5211", false)) p.edit().putBoolean(Filtros.CORRIDA_ON, false).putBoolean("n99_v5211", true).apply(); // 5.211 (Eric, 16/12 13:25: "tira a programação que eu coloquei"): "corrida máxima 4 km" recusava R$23,90, R$17,71 e R$13,08 no Rota e quase tudo na 99
             if (!p.getBoolean("n99_v5210", false)) p.edit().putBoolean(PREF_BARS, false).putBoolean("n99_v5210", true).apply(); // 5.210 (Eric, 16/12 08:52: "tem que voltar a usar o lápis no 99")

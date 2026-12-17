@@ -19,7 +19,10 @@ public final class Jornada {
     public static final String STATE = "jornada_estado", SINCE = "jornada_desde", ACC = "jornada_acum", DAY = "jornada_dia", LAST = "jornada_ultima",
             REJEITA = "auto_rejeita", RECONECTA = "auto_reconecta", ABRIR = "jornada_abrir_apps";
     /** 5.174 (Eric, 10/12 00:29, print da Gentilly "Abrir apps ao iniciar jornada"): liga/desliga; ligado por padrão. */
-    public static boolean abrir(Context c) { try { return p(c).getBoolean(ABRIR, true); } catch (Throwable t) { return true; } }
+    /** 5.213 (Eric, 17/12 04:33: "app tenta ligar os aplicativos sozinho, tira essa opção"): o app não abre nem liga 99, Uber e Rota sozinho,
+     *  nem ao iniciar a jornada nem quando um app cai. Quem liga os apps é ele. */
+    public static final boolean AUTO_LIGAR = false;
+    public static boolean abrir(Context c) { return AUTO_LIGAR; }
     public static final long RECONNECT_MS = 3 * 60_000L;
 
     // ---------- puras (testadas) ----------
@@ -47,14 +50,38 @@ public final class Jornada {
             q.edit().putLong(ACC, r[0]).putLong(SINCE, r[1]).putString(DAY, today).putLong(LAST, total).apply();
             Conecta.log(c, "virou o dia: jornada de ontem fechou com " + curto(total) + "; contagem de hoje começa do zero"); } catch (Throwable ignored) { }
     }
-    public static long elapsed(Context c, long now) { roll(c, now); try { SharedPreferences q = p(c); return elapsed(q.getInt(STATE, PARADA), q.getLong(ACC, 0), q.getLong(SINCE, 0), now); } catch (Throwable t) { return 0; } }
+    /** 5.213 (Eric, 17/12 04:38: "se ficar mais de 20 minutos sem coisa o app pausa sozinho; tá 4 horas ligado e eu nem tava trabalhando"):
+     *  20 min sem oferta nenhuma (99, Uber, Rota) e sem corrida, a jornada pausa sozinha e conta só até a última atividade.
+     *  Volta sozinha quando ele aceita uma corrida. Não desliga nada (aceite automático e apps continuam como estão). */
+    public static final long AUTO_PAUSE_MS = 20 * 60_000L; public static final String LAST_WORK = "jornada_ultima_atividade", AUTO = "jornada_pausa_auto";
+    static volatile long lastWork = 0, lastWorkSaved = 0;
+    /** Pura: pausa sozinha? */
+    public static boolean autoPause(int st, long since, long lastWork, long now, boolean busy) { return st == ANDAMENTO && !busy && now - Math.max(since, lastWork) > AUTO_PAUSE_MS; }
+    static void idleCheck(Context c, long now) {
+        try { SharedPreferences q = p(c); int st = q.getInt(STATE, PARADA); if (st != ANDAMENTO) return;
+            long since = q.getLong(SINCE, 0), lw = Math.max(lastWork, q.getLong(LAST_WORK, 0)); boolean b = false;
+            try { CopilotService s = CopilotService.instance; if (s != null) b = busy(s, now); } catch (Throwable ignored) { }
+            if (!autoPause(st, since, lw, now, b)) return;
+            long end = Math.max(since, lw); long acc = q.getLong(ACC, 0) + Math.max(0, end - since);
+            q.edit().putInt(STATE, PAUSADA).putLong(ACC, acc).putLong(SINCE, 0).putBoolean(AUTO, true).apply();
+            Conecta.log(c, "pausei sozinho: 20 min sem oferta nem corrida (contei até " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(new java.util.Date(end)) + ")"); } catch (Throwable ignored) { }
+    }
+    /** Chamado pelo Trail: oferta vista ou corrida aceita conta como atividade; corrida aceita tira da pausa automática. */
+    public static void trail(String source, String message, long now) {
+        try { if (source == null || message == null || source.equals("jornada")) return; boolean ride = source.equals("corrida aceita");
+            boolean offer = !ride && (message.contains("oferta") || source.endsWith("decisão") || source.equals("99 negocia"));
+            if (!ride && !offer) return; lastWork = now; Context c = CopilotService.instance; if (c == null) return; SharedPreferences q = p(c);
+            if (now - lastWorkSaved > 60_000L) { lastWorkSaved = now; q.edit().putLong(LAST_WORK, now).apply(); }
+            if (ride && q.getInt(STATE, PARADA) == PAUSADA && q.getBoolean(AUTO, false)) { q.edit().putInt(STATE, ANDAMENTO).putLong(SINCE, now).putBoolean(AUTO, false).putLong(LAST_WORK, now).apply(); Conecta.log(c, "voltei sozinho da pausa: corrida aceita"); } } catch (Throwable ignored) { }
+    }
+    public static long elapsed(Context c, long now) { roll(c, now); idleCheck(c, now); try { SharedPreferences q = p(c); return elapsed(q.getInt(STATE, PARADA), q.getLong(ACC, 0), q.getLong(SINCE, 0), now); } catch (Throwable t) { return 0; } }
     public static String label(Context c) { int s = state(c); return s == ANDAMENTO ? "Em andamento" : s == PAUSADA ? "Pausada" : "Parada"; }
 
     public static void iniciar(Context c, String origem) {
         long now = System.currentTimeMillis(); roll(c, now); SharedPreferences q = p(c); String day = Rota77Ledger.day(now);
         long acc = q.getInt(STATE, PARADA) == PARADA && !day.equals(q.getString(DAY, "")) ? 0 : q.getLong(ACC, 0);
         if (q.getInt(STATE, PARADA) == ANDAMENTO) return;
-        q.edit().putInt(STATE, ANDAMENTO).putLong(SINCE, now).putLong(ACC, acc).putString(DAY, day).apply();
+        q.edit().putInt(STATE, ANDAMENTO).putLong(SINCE, now).putLong(ACC, acc).putString(DAY, day).putBoolean(AUTO, false).putLong(LAST_WORK, now).apply(); lastWork = now;
         manualOff.clear(); lastTry.clear();
         setAceita(c, true);
         Conecta.log(c, "jornada iniciada (" + origem + ")");
@@ -106,7 +133,7 @@ public final class Jornada {
             Long lk = lastLook.get(app); if (lk != null && now - lk < 1500) return; lastLook.put(app, now);
             int st = Conecta.state(app, texts); status(app, st);
             if (st != Conecta.OFF || Conecta.running()) return;
-            boolean ligado = p(s).getBoolean(RECONECTA, true), cut = false;
+            boolean ligado = AUTO_LIGAR && p(s).getBoolean(RECONECTA, true), cut = false;
             try { cut = Bloqueio.applied() != 0; } catch (Throwable ignored) { }
             Long lt = lastTry.get(app);
             if (!shouldReconnect(ativa(s), ligado, st, busy(s, now), cut, manualOff.containsKey(app), lt == null ? 0 : lt, now)) return;
@@ -123,7 +150,7 @@ public final class Jornada {
             status(app, Conecta.OFF);
             long now = System.currentTimeMillis(); boolean cut = false; try { cut = Bloqueio.applied() != 0; } catch (Throwable ignored) { }
             Long lt = lastTry.get(app);
-            if (Conecta.running() || !shouldReconnect(ativa(s), p(s).getBoolean(RECONECTA, true), Conecta.OFF, busy(s, now), cut, manualOff.containsKey(app), lt == null ? 0 : lt, now)) return;
+            if (Conecta.running() || !shouldReconnect(ativa(s), AUTO_LIGAR && p(s).getBoolean(RECONECTA, true), Conecta.OFF, busy(s, now), cut, manualOff.containsKey(app), lt == null ? 0 : lt, now)) return;
             lastTry.put(app, now);
             Conecta.run(s, true, new String[]{app}, "aviso de desconectado com a jornada em andamento", true);
         } catch (Throwable ignored) { }

@@ -535,12 +535,7 @@ public final class Painel extends Activity {
             Switch rsw = new Switch(this); rsw.setChecked(Negocia99.reguaEnabled(this)); rsw.setOnCheckedChangeListener((v, x) -> { Negocia99.setRegua(this, x); render(); }); rb.addView(rsw);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2); rlp.setMargins(0, dp(12), 0, 0); c.addView(rb, rlp);
         }
-        { // 5.174: "Abrir e ligar os apps ao iniciar" (igual o da Gentilly)
-            LinearLayout ab = row(); ab.setPadding(dp(12), dp(10), dp(12), dp(10)); ab.setBackground(round(SOFT, 14));
-            TextView at = text("Abrir e ligar 99, Uber e Rota ao iniciar", 14, INK, true); ab.addView(at, new LinearLayout.LayoutParams(0, -2, 1));
-            Switch asw = new Switch(this); asw.setChecked(Jornada.abrir(this)); asw.setOnCheckedChangeListener((v, x) -> Store.prefs(this).edit().putBoolean(Jornada.ABRIR, x).apply()); ab.addView(asw);
-            LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, -2); alp.setMargins(0, dp(12), 0, 0); c.addView(ab, alp);
-        }
+        // 5.213: sem a opção "Abrir e ligar os apps ao iniciar" (o app não liga os apps sozinho)
         LinearLayout b = row(); b.setPadding(0, dp(12), 0, 0);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, -2, 1); bp.setMargins(dp(3), 0, dp(3), 0);
         if (st != Jornada.ANDAMENTO) b.addView(bigButton(st == Jornada.PAUSADA ? "▶ Retomar" : "▶ Iniciar", ACCENT, ON, () -> Jornada.iniciar(this, "tela inicial")), bp);

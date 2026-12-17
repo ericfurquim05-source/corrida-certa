@@ -22,8 +22,8 @@ public class Corridao5173Test {
         ok(read("src/br/com/corridacerta/Conecta.java").contains("queryIntentActivities(q, 0)"), "abre o app mesmo sem a intent padrão");
         ok(read("src/br/com/corridacerta/Painel.java").contains("corridaoCard();"), "Corridão no Uber no Início");
         String j = read("src/br/com/corridacerta/Jornada.java");
-        ok(j.contains("if (abrir(c)) Conecta.run(c, true,") && j.contains("getBoolean(ABRIR, true)"), "5.174: abrir e ligar os apps ao iniciar (ligado por padrão)");
-        ok(read("src/br/com/corridacerta/Painel.java").contains("Abrir e ligar 99, Uber e Rota ao iniciar"), "5.174: chave na jornada");
+        ok(j.contains("if (abrir(c)) Conecta.run(c, true,") && j.contains("public static final boolean AUTO_LIGAR = false;"), "5.213: não abre nem liga os apps sozinho (era 5.174)");
+        ok(!read("src/br/com/corridacerta/Painel.java").contains("Abrir e ligar 99, Uber e Rota ao iniciar"), "5.213: a chave saiu do painel");
         String bm = read("src/br/com/corridacerta/BubbleMenu.java");
         ok(bm.contains("BubbleFace.screenRect()") && bm.contains("WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT"), "5.174: menu pequeno ao lado da bolinha, não tampa a tela");
         ok(Bloqueio.forcarAgora(System.currentTimeMillis() - 60_000, System.currentTimeMillis()) && !Bloqueio.forcarAgora(0, System.currentTimeMillis()) && !Bloqueio.forcarAgora(System.currentTimeMillis() - 4 * 60_000, System.currentTimeMillis()), "5.174: liberar de novo em até 3 min = forçar");
