@@ -201,7 +201,9 @@ public final class Negocia99 {
     public static final long N99_BOA_RATE = 300, N99_BOA_MIN = 600, N99_GRANDE_CENTS = 2000, N99_GRANDE_RATE = 190;
     public static boolean n99Ok(long cents, double km) { if (!(km > 0)) return false; return (cents >= N99_BOA_MIN && cents >= km * N99_BOA_RATE - 1e-6) || (cents >= N99_GRANDE_CENTS && cents >= km * N99_GRANDE_RATE - 1e-6); }
     /** 5.215: Rota R$13+ a R$1,90/km; R$10 a R$13 a R$2,00/km; abaixo de R$10 a R$3,00/km (a partir de R$6). */
-    public static final long ROTA_LIMIAR_CENTS = 1300, ROTA_ALTA_RATE = 190;
+    public static final long ROTA_LIMIAR_CENTS = 1300, ROTA_ALTA_RATE = 190; public static final long ROTA_CORRIDAO_RATE = 150; // 5.219: Rota R$20+ a R$1,50/km
+    /** 5.219: o motivo da recusa no Rota, com a régua que valeu. Pura. */
+    public static String rotaRuleTxt(long fare, double rate) { String r = Double.isNaN(rate) ? "?" : money(Math.round(rate * 100)); if (fare < REGUA_MIN_CENTS) return "abaixo de R$10 precisa R$3,00/km; pagava " + r + "/km"; return (fare >= ROTA_CORRIDAO_CENTS ? "R$20+ precisa R$1,50/km" : fare >= ROTA_LIMIAR_CENTS ? "R$13 a R$20 precisa R$1,90/km" : "R$10 a R$13 precisa R$2,00/km") + "; pagava " + r + "/km"; }
     static long reguaRateNow() { return Math.max(reguaRate(picoOn && peakNow), mediaRateCents); }
     /** 5.202 (Eric, 15/12 12:32: "a 99 não consegue calcular isso sozinha, conforme a gente for fazendo as corridas do Uber?"): a 99 sobe a régua sozinha
      *  para o dia fechar em R$2,10 por km rodado, contando tudo que entrou hoje (Uber, 99, Rota, BlaBla) e o km do dia. Nunca abaixo de R$2,10, no máximo R$3,00. */
@@ -234,7 +236,7 @@ public final class Negocia99 {
     public static final long ROTA_MEDIA_CENTS = 1500, ROTA_MEDIA_RATE = 150, ROTA_CURTA_CENTS = 1000, ROTA_CURTA_RATE = 200;
     public static boolean rotaCorridaoOk(long fare, double rate) { return rotaOk(fare, rate, picoOn && peakNow); }
     /** 5.212: Rota na mesma régua da 99: R$10+ a R$2,00/km (pico R$2,40); abaixo de R$10 só a R$3,00/km (a partir de R$6). Pura. */
-    public static boolean rotaOk(long fare, double rate, boolean peak) { if (Double.isNaN(rate) || Double.isInfinite(rate)) return false; long r = Math.round(rate * 100); if (fare < REGUA_MIN_CENTS) return fare >= REGUA_CURTA_MIN && r >= REGUA_CURTA_RATE; return r >= (fare >= ROTA_LIMIAR_CENTS ? ROTA_ALTA_RATE : REGUA_RATE_CENTS); }
+    public static boolean rotaOk(long fare, double rate, boolean peak) { if (Double.isNaN(rate) || Double.isInfinite(rate)) return false; long r = Math.round(rate * 100); if (fare < REGUA_MIN_CENTS) return fare >= REGUA_CURTA_MIN && r >= REGUA_CURTA_RATE; if (fare >= ROTA_CORRIDAO_CENTS && r >= ROTA_CORRIDAO_RATE) return true; /* 5.219 (Eric, 17/12 07:49: R$24,25 a R$1,54 'é corridão, não é a pior') */ return r >= (fare >= ROTA_LIMIAR_CENTS ? ROTA_ALTA_RATE : REGUA_RATE_CENTS); }
     /** Pura: volta pro centro (longe e voltando): a partir de R$10 e R$1,60/km (5.210: voltou na régua única; Eric 16/12 08:52 em Estrela). */
     public static boolean voltaOk(long cents, double km, long rate) { return km > 0 && cents >= REGUA_MIN_CENTS && cents >= km * rate - 1e-6; }
     /** Põe todas as réguas da 99 em R$2,20/km e R$10. */
