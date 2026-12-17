@@ -20,6 +20,7 @@ public final class Recargas {
         try { data = file.exists() ? new JSONObject(new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)) : null; } catch (Throwable t) { data = null; }
         if (data == null) { data = new JSONObject(); try { data.put("charges", new JSONArray()); } catch (Exception ignored) { } }
         try { if (importEric20261204()) save(); } catch (Throwable ignored) { }
+        try { if (importEric20261217()) save(); } catch (Throwable ignored) { }
     }
 
     /** Extrato da carteira de recarga que o Eric mandou em 04/12 (cargas de 1 a 4/12). Uma vez só. */
@@ -34,6 +35,21 @@ public final class Recargas {
             if (!dup) c.put(new JSONObject().put("at", noon(day) + (i++)).put("day", day).put("cents", (int) (Integer) r[1]).put("where", "extrato da carteira (importado)"));
         }
         data.put("charges", sorted(c)).put("import_eric_20261204", true);
+        return true;
+    }
+    /** 5.221 (Eric, 17/12 14:11): extrato da carteira de 12 a 16/12 (prints) e a carga de hoje (R$20 no rápido de 75 kW a R$2,19/kWh). Uma vez só; não repete valor igual no mesmo dia. */
+    boolean importEric20261217() throws Exception {
+        if (data.optBoolean("import_eric_20261217")) return false;
+        Object[][] rows = {{"2026-12-12", 1830}, {"2026-12-12", 5715}, {"2026-12-12", 401}, {"2026-12-13", 4856}, {"2026-12-13", 2919}, {"2026-12-14", 2870},
+                {"2026-12-15", 2527}, {"2026-12-15", 3803}, {"2026-12-15", 5389}, {"2026-12-16", 4902}, {"2026-12-17", 2000}};
+        JSONArray c = charges(); int i = 0;
+        for (Object[] r : rows) {
+            String day = (String) r[0]; boolean dup = false;
+            for (int k = 0; k < c.length(); k++) { JSONObject o = c.optJSONObject(k); if (o != null && day.equals(o.optString("day")) && o.optLong("cents") == ((Integer) r[1])) dup = true; }
+            if (!dup) { JSONObject o = new JSONObject().put("at", noon(day) + (i++)).put("day", day).put("cents", (int) (Integer) r[1]).put("where", "extrato da carteira (importado 17/12)");
+                if ("2026-12-17".equals(day)) o.put("where", "rápido 75 kW (R$2,19/kWh)").put("kwh", Math.round(2000 / 219.0 * 10) / 10.0); c.put(o); }
+        }
+        data.put("charges", sorted(c)).put("import_eric_20261217", true);
         return true;
     }
     static long noon(String day) { try { java.util.Calendar k = java.util.Calendar.getInstance(); String[] p = day.split("-"); k.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2]), 12, 0, 0); k.set(java.util.Calendar.MILLISECOND, 0); return k.getTimeInMillis(); } catch (Exception e) { return 0; } }

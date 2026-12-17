@@ -34,7 +34,7 @@ import org.json.JSONObject;
  * Cada seção é montada separadamente: falha em uma não impede as outras. Nada é enviado sozinho.
  */
 public final class Diag {
-    static final String VERSION = "5.220";
+    static final String VERSION = "5.221";
     private static final String AUTHORITY = "br.com.corridacerta.rota77.financefiles";
 
     private Diag() {}
@@ -206,6 +206,8 @@ public final class Diag {
         put(out, "registros_rota77", () -> Rota77App.ledger(c).snapshot());
         put(out, "registros_99", () -> rawFile(dir, "receipts99_v1.json"));
         put(out, "financeiro", () -> rawFile(dir, "rota77_finance_v1.json"));
+        put(out, "recargas", () -> rawFile(dir, "recargas.json")); // 5.221
+        put(out, "indrive", () -> rawFile(dir, "indrive.json")); // 5.221
         put(out, "tempo_trabalhado", () -> rawFile(dir, "work_time_v1.json"));
         return out;
     }

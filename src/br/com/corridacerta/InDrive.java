@@ -51,6 +51,12 @@ public final class InDrive {
         for (int i = 0; i < a.length(); i++) { JSONObject t = a.optJSONObject(i); if (t == null) continue; String d = t.optString("day"); if (d.compareTo(from) >= 0 && d.compareTo(to) <= 0) { s += t.optLong("cents"); n++; k += Math.round(t.optDouble("km", 0) * 10); } }
         return new long[]{s, n, k};
     }
+    /** 5.221 (Eric, 17/12 14:11: "coloca mais R$13 que eu fiz no inDrive"). Lança uma vez. */
+    public static synchronized boolean seed20261217b(File dir, long now) {
+        try { JSONObject o = load(dir); if (o.optBoolean("seed_20261217b")) return false; o.put("seed_20261217b", true);
+            if ("2026-12-17".equals(Rota77Ledger.day(now))) o.getJSONArray("rides").put(new JSONObject().put("id", "seed1217b").put("day", "2026-12-17").put("at", now).put("cents", 1300).put("km", 0.0));
+            save(dir, o); return true; } catch (Throwable t) { return false; }
+    }
     /** A corrida que ele contou (17/12): R$20, uns 6 km. Lança uma vez. */
     public static synchronized boolean seed20261217(File dir, long now) {
         try { JSONObject o = load(dir); if (o.optBoolean("seed_20261217")) return false; o.put("seed_20261217", true);

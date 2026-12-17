@@ -604,7 +604,7 @@ public final class Painel extends Activity {
     }
     /** 5.216 (Eric, 17/12 06:08: "bota um inDrive pra mim também"): corridas do inDrive lançadas à mão. Toque numa corrida para apagar. */
     private void indriveCard() {
-        try { InDrive.seed20261217(getFilesDir(), System.currentTimeMillis()); } catch (Throwable ignored) { }
+        try { InDrive.seed20261217(getFilesDir(), System.currentTimeMillis()); InDrive.seed20261217b(getFilesDir(), System.currentTimeMillis()); } catch (Throwable ignored) { }
         LinearLayout c = card(); String day = today();
         org.json.JSONArray rides = InDrive.day(getFilesDir(), day); long[] h = InDrive.range(getFilesDir(), day, day);
         String wk0 = Rota77Ledger.day(System.currentTimeMillis() - 6 * 86_400_000L); long[] w = InDrive.range(getFilesDir(), wk0, day);
