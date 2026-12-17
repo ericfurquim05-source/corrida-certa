@@ -601,6 +601,35 @@ public final class Painel extends Activity {
         pg.setOnClickListener(x -> blablaCost()); LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, -2); pl.topMargin = dp(8); c.addView(pg, pl);
         content.addView(c);
     }
+    /** 5.216 (Eric, 17/12 06:08: "bota um inDrive pra mim também"): corridas do inDrive lançadas à mão. Toque numa corrida para apagar. */
+    private void indriveCard() {
+        try { InDrive.seed20261217(getFilesDir(), System.currentTimeMillis()); } catch (Throwable ignored) { }
+        LinearLayout c = card(); String day = today();
+        org.json.JSONArray rides = InDrive.day(getFilesDir(), day); long[] h = InDrive.range(getFilesDir(), day, day);
+        String wk0 = Rota77Ledger.day(System.currentTimeMillis() - 6 * 86_400_000L); long[] w = InDrive.range(getFilesDir(), wk0, day);
+        c.addView(text("inDrive", 17, INK, true));
+        c.addView(text("Hoje: " + money(h[0]) + " em " + h[1] + (h[1] == 1 ? " corrida" : " corridas") + (h[2] > 0 ? " • " + money(Math.round(h[0] * 10.0 / h[2])) + "/km rodado" : ""), 14, INK, true));
+        c.addView(text("7 dias: " + money(w[0]) + " em " + w[1] + (w[1] == 1 ? " corrida" : " corridas") + (w[2] > 0 ? " • " + money(Math.round(w[0] * 10.0 / w[2])) + "/km rodado" : ""), 12, MUTED, false));
+        for (int i = 0; i < rides.length(); i++) { final org.json.JSONObject t = rides.optJSONObject(i);
+            String hm = new SimpleDateFormat("HH:mm", BR).format(new Date(t.optLong("at"))); double k = t.optDouble("km", 0);
+            TextView v = text(hm + "  " + money(t.optLong("cents")) + (k > 0 ? " • " + String.format(BR, "%.1f", k) + " km • " + money(Math.round(t.optLong("cents") / k)) + "/km" : ""), 14, INK, false);
+            v.setPadding(0, dp(6), 0, dp(6));
+            v.setOnClickListener(x -> new AlertDialog.Builder(this).setMessage("Apagar esta corrida do inDrive (" + money(t.optLong("cents")) + ")?").setPositiveButton("Apagar", (d, ww) -> { try { InDrive.remove(getFilesDir(), t.optString("id")); render(); } catch (Throwable e) { fail(e); } }).setNegativeButton("Voltar", null).show());
+            c.addView(v); }
+        TextView bt = text("+ Corrida do inDrive", 15, INK, true); bt.setGravity(android.view.Gravity.CENTER); bt.setPadding(dp(10), dp(12), dp(10), dp(12)); bt.setBackground(round(SOFT, 14));
+        bt.setOnClickListener(x -> indriveAdd()); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(8); c.addView(bt, lp);
+        content.addView(c);
+    }
+    private void indriveAdd() {
+        LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
+        final EditText value = field(box, "Valor da corrida (R$)", "");
+        final EditText kmf = field(box, "Km rodados (busca + viagem)", "");
+        new AlertDialog.Builder(this).setTitle("inDrive").setView(box).setPositiveButton("Lançar", (d, w) -> {
+            try { long cents = Math.round(km(value.getText().toString()) * 100); String ks = kmf.getText().toString().trim(); double k = ks.isEmpty() ? 0 : km(ks);
+                InDrive.add(getFilesDir(), today(), cents, k, System.currentTimeMillis());
+                Toast.makeText(this, "inDrive: " + money(cents) + " lançado", Toast.LENGTH_SHORT).show(); render(); } catch (Throwable t) { fail(t); }
+        }).setNegativeButton("Cancelar", null).show();
+    }
     /** 5.199: pedágio (R$6,30 por padrão, o de Bento) ou outro gasto da viagem; entra no custo do dia. */
     private void blablaCost() {
         LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
@@ -663,6 +692,7 @@ public final class Painel extends Activity {
         homeHeader(s0, new WorkTime(getFilesDir()).range(s0, System.currentTimeMillis()));
         jornadaCard(); // 5.170: jornada (tempo, iniciar/pausar/finalizar, auto aceita/rejeita, apps online)
         homeGoalStrip(); // 5.147: meta da semana logo abaixo dos ganhos de hoje
+        indriveCard(); // 5.216
         blablaCard(); // 5.198
         if (Bloqueio.applied() > 0) { // 5.157: internet cortada agora: botão para religar
             LinearLayout bc = card(); bc.setBackground(round(ACCENT_SOFT, 22));

@@ -131,6 +131,7 @@ public final class Negocia99 {
                         long off = man.optLong("cents") + after; if (off > seen) carIncomeCents += off - seen; }
                     // 5.188 (Eric, 10/12 20:13: bolinha em -273 com R$287 de Uber no dia): o ganho do Uber de hoje (lido da tela do Uber) entra no dia — antes só os km dele entravam
                     org.json.JSONObject ut = jn.optJSONObject("uber_totals"), ud = ut == null ? null : ut.optJSONObject(today); if (ud != null) { uberTodayCents = ud.optLong("cents"); carIncomeCents += uberTodayCents; } else uberTodayCents = 0;
+                    carIncomeCents += InDrive.dayCents(c.getFilesDir(), today); // 5.216
                     carIncomeCents += BlaBla.dayCents(c.getFilesDir(), today) - BlaBla.dayCostCents(c.getFilesDir(), today); // 5.198: BlaBlaCar também paga o carro; 5.199: menos o pedágio
                 } catch (Throwable ignored) { }
                 carRefresh(c, p, now);
