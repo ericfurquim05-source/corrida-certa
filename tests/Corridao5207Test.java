@@ -4,7 +4,7 @@ import java.util.*;
 public class Corridao5207Test {
     static void ok(boolean b, String m) { if (!b) throw new AssertionError(m); }
     static Negocia99.Plan plan(String offer, String km1, String km2) {
-        Negocia99.reguaOn = true; Negocia99.picoOn = false; Negocia99.peakNow = false; Negocia99.mediaRateCents = 250; Negocia99.applyRegua();
+        Negocia99.reguaOn = true; Negocia99.so99 = false; Negocia99.picoOn = false; Negocia99.peakNow = false; Negocia99.mediaRateCents = 250; Negocia99.applyRegua();
         Negocia99.idleNow = false; Negocia99.inTrip = false; Negocia99.maxRaisePct = 100;
         List<String> l = new ArrayList<>(Arrays.asList("Negocia • Pgto. no app", offer, "4,89 • 187 corridas", "5 min (" + km1 + " km)", "Rua A, 10 - Centro", "20 min (" + km2 + " km)", "Rua B, 20 - Americano, Lajeado", "Aceitar por " + offer));
         List<int[]> b = new ArrayList<>(); for (int i = 0; i < l.size(); i++) b.add(new int[]{0, i * 100, 800, i * 100 + 60});

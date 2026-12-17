@@ -9,7 +9,7 @@ public class Media5202Test {
         ok(Negocia99.mediaNeed(40000, 240, 250, 210, 210, 300) == 300, "fim do dia muito abaixo: teto R$3,00");
         ok(Negocia99.mediaNeed(20000, 120, 250, 210, 210, 300) == 250, "R$200 em 120 km (R$1,67): os 130 km que faltam a R$2,50: " + Negocia99.mediaNeed(20000, 120, 250, 210, 210, 300));
         ok(Negocia99.mediaDay(13000, 100) == 130 && Negocia99.mediaDay(100, 0) == -1, "média do dia");
-        Negocia99.reguaOn = true; Negocia99.picoOn = false; Negocia99.peakNow = false; Negocia99.mediaRateCents = 270; Negocia99.applyRegua();
+        Negocia99.reguaOn = true; Negocia99.so99 = false; Negocia99.picoOn = false; Negocia99.peakNow = false; Negocia99.mediaRateCents = 270; Negocia99.applyRegua();
         ok(Negocia99.rateFor(2.0, 3000) == 270 && Negocia99.fixedWant(3000, 1.0, 10.0, "")[0] == 2700, "a 99 pede a régua da média");
         ok(Negocia99.fixedWant(800, 0.3, 2.0, "")[0] == 800, "corridinha a R$3,00+ continua passando");
         ok(Negocia99.mediaInfo().contains("pra puxar pra R$2,10"), Negocia99.mediaInfo());

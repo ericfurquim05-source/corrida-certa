@@ -6,11 +6,11 @@ import java.util.*;
 public class Sim5210Test {
     static void ok(boolean b, String m) { if (!b) throw new AssertionError(m); }
     public static void main(String[] a) throws Exception {
-        ok(!Negocia99.rotaCorridaoOk(1500, 1.50) && Negocia99.rotaCorridaoOk(1000, 2.00) && !Negocia99.rotaCorridaoOk(1400, 1.90), "Rota (5.212): R$10+ a 2,00");
+        ok(!Negocia99.rotaCorridaoOk(1500, 1.50) && Negocia99.rotaCorridaoOk(1000, 2.00) && !Negocia99.rotaCorridaoOk(1200, 1.90), "Rota (5.215): R$10 a R$13 a 2,00");
         ok(Negocia99.voltaOk(1900, 11.0, 160) && !Negocia99.voltaOk(1600, 11.0, 160) && !Negocia99.voltaOk(900, 4.0, 160), "volta pro centro: R$10+ a R$1,60/km");
         // R$19 a R$1,90 saindo de Estrela pro Centro: a régua de R$1,70 pra R$15+ já aceita; e a volta aceita até R$1,60
         VoltaCentro.simDefaults = true; Geo.class.getName();
-        Negocia99.reguaOn = true; Negocia99.picoOn = true; Negocia99.peakNow = true; Negocia99.mediaRateCents = 0; Negocia99.applyRegua();
+        Negocia99.reguaOn = true; Negocia99.so99 = false; Negocia99.picoOn = true; Negocia99.peakNow = true; Negocia99.mediaRateCents = 0; Negocia99.applyRegua();
         Negocia99.idleNow = false; Negocia99.inTrip = false; Negocia99.maxRaisePct = 100;
         List<String> l = new ArrayList<>(Arrays.asList("Negocia • Pgto. no app", "R$13,00", "4,89 • 187 corridas", "3 min (0,9 km)", "Rua Júlio de Castilhos, 100 - Cristo Rei, Estrela", "15 min (7,1 km)", "Rua Júlio de Castilhos, 500 - Centro, Lajeado", "Aceitar por R$13,00"));
         List<int[]> b = new ArrayList<>(); for (int i = 0; i < l.size(); i++) b.add(new int[]{0, i * 100, 800, i * 100 + 60});

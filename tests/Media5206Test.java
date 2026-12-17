@@ -5,7 +5,7 @@ import java.util.*;
  *  2) o aceite na lista "Solicitações / escolha uma" travava a 99 por 3 min (o R$16,14 em 4,8 km levou X); lá a trava é de 20 s. */
 public class Media5206Test {
     static Negocia99.Plan plan(String offer, String km1, String km2, String... chips) {
-        Negocia99.reguaOn = true; Negocia99.picoOn = false; Negocia99.peakNow = false; Negocia99.mediaRateCents = 250; Negocia99.applyRegua();
+        Negocia99.reguaOn = true; Negocia99.so99 = false; Negocia99.picoOn = false; Negocia99.peakNow = false; Negocia99.mediaRateCents = 250; Negocia99.applyRegua();
         Negocia99.idleNow = false; Negocia99.inTrip = false; Negocia99.maxRaisePct = 100;
         List<String> l = new ArrayList<>(Arrays.asList("Negocia • Pgto. no app", offer, "4,89 • 187 corridas", "5 min (" + km1 + " km)", "Rua A, 10 - Centro", "7 min (" + km2 + " km)", "Rua B, 20 - Americano, Lajeado", "Aceitar por " + offer));
         l.addAll(Arrays.asList(chips));

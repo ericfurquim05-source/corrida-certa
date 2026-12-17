@@ -193,7 +193,14 @@ public final class Negocia99 {
     public static boolean corridaoOk(long cents, double km) { if (!(km > 0)) return false; return (cents >= CORRIDAO_CENTS && cents >= km * CORRIDAO_RATE - 1e-6) || (cents >= MEDIA_CORRIDA_CENTS && cents >= km * MEDIA_CORRIDA_RATE - 1e-6); }
     public static final long REGUA_PICO_CENTS = 240, REGUA_CURTA_RATE = 300, REGUA_CURTA_MIN = 600, REGUA_NEG_FROM = 150;
     /** Pura: a régua de agora (pico ou não). */
-    public static long reguaRate(boolean peak) { return peak ? REGUA_PICO_CENTS : REGUA_RATE_CENTS; }
+    public static long reguaRate(boolean peak) { return REGUA_RATE_CENTS; } // 5.215 (Eric, 17/12 05:49: "pode tirar o bagulho do horário de pico"): sem régua de pico
+    /** 5.215 (Eric, 17/12 05:49: "99 a gente vai aceitar só corridão bom... toca R$3 km, essas corridas que a gente vai aceitar no 99 só"): na 99 só
+     *  corrida a R$3,00/km rodado (a partir de R$6) ou corridão de R$20+ a R$1,90/km; o resto X, sem negociar (a 99 ocupa a tela o dia todo). */
+    public static volatile boolean so99 = true;
+    public static final long N99_BOA_RATE = 300, N99_BOA_MIN = 600, N99_GRANDE_CENTS = 2000, N99_GRANDE_RATE = 190;
+    public static boolean n99Ok(long cents, double km) { if (!(km > 0)) return false; return (cents >= N99_BOA_MIN && cents >= km * N99_BOA_RATE - 1e-6) || (cents >= N99_GRANDE_CENTS && cents >= km * N99_GRANDE_RATE - 1e-6); }
+    /** 5.215: Rota R$13+ a R$1,90/km; R$10 a R$13 a R$2,00/km; abaixo de R$10 a R$3,00/km (a partir de R$6). */
+    public static final long ROTA_LIMIAR_CENTS = 1300, ROTA_ALTA_RATE = 190;
     static long reguaRateNow() { return Math.max(reguaRate(picoOn && peakNow), mediaRateCents); }
     /** 5.202 (Eric, 15/12 12:32: "a 99 não consegue calcular isso sozinha, conforme a gente for fazendo as corridas do Uber?"): a 99 sobe a régua sozinha
      *  para o dia fechar em R$2,10 por km rodado, contando tudo que entrou hoje (Uber, 99, Rota, BlaBla) e o km do dia. Nunca abaixo de R$2,10, no máximo R$3,00. */
@@ -226,7 +233,7 @@ public final class Negocia99 {
     public static final long ROTA_MEDIA_CENTS = 1500, ROTA_MEDIA_RATE = 150, ROTA_CURTA_CENTS = 1000, ROTA_CURTA_RATE = 200;
     public static boolean rotaCorridaoOk(long fare, double rate) { return rotaOk(fare, rate, picoOn && peakNow); }
     /** 5.212: Rota na mesma régua da 99: R$10+ a R$2,00/km (pico R$2,40); abaixo de R$10 só a R$3,00/km (a partir de R$6). Pura. */
-    public static boolean rotaOk(long fare, double rate, boolean peak) { if (Double.isNaN(rate) || Double.isInfinite(rate)) return false; long r = Math.round(rate * 100); if (fare < REGUA_MIN_CENTS) return fare >= REGUA_CURTA_MIN && r >= REGUA_CURTA_RATE; return r >= reguaRate(peak); }
+    public static boolean rotaOk(long fare, double rate, boolean peak) { if (Double.isNaN(rate) || Double.isInfinite(rate)) return false; long r = Math.round(rate * 100); if (fare < REGUA_MIN_CENTS) return fare >= REGUA_CURTA_MIN && r >= REGUA_CURTA_RATE; return r >= (fare >= ROTA_LIMIAR_CENTS ? ROTA_ALTA_RATE : REGUA_RATE_CENTS); }
     /** Pura: volta pro centro (longe e voltando): a partir de R$10 e R$1,60/km (5.210: voltou na régua única; Eric 16/12 08:52 em Estrela). */
     public static boolean voltaOk(long cents, double km, long rate) { return km > 0 && cents >= REGUA_MIN_CENTS && cents >= km * rate - 1e-6; }
     /** Põe todas as réguas da 99 em R$2,20/km e R$10. */
@@ -669,6 +676,8 @@ public final class Negocia99 {
                     double km = lg[0] + lg[1];
                     if (price < km * 60) return new Plan(0, -1, -1, null, "km lido parece errado (" + String.format(Locale.ROOT, "%.1f", km) + " km)");
                     long[] fw = fixedWant(price, lg[0], km, String.join(" \n ", lines)); // 5.153: a mesma conta vale pro Uber
+                    if (reguaOn && so99 && !n99Ok(price, km)) return new Plan(0, -1, -1, null, "99 só corrida boa: R$3,00/km ou R$20+ a R$1,90/km (valor fixo " + money(price) + ", " + money(Math.round(price / km)) + "/km)"); // 5.215
+                    if (reguaOn && so99) fw = new long[]{price, fw[1], fw[2]};
                     long fr = fw[1], want = fw[0]; String fixedCentral = fw[2] > 0 ? VoltaCentro.centralName(null, String.join(" \n ", lines)) : null;
                     double[] tlf = Tempo.active() ? Tempo.legs(String.join(" \n ", lines)) : null; // 5.136: valor fixo pela regra por tempo
                     // 5.17: valor fixo que paga a regra: aceita sozinho tocando no botão "Aceitar" (sem "por R$")
@@ -844,6 +853,9 @@ public final class Negocia99 {
         return km > 0 && cents >= picoMin - TOL_MIN_CENTS && cents >= km * (picoRate - TOL_RATE_CENTS) - 1e-6;
     }
     static Plan planRestBase(List<String> lines, List<int[]> boxes, int accept, long acceptCents, double pickupKm, double km, boolean negocia, long floor, long min) {
+        if (reguaOn && so99) { int[] acc9 = accept < boxes.size() ? boxes.get(accept) : null; // 5.215: 99 só corrida boa, sem negociar
+            if (acc9 != null && n99Ok(acceptCents, km) && (floor <= 0 || acceptCents >= km * floor - 1e-6)) { Plan t = new Plan(3, accept, acceptCents, acc9, "aceitar " + money(acceptCents) + " [99 corrida boa: " + money(Math.round(acceptCents / km)) + "/km]"); t.rateNeeded = acceptCents >= N99_GRANDE_CENTS ? N99_GRANDE_RATE : N99_BOA_RATE; return t; }
+            Plan x = new Plan(0, -1, -1, null, "99 só corrida boa: R$3,00/km ou R$20+ a R$1,90/km (" + money(acceptCents) + ", " + (km > 0 ? money(Math.round(acceptCents / km)) : "?") + "/km)"); x.rateNeeded = N99_BOA_RATE; return x; }
         if (reguaOn) { // 5.200: régua única • 5.201: corridinha abaixo de R$10 a R$3,00/km aceita direto
             long rr = Math.max(floor, reguaRateNow());
             if (floor <= 0) { String vc = VoltaCentro.applies(null, String.join(" \n ", lines)); long vr = VoltaCentro.rateFor(picoOn && peakNow); if (vc != null && voltaOk(acceptCents, km, vr)) { int[] acc2 = accept < boxes.size() ? boxes.get(accept) : null; if (acc2 != null) { Plan t = new Plan(3, accept, acceptCents, acc2, "aceitar " + money(acceptCents) + " [volta pro centro: " + vc + ", " + money(Math.round(acceptCents / km)) + "/km, a partir de " + money(vr) + "/km]"); t.rateNeeded = vr; return t; } } } // 5.210

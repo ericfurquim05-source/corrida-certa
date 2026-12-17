@@ -4,8 +4,8 @@ import java.nio.file.*;
 public class Simples5212Test {
     static void ok(boolean b, String m) { if (!b) throw new AssertionError(m); }
     public static void main(String[] a) throws Exception {
-        ok(Negocia99.reguaRate(false) == 200 && Negocia99.reguaRate(true) == 240, "R$2,00 / pico R$2,40");
-        ok(Negocia99.rotaOk(1600, 2.05, false) && !Negocia99.rotaOk(1600, 2.05, true) && Negocia99.rotaOk(1600, 2.45, true), "Rota na mesma régua");
+        ok(Negocia99.reguaRate(false) == 200 && Negocia99.reguaRate(true) == 200, "5.215: R$2,00 sem pico");
+        ok(Negocia99.rotaOk(1600, 1.90, true) && !Negocia99.rotaOk(1600, 1.85, false) && Negocia99.rotaOk(1200, 2.00, false) && !Negocia99.rotaOk(1200, 1.95, false), "5.215: Rota R$13+ a 1,90, R$10–13 a 2,00");
         ok(Negocia99.rotaOk(800, 3.10, true) && !Negocia99.rotaOk(800, 2.80, false), "Rota corridinha abaixo de R$10 a R$3,00/km");
         ok(!Negocia99.grandesOn, "sem faixas de corrida grande");
         String al = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Alertas.java")), "UTF-8");
