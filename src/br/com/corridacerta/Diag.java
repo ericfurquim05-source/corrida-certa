@@ -34,7 +34,7 @@ import org.json.JSONObject;
  * Cada seção é montada separadamente: falha em uma não impede as outras. Nada é enviado sozinho.
  */
 public final class Diag {
-    static final String VERSION = "5.221";
+    static final String VERSION = "5.222";
     private static final String AUTHORITY = "br.com.corridacerta.rota77.financefiles";
 
     private Diag() {}
@@ -209,6 +209,7 @@ public final class Diag {
         put(out, "recargas", () -> rawFile(dir, "recargas.json")); // 5.221
         put(out, "indrive", () -> rawFile(dir, "indrive.json")); // 5.221
         put(out, "tempo_trabalhado", () -> rawFile(dir, "work_time_v1.json"));
+        put(out, "jornada", () -> { android.content.SharedPreferences q = Store.prefs(c); return new JSONObject().put("estado", Jornada.label(c)).put("tempo_ms", Jornada.elapsed(c, now)).put("acumulado_ms", q.getLong(Jornada.ACC, 0)).put("desde", q.getLong(Jornada.SINCE, 0)).put("dia", q.getString(Jornada.DAY, "")).put("pausa_auto", q.getBoolean(Jornada.AUTO, false)).put("pausa_desde", q.getLong(Jornada.PAUSED_AT, 0)).put("ultima_atividade", q.getLong(Jornada.LAST_WORK, 0)).put("em_corrida_ms", Jornada.rideMs(c, now)).put("ontem_ms", q.getLong(Jornada.LAST, 0)); }); // 5.222
         return out;
     }
 

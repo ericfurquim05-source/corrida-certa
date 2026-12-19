@@ -63,7 +63,7 @@ public final class Jornada {
             try { CopilotService s = CopilotService.instance; if (s != null) b = busy(s, now); } catch (Throwable ignored) { }
             if (!autoPause(st, since, lw, now, b)) return;
             long end = Math.max(since, lw); long acc = q.getLong(ACC, 0) + Math.max(0, end - since);
-            q.edit().putInt(STATE, PAUSADA).putLong(ACC, acc).putLong(SINCE, 0).putBoolean(AUTO, true).apply();
+            q.edit().putInt(STATE, PAUSADA).putLong(ACC, acc).putLong(SINCE, 0).putBoolean(AUTO, true).putLong(PAUSED_AT, end).apply();
             Conecta.log(c, "pausei sozinho: 20 min sem oferta nem corrida (contei até " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(new java.util.Date(end)) + ")"); } catch (Throwable ignored) { }
     }
     /** 5.218 (Eric, 17/12 07:27: "tem que ter quanto tempo tu esperou e quanto tempo tu trabalhou"): tempo em corrida (do aceite ao fim) e o resto da
@@ -87,16 +87,38 @@ public final class Jornada {
     public static long rideMs(Context c, long now) { try { SharedPreferences q = p(c); String today = Rota77Ledger.day(now); long ms = today.equals(q.getString(RIDE_DAY, "")) ? q.getLong(RIDE_MS, 0) : 0; long st = q.getLong(RIDE_START, 0); return ms + (st > 0 ? rideAdd(Math.max(st, dayStartOf(now)), now) : 0); } catch (Throwable t) { return 0; } }
     /** "Em corrida 1h20 • esperando 45min". */
     public static String split(Context c, long now) { long tot = elapsed(c, now), r = Math.min(tot, rideMs(c, now)); return "Em corrida " + curto(r) + " • esperando " + curto(Math.max(0, tot - r)); }
-    /** Chamado pelo Trail: oferta vista ou corrida aceita conta como atividade; corrida aceita tira da pausa automática. */
+    /** 5.222 (Eric, 18/12 23:09: "tá dizendo que eu trabalhei 2 horas... subi a Porto Alegre, desci, subi, desci"): o dia todo no Uber em POA e a
+     *  jornada ficava pausada. Causas: (1) pausada sozinha, só "corrida aceita" tirava da pausa (oferta vista não); (2) corrida longa do Uber sem oferta
+     *  nem tela do Uber na frente (navegando no Waze) pausava e o tempo da viagem se perdia. Agora qualquer atividade (oferta, corrida, tela de viagem do
+     *  Uber) tira da pausa automática, e se voltou em até 2 h o intervalo conta (era corrida longa ou espera, não folga). */
+    public static final long GAP_FILL_MS = 2 * 3600_000L; public static final String PAUSED_AT = "jornada_pausa_desde";
+    /** Pura: tempo acumulado ao sair da pausa automática (o intervalo conta se foi de até 2 h). */
+    public static long resumeAcc(long acc, long pausedAt, long now) { return pausedAt > 0 && now > pausedAt && now - pausedAt <= GAP_FILL_MS ? acc + (now - pausedAt) : acc; }
+    /** Atividade de trabalho agora (oferta, corrida, tela de viagem): marca e tira da pausa automática. */
+    public static void work(Context c, long now) {
+        try { lastWork = now; if (c == null) return; SharedPreferences q = p(c);
+            if (now - lastWorkSaved > 60_000L) { lastWorkSaved = now; q.edit().putLong(LAST_WORK, now).apply(); }
+            if (q.getInt(STATE, PARADA) == PAUSADA && q.getBoolean(AUTO, false)) { long pa = q.getLong(PAUSED_AT, 0), acc = resumeAcc(q.getLong(ACC, 0), pa, now);
+                q.edit().putInt(STATE, ANDAMENTO).putLong(SINCE, now).putLong(ACC, acc).putBoolean(AUTO, false).putLong(LAST_WORK, now).remove(PAUSED_AT).apply();
+                Conecta.log(c, "voltei sozinho da pausa (trabalho de novo)" + (pa > 0 && now - pa <= GAP_FILL_MS ? ": o intervalo de " + curto(now - pa) + " contou" : "")); } } catch (Throwable ignored) { }
+    }
+    /** Chamado pelo Trail: oferta vista ou corrida aceita conta como atividade e tira da pausa automática. */
     public static void trail(String source, String message, long now) {
         try { if (source == null || message == null || source.equals("jornada")) return; boolean ride = source.equals("corrida aceita");
-            boolean offer = !ride && (message.contains("oferta") || source.endsWith("decisão") || source.equals("99 negocia"));
+            boolean offer = !ride && (message.contains("oferta") || source.endsWith("decisão") || source.equals("99 negocia") || message.startsWith("corrida do Uber"));
             Context c0 = CopilotService.instance; if (c0 != null && (ride || rideEnds(source, message))) try { rideTrail(c0, source, message, ride, now); } catch (Throwable ignored) { } // 5.218
-            if (!ride && !offer) return; lastWork = now; Context c = CopilotService.instance; if (c == null) return; SharedPreferences q = p(c);
-            if (now - lastWorkSaved > 60_000L) { lastWorkSaved = now; q.edit().putLong(LAST_WORK, now).apply(); }
-            if (ride && q.getInt(STATE, PARADA) == PAUSADA && q.getBoolean(AUTO, false)) { q.edit().putInt(STATE, ANDAMENTO).putLong(SINCE, now).putBoolean(AUTO, false).putLong(LAST_WORK, now).apply(); Conecta.log(c, "voltei sozinho da pausa: corrida aceita"); } } catch (Throwable ignored) { }
+            if (!ride && !offer) return; work(CopilotService.instance, now); } catch (Throwable ignored) { }
     }
     public static long elapsed(Context c, long now) { roll(c, now); idleCheck(c, now); try { SharedPreferences q = p(c); return elapsed(q.getInt(STATE, PARADA), q.getLong(ACC, 0), q.getLong(SINCE, 0), now); } catch (Throwable t) { return 0; } }
+    /** 5.222: 18/12 a jornada perdeu o dia no Uber; conta desde as 06:00 (saída pra POA). Uma vez só. */
+    public static final String FIX_1218 = "jornada_fix_20261218";
+    public static void fix20261218(Context c, long now) {
+        try { SharedPreferences q = p(c); if (q.getBoolean(FIX_1218, false)) return; String today = Rota77Ledger.day(now); long six = Online.at("2026-12-18", 6, 0);
+            SharedPreferences.Editor e = q.edit().putBoolean(FIX_1218, true);
+            if ("2026-12-18".equals(today) && now > six) { e.putInt(STATE, ANDAMENTO).putLong(SINCE, six).putLong(ACC, 0).putString(DAY, today).putBoolean(AUTO, false).putLong(LAST_WORK, now).remove(PAUSED_AT); lastWork = now; }
+            else if ("2026-12-19".equals(today)) e.putLong(LAST, Math.max(q.getLong(LAST, 0), Online.FIX_1218_MS));
+            e.apply(); Conecta.log(c, "jornada de 18/12 contando desde as 06:00"); } catch (Throwable ignored) { }
+    }
     public static String label(Context c) { int s = state(c); return s == ANDAMENTO ? "Em andamento" : s == PAUSADA ? "Pausada" : "Parada"; }
 
     public static void iniciar(Context c, String origem) {
