@@ -680,14 +680,16 @@ public final class Painel extends Activity {
         final android.content.SharedPreferences p = Store.prefs(this); boolean on = p.getBoolean(PoaGuia.PREF_ON, true);
         LinearLayout c = card(); LinearLayout hd = row(); hd.addView(text("Porto Alegre: direção boa", 17, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
         Switch sw = new Switch(this); sw.setChecked(on); sw.setOnCheckedChangeListener((v, x) -> { p.edit().putBoolean(PoaGuia.PREF_ON, x).apply(); render(); }); hd.addView(sw); c.addView(hd);
-        c.addView(text("Só em Porto Alegre, com a jornada rodando. Fora de corrida, a voz diz pra onde ir e a notificação abre o mapa. Oferta do Uber que passa por um bairro da lista de atenção mostra ⚠ no cartão (e a voz avisa se for corrida boa). Nunca toca no Uber.", 12, MUTED, false));
+        c.addView(text("Só em Porto Alegre, com a jornada rodando. Fora de corrida, a voz diz pra onde ir e a notificação abre o mapa. Oferta do Uber que passa por bairro do mapa de risco (ou passageiro suspeito) mostra ⚠ no cartão e, se for corrida boa, a voz fala \"Alerta\" em vez de \"Pode aceitar\". Nunca toca no Uber.", 12, MUTED, false));
         if (on) { final PoaGuia.Hub h = PoaGuia.agora(System.currentTimeMillis());
             c.addView(text("Agora: " + h.name + " • " + h.why, 15, ACCENT, true));
             TextView b = text("🧭 Ir pra lá (abre o mapa)", 15, ON, true); b.setGravity(Gravity.CENTER); b.setBackground(round(ACCENT, 16)); b.setPadding(dp(14), dp(11), dp(14), dp(11));
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2); bp.setMargins(0, dp(10), 0, 0); c.addView(b, bp);
             b.setOnClickListener(v -> { try { startActivity(PoaGuia.navIntent(h)); } catch (Throwable ignored) { } });
-            c.addView(action("Bairros de atenção", PoaGuia.lista(PoaGuia.listaRisco(this)).size() + " na lista", () -> { if (!p.contains(PoaGuia.PREF_RISCO)) p.edit().putString(PoaGuia.PREF_RISCO, PoaGuia.DEFAULT_RISCO).apply();
-                names(PoaGuia.PREF_RISCO, "Bairros de atenção (POA)", "Oferta do Uber que passa por um desses mostra ⚠ no cartão. Um por linha."); })); }
+            c.addView(action("Mapa de risco (Grande POA)", RiscoMetro.parse(RiscoMetro.lista(this)).size() + " bairros/cidades", () -> { if (!p.contains(RiscoMetro.PREF)) p.edit().putString(RiscoMetro.PREF, RiscoMetro.DEFAULT).apply();
+                names(RiscoMetro.PREF, "Mapa de risco", "\"# SEMPRE\": alerta a qualquer hora. \"# NOITE\": alerta das 20h às 6h. \"Bairro @ Cidade\" só vale naquela cidade. Um por linha."); })); }
+        final boolean pas = p.getBoolean(RiscoMetro.PREF_PASSAGEIRO, true); // 5.229
+        c.addView(action(pas ? "Alerta de passageiro: ligado" : "Alerta de passageiro: desligado", "Nota abaixo de 4,80 ou 5,00 sem \"Verificado\" (conta nova). O Uber não mostra quantas viagens o passageiro tem.", () -> { p.edit().putBoolean(RiscoMetro.PREF_PASSAGEIRO, !pas).apply(); render(); }));
         content.addView(c);
     }
     // ---------- 5.172: áreas no mapa ----------

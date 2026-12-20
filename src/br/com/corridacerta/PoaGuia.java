@@ -17,9 +17,7 @@ import java.util.Locale;
  */
 public final class PoaGuia {
     private PoaGuia() {}
-    public static final String PREF_ON = "poa_guia_on", PREF_RISCO = "poa_risco";
-    public static final String DEFAULT_RISCO = "Restinga\nRubem Berta\nMário Quintana\nSarandi\nBom Jesus\nLomba do Pinheiro\nFarrapos\nHumaitá\nArquipélago\nIlha da Pintada\n"
-            + "Santa Tereza\nVila Cruzeiro\nMorro da Cruz\nAgronomia\nVila Jardim\nPartenon\nAlvorada";
+    public static final String PREF_ON = "poa_guia_on"; // 5.229: a lista de risco foi pro RiscoMetro (região metropolitana)
     public static final double NEAR_HUB_KM = 2.0, MAX_HUB_KM = 3.5; // 5.228 (Eric, 20/12 19:51: "tô 8 km do Barra Shopping Sul... não faz sentido voltar 8 km vazio"): 4,8 km em linha reta eram 8 km de rua; agora só ponto a até 3,5 km em linha reta (uns 5 km de rua), senão fica quieto
     /** 5.226 (Eric, 20/12 17:48: "tocou direção boa aeroporto... não tá nem tocando corrida, o bagulho tá viajando"): falou "Aeroporto" 4 vezes em 2 h
      *  estando na Cavalhada, a 12 km. Agora: só sugere quando o lugar está seco (15 min sem oferta), escolhe o ponto bom MAIS PERTO entre os da hora,
@@ -63,15 +61,6 @@ public final class PoaGuia {
         if (hour < 4) { int ontem = dow == Calendar.SUNDAY ? Calendar.SATURDAY : dow - 1; noite = ontem == Calendar.THURSDAY || ontem == Calendar.FRIDAY || ontem == Calendar.SATURDAY; }
         return noite ? CIDADE_BAIXA : AERO;
     }
-    public static List<String> lista(String raw) { List<String> out = new ArrayList<>(); if (raw == null) return out; for (String l : raw.split("\n")) { String t = l.trim(); if (!t.isEmpty()) out.add(t); } return out; }
-    /** Primeiro bairro da lista que aparece no texto da oferta (palavra inteira, sem acento), ou null. */
-    public static String risco(String text, String lista) {
-        if (text == null || text.isEmpty()) return null; String n = " " + Receipt99.normalized(text).replaceAll("[^a-z0-9]+", " ") + " ";
-        for (String b : lista(lista)) { String k = Receipt99.normalized(b).replaceAll("[^a-z0-9]+", " ").trim(); if (k.length() >= 4 && n.contains(" " + k + " ")) return b; }
-        return null;
-    }
-    /** Vale em Porto Alegre: GPS na capital ou o texto da oferta fala "Porto Alegre". */
-    public static boolean emPoa(String text, boolean live, double lat, double lon) { return (live && inPoa(lat, lon)) || (text != null && Receipt99.normalized(text).contains("porto alegre")); }
     /** Fala a direção? Ligado, em POA, fora de corrida, lugar seco (15 min sem oferta), ponto nem perto demais nem longe demais, sem repetir. */
     public static boolean falar(boolean on, boolean poa, boolean busy, double distKm, long secoMs, String hub, String lastHub, long lastAt, long now) {
         if (!on || !poa || busy || distKm <= NEAR_HUB_KM || distKm > MAX_HUB_KM || secoMs < SECO_MS) return false;
@@ -81,11 +70,6 @@ public final class PoaGuia {
 
     // ---------- no app ----------
     public static boolean on(Context c) { try { return Store.prefs(c).getBoolean(PREF_ON, true); } catch (Throwable t) { return false; } }
-    public static String listaRisco(Context c) { try { return Store.prefs(c).getString(PREF_RISCO, DEFAULT_RISCO); } catch (Throwable t) { return DEFAULT_RISCO; } }
-    /** Para a oferta do Uber: bairro de atenção, só em POA e com o guia ligado. */
-    public static String riscoOferta(Context c, String text) {
-        try { if (c == null || !on(c) || !emPoa(text, Geo.live(), Geo.lat, Geo.lon)) return null; return risco(text, listaRisco(c)); } catch (Throwable t) { return null; }
-    }
     public static Hub agora(long now) { Calendar k = Calendar.getInstance(); k.setTimeInMillis(now); return sugestao(k.get(Calendar.DAY_OF_WEEK), k.get(Calendar.HOUR_OF_DAY)); }
     private static volatile String lastHub = ""; private static volatile long lastAt;
     /** Cada leitura do GPS (Geo.onFix). */

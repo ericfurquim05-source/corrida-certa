@@ -11,13 +11,7 @@ public class Poa5223Test {
         ok(!PoaGuia.inPoa(-29.4669, -51.9614), "Lajeado não é POA");
         ok(!PoaGuia.inPoa(-29.6783, -51.1309), "Novo Hamburgo não é POA");
         // bairro de atenção no texto da oferta (sem acento, palavra inteira)
-        String l = PoaGuia.DEFAULT_RISCO;
-        ok("Restinga".equals(PoaGuia.risco("UberX R$ 32,40 • 18 min (14,2 km)\nAv. Economista Nilo Wulff, 1200 - Restinga, Porto Alegre", l)), "Restinga");
-        ok("Mário Quintana".equals(PoaGuia.risco("Rua X, 55 - Mario Quintana", l)), "sem acento também");
-        ok(PoaGuia.risco("Rua Padre Chagas, 300 - Moinhos de Vento, Porto Alegre", l) == null, "Moinhos não é atenção");
-        ok(PoaGuia.risco("Restingada Rua", l) == null, "palavra inteira (não pega pedaço)");
-        ok(PoaGuia.emPoa("Rua A - Centro, Porto Alegre", false, Double.NaN, Double.NaN), "texto com Porto Alegre vale sem GPS");
-        ok(!PoaGuia.emPoa("Rua A - Centro, Lajeado", true, -29.4669, -51.9614), "Lajeado: não vale");
+        // 5.229: a lista de risco virou o RiscoMetro (ver Risco5229Test)
         // direção pela hora
         ok(PoaGuia.sugestao(Calendar.SUNDAY, 12) == PoaGuia.IGUATEMI, "domingo meio-dia: shopping");
         ok(PoaGuia.sugestao(Calendar.SUNDAY, 18) == PoaGuia.AERO, "domingo de tarde/noite: aeroporto (volta do fim de semana)");
@@ -37,8 +31,6 @@ public class Poa5223Test {
         String g = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Geo.java")), "UTF-8");
         ok(g.contains("PoaGuia.tick(c, lat, lon, now)"), "GPS chama o guia");
         String u = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/UberReader.java")), "UTF-8");
-        ok(u.contains("\"  ⚠ \" + risco.toUpperCase"), "cartão mostra o bairro de atenção");
-        ok(u.contains("\"Corrida boa, mas atenção: \" + risco"), "voz avisa na corrida boa");
         ok(!u.contains("PoaGuia.tap") && !new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/PoaGuia.java")), "UTF-8").contains("dispatchGesture"), "o guia nunca toca no Uber");
         String p = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Painel.java")), "UTF-8");
         ok(p.contains("poaCard(); // 5.223"), "cartão no Início");
