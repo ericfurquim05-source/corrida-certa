@@ -575,6 +575,7 @@ public final class Painel extends Activity {
         c.addView(stepper("Valor máximo", f.valorOn, money(f.valorMax), Filtros.VALOR_ON, Filtros.VALOR_MAX, Filtros.VALOR_DEFAULT, 500, 1000, 20000));
         content.addView(c);
         poaCard(); // 5.223
+        eventosCard(); // 5.227
         areasCard(); // 5.172
         corridaoCard(); // 5.172
     }
@@ -661,6 +662,17 @@ public final class Painel extends Activity {
         c.addView(stepper("Avisar a partir de", on, money(p.getInt(UberReader.PREF_ALERTA_MIN, UberReader.ALERTA_MIN_DEFAULT)), UberReader.PREF_VOZ, UberReader.PREF_ALERTA_MIN, UberReader.ALERTA_MIN_DEFAULT, 500, 1000, 10000));
         c.addView(stepper("Pagando pelo menos (por km rodado)", on, money(p.getInt(UberReader.PREF_ALERTA_RATE, UberReader.ALERTA_RATE_DEFAULT)) + "/km", UberReader.PREF_VOZ, UberReader.PREF_ALERTA_RATE, UberReader.ALERTA_RATE_DEFAULT, 10, 120, 400, false));
         c.addView(stepper("Amarelo (dar uma olhada) a partir de", on, money(p.getInt(UberReader.PREF_AMARELO, UberReader.AMARELO_DEFAULT)) + "/km", UberReader.PREF_VOZ, UberReader.PREF_AMARELO, UberReader.AMARELO_DEFAULT, 10, 120, 400, false)); // 5.224
+        content.addView(c);
+    }
+    // ---------- 5.227: eventos em Porto Alegre ----------
+    private void eventosCard() {
+        final android.content.SharedPreferences p = Store.prefs(this); boolean on = p.getBoolean(EventosPoa.PREF_ON, true);
+        java.util.List<EventosPoa.Ev> l = EventosPoa.proximos(System.currentTimeMillis()); if (l.isEmpty()) return;
+        LinearLayout c = card(); LinearLayout hd = row(); hd.addView(text("Eventos em Porto Alegre", 17, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
+        Switch sw = new Switch(this); sw.setChecked(on); sw.setOnCheckedChangeListener((v, x) -> { p.edit().putBoolean(EventosPoa.PREF_ON, x).apply(); render(); }); hd.addView(sw); c.addView(hd);
+        c.addView(text("Uns 35 min antes da saída (hora estimada), com a jornada rodando, a voz avisa e a notificação abre o mapa. Chega antes e fica umas quadras longe da saída.", 12, MUTED, false));
+        for (final EventosPoa.Ev e : l) { TextView t = text(EventosPoa.quando(e) + " • " + e.nome + "\n" + e.local + " • " + e.dica + "  ›", 14, INK, false); t.setPadding(0, dp(8), 0, dp(4));
+            t.setOnClickListener(v -> { try { startActivity(PoaGuia.navIntent(EventosPoa.hub(e))); } catch (Throwable ignored) { } }); c.addView(t); }
         content.addView(c);
     }
     // ---------- 5.223: Porto Alegre, direção boa ----------

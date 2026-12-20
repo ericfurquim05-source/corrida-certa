@@ -41,6 +41,7 @@ public final class Geo {
         try { Zonas.tick(c, lat, lon, now); } catch (Throwable ignored) { } // 5.175: o app aprende as zonas secas
         try { PoaGuia.tick(c, lat, lon, now); } catch (Throwable ignored) { } // 5.223: direção boa em Porto Alegre
         Online.syncJornada(c, now, false); // 5.225: o turno segue a jornada
+        try { EventosPoa.tick(c, lat, lon, now); } catch (Throwable ignored) { } // 5.227: saída de eventos em POA
         maybeBairro(c, now); // 5.123
         // só o GPS soma km (a posição pela rede pula de um lado pro outro e inventaria km)
         if (!android.location.LocationManager.GPS_PROVIDER.equals(l.getProvider())) return;
