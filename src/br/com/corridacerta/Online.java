@@ -51,6 +51,32 @@ public final class Online {
         } catch (Throwable t) { return false; }
     }
 
+    /** 5.225 (Eric, 20/12 13:57: "sim" — o turno marcou 59 min e a jornada 5 h; o turno só ligava lendo a tela de viagem do Uber):
+     *  o turno segue a jornada. Hoje fica com o maior dos dois (nunca perde tempo) e liga/pausa junto com a jornada. Devolve true se gravou. */
+    public static boolean syncJornada(File dir, long jornadaMs, boolean running, long now) {
+        try {
+            String day = Rota77Ledger.day(now); WorkTime w = new WorkTime(dir); long cur = w.elapsed(day, now); boolean was = w.running(now);
+            long target = Math.min(86_400_000L, Math.max(cur, jornadaMs));
+            if (was == running && target - cur < 60_000L) return false; // já está igual (diferença de menos de 1 min)
+            File f = new File(dir, "work_time_v1.json");
+            JSONObject o = f.exists() ? new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)) : new JSONObject().put("schema", 1).put("days", new JSONObject());
+            JSONObject days = o.optJSONObject("days"); if (days == null) { days = new JSONObject(); o.put("days", days); }
+            long rs = o.optLong("running_since", 0);
+            if (rs > 0 && !day.equals(Rota77Ledger.day(rs))) { String d0 = Rota77Ledger.day(rs); days.put(d0, Math.min(86_400_000L, days.optLong(d0) + Math.max(0, at(day, 0, 0) - rs))); } // fecha o turno que virou o dia
+            days.put(day, target); if (running) o.put("running_since", now); else o.remove("running_since");
+            File t = new File(dir, "work_time_v1.json.tmp"); Files.write(t.toPath(), o.toString().getBytes(StandardCharsets.UTF_8));
+            Files.move(t.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            if (!was && running) { JSONObject on = new File(dir, FILE).exists() ? new JSONObject(new String(Files.readAllBytes(new File(dir, FILE).toPath()), StandardCharsets.UTF_8)) : new JSONObject();
+                JSONObject first = on.optJSONObject("first"); if (first == null) first = new JSONObject(); if (!first.has(day)) { first.put(day, now - jornadaMs); on.put("first", first); Files.write(new File(dir, FILE).toPath(), on.toString().getBytes(StandardCharsets.UTF_8)); } }
+            return true;
+        } catch (Throwable t) { return false; }
+    }
+    private static volatile long syncAt;
+    /** Chamado pelo GPS e ao abrir o painel (no máximo 1 vez por minuto, a não ser forçado). */
+    public static void syncJornada(android.content.Context c, long now, boolean force) {
+        try { if (c == null || (!force && now - syncAt < 60_000L)) return; syncAt = now; syncJornada(c.getFilesDir(), Jornada.elapsed(c, now), Jornada.ativa(c), now); } catch (Throwable ignored) { }
+    }
+
     /** 5.222: hora local (dia "yyyy-MM-dd", h:m) em ms. */
     public static long at(String day, int h, int m) { try { java.util.Calendar k = java.util.Calendar.getInstance(); String[] p = day.split("-"); k.clear(); k.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2]), h, m, 0); return k.getTimeInMillis(); } catch (Throwable t) { return 0; } }
     /** 5.222 (Eric, 18/12 23:09: "ele não contabilizou meu tempo de trabalho hoje"): o turno só ligava com corrida do Rota ou da 99, nunca com o Uber.
