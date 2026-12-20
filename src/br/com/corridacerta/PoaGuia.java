@@ -20,7 +20,7 @@ public final class PoaGuia {
     public static final String PREF_ON = "poa_guia_on", PREF_RISCO = "poa_risco";
     public static final String DEFAULT_RISCO = "Restinga\nRubem Berta\nMário Quintana\nSarandi\nBom Jesus\nLomba do Pinheiro\nFarrapos\nHumaitá\nArquipélago\nIlha da Pintada\n"
             + "Santa Tereza\nVila Cruzeiro\nMorro da Cruz\nAgronomia\nVila Jardim\nPartenon\nAlvorada";
-    public static final double NEAR_HUB_KM = 2.5, MAX_HUB_KM = 9.0;
+    public static final double NEAR_HUB_KM = 2.0, MAX_HUB_KM = 3.5; // 5.228 (Eric, 20/12 19:51: "tô 8 km do Barra Shopping Sul... não faz sentido voltar 8 km vazio"): 4,8 km em linha reta eram 8 km de rua; agora só ponto a até 3,5 km em linha reta (uns 5 km de rua), senão fica quieto
     /** 5.226 (Eric, 20/12 17:48: "tocou direção boa aeroporto... não tá nem tocando corrida, o bagulho tá viajando"): falou "Aeroporto" 4 vezes em 2 h
      *  estando na Cavalhada, a 12 km. Agora: só sugere quando o lugar está seco (15 min sem oferta), escolhe o ponto bom MAIS PERTO entre os da hora,
      *  não manda pra mais de 9 km, e não repete o mesmo ponto em 1 h (outro ponto: no mínimo 20 min depois). */

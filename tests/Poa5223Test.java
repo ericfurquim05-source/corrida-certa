@@ -28,11 +28,11 @@ public class Poa5223Test {
         for (int d = 1; d <= 7; d++) for (int h = 0; h < 24; h++) ok(PoaGuia.sugestao(d, h) != null && PoaGuia.inPoa(PoaGuia.sugestao(d, h).lat, PoaGuia.sugestao(d, h).lon), "sempre um ponto dentro de POA " + d + " " + h);
         // quando falar (5.226: só com o lugar seco há 15 min; ver Poa5226Test)
         long t = 1_800_000_000_000L, seco = 20 * 60_000L;
-        ok(PoaGuia.falar(true, true, false, 6, seco, "Aeroporto", "", 0, t), "longe, livre e seco: fala");
-        ok(!PoaGuia.falar(true, true, true, 6, seco, "Aeroporto", "", 0, t), "em corrida: não fala");
+        ok(PoaGuia.falar(true, true, false, 3.0, seco, "Aeroporto", "", 0, t), "longe, livre e seco: fala");
+        ok(!PoaGuia.falar(true, true, true, 3.0, seco, "Aeroporto", "", 0, t), "em corrida: não fala");
         ok(!PoaGuia.falar(true, true, false, 1.5, seco, "Aeroporto", "", 0, t), "já está perto: não fala");
-        ok(!PoaGuia.falar(true, false, false, 6, seco, "Aeroporto", "", 0, t), "fora de POA: não fala");
-        ok(!PoaGuia.falar(false, true, false, 6, seco, "Aeroporto", "", 0, t), "desligado: não fala");
+        ok(!PoaGuia.falar(true, false, false, 3.0, seco, "Aeroporto", "", 0, t), "fora de POA: não fala");
+        ok(!PoaGuia.falar(false, true, false, 3.0, seco, "Aeroporto", "", 0, t), "desligado: não fala");
         // ligações no app
         String g = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Geo.java")), "UTF-8");
         ok(g.contains("PoaGuia.tick(c, lat, lon, now)"), "GPS chama o guia");

@@ -48,6 +48,14 @@ public final class Ganhos {
         return home ? found : -1;
     }
 
+    /** 5.228 (diagnóstico 20/12 19:49: "Uber hoje R$ 996,10" às 11:45 e R$ 1.152,51 às 18:41, mas o dia tinha uns R$340): a pílula do Uber estava
+     *  mostrando a SEMANA, e o app gravava como o dia. Pura: parece total da semana? Mais de R$800 num dia, pulo de mais de R$400 de uma leitura
+     *  pra outra, ou a primeira leitura do dia já acima de R$250 antes das 10h. */
+    public static boolean pareceSemana(long v, long savedToday, int hour) {
+        if (v > 80_000L) return true;
+        if (savedToday >= 0 && v - savedToday > 40_000L) return true;
+        return savedToday < 0 && hour < 10 && v > 25_000L;
+    }
     private static final java.util.concurrent.ConcurrentHashMap<String, Long> seen = new java.util.concurrent.ConcurrentHashMap<>();
     public static void uberSaw(Context c, List<String> texts, long now) { take(c, Conecta.UBER, uberHome(texts), now); }
     public static void n99Saw(Context c, List<String> texts, long now) { take(c, Conecta.N99, home99(texts), now); }
@@ -63,6 +71,10 @@ public final class Ganhos {
             SharedPreferences p = Store.prefs(c); String key = "ganho_" + app + "_" + day;
             int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
             if (!commit(v, prev, p.getLong(key, -1), hour)) return;
+            if (Conecta.UBER.equals(app) && pareceSemana(v, p.getLong(key, -1), hour)) { // 5.228
+                if (p.getLong("ganho_uber_semana_avisado", 0) / 3600_000L != now / 3600_000L) { p.edit().putLong("ganho_uber_semana_avisado", now).apply();
+                    Trail.log(c.getFilesDir(), "ganhos", "Uber mostrando " + Ultima.money(v) + ": parece o total da SEMANA, não gravei como o dia (toca no valor do Uber e deixa em \"Hoje\")"); }
+                return; }
             Receipt99 j = new Receipt99(c.getFilesDir());
             if (Conecta.N99.equals(app)) j.dailyTotal(day, v, now); else j.uberTotal(day, v, now);
             p.edit().putLong(key, v).putLong("ganho_" + app + "_at", now).apply();
