@@ -449,7 +449,18 @@ public final class UberReader {
     /** 5.172 (Eric, 10/12 00:19: "no Uber me avisa das corridas grandes: a partir de R$20 pagando R$2 o km rodado; o restante não precisa"):
      *  só fala o corridão. Pura (testada). */
     public static final String PREF_ALERTA_MIN = "uber_alerta_min", PREF_ALERTA_RATE = "uber_alerta_rate";
-    public static final int ALERTA_MIN_DEFAULT = 1500, ALERTA_RATE_DEFAULT = 200; // 5.181 (Eric, 10/12 09:02): "acima de R$15 pagando R$2 o km pode me avisar"
+    public static final int ALERTA_MIN_DEFAULT = 1300, ALERTA_RATE_DEFAULT = 280; // 5.224 (Eric, 20/12 12:33: "corrida boa do Uber: acima de R$2,80 e acima de R$13 pra te falar"); era R$15 a R$2 (5.181)
+    /** 5.224: amarelo ("dou uma olhada") a partir de R$2,20/km rodado; abaixo disso vermelho. */
+    public static final String PREF_AMARELO = "uber_amarelo_rate"; public static final int AMARELO_DEFAULT = 220;
+    public static final int VERDE = 2, AMARELO = 1, VERMELHO = 0;
+    /** Pura: cor do cartão do Uber. Verde = R$13+ e R$2,80/km rodado; amarelo = R$2,20/km+; vermelho = o resto. */
+    public static int cor(long cents, double kmRodado, long minCents, long rateCents, long amareloRate) {
+        if (!(kmRodado > 0) || cents <= 0) return VERMELHO; if (corridao(cents, kmRodado, minCents, rateCents)) return VERDE; return cents >= kmRodado * amareloRate - 1e-6 ? AMARELO : VERMELHO;
+    }
+    /** 5.224: uma vez, leva os avisos pro novo padrão (R$13 e R$2,80/km). */
+    public static void migrar5224(android.content.SharedPreferences sp) {
+        try { if (sp.getBoolean("uber_alerta_v5224", false)) return; sp.edit().putBoolean("uber_alerta_v5224", true).putBoolean("uber_alerta_v5181", true).putInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT).putInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT).putInt(PREF_AMARELO, AMARELO_DEFAULT).apply(); } catch (Throwable ignored) { }
+    }
     public static boolean corridao(long cents, double kmRodado, long minCents, long rateCents) { return cents >= minCents && kmRodado > 0 && cents / kmRodado >= rateCents - 1e-6; }
     /** 5.185 (Eric, 10/12 15:29: "R$14 em uns 5 km, passageiro perto, R$2,70 o km: esse tipo de corrida é boa também"): curtinha que paga muito. Pura. */
     /** 5.192 (Eric, 11/12 18:29: "corridinha de R$13 pra andar 4 km é excelente... acima de R$10 e acima de R$2,10 o km rodado é só falar"): R$2,50 → R$2,10 (ajustável). */
@@ -460,12 +471,13 @@ public final class UberReader {
     static void sayOffer(CopilotService s, Uber.Offer o, int decision) {
         try {
             android.content.SharedPreferences sp = Store.prefs(s);
+            migrar5224(sp); // 5.224
             if (!sp.getBoolean("uber_alerta_v5181", false)) { android.content.SharedPreferences.Editor e = sp.edit().putBoolean("uber_alerta_v5181", true); if (sp.getInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT) == 2000) e.putInt(PREF_ALERTA_MIN, 1500); e.apply(); } // 5.181: R$20 → R$15
             if (!sp.getBoolean(PREF_VOZ, true)) return;
             String key = o.cents + "|" + Math.round(o.km() * 10); long now = System.currentTimeMillis();
             if (key.equals(spokenKey) && now - spokenAt < 20_000L) return;
             boolean emCorrida = false; try { emCorrida = Uber.busyOther(s, now); } catch (Throwable ignored) { } // 5.192: a próxima corrida do próprio Uber (no fim da viagem) também fala
-            if (!boa(o.cents, o.km(), sp.getInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT), sp.getInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT), sp.getInt(PREF_CURTA_RATE, CURTA_RATE))) {
+            if (cor(o.cents, o.km(), sp.getInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT), sp.getInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT), sp.getInt(PREF_AMARELO, AMARELO_DEFAULT)) != VERDE) { // 5.224: só R$13+ e R$2,80/km (a corridinha mais barata não é mais "boa")
                 Trail.log(s.getFilesDir(), "uber", "sem aviso (não é corridão): " + reais(o.cents));
                 if (o.km() > 0) offerCard(s, o, false, emCorrida); // 5.189: o cartão de antes (que funcionava), em todas as ofertas
                 return;
@@ -533,7 +545,8 @@ public final class UberReader {
         final double km = o.km(); final double rate = km > 0 ? o.cents / 100.0 / km : 0;
         double fuel = 0.28; try { fuel = OfferCard.fuelPerKm(s); } catch (Throwable ignored) { }
         final double profit = OfferCard.profit(o.cents / 100.0, km, fuel);
-        final boolean mid = !good && o.cents >= 1000 && rate >= 1.80;
+        int am = AMARELO_DEFAULT; try { am = Store.prefs(s).getInt(PREF_AMARELO, AMARELO_DEFAULT); } catch (Throwable ignored) { }
+        final boolean mid = !good && km > 0 && o.cents >= km * am - 1e-6; // 5.224 (Eric, 20/12: "acima de 2,20 aparece um amarelo, abaixo de 2,20 vermelho")
         String risco = null; try { risco = PoaGuia.riscoOferta(s, o.text); } catch (Throwable ignored) { } // 5.223
         final String head = (inRide ? "UBER • EM CORRIDA" : good ? "UBER • BOA ✓  aceita" : mid ? "UBER • NO LIMITE" : "UBER • RUIM ✗") + (risco != null ? "  ⚠ " + risco.toUpperCase(new Locale("pt", "BR")) : "");
         final String line = String.format(new Locale("pt", "BR"), "R$ %.2f • %.1f km • R$ %.2f/km", o.cents / 100.0, km, rate);
