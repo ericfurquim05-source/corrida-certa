@@ -475,9 +475,10 @@ public final class UberReader {
             try { String lst = Alertas.blockReason(o.text); if (lst != null && !Alertas.passes(o.cents, o.cents / 100.0 / o.km(), Alertas.minCents(), Alertas.rateCents())) return; } catch (Throwable ignored) { } // local da lista/área rosa: R$2,80/km
             spokenKey = key; spokenAt = now;
             long rk0 = Math.round(o.cents / o.km());
-            StringBuilder c = new StringBuilder("Pode aceitar!"); // 5.194 (Eric, 11/12 18:34: "não precisa nem falar muito, é só falar pode aceitar"): o valor fica no cartão
+            String risco = null; try { risco = PoaGuia.riscoOferta(s, o.text); } catch (Throwable ignored) { } // 5.223 (Eric, 20/12: corrida em POA que vai pra região que eu não queria)
+            StringBuilder c = new StringBuilder(risco != null ? "Corrida boa, mas atenção: " + risco : "Pode aceitar!"); // 5.194 (Eric, 11/12 18:34: "não precisa nem falar muito, é só falar pode aceitar"): o valor fica no cartão
             offerCard(s, o, true, false); notifyGood(s, o, rk0); // 5.189
-            Trail.log(s.getFilesDir(), "uber", "aviso de corridão: " + reais(o.cents) + " • " + reais(rk0) + "/km");
+            Trail.log(s.getFilesDir(), "uber", "aviso de corridão: " + reais(o.cents) + " • " + reais(rk0) + "/km" + (risco != null ? " • atenção: " + risco : ""));
             buzz(s); speak(s, c.toString());
             if (true) return;
             long rk = o.km() > 0 ? Math.round(o.cents / o.km()) : 0;
@@ -533,7 +534,8 @@ public final class UberReader {
         double fuel = 0.28; try { fuel = OfferCard.fuelPerKm(s); } catch (Throwable ignored) { }
         final double profit = OfferCard.profit(o.cents / 100.0, km, fuel);
         final boolean mid = !good && o.cents >= 1000 && rate >= 1.80;
-        final String head = inRide ? "UBER • EM CORRIDA" : good ? "UBER • BOA ✓  aceita" : mid ? "UBER • NO LIMITE" : "UBER • RUIM ✗";
+        String risco = null; try { risco = PoaGuia.riscoOferta(s, o.text); } catch (Throwable ignored) { } // 5.223
+        final String head = (inRide ? "UBER • EM CORRIDA" : good ? "UBER • BOA ✓  aceita" : mid ? "UBER • NO LIMITE" : "UBER • RUIM ✗") + (risco != null ? "  ⚠ " + risco.toUpperCase(new Locale("pt", "BR")) : "");
         final String line = String.format(new Locale("pt", "BR"), "R$ %.2f • %.1f km • R$ %.2f/km", o.cents / 100.0, km, rate);
         final String rule = String.format(new Locale("pt", "BR"), "lucro R$ %.2f • busca %.1f + viagem %.1f km", Double.isNaN(profit) ? 0 : profit, o.pickupKm, o.tripKm);
         final int color = inRide ? 0xF0475569 : good ? 0xF02E7D32 : mid ? 0xF0B7791F : 0xF0C62828;

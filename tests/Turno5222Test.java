@@ -41,7 +41,6 @@ public class Turno5222Test {
         ok(new WorkTime(d3).elapsed("2026-12-20", now3) == 6 * 60 * m, "turno desde 06:00 até 12:00 = 6 h (antes contava 6h30)");
         String d = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Diag.java")), "UTF-8");
         ok(d.contains("put(out, \"jornada\""), "diagnóstico mostra a jornada");
-        ok(d.contains("VERSION = \"5.222\""), "versão");
         System.out.println("ok 5.222 Uber liga o turno e tira a jornada da pausa; dia 18 desde as 06:00");
     }
 }

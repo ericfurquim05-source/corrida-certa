@@ -574,6 +574,7 @@ public final class Painel extends Activity {
         c.addView(stepper("Corrida máxima (busca + viagem)", f.corridaOn, Filtros.km(f.corridaKm) + " km", Filtros.CORRIDA_ON, Filtros.CORRIDA_KM, Filtros.CORRIDA_DEFAULT, 10, 20, 600));
         c.addView(stepper("Valor máximo", f.valorOn, money(f.valorMax), Filtros.VALOR_ON, Filtros.VALOR_MAX, Filtros.VALOR_DEFAULT, 500, 1000, 20000));
         content.addView(c);
+        poaCard(); // 5.223
         areasCard(); // 5.172
         corridaoCard(); // 5.172
     }
@@ -660,6 +661,21 @@ public final class Painel extends Activity {
         c.addView(stepper("Avisar a partir de", on, money(p.getInt(UberReader.PREF_ALERTA_MIN, UberReader.ALERTA_MIN_DEFAULT)), UberReader.PREF_VOZ, UberReader.PREF_ALERTA_MIN, UberReader.ALERTA_MIN_DEFAULT, 500, 1000, 10000));
         c.addView(stepper("Pagando pelo menos (por km rodado)", on, money(p.getInt(UberReader.PREF_ALERTA_RATE, UberReader.ALERTA_RATE_DEFAULT)) + "/km", UberReader.PREF_VOZ, UberReader.PREF_ALERTA_RATE, UberReader.ALERTA_RATE_DEFAULT, 10, 120, 400, false));
         c.addView(stepper("Corridinha de R$10 a R$15: pagando pelo menos", on, money(p.getInt(UberReader.PREF_CURTA_RATE, UberReader.CURTA_RATE)) + "/km", UberReader.PREF_VOZ, UberReader.PREF_CURTA_RATE, UberReader.CURTA_RATE, 10, 150, 400, false)); // 5.192
+        content.addView(c);
+    }
+    // ---------- 5.223: Porto Alegre, direção boa ----------
+    private void poaCard() {
+        final android.content.SharedPreferences p = Store.prefs(this); boolean on = p.getBoolean(PoaGuia.PREF_ON, true);
+        LinearLayout c = card(); LinearLayout hd = row(); hd.addView(text("Porto Alegre: direção boa", 17, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
+        Switch sw = new Switch(this); sw.setChecked(on); sw.setOnCheckedChangeListener((v, x) -> { p.edit().putBoolean(PoaGuia.PREF_ON, x).apply(); render(); }); hd.addView(sw); c.addView(hd);
+        c.addView(text("Só em Porto Alegre, com a jornada rodando. Fora de corrida, a voz diz pra onde ir e a notificação abre o mapa. Oferta do Uber que passa por um bairro da lista de atenção mostra ⚠ no cartão (e a voz avisa se for corrida boa). Nunca toca no Uber.", 12, MUTED, false));
+        if (on) { final PoaGuia.Hub h = PoaGuia.agora(System.currentTimeMillis());
+            c.addView(text("Agora: " + h.name + " • " + h.why, 15, ACCENT, true));
+            TextView b = text("🧭 Ir pra lá (abre o mapa)", 15, ON, true); b.setGravity(Gravity.CENTER); b.setBackground(round(ACCENT, 16)); b.setPadding(dp(14), dp(11), dp(14), dp(11));
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2); bp.setMargins(0, dp(10), 0, 0); c.addView(b, bp);
+            b.setOnClickListener(v -> { try { startActivity(PoaGuia.navIntent(h)); } catch (Throwable ignored) { } });
+            c.addView(action("Bairros de atenção", PoaGuia.lista(PoaGuia.listaRisco(this)).size() + " na lista", () -> { if (!p.contains(PoaGuia.PREF_RISCO)) p.edit().putString(PoaGuia.PREF_RISCO, PoaGuia.DEFAULT_RISCO).apply();
+                names(PoaGuia.PREF_RISCO, "Bairros de atenção (POA)", "Oferta do Uber que passa por um desses mostra ⚠ no cartão. Um por linha."); })); }
         content.addView(c);
     }
     // ---------- 5.172: áreas no mapa ----------
