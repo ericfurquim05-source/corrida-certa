@@ -26,15 +26,13 @@ public class Poa5223Test {
         ok(PoaGuia.sugestao(Calendar.MONDAY, 1) == PoaGuia.AERO, "madrugada de segunda: aeroporto");
         ok(PoaGuia.sugestao(Calendar.TUESDAY, 6) == PoaGuia.MOINHOS, "cedo: bairro nobre (saída pro aeroporto)");
         for (int d = 1; d <= 7; d++) for (int h = 0; h < 24; h++) ok(PoaGuia.sugestao(d, h) != null && PoaGuia.inPoa(PoaGuia.sugestao(d, h).lat, PoaGuia.sugestao(d, h).lon), "sempre um ponto dentro de POA " + d + " " + h);
-        // quando falar
-        long t = 1_800_000_000_000L;
-        ok(PoaGuia.falar(true, true, false, 6, "Aeroporto", "", 0, t), "longe e livre: fala");
-        ok(!PoaGuia.falar(true, true, true, 6, "Aeroporto", "", 0, t), "em corrida: não fala");
-        ok(!PoaGuia.falar(true, true, false, 1.5, "Aeroporto", "", 0, t), "já está perto: não fala");
-        ok(!PoaGuia.falar(true, true, false, 6, "Aeroporto", "Aeroporto", t - 5 * 60_000L, t), "não repete o mesmo ponto em 20 min");
-        ok(PoaGuia.falar(true, true, false, 6, "Aeroporto", "Aeroporto", t - 25 * 60_000L, t), "repete depois de 20 min");
-        ok(!PoaGuia.falar(true, false, false, 6, "Aeroporto", "", 0, t), "fora de POA: não fala");
-        ok(!PoaGuia.falar(false, true, false, 6, "Aeroporto", "", 0, t), "desligado: não fala");
+        // quando falar (5.226: só com o lugar seco há 15 min; ver Poa5226Test)
+        long t = 1_800_000_000_000L, seco = 20 * 60_000L;
+        ok(PoaGuia.falar(true, true, false, 6, seco, "Aeroporto", "", 0, t), "longe, livre e seco: fala");
+        ok(!PoaGuia.falar(true, true, true, 6, seco, "Aeroporto", "", 0, t), "em corrida: não fala");
+        ok(!PoaGuia.falar(true, true, false, 1.5, seco, "Aeroporto", "", 0, t), "já está perto: não fala");
+        ok(!PoaGuia.falar(true, false, false, 6, seco, "Aeroporto", "", 0, t), "fora de POA: não fala");
+        ok(!PoaGuia.falar(false, true, false, 6, seco, "Aeroporto", "", 0, t), "desligado: não fala");
         // ligações no app
         String g = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Geo.java")), "UTF-8");
         ok(g.contains("PoaGuia.tick(c, lat, lon, now)"), "GPS chama o guia");

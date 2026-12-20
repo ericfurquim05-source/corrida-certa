@@ -20,8 +20,11 @@ public final class PoaGuia {
     public static final String PREF_ON = "poa_guia_on", PREF_RISCO = "poa_risco";
     public static final String DEFAULT_RISCO = "Restinga\nRubem Berta\nMário Quintana\nSarandi\nBom Jesus\nLomba do Pinheiro\nFarrapos\nHumaitá\nArquipélago\nIlha da Pintada\n"
             + "Santa Tereza\nVila Cruzeiro\nMorro da Cruz\nAgronomia\nVila Jardim\nPartenon\nAlvorada";
-    public static final double NEAR_HUB_KM = 2.5;
-    public static final long SAY_GAP_MS = 20 * 60_000L;
+    public static final double NEAR_HUB_KM = 2.5, MAX_HUB_KM = 9.0;
+    /** 5.226 (Eric, 20/12 17:48: "tocou direção boa aeroporto... não tá nem tocando corrida, o bagulho tá viajando"): falou "Aeroporto" 4 vezes em 2 h
+     *  estando na Cavalhada, a 12 km. Agora: só sugere quando o lugar está seco (15 min sem oferta), escolhe o ponto bom MAIS PERTO entre os da hora,
+     *  não manda pra mais de 9 km, e não repete o mesmo ponto em 1 h (outro ponto: no mínimo 20 min depois). */
+    public static final long SAY_GAP_MS = 60 * 60_000L, SAY_MIN_MS = 20 * 60_000L, SECO_MS = 15 * 60_000L;
 
     public static final class Hub { public final String name, why; public final double lat, lon;
         Hub(String name, String why, double lat, double lon) { this.name = name; this.why = why; this.lat = lat; this.lon = lon; } }
@@ -30,6 +33,20 @@ public final class PoaGuia {
     public static final Hub IGUATEMI = new Hub("Iguatemi e Bourbon Country", "shoppings", -30.0262, -51.1628);
     public static final Hub PETROPOLIS = new Hub("Petrópolis e Bela Vista", "bairros nobres", -30.0380, -51.1885);
     public static final Hub CIDADE_BAIXA = new Hub("Cidade Baixa e Moinhos", "bares e saída da noite", -30.0405, -51.2205);
+    public static final Hub BARRA = new Hub("Barra Shopping Sul", "shopping da zona sul", -30.0846, -51.2455);
+    public static final Hub PRAIA_DE_BELAS = new Hub("Praia de Belas e Menino Deus", "shopping e bairro bom", -30.0490, -51.2290);
+    /** 5.226: os pontos bons da hora (o app escolhe o mais perto). O primeiro é o principal. */
+    public static Hub[] opcoes(int dow, int hour) {
+        Hub h = sugestao(dow, hour);
+        if (h == IGUATEMI) return new Hub[] { IGUATEMI, BARRA, PRAIA_DE_BELAS };
+        if (h == AERO) return hour >= 22 || hour < 4 ? new Hub[] { AERO, MOINHOS } : new Hub[] { AERO, IGUATEMI, BARRA };
+        if (h == MOINHOS || h == PETROPOLIS) return new Hub[] { h, h == MOINHOS ? PETROPOLIS : MOINHOS, PRAIA_DE_BELAS };
+        return new Hub[] { h };
+    }
+    /** Pura: o ponto bom da hora mais perto de onde está. */
+    public static Hub perto(int dow, int hour, double lat, double lon) {
+        Hub best = null; double bd = Double.MAX_VALUE; for (Hub h : opcoes(dow, hour)) { double d = Geo.distKm(lat, lon, h.lat, h.lon); if (d < bd) { bd = d; best = h; } } return best;
+    }
 
     // ---------- puras (testadas) ----------
     /** Dentro de Porto Alegre (retângulo da capital). */
@@ -55,11 +72,12 @@ public final class PoaGuia {
     }
     /** Vale em Porto Alegre: GPS na capital ou o texto da oferta fala "Porto Alegre". */
     public static boolean emPoa(String text, boolean live, double lat, double lon) { return (live && inPoa(lat, lon)) || (text != null && Receipt99.normalized(text).contains("porto alegre")); }
-    /** Fala a direção? Ligado, em POA, fora de corrida, longe do ponto e sem ter falado do mesmo ponto há pouco. */
-    public static boolean falar(boolean on, boolean poa, boolean busy, double distKm, String hub, String lastHub, long lastAt, long now) {
-        return on && poa && !busy && distKm > NEAR_HUB_KM && (!hub.equals(lastHub) || now - lastAt > SAY_GAP_MS);
+    /** Fala a direção? Ligado, em POA, fora de corrida, lugar seco (15 min sem oferta), ponto nem perto demais nem longe demais, sem repetir. */
+    public static boolean falar(boolean on, boolean poa, boolean busy, double distKm, long secoMs, String hub, String lastHub, long lastAt, long now) {
+        if (!on || !poa || busy || distKm <= NEAR_HUB_KM || distKm > MAX_HUB_KM || secoMs < SECO_MS) return false;
+        long since = now - lastAt; return hub.equals(lastHub) ? since > SAY_GAP_MS : since > SAY_MIN_MS;
     }
-    public static String frase(Hub h) { return "Direção boa: " + h.name; }
+    public static String frase(Hub h) { return "Parado aqui? Sugestão: " + h.name; } // 5.226: é sugestão pela hora, não corrida vista
 
     // ---------- no app ----------
     public static boolean on(Context c) { try { return Store.prefs(c).getBoolean(PREF_ON, true); } catch (Throwable t) { return false; } }
@@ -76,8 +94,9 @@ public final class PoaGuia {
             if (c == null || !inPoa(lat, lon) || !on(c)) return;
             if (!Jornada.ativa(c)) return; // só com a jornada rodando
             boolean busy = Uber.inRide(now); CopilotService s = CopilotService.instance; if (!busy && s != null) try { busy = Uber.busy(s, now); } catch (Throwable ignored) { }
-            Hub h = agora(now); double d = Geo.distKm(lat, lon, h.lat, h.lon);
-            if (!falar(true, true, busy, d, h.name, lastHub, lastAt, now)) return;
+            Calendar k = Calendar.getInstance(); k.setTimeInMillis(now); Hub h = perto(k.get(Calendar.DAY_OF_WEEK), k.get(Calendar.HOUR_OF_DAY), lat, lon); double d = Geo.distKm(lat, lon, h.lat, h.lon);
+            long lw = Math.max(Jornada.lastWork, Store.prefs(c).getLong(Jornada.LAST_WORK, 0)); long seco = lw > 0 ? now - lw : Long.MAX_VALUE;
+            if (!falar(true, true, busy, d, seco, h.name, lastHub, lastAt, now)) return;
             lastHub = h.name; lastAt = now;
             Voz.say(c, frase(h), true); notificar(c, h, d);
             Trail.log(c.getFilesDir(), "poa", "direção boa: " + h.name + " (" + h.why + "), a " + String.format(Locale.ROOT, "%.1f", d) + " km");
