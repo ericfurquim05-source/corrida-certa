@@ -26,7 +26,7 @@ public class Risco5229Test {
         ok(RiscoMetro.nota("uberx r$ 6,01 ★ 4,96 4 min") == 496 && RiscoMetro.nota("2 uberx r$ 11,20 * 4,94 14 min") == 494 && RiscoMetro.nota("uberx r$ 8,05 t 5,00 386") == 500, "lê a nota (★, * e t do OCR)");
         ok(RiscoMetro.nota("uberx r$ 5,00 4 min") == -1, "preço não é nota");
         ok("passageiro com nota 4,62".equals(RiscoMetro.passageiro("uberx r$ 20,00 ★ 4,62 verificado", 480)), "nota baixa");
-        ok("passageiro novo, sem verificação".equals(RiscoMetro.passageiro("uberx r$ 8,05 t 5,00 386 av. dos 15", 480)), "5,00 sem verificado: conta nova");
+        ok("passageiro novo, sem verificação".equals(RiscoMetro.passageiro("uberx r$ 8,05 t 5,00 av. dos 15", 480)), "5,00 sem verificado e sem número: conta nova (5.230: com o número vale a regra das 50 viagens)");
         ok(RiscoMetro.passageiro("uberx r$ 8,05 t 5,00 verificado", 480) == null, "5,00 verificado: ok");
         ok(RiscoMetro.alerta("uberx r$ 20,00 ★ 4,50 verificado rua x, centro, lajeado", l, false, 10, true, 480).forte, "passageiro vale em qualquer cidade");
         ok(RiscoMetro.alerta("uberx r$ 20,00 ★ 4,50 verificado rua x, centro, lajeado", l, false, 10, false, 480) == null, "alerta de passageiro desligado");

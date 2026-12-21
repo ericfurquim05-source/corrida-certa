@@ -689,7 +689,7 @@ public final class Painel extends Activity {
             c.addView(action("Mapa de risco (Grande POA)", RiscoMetro.parse(RiscoMetro.lista(this)).size() + " bairros/cidades", () -> { if (!p.contains(RiscoMetro.PREF)) p.edit().putString(RiscoMetro.PREF, RiscoMetro.DEFAULT).apply();
                 names(RiscoMetro.PREF, "Mapa de risco", "\"# SEMPRE\": alerta a qualquer hora. \"# NOITE\": alerta das 20h às 6h. \"Bairro @ Cidade\" só vale naquela cidade. Um por linha."); })); }
         final boolean pas = p.getBoolean(RiscoMetro.PREF_PASSAGEIRO, true); // 5.229
-        c.addView(action(pas ? "Alerta de passageiro: ligado" : "Alerta de passageiro: desligado", "Nota abaixo de 4,80 ou 5,00 sem \"Verificado\" (conta nova). O Uber não mostra quantas viagens o passageiro tem.", () -> { p.edit().putBoolean(RiscoMetro.PREF_PASSAGEIRO, !pas).apply(); render(); }));
+        c.addView(action(pas ? "Alerta de passageiro: ligado" : "Alerta de passageiro: desligado", "Passageiro com menos de 50 viagens (o número entre parênteses depois da nota), ou nota abaixo de 4,80.", () -> { p.edit().putBoolean(RiscoMetro.PREF_PASSAGEIRO, !pas).apply(); render(); }));
         content.addView(c);
     }
     // ---------- 5.172: áreas no mapa ----------

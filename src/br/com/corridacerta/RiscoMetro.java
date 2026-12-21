@@ -68,11 +68,17 @@ public final class RiscoMetro {
     private static final Pattern NOTA = Pattern.compile("(?:★|\\*|\\bt)\\s*([1-5])[,.](\\d{2})\\b");
     /** Pura: nota do passageiro no cartão do Uber (x100), ou -1. */
     public static int nota(String text) { if (text == null) return -1; Matcher m = NOTA.matcher(text.toLowerCase()); return m.find() ? Integer.parseInt(m.group(1)) * 100 + Integer.parseInt(m.group(2)) : -1; }
-    /** Pura: alerta de passageiro: nota abaixo do mínimo, ou 5,00 sem "Verificado". */
+    /** 5.230 (print do Eric, 21/12 12:26: o cartão do Uber mostra "★ 5,00 (7)", o número entre parênteses é quantas avaliações/viagens o passageiro tem;
+     *  ele pediu: "no mínimo umas 50 viagens"). Pura: o número logo depois da nota, ou -1 (não confunde com "4 min" / "5.7 km"). */
+    private static final Pattern VIAGENS = Pattern.compile("(?:★|\\*|\\bt)\\s*[1-5][,.]\\d{2}\\s*\\(?\\s*(\\d{1,5})\\s*\\)?(?!\\d|\\s*(?:min|km|m\\b|h\\b|[,.]\\d))");
+    public static int viagens(String text) { if (text == null) return -1; Matcher m = VIAGENS.matcher(text.toLowerCase()); return m.find() ? Integer.parseInt(m.group(1)) : -1; }
+    public static final int VIAGENS_MIN = 50;
+    /** Pura: alerta de passageiro: menos de 50 viagens, nota abaixo do mínimo, ou (sem o número) 5,00 sem "Verificado". */
     public static String passageiro(String text, int min) {
-        int n = nota(text); if (n < 0) return null; boolean ver = Receipt99.normalized(text).contains("verificad");
+        int n = nota(text); if (n < 0) return null; boolean ver = Receipt99.normalized(text).contains("verificad"); int v = viagens(text);
+        if (v >= 0 && v < VIAGENS_MIN) return "passageiro com " + v + (v == 1 ? " viagem" : " viagens");
         if (n < min) return "passageiro com nota " + (n / 100) + "," + String.format("%02d", n % 100);
-        if (n == 500 && !ver) return "passageiro novo, sem verificação";
+        if (v < 0 && n == 500 && !ver) return "passageiro novo, sem verificação";
         return null;
     }
     /** Pura: junta tudo. */
