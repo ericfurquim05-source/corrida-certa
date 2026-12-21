@@ -309,7 +309,7 @@ public final class Painel extends Activity {
             Toast.makeText(this, "Dia 04/12 fechado: hodômetro 61.599 e a corrida da madrugada no dia 04", Toast.LENGTH_LONG).show();
         } catch (Throwable ignored) { }
     }
-    @Override protected void onResume() { super.onResume(); fechaDia20261204(); try { book().fixDup20261206(); } catch (Throwable ignored) { } try { book().fixPessoal20261206(); } catch (Throwable ignored) { } try { book().viagem20261215(); } catch (Throwable ignored) { } try { book().zarp20261216(); } catch (Throwable ignored) { } try { UberReader.migrar5224(Store.prefs(this)); } catch (Throwable ignored) { } Online.syncJornada(this, System.currentTimeMillis(), true); try { Online.fix20261218(getFilesDir(), System.currentTimeMillis()); Jornada.fix20261218(this, System.currentTimeMillis()); } catch (Throwable ignored) { } // 5.222 // 5.211 // 5.204 // 5.128 // 5.117
+    @Override protected void onResume() { super.onResume(); fechaDia20261204(); try { book().fixDup20261206(); } catch (Throwable ignored) { } try { book().fixOdo20261221(); } catch (Throwable ignored) { } try { book().fixPessoal20261206(); } catch (Throwable ignored) { } try { book().viagem20261215(); } catch (Throwable ignored) { } try { book().zarp20261216(); } catch (Throwable ignored) { } try { UberReader.migrar5224(Store.prefs(this)); } catch (Throwable ignored) { } Online.syncJornada(this, System.currentTimeMillis(), true); try { Online.fix20261218(getFilesDir(), System.currentTimeMillis()); Jornada.fix20261218(this, System.currentTimeMillis()); } catch (Throwable ignored) { } // 5.222 // 5.211 // 5.204 // 5.128 // 5.117
         semComidaEstimada(); Updater.maybeCheck(this, 10 * 60_000L); GeoService.ensure(this); Geo.syncFile(this); try { if (book().fixEnergy20261126()) android.widget.Toast.makeText(this, "Energia corrigida desde 19/11: R$0,28 por km", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } Alertas.dangerDefaults(this); /* 5.52 */ try { Store.prefs(this).edit().putLong("rota77MonthlyFeeCents", 0).apply(); } catch (Throwable ignored) { } try { if (book().fixRotaFeeUndo20261201()) android.widget.Toast.makeText(this, "Rota: sem mensalidade e sem taxa (o valor que toca já é líquido)", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { if (book().fix99Period20261129()) { Receipt99 r99 = new Receipt99(getFilesDir()); org.json.JSONObject tt = r99.snapshot().optJSONObject("daily_totals"); long now0 = System.currentTimeMillis(); for (String d : new String[]{"2026-11-14", "2026-11-20", "2026-11-25"}) { org.json.JSONObject m = tt == null ? null : tt.optJSONObject(d); if (m != null) r99.dailyTotal(d, m.optLong("cents"), now0); } android.widget.Toast.makeText(this, "99 de novembro acertada: R$3.942,55", android.widget.Toast.LENGTH_LONG).show(); } } catch (Throwable ignored) { } try { if (book().fixRent20261129()) android.widget.Toast.makeText(this, "Aluguel tirado de 23, 24 e 25/11 (carro sem diária)", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { if (book().fixOdo20261129()) android.widget.Toast.makeText(this, "Km corrigido: 28/11 = 309 km (59.516 → 59.825). Hoje começa em 59.825", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { RotaNegociaPolicy.floor(this); FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); Alertas.defaults(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
 
     /** 5.06: quem quer saber do dia tocado no gráfico (negociações, horários). Limpo a cada tela. */
@@ -574,6 +574,7 @@ public final class Painel extends Activity {
         c.addView(stepper("Corrida máxima (busca + viagem)", f.corridaOn, Filtros.km(f.corridaKm) + " km", Filtros.CORRIDA_ON, Filtros.CORRIDA_KM, Filtros.CORRIDA_DEFAULT, 10, 20, 600));
         c.addView(stepper("Valor máximo", f.valorOn, money(f.valorMax), Filtros.VALOR_ON, Filtros.VALOR_MAX, Filtros.VALOR_DEFAULT, 500, 1000, 20000));
         content.addView(c);
+        carregadoresCard(); // 5.231
         poaCard(); // 5.223
         eventosCard(); // 5.227
         areasCard(); // 5.172
@@ -673,6 +674,16 @@ public final class Painel extends Activity {
         c.addView(text("Uns 35 min antes da saída (hora estimada), com a jornada rodando, a voz avisa e a notificação abre o mapa. Chega antes e fica umas quadras longe da saída.", 12, MUTED, false));
         for (final EventosPoa.Ev e : l) { TextView t = text(EventosPoa.quando(e) + " • " + e.nome + "\n" + e.local + " • " + e.dica + "  ›", 14, INK, false); t.setPadding(0, dp(8), 0, dp(4));
             t.setOnClickListener(v -> { try { startActivity(PoaGuia.navIntent(EventosPoa.hub(e))); } catch (Throwable ignored) { } }); c.addView(t); }
+        content.addView(c);
+    }
+    // ---------- 5.231: lugares de carga ----------
+    private void carregadoresCard() {
+        LinearLayout c = card(); c.addView(text("Carregadores", 17, INK, true));
+        c.addView(text("Toque num lugar para abrir no mapa.", 12, MUTED, false));
+        for (final Carregadores.Lugar l : Carregadores.lista(this)) { TextView t = text(l.nome + "  ›" + (l.info.isEmpty() ? "" : "\n" + l.info), 14, INK, false); t.setPadding(0, dp(10), 0, dp(6));
+            t.setOnClickListener(v -> { try { startActivity(Carregadores.mapa(l)); } catch (Throwable e) { fail(e); } }); c.addView(t); }
+        c.addView(action("Editar a lista", "Um por linha: Nome | endereço | preço e potência", () -> { android.content.SharedPreferences p = Store.prefs(this); if (!p.contains(Carregadores.PREF)) p.edit().putString(Carregadores.PREF, Carregadores.DEFAULT).apply();
+            names(Carregadores.PREF, "Carregadores", "Um por linha: Nome | endereço | preço e potência"); }));
         content.addView(c);
     }
     // ---------- 5.223: Porto Alegre, direção boa ----------
@@ -1047,8 +1058,8 @@ public final class Painel extends Activity {
                         Toast.makeText(this, shortDay(day) + ": " + num(k, 1) + " km", Toast.LENGTH_SHORT).show();
                     } else {
                         double a0 = km(start.getText().toString()), b0 = end.getText().toString().trim().isEmpty() ? Double.NaN : km(end.getText().toString());
-                        book().odometer(day, a0, b0);
-                        if (!Double.isNaN(b0) && day.equals(today())) Geo.markOdometer(this, day); // 5.46
+                        double old = book().odometer(day).optDouble("start", 0); book().odometer(day, a0, b0); if (Math.abs(a0 - old) > 0.05) Geo.clearStart(this, day); // 5.231: início do DIA
+                        if (!Double.isNaN(b0)) { if (day.equals(today())) Geo.markOdometer(this, day); else Store.prefs(this).edit().putFloat("gps_anchor_" + day, (float) Geo.gpsDay(this, day)).apply(); } // 5.46; 5.231: dia passado = número final do dia
                         Toast.makeText(this, Double.isNaN(b0) ? "Início salvo" : shortDay(day) + ": " + num(b0 - a0, 1) + " km", Toast.LENGTH_SHORT).show();
                     }
                     render();
@@ -1828,6 +1839,8 @@ public final class Painel extends Activity {
                 double sug = st > 0 ? Geo.suggestOdometer(this, day, st, en, gk) : Double.NaN;
                 col.addView(text(Double.isNaN(sug) ? "GPS: " + num(gk, 0) + " km rodados hoje" : "Agora: ~" + num(sug, 0).replace(".", "") + " no painel • " + num(sug - st, 0) + " km hoje", 12, ACCENT, true));
             }
+            String av = Geo.avisoOdometro(this, day, lastOdometer(1, false), st, en); // 5.231
+            if (!av.isEmpty()) { TextView w = text("⚠ " + av + " Toque para conferir ›", 12, WARN, true); w.setPadding(0, dp(4), 0, 0); w.setOnClickListener(v -> odometer(day)); col.addView(w); }
             r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
             TextView b = text(on ? "■ Terminar" : "▶ Começar", 14, ON, true);
             b.setBackground(round(on ? BAD : GOOD, 18)); b.setPadding(dp(14), dp(9), dp(14), dp(9));
@@ -1854,14 +1867,16 @@ public final class Painel extends Activity {
         } catch (Throwable ignored) { }
     }
     /** Último km de painel conhecido (hoje ou dias anteriores), para já vir preenchido. */
-    private double lastOdometer() {
+    private double lastOdometer() { return lastOdometer(0, true); }
+    /** 5.231: from = quantos dias atrás começa; comGps soma o que o GPS andou depois da última anotação (antes repetia o número velho). */
+    private double lastOdometer(int from, boolean comGps) {
         try {
-            java.util.Calendar k = java.util.Calendar.getInstance(); Rota77Finance fb = book();
+            java.util.Calendar k = java.util.Calendar.getInstance(); k.add(java.util.Calendar.DATE, -from); Rota77Finance fb = book(); double depois = 0;
             for (int i = 0; i < 15; i++) {
-                JSONObject od = fb.odometer(Rota77Ledger.day(k.getTimeInMillis()));
+                String d = Rota77Ledger.day(k.getTimeInMillis()); JSONObject od = fb.odometer(d);
                 double e = od.optDouble("end", Double.NaN), st = od.optDouble("start", 0);
-                if (!Double.isNaN(e) && st > 0) return e;
-                if (st > 0) return st;
+                if (st > 0) return comGps ? Geo.fimDoDia(this, d, st, e) + depois : Double.isNaN(e) ? st : e;
+                if (comGps) depois += Geo.gpsDay(this, d);
                 k.add(java.util.Calendar.DATE, -1);
             }
         } catch (Throwable ignored) { }
@@ -1885,8 +1900,8 @@ public final class Painel extends Activity {
                     if (!t.isEmpty()) {
                         double k = km(t);
                         if (starting) {
-                            if (st > 0) { if (k < st) throw new IllegalArgumentException("Esse km é menor que o do início do dia (" + num(st, 0) + ")"); book().odometer(day, st, Double.isNaN(en) ? Double.NaN : Math.max(en, k)); }
-                            else book().odometer(day, k, Double.NaN);
+                            if (st > 0) { if (k < st) throw new IllegalArgumentException("Esse km é menor que o do início do dia (" + num(st, 0) + ")"); book().odometer(day, st, Double.isNaN(en) ? Double.NaN : Math.max(en, k)); if (!Double.isNaN(en)) Geo.markOdometer(this, day); /* 5.231 */ }
+                            else { book().odometer(day, k, Double.NaN); Geo.markStart(this, day); }
                         } else {
                             if (st > 0) { if (k < st) throw new IllegalArgumentException("Esse km é menor que o do início do dia (" + num(st, 0) + ")"); book().odometer(day, st, k); Geo.markOdometer(this, day); }
                             else throw new IllegalArgumentException("Hoje não tem o km do início. Coloque em Finanças → km rodados.");

@@ -96,7 +96,33 @@ public final class Geo {
     public static void markOdometer(Context c, String day) { try { Store.prefs(c).edit().putFloat("gps_anchor_" + day, (float) kmToday(c)).apply(); } catch (Throwable ignored) { } }
     public static double suggestOdometer(Context c, String day, double start, double end, double gpsKm) {
         float anchor = -1; try { anchor = Store.prefs(c).getFloat("gps_anchor_" + day, -1f); } catch (Throwable ignored) { }
+        if (Double.isNaN(end)) { float sa = 0; try { sa = Store.prefs(c).getFloat("gps_start_" + day, 0f); } catch (Throwable ignored) { } return start + Math.max(0, gpsKm - sa); } // 5.231
         return suggest(start, end, gpsKm, anchor);
+    }
+    /** 5.231: quanto o GPS já marcava quando ele pôs o km do início (antes o que rodou de madrugada entrava duas vezes). */
+    public static void markStart(Context c, String day) { try { Store.prefs(c).edit().putFloat("gps_start_" + day, (float) kmToday(c)).apply(); } catch (Throwable ignored) { } }
+    public static void clearStart(Context c, String day) { try { Store.prefs(c).edit().remove("gps_start_" + day).apply(); } catch (Throwable ignored) { } }
+    public static double gpsDay(Context c, String day) { try { return Store.prefs(c).getFloat("gps_km_" + day, 0f); } catch (Throwable t) { return 0; } }
+    /** 5.231 (Eric, 21/12): km do painel no fim de um dia = o que ele anotou + o que o GPS andou depois de anotar. Pura. */
+    public static double fimDoDia(double start, double end, double gps, double anchor, double startAnchor) {
+        if (!Double.isNaN(end)) return end + (anchor >= 0 ? Math.max(0, gps - anchor) : 0);
+        return start + Math.max(0, gps - Math.max(0, startAnchor));
+    }
+    static double fimDoDia(Context c, String day, double start, double end) {
+        float a = -1, sa = 0; try { a = Store.prefs(c).getFloat("gps_anchor_" + day, -1f); sa = Store.prefs(c).getFloat("gps_start_" + day, 0f); } catch (Throwable ignored) { }
+        return fimDoDia(start, end, gpsDay(c, day), a, sa);
+    }
+    /** 5.231: texto curto se o hodômetro não fecha com o dia anterior ou com o GPS; "" se está certo. Pura. prevEnd NaN = não sabe. */
+    public static String avisoOdometro(double prevEnd, double start, double end, double gpsTrecho) {
+        if (!(start > 0)) return "";
+        if (!Double.isNaN(prevEnd) && prevEnd - start > 1) return "O km do início (" + Math.round(start) + ") é menor que o último anotado (" + Math.round(prevEnd) + ").";
+        if (Double.isNaN(end) || gpsTrecho < 1) return "";
+        double odo = end - start, dif = Math.abs(odo - gpsTrecho);
+        return dif >= 5 && dif >= 0.03 * Math.max(odo, gpsTrecho) ? "Pelo odômetro rodou " + Math.round(odo) + " km, pelo GPS " + Math.round(gpsTrecho) + " km." : "";
+    }
+    static String avisoOdometro(Context c, String day, double prevEnd, double start, double end) {
+        float a = -1, sa = 0; try { a = Store.prefs(c).getFloat("gps_anchor_" + day, -1f); sa = Store.prefs(c).getFloat("gps_start_" + day, 0f); } catch (Throwable ignored) { }
+        return avisoOdometro(prevEnd, start, end, a < 0 ? 0 : a - sa);
     }
     /** Conta pura (testada): hodômetro sugerido agora. */
     public static double suggest(double start, double end, double gpsKm, double anchor) {
