@@ -698,7 +698,9 @@ public final class Painel extends Activity {
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2); bp.setMargins(0, dp(10), 0, 0); c.addView(b, bp);
             b.setOnClickListener(v -> { try { startActivity(PoaGuia.navIntent(h)); } catch (Throwable ignored) { } });
             c.addView(action("Mapa de risco (Grande POA)", RiscoMetro.parse(RiscoMetro.lista(this)).size() + " bairros/cidades", () -> { if (!p.contains(RiscoMetro.PREF)) p.edit().putString(RiscoMetro.PREF, RiscoMetro.DEFAULT).apply();
-                names(RiscoMetro.PREF, "Mapa de risco", "\"# SEMPRE\": alerta a qualquer hora. \"# NOITE\": alerta das 20h às 6h. \"Bairro @ Cidade\" só vale naquela cidade. Um por linha."); })); }
+                names(RiscoMetro.PREF, "Mapa de risco", "\"# SEMPRE\": alerta a qualquer hora. \"# NOITE\": alerta das 20h às 6h. \"Bairro @ Cidade\" só vale naquela cidade. Um por linha."); }));
+            c.addView(action("Bairros bons", RiscoMetro.parse(BairroBom.lista(this)).size() + " bairros: o cartão mostra ★ e a voz avisa quando a corrida termina num deles", () -> { if (!p.contains(BairroBom.PREF)) p.edit().putString(BairroBom.PREF, BairroBom.DEFAULT).apply(); // 5.233
+                names(BairroBom.PREF, "Bairros bons", "Onde vale a pena a corrida terminar. \"Bairro @ Cidade\" só vale naquela cidade. Um por linha."); })); }
         final boolean pas = p.getBoolean(RiscoMetro.PREF_PASSAGEIRO, true); // 5.229
         c.addView(action(pas ? "Alerta de passageiro: ligado" : "Alerta de passageiro: desligado", "Passageiro com menos de 50 viagens (o número entre parênteses depois da nota), ou nota abaixo de 4,80.", () -> { p.edit().putBoolean(RiscoMetro.PREF_PASSAGEIRO, !pas).apply(); render(); }));
         content.addView(c);

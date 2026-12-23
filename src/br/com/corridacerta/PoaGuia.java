@@ -36,7 +36,7 @@ public final class PoaGuia {
     /** 5.226: os pontos bons da hora (o app escolhe o mais perto). O primeiro é o principal. */
     public static Hub[] opcoes(int dow, int hour) {
         Hub h = sugestao(dow, hour);
-        if (h == IGUATEMI) return new Hub[] { IGUATEMI, BARRA, PRAIA_DE_BELAS };
+        if (h == IGUATEMI) return new Hub[] { IGUATEMI, PETROPOLIS, MOINHOS, BARRA, PRAIA_DE_BELAS };
         if (h == AERO) return hour >= 22 || hour < 4 ? new Hub[] { AERO, MOINHOS } : new Hub[] { AERO, IGUATEMI, BARRA };
         if (h == MOINHOS || h == PETROPOLIS) return new Hub[] { h, h == MOINHOS ? PETROPOLIS : MOINHOS, PRAIA_DE_BELAS };
         return new Hub[] { h };

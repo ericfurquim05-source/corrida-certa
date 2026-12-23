@@ -69,3 +69,4 @@ PoaGuia
 EventosPoa
 RiscoMetro
 Carregadores
+BairroBom

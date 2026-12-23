@@ -473,6 +473,11 @@ public final class UberReader {
         try { String f = RiscoMetro.fala(RiscoMetro.alerta(s, o.text, now), cor); if (f == null) return;
             spokenKey = key; spokenAt = now; Trail.log(s.getFilesDir(), "uber", "voz: " + f + " • " + reais(o.cents)); buzz(s); speak(s, f); } catch (Throwable ignored) { }
     }
+    /** 5.233: "Bairro bom: X" no amarelo, pelo destino. Se o alerta de risco falou, não fala. */
+    private static void falaBom(CopilotService s, Uber.Offer o, int cor, String key, long now) {
+        try { String f = BairroBom.fala(BairroBom.nome(s, o.text), RiscoMetro.alerta(s, o.text, now), cor, o.cents); if (f == null) return;
+            spokenKey = key; spokenAt = now; Trail.log(s.getFilesDir(), "uber", "voz: " + f + " • " + reais(o.cents)); speak(s, f); } catch (Throwable ignored) { }
+    }
     static void sayOffer(CopilotService s, Uber.Offer o, int decision) {
         try {
             android.content.SharedPreferences sp = Store.prefs(s);
@@ -487,6 +492,7 @@ public final class UberReader {
                 Trail.log(s.getFilesDir(), "uber", "sem aviso (não é corridão): " + reais(o.cents));
                 if (o.km() > 0) offerCard(s, o, false, emCorrida); // 5.189: o cartão de antes (que funcionava), em todas as ofertas
                 if (!emCorrida) falaRisco(s, o, cr, key, now); // 5.232
+                if (!emCorrida) falaBom(s, o, cr, key, now); // 5.233
                 return;
             }
             if (emCorrida) return; // em corrida: nem avisa
@@ -496,6 +502,7 @@ public final class UberReader {
             long rk0 = Math.round(o.cents / o.km());
             RiscoMetro.Alerta al = RiscoMetro.alerta(s, o.text, now); String risco = al != null && al.forte ? al.motivo : null; // 5.229 (Eric, 20/12 20:14: "em vez de falar aceita, falar alerta")
             StringBuilder c = new StringBuilder(risco != null ? "Alerta: " + risco : "Pode aceitar!"); // 5.194 (Eric, 11/12 18:34: "não precisa nem falar muito, é só falar pode aceitar"): o valor fica no cartão
+            if (risco == null) { String bom = BairroBom.nome(s, o.text); if (bom != null) c.append(" Bairro bom: ").append(bom); } // 5.233
             offerCard(s, o, true, false); notifyGood(s, o, rk0); // 5.189
             Trail.log(s.getFilesDir(), "uber", "aviso de corridão: " + reais(o.cents) + " • " + reais(rk0) + "/km" + (risco != null ? " • ALERTA: " + risco : ""));
             buzz(s); speak(s, c.toString());
@@ -556,7 +563,8 @@ public final class UberReader {
         final boolean mid = !good && km > 0 && o.cents >= km * am - 1e-6; // 5.224 (Eric, 20/12: "acima de 2,20 aparece um amarelo, abaixo de 2,20 vermelho")
         RiscoMetro.Alerta al = null; try { al = RiscoMetro.alerta(s, o.text, System.currentTimeMillis()); } catch (Throwable ignored) { } // 5.229
         String risco = al == null ? null : (al.forte ? "ALERTA: " : "") + al.motivo;
-        final String head = (inRide ? "UBER • EM CORRIDA" : good ? "UBER • BOA ✓  aceita" : mid ? "UBER • NO LIMITE" : "UBER • RUIM ✗") + (risco != null ? "  ⚠ " + risco.toUpperCase(new Locale("pt", "BR")) : "");
+        String bom = al == null ? BairroBom.nome(s, o.text) : null; // 5.233
+        final String head = (inRide ? "UBER • EM CORRIDA" : good ? "UBER • BOA ✓  aceita" : mid ? "UBER • NO LIMITE" : "UBER • RUIM ✗") + (risco != null ? "  ⚠ " + risco.toUpperCase(new Locale("pt", "BR")) : bom != null ? "  ★ " + bom.toUpperCase(new Locale("pt", "BR")) : "");
         final String line = String.format(new Locale("pt", "BR"), "R$ %.2f • %.1f km • R$ %.2f/km", o.cents / 100.0, km, rate);
         final String rule = String.format(new Locale("pt", "BR"), "lucro R$ %.2f • busca %.1f + viagem %.1f km", Double.isNaN(profit) ? 0 : profit, o.pickupKm, o.tripKm);
         final int color = inRide ? 0xF0475569 : good ? 0xF02E7D32 : mid ? 0xF0B7791F : 0xF0C62828;
