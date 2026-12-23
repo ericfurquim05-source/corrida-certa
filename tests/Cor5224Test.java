@@ -14,7 +14,7 @@ public class Cor5224Test {
         ok(UberReader.cor(2100, 10.0, min, rate, am) == UberReader.VERMELHO, "R$2,10: vermelho");
         ok(UberReader.cor(2000, 0, min, rate, am) == UberReader.VERMELHO, "sem km: vermelho");
         String u = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/UberReader.java")), "UTF-8");
-        ok(u.contains("cor(o.cents, o.km(), sp.getInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT), sp.getInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT), sp.getInt(PREF_AMARELO, AMARELO_DEFAULT)) != VERDE"), "a voz só fala a verde");
+        ok(u.contains("cor(o.cents, o.km(), sp.getInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT), sp.getInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT), sp.getInt(PREF_AMARELO, AMARELO_DEFAULT));") && u.contains("if (cr != VERDE) {"), "'Pode aceitar' só na verde (5.232: o alerta de lugar fala em qualquer cor)");
         ok(u.contains("o.cents >= km * am - 1e-6"), "amarelo pelo R$2,20/km no cartão");
         ok(u.contains("putInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT).putInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT)"), "migra quem tinha R$15/R$2");
         String p = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Painel.java")), "UTF-8");

@@ -468,6 +468,11 @@ public final class UberReader {
     public static final String PREF_CURTA_RATE = "uber_curta_rate";
     public static boolean boa(long cents, double kmRodado, long minCents, long rateCents) { return boa(cents, kmRodado, minCents, rateCents, CURTA_RATE); }
     public static boolean boa(long cents, double kmRodado, long minCents, long rateCents, long curtaRate) { return corridao(cents, kmRodado, minCents, rateCents) || corridao(cents, kmRodado, CURTA_MIN, curtaRate); }
+    /** 5.232: "Alerta: X" nas ofertas que não ganham "Pode aceitar". Com passageiro no carro não fala. */
+    private static void falaRisco(CopilotService s, Uber.Offer o, int cor, String key, long now) {
+        try { String f = RiscoMetro.fala(RiscoMetro.alerta(s, o.text, now), cor); if (f == null) return;
+            spokenKey = key; spokenAt = now; Trail.log(s.getFilesDir(), "uber", "voz: " + f + " • " + reais(o.cents)); buzz(s); speak(s, f); } catch (Throwable ignored) { }
+    }
     static void sayOffer(CopilotService s, Uber.Offer o, int decision) {
         try {
             android.content.SharedPreferences sp = Store.prefs(s);
@@ -477,14 +482,16 @@ public final class UberReader {
             String key = o.cents + "|" + Math.round(o.km() * 10); long now = System.currentTimeMillis();
             if (key.equals(spokenKey) && now - spokenAt < 20_000L) return;
             boolean emCorrida = false; try { emCorrida = Uber.busyOther(s, now); } catch (Throwable ignored) { } // 5.192: a próxima corrida do próprio Uber (no fim da viagem) também fala
-            if (cor(o.cents, o.km(), sp.getInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT), sp.getInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT), sp.getInt(PREF_AMARELO, AMARELO_DEFAULT)) != VERDE) { // 5.224: só R$13+ e R$2,80/km (a corridinha mais barata não é mais "boa")
+            int cr = cor(o.cents, o.km(), sp.getInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT), sp.getInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT), sp.getInt(PREF_AMARELO, AMARELO_DEFAULT));
+            if (cr != VERDE) { // 5.224: só R$13+ e R$2,80/km (a corridinha mais barata não é mais "boa")
                 Trail.log(s.getFilesDir(), "uber", "sem aviso (não é corridão): " + reais(o.cents));
                 if (o.km() > 0) offerCard(s, o, false, emCorrida); // 5.189: o cartão de antes (que funcionava), em todas as ofertas
+                if (!emCorrida) falaRisco(s, o, cr, key, now); // 5.232
                 return;
             }
             if (emCorrida) return; // em corrida: nem avisa
-            if (Filtros.block(o.pickupKm, o.km(), o.cents) != null) return; // "Só perto" ligado
-            try { String lst = Alertas.blockReason(o.text); if (lst != null && !Alertas.passes(o.cents, o.cents / 100.0 / o.km(), Alertas.minCents(), Alertas.rateCents())) return; } catch (Throwable ignored) { } // local da lista/área rosa: R$2,80/km
+            if (Filtros.block(o.pickupKm, o.km(), o.cents) != null) { falaRisco(s, o, cr, key, now); return; } // "Só perto" ligado; 5.232: o alerta de lugar fala mesmo assim
+            try { String lst = Alertas.blockReason(o.text); if (lst != null && !Alertas.passes(o.cents, o.cents / 100.0 / o.km(), Alertas.minCents(), Alertas.rateCents())) { falaRisco(s, o, cr, key, now); return; } } catch (Throwable ignored) { } // local da lista/área rosa: R$2,80/km
             spokenKey = key; spokenAt = now;
             long rk0 = Math.round(o.cents / o.km());
             RiscoMetro.Alerta al = RiscoMetro.alerta(s, o.text, now); String risco = al != null && al.forte ? al.motivo : null; // 5.229 (Eric, 20/12 20:14: "em vez de falar aceita, falar alerta")

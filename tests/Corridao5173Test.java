@@ -16,7 +16,7 @@ public class Corridao5173Test {
         ok(!UberReader.corridao(3000, 18.0, min, rate), "R$30 a R$1,67/km: não avisa");
         ok(!UberReader.corridao(2500, 0, min, rate), "sem km: não avisa");
         String u = read("src/br/com/corridacerta/UberReader.java");
-        ok(u.contains(": \"Pode aceitar!\")") && u.contains("offerCard(s, o, true, false); notifyGood(s, o, rk0);") && u.contains("FLAG_NOT_TOUCHABLE") && u.contains("if (emCorrida) return;") && u.contains("Filtros.block(o.pickupKm, o.km(), o.cents) != null) return;"), "fala só o corridão, nunca em corrida, respeita o Só perto");
+        ok(u.contains(": \"Pode aceitar!\")") && u.contains("offerCard(s, o, true, false); notifyGood(s, o, rk0);") && u.contains("FLAG_NOT_TOUCHABLE") && u.contains("if (emCorrida) return;") && u.contains("Filtros.block(o.pickupKm, o.km(), o.cents) != null) { falaRisco(s, o, cr, key, now); return; }"), "fala só o corridão, nunca em corrida, respeita o Só perto");
         String m = read("apktool/AndroidManifest.xml");
         ok(m.contains("<queries>") && m.contains("com.app99.driver") && m.contains("com.ubercab.driver") && m.contains("br.com.rota77.taxi.drivermachine") && m.contains("android.intent.category.LAUNCHER\"/></intent>"), "manifesto deixa ver a 99, o Uber e o Rota");
         ok(read("src/br/com/corridacerta/Conecta.java").contains("queryIntentActivities(q, 0)"), "abre o app mesmo sem a intent padrão");
