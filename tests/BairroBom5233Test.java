@@ -6,7 +6,7 @@ public class BairroBom5233Test {
     static void ok(boolean b, String m) { if (!b) throw new AssertionError(m); }
     public static void main(String[] a) throws Exception {
         List<RiscoMetro.Item> l = RiscoMetro.parse(BairroBom.DEFAULT), r = RiscoMetro.parse(RiscoMetro.DEFAULT);
-        ok(l.size() == 16, "lista: " + l.size());
+        ok(l.size() == 17, "lista: " + l.size());
         String bom = "Black R$ 13,00 ★ 4,95 (312) 3 min (0.8 km) Av. Carlos Gomes, 300, Boa Vista, Porto Alegre 9 minutos (3.2 km) R. Dr. Barbosa Gonçalves, 10, Bela Vista, Porto Alegre Aceitar";
         ok("Bela Vista".equals(BairroBom.nome(bom, l)), "destino Bela Vista, não a busca: " + BairroBom.nome(bom, l));
         String juntas = "black r$ 13,00 ★ 4,95 (312) 3 min (0.8 km) 9 minutos (3.2 km) rua a, 10, centro historico, porto alegre rua b, 20, mont'serrat, porto alegre aceitar";
@@ -22,15 +22,15 @@ public class BairroBom5233Test {
         ok("Americano".equals(BairroBom.nome("UberX R$ 12,00 3 min (0.8 km) R. A, Centro, Lajeado 9 min (3.0 km) R. B, 5 - Americano, Lajeado Aceitar", RiscoMetro.parse("Americano @ Lajeado"))), "lista editada serve em Lajeado");
         // voz
         RiscoMetro.Alerta sem = RiscoMetro.alerta(bom, r, true, 14, true, 480); ok(sem == null, "sem risco");
-        ok("Bairro bom: Bela Vista".equals(BairroBom.fala("Bela Vista", sem, UberReader.AMARELO, 1000)), "amarelo de R$10 fala");
-        ok(BairroBom.fala("Bela Vista", sem, UberReader.VERMELHO, 2000) == null, "vermelho não fala");
-        ok(BairroBom.fala("Bela Vista", sem, UberReader.AMARELO, 999) == null, "menos de R$10 não fala");
+        ok("Bairro bom: Bela Vista".equals(BairroBom.fala("Bela Vista", sem, 1000, 5.0)), "R$10 a R$2/km fala (5.234)");
+        ok(BairroBom.fala("Bela Vista", sem, 2000, 10.1) == null, "abaixo de R$2/km não fala");
+        ok(BairroBom.fala("Bela Vista", sem, 999, 2.0) == null, "menos de R$10 não fala");
         RiscoMetro.Alerta pas = RiscoMetro.alerta(bom.replace("(312)", "(7)"), r, true, 14, true, 480);
-        ok(pas != null && BairroBom.fala("Bela Vista", pas, UberReader.AMARELO, 1300) == null, "alerta de passageiro ganha");
+        ok(pas != null && BairroBom.fala("Bela Vista", pas, 1300, 4.0) == null, "alerta de passageiro ganha");
         for (RiscoMetro.Item it : l) for (RiscoMetro.Item x : r) ok(!(it.bairro.equals(x.bairro) && (x.cidade == null || x.cidade.equals(it.cidade))), "bairro nas duas listas: " + it.nome);
         String u = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/UberReader.java")), "UTF-8");
         ok(u.contains("if (!emCorrida) falaBom("), "com passageiro no carro não fala");
-        ok(u.contains("if (risco == null) { String bom = BairroBom.nome(s, o.text)"), "na verde, só sem risco");
+        ok(u.contains("if (risco == null) { if (bom != null) c.append(\" Bairro bom: \")"), "na verde, só sem risco");
         ok(PoaGuia.perto(4, 12, -30.0330, -51.1900) == PoaGuia.PETROPOLIS, "na Bela Vista ao meio-dia não manda pro Iguatemi");
         ok(new String(Files.readAllBytes(Paths.get("java-classes.txt")), "UTF-8").contains("BairroBom"), "classe registrada");
         System.out.println("ok 5.233");

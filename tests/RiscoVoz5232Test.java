@@ -19,7 +19,7 @@ public class RiscoVoz5232Test {
         ok(p != null && RiscoMetro.fala(p, UberReader.VERMELHO) == null && RiscoMetro.fala(p, UberReader.AMARELO) != null, "só o passageiro: fala no amarelo, não no vermelho");
         ok(RiscoMetro.fala(null, UberReader.AMARELO) == null, "sem alerta não fala");
         String u = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/UberReader.java")), "UTF-8");
-        ok(u.split("falaRisco\\(s, o, cr, key, now\\);", -1).length == 4, "nas 3 saídas sem 'Pode aceitar'");
+        ok(u.split("falaRisco\\(s, o, cr, key, now\\);", -1).length == 5, "nas 3 saídas (e na releitura, 5.234) sem 'Pode aceitar'");
         ok(u.contains("if (!emCorrida) falaRisco("), "com passageiro no carro não fala");
         System.out.println("ok 5.232");
     }

@@ -41,7 +41,7 @@ public final class RiscoMetro {
 
     public static final class Item { public final String nome, bairro, cidade; public final boolean noite;
         Item(String nome, String bairro, String cidade, boolean noite) { this.nome = nome; this.bairro = bairro; this.cidade = cidade; this.noite = noite; } }
-    public static final class Alerta { public final String motivo; public final boolean forte, lugar; Alerta(String m, boolean f, boolean l) { motivo = m; forte = f; lugar = l; } }
+    public static final class Alerta { public final String motivo; public final boolean forte, lugar; public Alerta(String m, boolean f, boolean l) { motivo = m; forte = f; lugar = l; } }
     /** 5.232 (Eric, 23/12 01:07: tocou Santa Cecília, em Viamão, e ele não ouviu nada: a voz só falava nas verdes). Pura: o que falar numa oferta que
      *  NÃO é verde, ou null. Lugar perigoso fala em qualquer cor; só o passageiro (poucas viagens/nota) fala no amarelo, pra não falar em toda corrida ruim. */
     public static String fala(Alerta al, int cor) { return al == null || !al.forte || !al.lugar && cor < UberReader.AMARELO ? null : "Alerta: " + al.motivo; }

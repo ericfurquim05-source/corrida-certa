@@ -48,7 +48,9 @@ public final class Uber {
         if (TRIP.matcher(joinedNorm).find()) {
             if (now - tripAt > 30 * 60_000L || tripAt < savedAt) { if (chosen == null && lastSeen != null && now - lastSeenAt < 5 * 60_000L) { chosen = lastSeen; chosenAt = lastSeenAt; }
                 Offer ch = chosen; if (ch != null && now - chosenAt < 5 * 60_000L) try { Ultima.started(s, "Uber", ch.cents, ch.km(), ch.minutes(), ch.text); } catch (Throwable ignored) { } } // 5.170: corrida do Uber no Dados da corrida
-            if (now - tripAt > 30 * 60_000L || tripAt < savedAt) try { Online.rideStarted(s.getFilesDir(), now); } catch (Throwable ignored) { } // 5.222: corrida do Uber liga o turno
+            if (now - tripAt > 30 * 60_000L || tripAt < savedAt) { if (lastSeen == null || now - lastSeenAt > 5 * 60_000L) log(s, "corrida começou sem a oferta ter sido lida • " + UberReader.estadoLeitura(now)); // 5.234
+                try { Online.rideStarted(s.getFilesDir(), now); } catch (Throwable ignored) { } // 5.222: corrida do Uber liga o turno
+            }
             try { Jornada.work(s, now); } catch (Throwable ignored) { } // 5.222: viagem do Uber é trabalho (tira da pausa)
             tripAt = now; if (uberUntil < now + 10 * 60_000L) { if (!inRide(now)) uberSince = now; uberUntil = now + 10 * 60_000L; }
         }

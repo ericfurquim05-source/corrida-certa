@@ -41,7 +41,7 @@ public class Corridao5173Test {
         ok(UberReader.boa(1300, 5.2, min, rate, 260) == false && UberReader.boa(1300, 5.2, min, rate, 210), "5.192: o mínimo da corridinha é ajustável");
         String ur = read("src/br/com/corridacerta/UberReader.java");
         ok(ur.contains("emCorrida = Uber.busyOther(s, now)") && ur.contains("Uber.decide(o, Uber.busyOther(s, now), why)"), "5.192: a próxima corrida do Uber no fim da viagem não é 'em corrida'");
-        ok(u.contains("if (ocrBusy && now - ocrAt > 6000) { ocrBusy = false;") && u.contains("if (o.km() > 0) offerCard(s, o, false, emCorrida);"), "5.185: leitura destrava e cartão pequeno em todas as ofertas");
+        ok(u.contains("if (ocrBusy && now - ocrAt > OCR_TRAVA_MS) { ocrBusy = false;") && u.contains("if (o.km() > 0) offerCard(s, o, false, emCorrida);"), "5.185: leitura destrava e cartão pequeno em todas as ofertas");
         ok(u.contains("if (isUber(e.getPackageName())) poll(s);") && u.contains("NH.postDelayed(this, 1200);") && u.contains("print da tela falhou (código "), "5.186: com o Uber na tela lê a cada 1,2 s e registra falha de print");
         System.out.println("ok 5.173 corridão no Uber e iniciar acha os apps");
     }
