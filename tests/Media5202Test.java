@@ -14,7 +14,7 @@ public class Media5202Test {
         ok(Negocia99.fixedWant(800, 0.3, 2.0, "")[0] == 800, "corridinha a R$3,00+ continua passando");
         ok(Negocia99.mediaInfo().contains("pra puxar pra R$2,10"), Negocia99.mediaInfo());
         Negocia99.picoOn = true; Negocia99.peakNow = true; Negocia99.mediaRateCents = 240; Negocia99.applyRegua();
-        ok(Negocia99.rateFor(2.0, 3000) == 240, "no pico vale o maior: R$2,40 (5.212)");
+        ok(Negocia99.rateFor(2.0, 3000) == 250 && Negocia99.MEDIA_TETO_CENTS == Negocia99.REGUA_RATE_CENTS, "5.235: média abaixo da régua: R$2,50; e a média não passa mais dela");
         Negocia99.reguaOn = false; Negocia99.mediaRateCents = 0;
         System.out.println("ok 5.202 a 99 sobe a régua sozinha pra média do dia fechar em R$2,10");
     }

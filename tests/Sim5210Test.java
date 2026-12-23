@@ -6,7 +6,7 @@ import java.util.*;
 public class Sim5210Test {
     static void ok(boolean b, String m) { if (!b) throw new AssertionError(m); }
     public static void main(String[] a) throws Exception {
-        ok(!Negocia99.rotaCorridaoOk(1500, 1.50) && Negocia99.rotaCorridaoOk(1000, 2.00) && !Negocia99.rotaCorridaoOk(1200, 1.90), "Rota (5.215): R$10 a R$13 a 2,00");
+        ok(!Negocia99.rotaCorridaoOk(1500, 1.50) && Negocia99.rotaCorridaoOk(1000, 2.50) && !Negocia99.rotaCorridaoOk(1200, 2.40), "Rota (5.235): R$2,50");
         ok(Negocia99.voltaOk(1900, 11.0, 160) && !Negocia99.voltaOk(1600, 11.0, 160) && !Negocia99.voltaOk(900, 4.0, 160), "volta pro centro: R$10+ a R$1,60/km");
         // R$19 a R$1,90 saindo de Estrela pro Centro: a régua de R$1,70 pra R$15+ já aceita; e a volta aceita até R$1,60
         VoltaCentro.simDefaults = true; Geo.class.getName();
@@ -18,7 +18,7 @@ public class Sim5210Test {
         ok(p.kind == 3 && p.why.contains("volta pro centro"), "Estrela → Centro, R$13 em 8 km (R$1,63) no pico: aceita pela volta — " + p.kind + " " + p.why);
         String r = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Rota77Acceptor.java")), "UTF-8");
         ok(r.contains("Filtros.block(Filtros.buscaNoRota?fl[2]:-1,") && !Filtros.buscaNoRota, "Rota sem busca máxima (cortava ~R$120/dia)");
-        ok(r.contains("||(volta!=null&&fare>=Negocia99.REGUA_MIN_CENTS"), "Rota: volta pro centro");
+        ok(!r.contains("||(volta!=null&&fare>=Negocia99.REGUA_MIN_CENTS"), "5.235: no Rota a volta pro centro não fura mais a régua");
         String n = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Negocia99.java")), "UTF-8");
         ok(n.contains("putBoolean(PREF_BARS, false).putBoolean(\"n99_v5210\", true)"), "99 volta pro lápis");
         Negocia99.reguaOn = false; VoltaCentro.simDefaults = false;

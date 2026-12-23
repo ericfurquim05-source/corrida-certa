@@ -5,11 +5,11 @@ public class Cor5224Test {
     static void ok(boolean b, String m) { if (!b) throw new AssertionError(m); }
     public static void main(String[] a) throws Exception {
         long min = UberReader.ALERTA_MIN_DEFAULT, rate = UberReader.ALERTA_RATE_DEFAULT, am = UberReader.AMARELO_DEFAULT;
-        ok(min == 1300 && rate == 280 && am == 220, "padrão R$13, R$2,80 e R$2,20");
+        ok(min == 1000 && rate == 250 && am == 220, "5.235: padrão R$10, R$2,50 e R$2,20");
         ok(UberReader.cor(1400, 5.0, min, rate, am) == UberReader.VERDE, "R$14 em 5 km = R$2,80: verde (fala)");
         ok(UberReader.cor(3000, 10.0, min, rate, am) == UberReader.VERDE, "R$30 em 10 km = R$3: verde");
-        ok(UberReader.cor(1200, 4.0, min, rate, am) == UberReader.AMARELO, "R$12 a R$3/km: abaixo de R$13, não fala (amarelo)");
-        ok(UberReader.cor(2500, 10.0, min, rate, am) == UberReader.AMARELO, "R$25 a R$2,50: amarelo");
+        ok(UberReader.cor(900, 3.0, min, rate, am) == UberReader.AMARELO && UberReader.cor(900, 2.5, min, rate, am) == UberReader.VERDE, "5.235: abaixo de R$10 a R$3/km amarelo, a R$3,60/km verde");
+        ok(UberReader.cor(2500, 10.0, min, rate, am) == UberReader.VERDE && UberReader.cor(2490, 10.0, min, rate, am) == UberReader.AMARELO, "R$25 a R$2,50: verde; R$2,49: amarelo");
         ok(UberReader.cor(2200, 10.0, min, rate, am) == UberReader.AMARELO, "R$2,20 certinho: amarelo");
         ok(UberReader.cor(2100, 10.0, min, rate, am) == UberReader.VERMELHO, "R$2,10: vermelho");
         ok(UberReader.cor(2000, 0, min, rate, am) == UberReader.VERMELHO, "sem km: vermelho");

@@ -530,8 +530,8 @@ public final class Painel extends Activity {
         }
         { // 5.200: régua única
             LinearLayout rb = row(); rb.setPadding(dp(12), dp(10), dp(12), dp(10)); rb.setBackground(round(SOFT, 14));
-            LinearLayout rt = column(); rt.addView(text("Régua: Rota R$1,90–2,00/km • 99 só corrida boa", 14, INK, true));
-            rt.addView(text(Negocia99.reguaEnabled(this) ? "Ligada: Rota aceita R$20+ a R$1,50/km, R$13+ a R$1,90/km e R$10+ a R$2,00/km (abaixo de R$10 só a R$3,00/km), negocia o que paga R$1,50/km+. 99 só R$3,00/km ou R$20+ a R$1,90/km, sem negociar. Sem horário de pico. Filtro só de mercado e de parada." : "Desligada: valem as regras antigas (pico, fora do pico, encaixe, tempo).", 12, MUTED, false));
+            LinearLayout rt = column(); rt.addView(text("Régua: R$2,50/km em tudo", 14, INK, true));
+            rt.addView(text(Negocia99.reguaEnabled(this) ? "Ligada: 99 e Rota aceitam sozinhas a partir de R$2,50 por km rodado; abaixo de R$10, só a R$3,50/km. O Rota negocia o que paga R$1,50/km+, pedindo R$2,50. A 99 não negocia. No Uber só avisa: quem aceita é você. Filtro só de mercado e de parada." : "Desligada: valem as regras antigas (pico, fora do pico, encaixe, tempo).", 12, MUTED, false));
             if (Negocia99.reguaEnabled(this)) rt.addView(text(Negocia99.mediaInfo(), 12, INK, true)); // 5.202
             if (Negocia99.reguaEnabled(this)) rt.addView(action("Km de viagem hoje (fora da média)", Math.round(Negocia99.foraKmHoje) + " km • a energia continua no gasto do dia", this::foraKmDialog)); // 5.203
             rb.addView(rt, new LinearLayout.LayoutParams(0, -2, 1));
@@ -659,7 +659,7 @@ public final class Painel extends Activity {
         LinearLayout c = card(); android.content.SharedPreferences p = Store.prefs(this);
         boolean on = p.getBoolean(UberReader.PREF_VOZ, true);
         c.addView(text("Corridão no Uber", 17, INK, true));
-        c.addView(text("Verde e voz \"Pode aceitar!\": a partir do valor e do R$/km rodado de baixo. Amarelo: dá uma olhada. Vermelho: abaixo do amarelo. Só a verde fala; o resto fica em silêncio.", 12, MUTED, false));
+        c.addView(text("Verde e voz \"Pode aceitar!\": a partir do valor e do R$/km rodado de baixo; abaixo de R$10, só a R$3,50/km. Amarelo: dá uma olhada. Vermelho: abaixo do amarelo. Só a verde fala; o resto fica em silêncio.", 12, MUTED, false));
         c.addView(stepper("Avisar a partir de", on, money(p.getInt(UberReader.PREF_ALERTA_MIN, UberReader.ALERTA_MIN_DEFAULT)), UberReader.PREF_VOZ, UberReader.PREF_ALERTA_MIN, UberReader.ALERTA_MIN_DEFAULT, 500, 1000, 10000));
         c.addView(stepper("Pagando pelo menos (por km rodado)", on, money(p.getInt(UberReader.PREF_ALERTA_RATE, UberReader.ALERTA_RATE_DEFAULT)) + "/km", UberReader.PREF_VOZ, UberReader.PREF_ALERTA_RATE, UberReader.ALERTA_RATE_DEFAULT, 10, 120, 400, false));
         c.addView(stepper("Amarelo (dar uma olhada) a partir de", on, money(p.getInt(UberReader.PREF_AMARELO, UberReader.AMARELO_DEFAULT)) + "/km", UberReader.PREF_VOZ, UberReader.PREF_AMARELO, UberReader.AMARELO_DEFAULT, 10, 120, 400, false)); // 5.224

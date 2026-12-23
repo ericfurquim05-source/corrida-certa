@@ -461,17 +461,19 @@ public final class UberReader {
     /** 5.172 (Eric, 10/12 00:19: "no Uber me avisa das corridas grandes: a partir de R$20 pagando R$2 o km rodado; o restante não precisa"):
      *  só fala o corridão. Pura (testada). */
     public static final String PREF_ALERTA_MIN = "uber_alerta_min", PREF_ALERTA_RATE = "uber_alerta_rate";
-    public static final int ALERTA_MIN_DEFAULT = 1300, ALERTA_RATE_DEFAULT = 280; // 5.224 (Eric, 20/12 12:33: "corrida boa do Uber: acima de R$2,80 e acima de R$13 pra te falar"); era R$15 a R$2 (5.181)
+    public static final int ALERTA_MIN_DEFAULT = 1000, ALERTA_RATE_DEFAULT = 250; // 5.235 (23/12 18:59): R$2,50/km, e abaixo de R$10 só a R$3,50/km (cor()) • 5.224 (Eric, 20/12 12:33: "corrida boa do Uber: acima de R$2,80 e acima de R$13 pra te falar"); era R$15 a R$2 (5.181)
     /** 5.224: amarelo ("dou uma olhada") a partir de R$2,20/km rodado; abaixo disso vermelho. */
     public static final String PREF_AMARELO = "uber_amarelo_rate"; public static final int AMARELO_DEFAULT = 220;
     public static final int VERDE = 2, AMARELO = 1, VERMELHO = 0;
-    /** Pura: cor do cartão do Uber. Verde = R$13+ e R$2,80/km rodado; amarelo = R$2,20/km+; vermelho = o resto. */
+    /** Pura: cor do cartão do Uber. Verde = R$10+ e R$2,50/km rodado, ou abaixo de R$10 a R$3,50/km; amarelo = R$2,20/km+; vermelho = o resto. */
     public static int cor(long cents, double kmRodado, long minCents, long rateCents, long amareloRate) {
-        if (!(kmRodado > 0) || cents <= 0) return VERMELHO; if (corridao(cents, kmRodado, minCents, rateCents)) return VERDE; return cents >= kmRodado * amareloRate - 1e-6 ? AMARELO : VERMELHO;
+        if (!(kmRodado > 0) || cents <= 0) return VERMELHO; if (corridao(cents, kmRodado, minCents, rateCents)) return VERDE;
+        if (minCents <= Negocia99.REGUA_MIN_CENTS && cents < Negocia99.REGUA_MIN_CENTS && Negocia99.reguaOk(cents, kmRodado)) return VERDE; /* 5.235: corridinha a R$3,50/km */ return cents >= kmRodado * amareloRate - 1e-6 ? AMARELO : VERMELHO;
     }
     /** 5.224: uma vez, leva os avisos pro novo padrão (R$13 e R$2,80/km). */
     public static void migrar5224(android.content.SharedPreferences sp) {
-        try { if (sp.getBoolean("uber_alerta_v5224", false)) return; sp.edit().putBoolean("uber_alerta_v5224", true).putBoolean("uber_alerta_v5181", true).putInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT).putInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT).putInt(PREF_AMARELO, AMARELO_DEFAULT).apply(); } catch (Throwable ignored) { }
+        try { if (!sp.getBoolean("uber_alerta_v5224", false)) sp.edit().putBoolean("uber_alerta_v5224", true).putBoolean("uber_alerta_v5181", true).putInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT).putInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT).putInt(PREF_AMARELO, AMARELO_DEFAULT).apply();
+            if (!sp.getBoolean("uber_alerta_v5235", false)) sp.edit().putBoolean("uber_alerta_v5235", true).putInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT).putInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT).apply(); } catch (Throwable ignored) { } // 5.235: R$10 e R$2,50/km
     }
     public static boolean corridao(long cents, double kmRodado, long minCents, long rateCents) { return cents >= minCents && kmRodado > 0 && cents / kmRodado >= rateCents - 1e-6; }
     /** 5.185 (Eric, 10/12 15:29: "R$14 em uns 5 km, passageiro perto, R$2,70 o km: esse tipo de corrida é boa também"): curtinha que paga muito. Pura. */

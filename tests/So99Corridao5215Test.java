@@ -11,12 +11,12 @@ public class So99Corridao5215Test {
         return Negocia99.planAll(l, b).get(0);
     }
     public static void main(String[] a) {
-        ok(plan("R$9,00", "0,8", "2,0").kind == 3, "99: R$9 em 2,8 km (R$3,21) aceita");
+        ok(plan("R$9,00", "0,5", "2,0").kind == 3, "99: R$9 em 2,5 km (R$3,60) aceita");
         ok(plan("R$12,00", "1,0", "4,0").kind == 0, "99: R$12 em 5 km (R$2,40) X, sem negociar");
-        ok(plan("R$24,00", "1,5", "10,5").kind == 3, "99: R$24 em 12 km (R$2,00) corridão aceita");
+        ok(plan("R$30,00", "1,5", "10,5").kind == 3, "99: R$30 em 12 km (R$2,50) aceita");
         ok(plan("R$21,00", "2,0", "10,0").kind == 0, "99: R$21 em 12 km (R$1,75) X");
-        ok(Negocia99.n99Ok(600, 2.0) && !Negocia99.n99Ok(590, 1.9) && Negocia99.n99Ok(2280, 12.0) && !Negocia99.n99Ok(2270, 12.0), "limites da 99");
-        ok(Negocia99.rotaOk(1300, 1.90, true) && !Negocia99.rotaOk(1290, 1.95, false) && Negocia99.rotaOk(1000, 2.00, true) && Negocia99.rotaOk(700, 3.0, false), "Rota: R$13+ a 1,90; R$10–13 a 2,00; corridinha 3,00; sem pico");
+        ok(Negocia99.n99Ok(700, 2.0) && !Negocia99.n99Ok(590, 1.0) && Negocia99.n99Ok(3000, 12.0) && !Negocia99.n99Ok(2990, 12.0), "limites da 99");
+        ok(Negocia99.rotaOk(1300, 2.50, true) && !Negocia99.rotaOk(1290, 2.45, false) && Negocia99.rotaOk(700, 3.5, false), "5.235: Rota 2,50; corridinha 3,50; sem pico");
         Negocia99.reguaOn = false;
         System.out.println("ok 5.215 99 só corrida boa (R$3/km ou R$20+ a 1,90); Rota R$13+ a 1,90; sem pico");
     }

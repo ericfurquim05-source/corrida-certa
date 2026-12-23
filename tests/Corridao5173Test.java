@@ -8,7 +8,7 @@ public class Corridao5173Test {
     static String read(String p) throws Exception { return new String(Files.readAllBytes(Paths.get(p)), "UTF-8"); }
     public static void main(String[] a) throws Exception {
         long min = 1500, rate = 200; // 5.224: o padrão virou R$13 e R$2,80 (Cor5224Test); a regra pura segue a mesma
-        ok(UberReader.ALERTA_MIN_DEFAULT == 1300 && UberReader.ALERTA_RATE_DEFAULT == 280, "5.224: padrão R$13 e R$2,80/km");
+        ok(UberReader.ALERTA_MIN_DEFAULT == 1000 && UberReader.ALERTA_RATE_DEFAULT == 250, "5.235: padrão R$10 e R$2,50/km");
         ok(UberReader.corridao(3704, 7.24 + 1.5, min, rate), "R$37,04 em 8,7 km: avisa");
         ok(UberReader.corridao(4000, 20.0, min, rate), "R$40 a R$2/km: avisa");
         ok(!UberReader.corridao(1400, 5.0, min, rate), "menos de R$15: não avisa (5.181)");
