@@ -16,11 +16,10 @@ public class Regua5235Test {
         for (boolean pico : new boolean[]{false, true}) {
             Negocia99.reguaOn = true; Negocia99.so99 = true; Negocia99.picoOn = pico; Negocia99.peakNow = pico; Negocia99.mediaRateCents = 0; Negocia99.applyRegua(); Negocia99.idleNow = false; Negocia99.inTrip = false;
             for (long[] x : t) { double km = x[1] / 10.0; boolean s = x[2] == 1; String m = x[0] + " em " + km + " pico=" + pico;
-                ok(Negocia99.n99Ok(x[0], km) == s, "99: " + m);
                 ok(Negocia99.rotaOk(x[0], x[0] / 100.0 / km, pico) == s, "Rota: " + m);
                 ok((UberReader.cor(x[0], km, mi, ra, am) == UberReader.VERDE) == s, "Uber: " + m);
                 ok((x[0] >= Negocia99.fixedWant(x[0], 0.5, km, "")[0]) == s, "Uber decide: " + m); }
-            ok(plan("R$12,50", "1,0", "4,0").kind == 3, "99: R$12,50 em 5 km aceita sozinha");
+            ok(plan("R$15,00", "1,0", "4,0").kind == 3, "99: R$15 em 5 km aceita sozinha (5.236: R$3,00)");
             ok(plan("R$12,40", "1,0", "4,0").kind == 0, "99: R$2,48/km não aceita nem negocia");
             ok(plan("R$24,00", "2,0", "10,0").kind == 0, "99: corridão a R$2,00/km não entra mais");
         }
