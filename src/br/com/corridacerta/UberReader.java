@@ -160,7 +160,7 @@ public final class UberReader {
         double[] lg = Tempo.legs(o.text); o.pickupMin = lg != null ? lg[0] : 0; o.tripMin = lg != null ? lg[1] : 0;
         long now = System.currentTimeMillis(); Uber.seen(o, now); // 5.156
         String[] why = {""}; int d = Uber.decide(o, Uber.busyOther(s, now), why); // 5.192: em corrida do Uber, a próxima do Uber é avaliada normal
-        revO = o; // 5.234
+        revO = o; verdeLembrou = true; // 5.234; 5.238: oferta nova zera o 2º aviso
         sayOffer(s, o, d); // 5.169 (Eric, 09/12 20:19): o X do Uber não vai (tela protegida); então o app FALA a oferta, pra ele decidir de ouvido sem olhar pro celular
         if (d == Uber.LEAVE) { Trail.log(s.getFilesDir(), "uber", "deixou para você: " + why[0]); return; }
         if (d == Uber.REFUSE && !Jornada.rejeitaAgora()) { Trail.log(s.getFilesDir(), "uber", "auto rejeita desligado: não tocou no X (" + why[0] + ")"); return; } // 5.170
@@ -233,7 +233,7 @@ public final class UberReader {
     private static final java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();
     private static final Pattern CAT = Pattern.compile("(?i)\\b(uber\\s*x|priority|comfort|black|flash|juntos|moto|uber\\s*green|xl)\\b");
     private static final Pattern CHIP = Pattern.compile("(?i)^\\s*(uberx|uber x|priority|comfort|black|flash|juntos|moto|uber\\s*\\w*|x)\\s*$");
-    public static final long OCR_GAP_MS = 900, OCR_TRAVA_MS = 3000; // 5.234: era 6 s (23/12: travou 5 vezes, perto do começo das corridas; a oferta fica uns 10 s na tela)
+    public static final long OCR_GAP_MS = 800, OCR_TRAVA_MS = 3000; // 5.234: era 6 s (23/12: travou 5 vezes, perto do começo das corridas; a oferta fica uns 10 s na tela)
     /** 5.234 (diagnóstico 23/12: 10 corridas do Uber e só 4 ofertas lidas): com outro app na frente (mapa, conversa), a vigia da tela parava em 5 s e o cartão
      *  do Uber por cima só era visto se o outro app mandasse evento. Agora, com a jornada aberta (andamento ou pausa) e a tela acesa, a vigia continua:
      *  olha a lista de janelas a cada 1,2 s e só lê a imagem se houver cartão do Uber. */
@@ -250,6 +250,15 @@ public final class UberReader {
     /** 5.186 (Eric, 10/12 15:52: "não leu porra nenhuma"; diagnóstico 15:48: a oferta de R$6,02 não teve nenhum evento que fizesse ler):
      *  com o Uber na tela, lê a tela a cada 1,2 s, mesmo sem evento (igual a Gentilly). Para 5 s depois que o Uber sai da tela. */
     private static volatile boolean polling; private static volatile long pollSeen;
+    public static final long POLL_MS = 900; // 5.238: era 1,2 s
+    /** 5.238 (Eric, 24/12: não perder corrida boa no Uber). Medido nos diagnósticos: o Uber ignorou pelo menos 69 de 113 toques do app no X, então quem aceita é ele
+     *  e o app tem que avisar melhor: se a corrida boa ainda está na tela 4 s depois do aviso, vibra e fala de novo. Uma vez por oferta. */
+    private static volatile long verdeAt; private static volatile boolean verdeLembrou = true;
+    public static boolean lembrar(long avisoAt, boolean jaLembrou, long now) { return !jaLembrou && avisoAt > 0 && now - avisoAt >= 4000 && now - avisoAt <= 12_000; }
+    static void lembra(CopilotService s) {
+        try { long now = System.currentTimeMillis(); if (!lembrar(verdeAt, verdeLembrou, now)) return; verdeLembrou = true; if (Uber.busyOther(s, now)) return;
+            Trail.log(s.getFilesDir(), "uber", "2º aviso: a corrida boa continua na tela"); buzz(s); speak(s, "Aceita!"); } catch (Throwable ignored) { }
+    }
     static void poll(final CopilotService s) {
         if (polling || s == null) return;
         if (NH == null) NH = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -258,7 +267,7 @@ public final class UberReader {
             long now = System.currentTimeMillis();
             try { if (uberVisible(s)) { pollSeen = now; visivelAt = now; ocr(s, now); } } catch (Throwable ignored) { }
             if (now - pollSeen > 5000 && !vigia(s)) { polling = false; return; }
-            NH.postDelayed(this, 1200);
+            NH.postDelayed(this, POLL_MS);
         } });
     }
     static void notified(final CopilotService s) {
@@ -319,6 +328,7 @@ public final class UberReader {
         synchronized (UberReader.class) {
             if (key.equals(lastKey)) { // 5.159: a mesma oferta continua na tela depois do X: toca de novo
                 rever(s, joined.replace(" | ", "\n")); // 5.234
+                lembra(s); // 5.238
                 long now = System.currentTimeMillis();
                 if (key.equals(xKey) && xSpot != null && xTries < 5 && now - xAt > 1200) { xTries++; xAt = now; final android.graphics.Rect xs = xSpot;
                     String node = clickXNode(s, xs.left, xs.top);
@@ -536,6 +546,7 @@ public final class UberReader {
             { String bom = BairroBom.nome(s, o.text); if (risco == null) { if (bom != null) c.append(" Bairro bom: ").append(bom); } else c.append(BairroBom.junto(al, bom)); } // 5.233/5.234
             offerCard(s, o, true, false); notifyGood(s, o, rk0); // 5.189
             Trail.log(s.getFilesDir(), "uber", "aviso de corridão: " + reais(o.cents) + " • " + reais(rk0) + "/km" + (risco != null ? " • ALERTA: " + risco : ""));
+            verdeAt = now; verdeLembrou = risco != null; // 5.238: com alerta de risco não insiste
             buzz(s); speak(s, c.toString());
             if (true) return;
             long rk = o.km() > 0 ? Math.round(o.cents / o.km()) : 0;
@@ -613,7 +624,7 @@ public final class UberReader {
                 }
                 view.removeAllViews();
                 android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(); bg.setColor(color); bg.setCornerRadius(18 * d); view.setBackground(bg);
-                view.addView(text(s, head, 17, true)); view.addView(text(s, line, 19, true)); view.addView(text(s, rule, 13, false));
+                view.addView(text(s, head, good ? 22 : 17, true)); view.addView(text(s, line, good ? 24 : 19, true)); view.addView(text(s, rule, 13, false));
                 final int token = ++gen;
                 main().postDelayed(() -> { if (token == gen) hide(); }, good ? 12000 : 7000);
             } catch (Throwable t) { try { Trail.log(s.getFilesDir(), "uber", "cartão não abriu: " + t); } catch (Throwable ignored) { } }
