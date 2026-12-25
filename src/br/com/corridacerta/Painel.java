@@ -1527,7 +1527,7 @@ public final class Painel extends Activity {
         LinearLayout up = card(); // 5.99
         up.addView(action(Updater.available(this) ? "Atualizar para a versão " + Updater.name(this) : "Procurar atualização", "Você está na versão " + Diag.VERSION + ". O app avisa sozinho quando sai versão nova.", () -> {
             if (Updater.available(this)) Updater.install(this);
-            else { Store.prefs(this).edit().putLong("upd_at", 0).apply(); Updater.maybeCheck(this, 0); Toast.makeText(this, "Procurando…", Toast.LENGTH_SHORT).show(); content.postDelayed(this::render, 4000); }
+            else Updater.procurar(this); // 5.240
         }));
         content.addView(up);
         section("99");
