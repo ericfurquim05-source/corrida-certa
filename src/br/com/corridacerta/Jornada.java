@@ -82,6 +82,7 @@ public final class Jornada {
         if (accepted && st <= 0) { e.putLong(RIDE_START, now); ch = true; }
         else if (!accepted && st > 0 && rideEnds(source, message)) { e.putLong(RIDE_MS, ms + rideAdd(st, now)).putLong(RIDE_START, 0); ch = true; }
         if (ch) e.apply();
+        if (!accepted && rideEnds(source, message)) Bateria.lembrar(c, now, false); // 5.239
     }
     /** Tempo em corrida hoje (ms). */
     public static long rideMs(Context c, long now) { try { SharedPreferences q = p(c); String today = Rota77Ledger.day(now); long ms = today.equals(q.getString(RIDE_DAY, "")) ? q.getLong(RIDE_MS, 0) : 0; long st = q.getLong(RIDE_START, 0); return ms + (st > 0 ? rideAdd(Math.max(st, dayStartOf(now)), now) : 0); } catch (Throwable t) { return 0; } }
@@ -132,7 +133,7 @@ public final class Jornada {
         if (abrir(c)) Conecta.run(c, true, new String[]{Conecta.N99, Conecta.UBER, Conecta.ROTA}, "iniciar jornada", true);
     }
     public static void pausar(Context c, String origem) { parar(c, PAUSADA, origem); }
-    public static void finalizar(Context c, String origem) { parar(c, PARADA, origem); try { Destino.off(c, "jornada finalizada"); } catch (Throwable ignored) { } } // 5.191
+    public static void finalizar(Context c, String origem) { parar(c, PARADA, origem); Bateria.lembrar(c, System.currentTimeMillis(), true); try { Destino.off(c, "jornada finalizada"); } catch (Throwable ignored) { } } // 5.191
     private static void parar(Context c, int to, String origem) {
         long now = System.currentTimeMillis(); roll(c, now); SharedPreferences q = p(c);
         long total = elapsed(q.getInt(STATE, PARADA), q.getLong(ACC, 0), q.getLong(SINCE, 0), now);

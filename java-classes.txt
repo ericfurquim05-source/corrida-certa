@@ -42,6 +42,7 @@ BubbleFace
 Projecao
 Extras
 Updater
+Bateria
 Recargas
 Voz
 Tempo

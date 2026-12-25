@@ -45,6 +45,8 @@ public final class Updater {
     static final String ACTION = "br.com.corridacerta.rota77.UPDATE_STATUS", CHANNEL = "atualizacoes";
     static final long EVERY_MS = 3 * 3600_000L;
     private static volatile boolean checking, installing;
+    /** 5.239 (Eric, 24/12 21:34: "não tá atualizando"): achava a versão nova e a tela aberta não mostrava o botão. */
+    static volatile Runnable achou;
 
     /** Pura (testável): a versão do servidor é mais nova? */
     public static boolean newer(long remote, long local) { return remote > 0 && remote > local; }
@@ -76,6 +78,7 @@ public final class Updater {
                 JSONObject o = best(fetch(VERSION_URLS[0]), fetch(VERSION_URLS[1])); if (o == null) return;
                 p(app).edit().putLong("upd_at", System.currentTimeMillis()).putLong("upd_code", o.optLong("versionCode")).putString("upd_name", o.optString("versionName"))
                         .putString("upd_url", o.optString("url")).putString("upd_notes", o.optString("notes")).apply();
+                Runnable r = achou; if (r != null && newer(o.optLong("versionCode"), current(app))) new Handler(Looper.getMainLooper()).post(r);
                 if (newer(o.optLong("versionCode"), current(app)) && p(app).getLong("upd_notified", 0) != o.optLong("versionCode")) {
                     p(app).edit().putLong("upd_notified", o.optLong("versionCode")).apply();
                     notifyNew(app, o.optString("versionName"), o.optString("notes"));

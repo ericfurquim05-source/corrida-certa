@@ -276,6 +276,7 @@ public final class Painel extends Activity {
     /** 5.97: "Lançar venda" do menu da bolinha abre direto o formulário. */
     private void handleAction(android.content.Intent i) {
         if (i != null && i.getBooleanExtra("recarga", false)) { i.removeExtra("recarga"); tab = 3; content.post(() -> { try { rechargeForm(); } catch (Throwable t) { fail(t); } }); return; }
+        if (i != null && i.getBooleanExtra("bateria", false)) { i.removeExtra("bateria"); tab = 0; content.post(() -> { try { batteryForm(); } catch (Throwable t) { fail(t); } }); return; } // 5.239
         if (i != null && i.getBooleanExtra("atualizar", false)) { i.removeExtra("atualizar"); content.post(() -> Updater.install(this)); return; }
         if (i == null || !i.getBooleanExtra("venda", false)) return;
         i.removeExtra("venda"); tab = 3;
@@ -310,7 +311,7 @@ public final class Painel extends Activity {
         } catch (Throwable ignored) { }
     }
     @Override protected void onResume() { super.onResume(); fechaDia20261204(); try { book().fixDup20261206(); } catch (Throwable ignored) { } try { book().fixOdo20261221(); } catch (Throwable ignored) { } try { book().fixPessoal20261206(); } catch (Throwable ignored) { } try { book().viagem20261215(); } catch (Throwable ignored) { } try { book().zarp20261216(); } catch (Throwable ignored) { } try { UberReader.migrar5224(Store.prefs(this)); } catch (Throwable ignored) { } Online.syncJornada(this, System.currentTimeMillis(), true); try { Online.fix20261218(getFilesDir(), System.currentTimeMillis()); Jornada.fix20261218(this, System.currentTimeMillis()); } catch (Throwable ignored) { } // 5.222 // 5.211 // 5.204 // 5.128 // 5.117
-        semComidaEstimada(); Updater.maybeCheck(this, 10 * 60_000L); GeoService.ensure(this); Geo.syncFile(this); try { if (book().fixEnergy20261126()) android.widget.Toast.makeText(this, "Energia corrigida desde 19/11: R$0,28 por km", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } Alertas.dangerDefaults(this); /* 5.52 */ try { Store.prefs(this).edit().putLong("rota77MonthlyFeeCents", 0).apply(); } catch (Throwable ignored) { } try { if (book().fixRotaFeeUndo20261201()) android.widget.Toast.makeText(this, "Rota: sem mensalidade e sem taxa (o valor que toca já é líquido)", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { if (book().fix99Period20261129()) { Receipt99 r99 = new Receipt99(getFilesDir()); org.json.JSONObject tt = r99.snapshot().optJSONObject("daily_totals"); long now0 = System.currentTimeMillis(); for (String d : new String[]{"2026-11-14", "2026-11-20", "2026-11-25"}) { org.json.JSONObject m = tt == null ? null : tt.optJSONObject(d); if (m != null) r99.dailyTotal(d, m.optLong("cents"), now0); } android.widget.Toast.makeText(this, "99 de novembro acertada: R$3.942,55", android.widget.Toast.LENGTH_LONG).show(); } } catch (Throwable ignored) { } try { if (book().fixRent20261129()) android.widget.Toast.makeText(this, "Aluguel tirado de 23, 24 e 25/11 (carro sem diária)", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { if (book().fixOdo20261129()) android.widget.Toast.makeText(this, "Km corrigido: 28/11 = 309 km (59.516 → 59.825). Hoje começa em 59.825", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { RotaNegociaPolicy.floor(this); FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); Alertas.defaults(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
+        semComidaEstimada(); Updater.achou = () -> { try { if (!isFinishing() && (tab == 0 || tab == 4)) render(); } catch (Throwable ignored) { } }; Updater.maybeCheck(this, 60_000L); GeoService.ensure(this); Geo.syncFile(this); try { if (book().fixEnergy20261126()) android.widget.Toast.makeText(this, "Energia corrigida desde 19/11: R$0,28 por km", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } Alertas.dangerDefaults(this); /* 5.52 */ try { Store.prefs(this).edit().putLong("rota77MonthlyFeeCents", 0).apply(); } catch (Throwable ignored) { } try { if (book().fixRotaFeeUndo20261201()) android.widget.Toast.makeText(this, "Rota: sem mensalidade e sem taxa (o valor que toca já é líquido)", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { if (book().fix99Period20261129()) { Receipt99 r99 = new Receipt99(getFilesDir()); org.json.JSONObject tt = r99.snapshot().optJSONObject("daily_totals"); long now0 = System.currentTimeMillis(); for (String d : new String[]{"2026-11-14", "2026-11-20", "2026-11-25"}) { org.json.JSONObject m = tt == null ? null : tt.optJSONObject(d); if (m != null) r99.dailyTotal(d, m.optLong("cents"), now0); } android.widget.Toast.makeText(this, "99 de novembro acertada: R$3.942,55", android.widget.Toast.LENGTH_LONG).show(); } } catch (Throwable ignored) { } try { if (book().fixRent20261129()) android.widget.Toast.makeText(this, "Aluguel tirado de 23, 24 e 25/11 (carro sem diária)", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { if (book().fixOdo20261129()) android.widget.Toast.makeText(this, "Km corrigido: 28/11 = 309 km (59.516 → 59.825). Hoje começa em 59.825", android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) { } try { RotaNegociaPolicy.floor(this); FareColors.load(this); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(this); RotaNegociaPolicy.load(this); Alertas.defaults(this); } catch (Throwable ignored) { } try { Rota77Ledger l = Rota77App.ledger(this); l.repairAbandoned(); l.dropBadAutoTotal(today(), System.currentTimeMillis()); } catch (Throwable ignored) { } render(); }
 
     /** 5.06: quem quer saber do dia tocado no gráfico (negociações, horários). Limpo a cada tela. */
     private final List<java.util.function.Consumer<String>> dayListeners = new ArrayList<>();
@@ -741,6 +742,7 @@ public final class Painel extends Activity {
         JSONObject s0 = summary(day0, day0);
         homeHeader(s0, new WorkTime(getFilesDir()).range(s0, System.currentTimeMillis()));
         jornadaCard(); // 5.170: jornada (tempo, iniciar/pausar/finalizar, auto aceita/rejeita, apps online)
+        batteryCard(); // 5.239
         homeGoalStrip(); // 5.147: meta da semana logo abaixo dos ganhos de hoje
         indriveCard(); // 5.216
         blablaCard(); // 5.198
@@ -1334,6 +1336,39 @@ public final class Painel extends Activity {
         content.addView(c);
     }
 
+    // ---------- 5.239: bateria do carro (consumo de verdade) ----------
+    private void batteryCard() {
+        try {
+            Bateria b = new Bateria(getFilesDir()); String t = today(); JSONObject l = b.last(); LinearLayout c = card();
+            c.addView(text("Bateria do carro", 13, MUTED, true));
+            if (l == null || !b.hoje(t)) { c.addView(text("Quanto tem agora?", 22, INK, true)); c.addView(text("Marque ao sair e antes e depois de carregar. Os km eu pego do GPS.", 13, MUTED, false)); }
+            else {
+                c.addView(text(l.optInt("pct") + "%  •  uns " + Math.round(b.alcance()) + " km", 24, INK, true));
+                Bateria.Sum s = b.sum(t, t); LinearLayout m = row(); m.setPadding(0, dp(10), 0, 0); double r = s.por100();
+                m.addView(metric("começou o dia", b.comecou(t) + "%", INK));
+                m.addView(metric("kWh / 100 km", Double.isNaN(r) ? "—" : String.format(BR, "%.1f", r), INK));
+                m.addView(metric("gastou hoje", s.kwh > 0 ? money(Math.round(s.kwh * b.preco())) : "—", INK)); c.addView(m);
+                Bateria.Sum w = b.sum(java.time.LocalDate.parse(t).minusDays(6).toString(), t); double wr = w.por100();
+                if (!Double.isNaN(wr)) c.addView(text(String.format(BR, "7 dias: %.0f km medidos, %.1f kWh a cada 100 km, R$%.2f por km", w.km, wr, wr / 100 * b.preco() / 100), 12, MUTED, false));
+            }
+            c.addView(action("Marcar bateria", "Se subiu, eu lanço a recarga sozinho", this::batteryForm));
+            if (l != null) c.addView(action("Desfazer última marcação", null, () -> { try { String u = new Bateria(getFilesDir()).desfazer(new Recargas(getFilesDir())); Toast.makeText(this, u == null ? "Nada para desfazer" : "Desfeita: " + u, Toast.LENGTH_SHORT).show(); render(); } catch (Throwable e) { fail(e); } }));
+            content.addView(c);
+        } catch (Throwable ignored) { }
+    }
+    private void batteryForm() {
+        final Bateria b = new Bateria(getFilesDir()); LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
+        final EditText pct = field(box, "Bateria agora (%)", ""); pct.setKeyListener(DigitsKeyListener.getInstance("0123456789"));
+        final EditText pr = field(box, "Preço do kWh (R$) — só muda se carregou", reais(b.preco()));
+        new AlertDialog.Builder(this).setTitle("Bateria do carro").setView(box).setPositiveButton("Salvar", (d, w) -> {
+            try {
+                String v = pct.getText().toString().trim(); if (v.isEmpty()) throw new IllegalArgumentException("Ponha a % da bateria"); 
+                String msg = b.marcar(today(), Geo.kmToday(this), Integer.parseInt(v), (int) cents(pr.getText().toString()), System.currentTimeMillis(), Bateria.gps(this), new Recargas(getFilesDir()));
+                Bateria.limpaLembrete(this); Toast.makeText(this, msg, Toast.LENGTH_LONG).show(); render();
+            } catch (Throwable t) { fail(t); }
+        }).setNegativeButton("Cancelar", null).show();
+    }
+
     private void rechargeForm() {
         LinearLayout box = column(); box.setPadding(dp(22), dp(8), dp(22), 0);
         final EditText val = field(box, "Quanto pagou (R$)", "");
@@ -1351,6 +1386,7 @@ public final class Painel extends Activity {
                 int fb = b.getText().toString().trim().isEmpty() ? -1 : Integer.parseInt(b.getText().toString().trim());
                 double k = kw.getText().toString().trim().isEmpty() ? 0 : cents(kw.getText().toString()) / 100.0;
                 new Recargas(getFilesDir()).add(dayFrom(day.getText().toString()), c, k, fa, fb, wh.getText().toString(), System.currentTimeMillis());
+                if (fa >= 0 && fb > fa && fb <= 100 && dayFrom(day.getText().toString()).equals(today())) new Bateria(getFilesDir()).recarga(today(), Geo.kmToday(this), fa, fb, System.currentTimeMillis(), Bateria.gps(this)); // 5.239
                 Toast.makeText(this, "Recarga de " + money(c) + " lançada", Toast.LENGTH_SHORT).show(); render();
             } catch (Throwable t) { fail(t); }
         }).setNegativeButton("Cancelar", null).show();

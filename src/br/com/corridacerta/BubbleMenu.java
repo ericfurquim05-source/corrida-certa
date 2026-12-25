@@ -46,6 +46,7 @@ public final class BubbleMenu {
             if (js == Jornada.ANDAMENTO) box.addView(row(c, d, right, "Pausar jornada · " + tm, "⏸", 0xFFFBBF24, () -> Jornada.pausar(c, "bolinha")));
             else box.addView(row(c, d, right, js == Jornada.PAUSADA ? "Retomar jornada" : "Iniciar jornada", "▶", 0xFF4ADE80, () -> Jornada.iniciar(c, "bolinha")));
             if (js != Jornada.PARADA) box.addView(row(c, d, right, "Finalizar jornada", "■", 0xFFF87171, () -> Jornada.finalizar(c, "bolinha")));
+            box.addView(row(c, d, right, "Bateria do carro", "🔋", 0xFF4ADE80, () -> openPainel(c, "bateria"))); // 5.239
             final boolean ac = Jornada.aceita(c), rj = Jornada.rejeita(c);
             box.addView(row(c, d, right, "Auto Aceita · " + (ac ? "Ligado" : "Desligado"), "⚡", ac ? 0xFF4ADE80 : 0xFF94A3B8, () -> { Jornada.setAceita(c, !ac); toast(c, ac ? "Auto Aceita desligado" : "Auto Aceita ligado"); said(c, ac ? "Auto aceita desligado" : "Auto aceita ligado", "Auto Aceita " + (ac ? "DESLIGADO" : "ligado") + " pela bolinha"); }));
             box.addView(row(c, d, right, "Auto Rejeita · " + (rj ? "Ligado" : "Desligado"), "✕", rj ? 0xFF4ADE80 : 0xFF94A3B8, () -> { Jornada.setRejeita(c, !rj); toast(c, rj ? "Auto Rejeita desligado (em corrida o X continua)" : "Auto Rejeita ligado"); }));

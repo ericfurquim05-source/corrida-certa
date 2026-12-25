@@ -52,7 +52,7 @@ public final class Recargas {
         data.put("charges", sorted(c)).put("import_eric_20261217", true);
         return true;
     }
-    static long noon(String day) { try { java.util.Calendar k = java.util.Calendar.getInstance(); String[] p = day.split("-"); k.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2]), 12, 0, 0); k.set(java.util.Calendar.MILLISECOND, 0); return k.getTimeInMillis(); } catch (Exception e) { return 0; } }
+    public static long noon(String day) { try { java.util.Calendar k = java.util.Calendar.getInstance(); String[] p = day.split("-"); k.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2]), 12, 0, 0); k.set(java.util.Calendar.MILLISECOND, 0); return k.getTimeInMillis(); } catch (Exception e) { return 0; } }
 
     public JSONArray charges() { return data.optJSONArray("charges"); }
 
@@ -66,7 +66,7 @@ public final class Recargas {
     public static double kwh(JSONObject o) {
         double k = o.optDouble("kwh", Double.NaN); if (!Double.isNaN(k) && k > 0) return k;
         int a = o.optInt("from_pct", -1), b = o.optInt("to_pct", -1);
-        return a >= 0 && b > a ? (b - a) / 100.0 * BATTERY_KWH : Double.NaN;
+        return a >= 0 && b > a ? (b - a) / 100.0 * Bateria.capacidade(o.optString("day")) : Double.NaN;
     }
 
     public synchronized void add(String day, long cents, double kwh, int fromPct, int toPct, String where, long at) throws Exception {
@@ -78,6 +78,9 @@ public final class Recargas {
         charges().put(o); data.put("charges", sorted(charges())); save();
     }
 
+    /** 5.239: já tem recarga lançada depois dessa hora? */
+    public boolean depoisDe(long at) { JSONArray c = charges(); for (int i = 0; i < c.length(); i++) { JSONObject o = c.optJSONObject(i); if (o != null && o.optLong("at") > at) return true; } return false; }
+    public synchronized void remove(long at) throws Exception { JSONArray c = charges(); for (int i = c.length() - 1; i >= 0; i--) if (c.optJSONObject(i) != null && c.optJSONObject(i).optLong("at") == at) c.remove(i); save(); }
     public synchronized String undoLast() throws Exception {
         JSONArray c = charges(); if (c.length() == 0) return null;
         int best = 0; for (int i = 1; i < c.length(); i++) if (c.getJSONObject(i).optLong("at") > c.getJSONObject(best).optLong("at")) best = i;
