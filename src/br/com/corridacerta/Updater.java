@@ -28,7 +28,20 @@ import org.json.JSONObject;
  *  entrega ao instalador do Android, que pede a confirmação ("Atualizar?"). */
 public final class Updater {
     private Updater() { }
-    static final String VERSION_URL = "https://raw.githubusercontent.com/ericfurquim05-source/corrida-certa-apk/main/version.json";
+    /** 5.237 (Eric, 24/12 20:55: "quero que a atualização seja diretamente dentro do aplicativo... a pessoa aperte o botão lá e atualize", no mesmo projeto):
+     *  o GitHub publica version.json junto do APK na branch apk-rota77 a cada versão que passa nos testes. O segundo endereço é o canal só com o
+     *  instalador (5.99), para o dia em que o projeto do código voltar a ser fechado. */
+    public static final String[] VERSION_URLS = {"https://raw.githubusercontent.com/ericfurquim05-source/corrida-certa/apk-rota77/version.json",
+            "https://raw.githubusercontent.com/ericfurquim05-source/corrida-certa-apk/main/version.json"};
+    /** Pura: só baixa instalador dos projetos dele no GitHub. */
+    public static boolean allowed(String url) { return url != null && (url.startsWith("https://raw.githubusercontent.com/ericfurquim05-source/corrida-certa") || url.startsWith("https://github.com/ericfurquim05-source/corrida-certa")); }
+    /** Pura: das respostas dos canais, a versão mais nova que serve; null se nenhuma. */
+    public static JSONObject best(String... bodies) { JSONObject b = null; for (String s : bodies) { JSONObject o = s == null ? null : parse(s); if (o != null && allowed(o.optString("url")) && (b == null || o.optLong("versionCode") > b.optLong("versionCode"))) b = o; } return b; }
+    private static String fetch(String url) {
+        try { HttpURLConnection h = (HttpURLConnection) new URL(url + "?t=" + (System.currentTimeMillis() / 60000)).openConnection();
+            h.setConnectTimeout(8000); h.setReadTimeout(8000); h.setUseCaches(false); if (h.getResponseCode() != 200) return null;
+            try (InputStream in = h.getInputStream()) { return new String(readAll(in), StandardCharsets.UTF_8); } } catch (Throwable t) { return null; }
+    }
     static final String ACTION = "br.com.corridacerta.rota77.UPDATE_STATUS", CHANNEL = "atualizacoes";
     static final long EVERY_MS = 3 * 3600_000L;
     private static volatile boolean checking, installing;
@@ -60,11 +73,7 @@ public final class Updater {
         checking = true;
         new Thread(() -> {
             try {
-                HttpURLConnection h = (HttpURLConnection) new URL(VERSION_URL + "?t=" + (System.currentTimeMillis() / 60000)).openConnection();
-                h.setConnectTimeout(8000); h.setReadTimeout(8000); h.setUseCaches(false);
-                if (h.getResponseCode() != 200) return;
-                String body; try (InputStream in = h.getInputStream()) { body = new String(readAll(in), StandardCharsets.UTF_8); }
-                JSONObject o = parse(body); if (o == null) return;
+                JSONObject o = best(fetch(VERSION_URLS[0]), fetch(VERSION_URLS[1])); if (o == null) return;
                 p(app).edit().putLong("upd_at", System.currentTimeMillis()).putLong("upd_code", o.optLong("versionCode")).putString("upd_name", o.optString("versionName"))
                         .putString("upd_url", o.optString("url")).putString("upd_notes", o.optString("notes")).apply();
                 if (newer(o.optLong("versionCode"), current(app)) && p(app).getLong("upd_notified", 0) != o.optLong("versionCode")) {
@@ -94,7 +103,7 @@ public final class Updater {
     public static void install(final Activity a) {
         if (installing) { toast(a, "Já estou baixando a atualização…"); return; }
         final String url = p(a).getString("upd_url", "");
-        if (!url.startsWith("https://")) { toast(a, "Procurando atualização… tente de novo em alguns segundos"); p(a).edit().putLong("upd_at", 0).apply(); maybeCheck(a, 0); return; }
+        if (!allowed(url)) { toast(a, "Procurando atualização… tente de novo em alguns segundos"); p(a).edit().putLong("upd_at", 0).apply(); maybeCheck(a, 0); return; }
         if (!a.getPackageManager().canRequestPackageInstalls()) {
             toast(a, "Permita \"Instalar apps desconhecidos\" para o Corrida Certa e toque em Atualizar de novo");
             try { a.startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))); } catch (Throwable ignored) { }
