@@ -1,0 +1,240 @@
+android.jar: /usr/local/lib/android/sdk/platforms/android-34/android.jar
+build-tools: /usr/local/lib/android/sdk/build-tools/37.0.0
+== 1. Compila o Java (stubs e compile-only servem só para compilar; nunca entram no APK)
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+== 2. Testes de lógica (JVM, com org.json real)
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+69 checks for 4.20 passed
+10 home/total checks passed
+10 Rota77 leg checks passed
+22 passive 99 checks passed
+3 receipt cache and stale-editor checks passed
+54 ledger integration checks passed
+22 recovery checks passed
+33 finalization checks passed
+24 daily odometer, corrections and sound checks passed
+37 finance checks passed
+31 period checks passed
+24 range checks passed
+36 screen synchronization and reconciliation checks passed
+6 Nov11 import checks passed
+15 time band checks passed
+21 manual-area checks passed
+ok Active514Test: ok active 5.14
+ok Ajuste5103Test: ok 5.103 volta pro centro a R$1,60 e centro maior
+ok Ajuste5236Test: ok 5.236
+ok Analisa5104Test: ok 5.104 analisar, voz e opção mais cara
+ok AquiLonge5123Test: ok 5.123 bairro pelo GPS: longe/central, Estrela cidade, Passo Estrela não
+ok Areas5172Test: ok 5.172 áreas no mapa (verde e rosa, pelo destino)
+ok Ask99Test: ok
+ok Atualiza5237Test: ok 5.237
+ok Atualiza5240Test: ok 5.240
+ok Aviso5238Test: ok 5.238
+ok Bairro568Test: ok 5.68 bairros da lista
+ok BairroBom5233Test: ok 5.233
+ok BairroBom5234Test: ok 5.234
+ok BairroLonge5145Test: ok 5.145 bairro longe: Estrela reconhecida na 99 e tem que fechar tempo E km
+ok Barrinha5161Test: ok 5.161 99: sempre a 3ª barrinha, sem lápis
+ok Bateria5239Test: Bateria5239Test ok 19
+ok BlaBla5198Test: ok 5.198/5.199 BlaBlaCar: ganhos e pedágio
+ok Boa5113Test: ok 5.113 corrida boa aceita direto; fora do pico a partir de R$1,70/km
+ok Bolinha5171Test: ok 5.171 bolinha: liberar, forçar e tamanho 10 a 40
+ok Bolinha594Test: ok 5.94 bolinha: -27
+ok Busca5209Test: ok 5.209 parada recusa sempre; busca máx 3 km; Rota respeita os dois
+ok Cancela5158Test: ok 5.158 corrida cancelada solta sozinha (99, Rota e Uber)
+ok Cap522Test: ok teto 5.22
+ok CarMode531Test: ok modo pagar o carro 5.31: R$1.07/km
+ok CarPlan440Test: 25 car plan checks passed
+ok Centro5124Test: ok 5.124 destino central fora do pico a partir de R$1,60/km, com o motivo na voz
+ok ChipPico5107Test: ok 5.107 botão mais caro respeita o pico
+ok Colors419Test: 48 fare colors and visible tag checks passed
+ok Comida5106Test: ok 5.106 alimentação lançada de verdade
+ok Compensa590Test: ok 5.90/5.93 compensação: Compensação em dia ✓ (+R$0,60) • média do dia R$2,12/km
+ok Conecta5175Test: ok 5.175 conectar Rota (Começar + Sim), Uber (painel de baixo) e 99 (Carregando)
+ok Cor5224Test: ok 5.224 Uber: verde R$13 + R$2,80/km, amarelo R$2,20/km
+ok Corridao5173Test: ok 5.173 corridão no Uber e iniciar acha os apps
+ok Corridao5207Test: ok 5.207 corridão R$20+ a R$1,50/km (99 e Rota); jornada zera quando vira o dia
+ok Corridinha5131Test: ok 5.131 corridinha só a partir de R$8,50 e R$2,70/km
+ok Corte5150Test: ok 5.150 corta a internet do outro app durante a corrida
+ok Corte5178Test: ok 5.178 corte em corrida sempre ligado
+ok CorteRota5168Test: ok 5.168 corte do Rota dura o mesmo que a trava (15 min sem tela de viagem)
+ok Curta5125Test: ok 5.125 corrida curta com viagem vista conta mesmo sem avaliação
+ok Curta587Test: ok 5.87 corrida curta a R$2,50/km+
+ok Curta598Test: ok 5.98 corridinha a partir de R$7
+ok Danger552Test: ok locais perigosos 5.52
+ok Dashboard416Test: 25 dashboard/manual income checks passed
+ok Destino5132Test: ok 5.132 destino falado: Florestal
+ok DoisCriterios5143Test: ok 5.143 dois critérios (tempo ou km, o mais perto)
+ok DuasCorridas5135Test: ok 5.135 uma corrida por vez: toque no Rota trava a 99; aceite na 99 trava o Rota; voz: Corrida do Rota, 15 reais e 61, a 2 e 12 o km, pra Olarias
+ok Dup5117Test: ok 5.117 gastos duplicados de 03 e 04/12 tirados
+ok Empacota5139Test: ok 5.139 todas as classes Java do app entram no APK (84 arquivos)
+ok Encaixe5146Test: ok 5.146 mapa do Vale (3494 ruas) e encaixe entre apps chegando no destino
+ok Energy530Test: ok energia 5.30: dia 20 = R$62.53
+ok Espera5218Test: ok 5.218 jornada separa em corrida e esperando
+ok Eventos5227Test: ok 5.227 eventos em POA
+ok Extra452Test: 5 extra cost checks passed
+ok Extras597Test: ok 5.97 ganhos extras
+ok Fantasma584Test: ok 5.84 aceite fantasma do Rota não trava a 99
+ok Fecha5105Test: ok 5.105 contador em reais e leitura sem o cartão
+ok FimCorrida5111Test: ok 5.111 2400 fins de corrida salvos sozinhos, sem pergunta
+ok Fix437Test: 21 4.37 total checks passed
+ok Fixo573Test: ok 5.73 valor fixo R$2,30/km
+ok ForaKm5203Test: ok 5.203 km de viagem fora da média
+ok Fuzz514Test: ok fuzz 5.14
+ok Gentilly5191Test: ok 5.191 destino definido, km do OCR e aceite conferido (ideias da Gentilly)
+ok Geo513Test: ok geo 5.13
+ok Gps541Test: ok gps 5.41/5.44
+ok GpsKm520Test: ok gps km 5.20
+ok GpsSim545Test: ok simulação gps 5.45 (pior erro: ligado 4.5%, com religar 6.7%)
+ok Historico5189Test: ok 5.189 cartão do Uber e Histórico do Uber
+ok Hora5120Test: ok 5.120 R$/hora no cartão: verde de R$90, amarelo de R$60
+ok InDrive5216Test: ok 5.216 inDrive lançado à mão entra no ganho do dia
+ok Insights506Test: ok insights 5.06
+ok Jornada5170Test: ok
+ok Lapis5129Test: ok 5.129 lápis só com os 3 botões de valor lidos
+ok Letra5214Test: ok 5.214 valores dos blocos inteiros, letra menor quando é comprido
+ok Leve5116Test: ok 5.116 contas do dia copiam 2 de 1702 ofertas (48x mais rápido)
+ok Leve5241Test: Leve5241Test ok 11
+ok Log505Test: ok log 5.05
+ok Longa5183Test: ok 5.183 corrida longa a partir de R$1,50/km rodado
+ok Longa5197Test: ok 5.197 viagem longa com hora não perde o km
+ok Longe5100Test: ok 5.100 destino longe a R$1,90
+ok Manual99Test: ok
+ok Mapa5148Test: ok 5.148 Estrela pelo mapa (sem o nome da cidade); mercado fecha tempo e km
+ok Margem5109Test: ok 5.109 margem no pico
+ok Market543Test: ok mercado no embarque 5.43
+ok Media5202Test: ok 5.202 a 99 sobe a régua sozinha pra média do dia fechar em R$2,10
+ok Media5206Test: ok 5.206 a média não trava a negociação; lance na lista trava só 20 s
+ok Minima5130Test: ok 5.130 mínima fora do pico R$8,50 no Rota e na 99
+ok Minuto5142Test: ok 5.142 R$1,00/min no pico, R$0,90 fora
+ok Morning517Test: ok manhã 5.17
+ok Morning519Test: ok manhã 5.19
+ok Motivo5219Test: ok 5.219 motivo da recusa do Rota pela régua
+ok Near553Test: ok perto negocia 5.53
+ok NearMin524Test: ok mínimo perto 5.24
+ok Neg494Test: ok {"offer":1062,"result":"aceita","paid_at":1795101200000,"how":"contado","paid_cents":2120,"km":7.67,"at":1795100005000,"asked":2120,"pickup":0.47,"started_at":1795100300000,"id":"n1795100005000"}
+ok Neg547Test: ok R$15 e R$2/km + Rota destrava 5.47
+ok NegTudo582Test: ok 5.82 negocia tudo
+ok Negocia99PlanTest: ok
+ok Negocia99Test: 15 99 policy checks passed
+ok Next99Test: ok
+ok NoReceipt538Test: ok sem recibo 5.38
+ok Odo5231Test: ok 5.231
+ok Odo546Test: ok hodômetro ancorado 5.46
+ok Odo548Test: ok km 28/11 e 29/11 5.48 + sem diária 23-25/11 5.49 + 99 nov 5.50
+ok OdometerTest: 18 odometer checks passed
+ok OfferCard439Test: 12 offer card checks passed
+ok Online507Test: ok online 5.07
+ok Parada5179Test: ok 5.179 corrida com parada só com R$3,00/km rodado
+ok Parado5118Test: ok 5.118 parado 10 min aceita R$15+ a partir de R$1,45/km
+ok Pausa5115Test: ok 5.115 99 pausada aparece na bolinha e a voz avisa
+ok Pausa5213Test: ok 5.213 pausa sozinha com 20 min sem oferta nem corrida; sem valor máximo; não liga apps sozinho
+ok Pedido5133Test: ok 5.133 pedido na 99 trava o Rota até resolver
+ok Performance417Test: 34 work time and performance checks passed
+ok Perto5163Test: ok 5.163 dentro da regra aceita; 3ª barrinha só perto (até 1 km) ou abaixo da regra; manhã R$2,00/km
+ok Perto5211Test: ok 5.211 sem corrida máxima de 4 km; custo do carro novo (Zarp, R$1,49/kWh, 12,5 kWh/100 km)
+ok Pessoal5128Test: ok 5.128 06/12: 206 km de trabalho, 210 de uso pessoal
+ok Pico5112Test: ok 5.112 pico só negocia a partir de R$1,70/km, parado ou não
+ok Pico566Test: ok 5.67 horário de pico e proposta do Rota em %
+ok PicoDia5141Test: ok 5.141 pico do dia R$2,20: aceitou R$21,91 em 10 km
+ok PicoNeg572Test: ok 5.72 pico negocia +25% a partir de R$2,00/km
+ok PicoNoite5102Test: ok 5.102 último pico da noite a R$2,20 (sexta e sábado R$2,50)
+ok PicoX589Test: ok 5.112 pico 99 só negocia de R$1,70/km
+ok Places499Test: ok places+turnos 5.05
+ok Poa5223Test: ok 5.223 POA: direção boa e bairros de atenção
+ok Poa5226Test: ok 5.226 direção boa: perto, só com o lugar seco, sem repetir
+ok Pop496Test: ok abaixo da regra e sem Negocia (valor fixo R$8,30, 1,48/km)
+ok Premium5147Test: ok 5.147 meta semanal e tema preto e dourado
+ok Prio533Test: ok prioritário 5.33: abaixo da regra e sem Negocia (valor fixo R$15,60, 1,51/km)
+ok Projecao596Test: ok 5.96 projeção: 13500 / lucro 4500
+ok Rapido5159Test: ok 5.159 bolinha, dados da corrida e rapidez (44 conferências)
+ok Recarga5101Test: ok 5.101 recargas
+ok Recargas5221Test: ok 5.221 recargas de 12 a 17/12 importadas; inDrive R$13
+ok Recost448Test: 9 recost checks passed
+ok Regua5155Test: ok 5.155 régua nova; Uber salva sozinho; botão de religar a internet
+ok Regua5201Test: ok 5.201 régua R$2,10 (pico R$2,70), corridinha R$3,00/km, negocia a partir de R$1,50/km
+ok Regua5235Test: ok 5.235
+ok Religar5160Test: ok 5.160 religar internet fica religado
+ok Risco5229Test: ok 5.229 mapa de risco + alerta de passageiro
+ok RiscoVoz5232Test: ok 5.232
+ok Rota521Test: ok rota 5.21
+ok Rota561Test: ok rota 1,50 -> 1,80 5.62
+ok Rota564Test: ok 5.64: taxa Rota 12,75%, piso R$1,54/km
+ok Rota77ButtonFormatsTest: 9 button-format checks passed
+ok Rota77CaptureTest: 11 screenshot cooldown checks passed
+ok Rota77CombinedRuleTest: 119 joint-rule checks passed
+ok Rota77ConfigTest: 14 configuration checks passed
+ok Rota77FastReadTest: 32 diagnostic/fast-read checks passed
+ok Rota77FloorTest: 677 mandatory-floor checks passed
+ok Rota77PolicyTest: 72 behavioral checks passed
+ok Rota77ReadTest: 12 reading regression checks passed
+ok RotaAsk515Test: ok (regra de proposta do Rota substituída na 5.61: +25% da oferta; ver Rota561Test)
+ok RotaCar539Test: ok (regra de proposta do Rota substituída na 5.61: +25% da oferta; ver Rota561Test)
+ok RotaCurta575Test: ok 5.76 Rota: 1,50 só a partir de R$15, abaixo 2,00
+ok RotaFare551Test: ok preço do Rota pelo cartão 5.51
+ok RotaLivre595Test: ok 5.95 Rota livre depois da corrida
+ok RotaNaoUber5220Test: ok 5.220 o Rota não lê o cartão do Uber como oferta
+ok RotaNeg5217Test: ok 5.217 Rota negocia a partir de R$1,50/km (sem pico)
+ok RotaNegociaPolicyTest: ok (regra de proposta do Rota substituída na 5.61: +25% da oferta; ver Rota561Test)
+ok RotaPico5112Test: ok 5.112 Rota no pico negocia a partir de R$1,70/km
+ok RotaRecusa5119Test: ok 5.119 Rota no pico recusa abaixo de R$1,70/km
+ok RotaTudo581Test: ok 5.81 Rota negocia tudo
+ok Seguro5126Test: ok 5.126 toque seguro no +0,5 e meta R$6.200
+ok SemLigar5213Test: ok 5.213 o app não liga nem reconecta os apps sozinho
+ok SemX5108Test: ok 5.108 sem X logo depois de pedir valor
+ok Semana5228Test: ok 5.228 Uber semana não vira dia; direção boa só perto
+ok Sequencia5114Test: ok 5.114 valor fixo no meio da corrida (cartão, pix, Aceitar) aceita sozinho
+ok Sim5210Test: ok 5.210 config da simulação: lápis na 99, Rota R$15+ a 1,50 sem busca máxima, volta pro centro de volta
+ok Simples5212Test: ok 5.212 régua simples R$2,00 (pico R$2,40), só mercado, lápis na 99 e negociação no Rota
+ok Simula5110Test: ok 5.110 5000 simulações sem quebra de regra
+ok Small527Test: ok padrão R$10 5.43
+ok So99Corridao5215Test: ok 5.215 99 só corrida boa (R$3/km ou R$20+ a 1,90); Rota R$13+ a 1,90; sem pico
+ok Start529Test: ok início 5.29
+ok Tempo5136Test: ok 5.136 regra por tempo (R$1,00/min; negocia a partir de R$0,65/min) • Corrida da 99, 17 reais, 15 minutos, pra Florestal
+ok Timeline489Test: ok
+ok Timeline512Test: ok timeline 5.12
+ok Tol526Test: ok tolerância 5.26
+ok Top5121Test: ok 5.121 cartão roxo só para R$/km verde + R$90/h
+ok Trava5190Test: ok 5.190 proposta do Rota 5 min, voz 20% e cartão 99/Rota
+ok Trava5242Test: ok 5.242
+ok Turno5222Test: ok 5.222 Uber liga o turno e tira a jornada da pausa; dia 18 desde as 06:00
+ok TurnoJornada5225Test: ok 5.225 turno segue a jornada
+ok Uber5153Test: ok 5.153 Uber: aceita o que paga, X no resto
+ok Uber5164Test: ok 5.164 Uber lê o preço certo e dá X na hora; em corrida X em tudo; religar não esquece a corrida; fora do pico R$1,80 (19)
+ok Uber5187Test: ok 5.187 Uber: faixa aparece, preço certo, nunca aceita sozinho
+ok Uber554Test: ok uber leitura 5.54/5.55: R$11,52 • busca 3,7 km • viagem 5,5 km • R$1,25/km rodado
+ok UberImagem5154Test: ok 5.154 Uber pela imagem: aceita R$19 em 9 min, X na de R$8,01
+ok UberNo5167Test: ok 5.167 X do Uber pela acessibilidade
+ok UberRadar5166Test: ok 5.166 Uber: radar e chamada separados, X até 5 vezes, cartão por cima da tela inicial
+ok UmaSo5149Test: ok 5.149 uma corrida por vez sempre ligada; pedido aberto segura o Rota
+ok Update599Test: ok 5.99 atualização pelo app
+ok Viagem5204Test: ok 5.205 viagem de Gramado como gasto (R$141 a R$2,10/kWh) e km fora da conta
+ok Viagens5230Test: ok 5.230 passageiro com menos de 50 viagens
+ok Volta5243Test: ok 5.243
+ok Volta588Test: ok 5.88 volta pro centro
+ok VoltaLonge5122Test: ok 5.122 lembra do bairro longe onde deixou o passageiro
+ok VoltaPico5162Test: ok 5.162 longe pelo GPS: volta pro centro vale no pico a partir de R$1,90/km
+ok VoltaUpa5165Test: ok 5.165 volta pro centro com endereço cortado, no pico a partir de R$1,60/km
+ok Voz5151Test: ok 5.151 voz só na corrida aceita
+ok VozUber5169Test: ok 5.169 o app fala a oferta do Uber
+ok Vpn5208Test: ok 5.208 corte não solta no meio da corrida do Uber; reconectar não mexe nos apps em corrida
+== 3. Converte as classes Java do app (java-classes.txt) em dex
+== 4. Monta o APK a partir da base smali e acrescenta o dex das classes Java
+I: Using Apktool 2.12.1 on CorridaCerta (7).apk with 4 threads
+I: Checking whether sources have changed...
+I: Smaling smali folder into classes.dex...
+I: Checking whether resources have changed...
+I: Building resources with aapt2...
+I: Building apk file...
+I: Importing assets...
+I: Importing lib...
+I: Importing unknown files...
+I: Built apk into: out/unsigned.apk
+== 5. Alinha, assina com a chave do app e confere
+V3.0 Signer: certificate SHA-256 digest: d72819494dbce759f99e9c63be285d08495aa567e12f38f18474c62371e41022
+package: name='br.com.corridacerta.rota77' versionCode='370' versionName='5.243' platformBuildVersionName='14' platformBuildVersionCode='34' compileSdkVersion='34' compileSdkVersionCodename='14'
+  7716252  2026-12-26 21:11   classes.dex
+   819120  2026-12-26 21:11   classes2.dex
+-rw-r--r-- 1 runner runner 46269240 Dec 26 21:11 out/CorridaCerta_Rota77.apk
