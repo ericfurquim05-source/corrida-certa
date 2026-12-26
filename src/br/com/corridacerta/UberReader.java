@@ -229,11 +229,16 @@ public final class UberReader {
     }
     /** 5.56 (Eric, 29/11): na Uber, ruim ou perigosa = o app aperta o X sozinho; boa = fala "aceita" (quem aceita é ele). Nunca aperta aceitar. */
     // 5.58: o cartão da oferta da Uber não aparece na leitura de tela (29–30/11: só a tela inicial vinha). Lê por imagem (OCR), como na 99.
+    /** 5.241 (25/12: "travada" 37 vezes; o celular lento passava de 3 s e o app começava outra leitura por cima, pesando mais): enquanto o texto está sendo lido espera até 8 s;
+     *  os 3 s valem só para o print que não voltou. Leitura velha que termina tarde é jogada fora e não destrava a nova. */
+    private static volatile boolean lendo; private static volatile long ocrId;
+    public static boolean destrava(boolean ocupada, boolean lendoTexto, long idade) { return ocupada && idade > (lendoTexto ? OCR_LENDO_MS : OCR_TRAVA_MS); }
+    private static void solta(long id) { if (id == ocrId) { lendo = false; ocrBusy = false; } }
     private static volatile boolean ocrBusy; private static long ocrAt; private static Object recognizer;
     private static final java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();
     private static final Pattern CAT = Pattern.compile("(?i)\\b(uber\\s*x|priority|comfort|black|flash|juntos|moto|uber\\s*green|xl)\\b");
     private static final Pattern CHIP = Pattern.compile("(?i)^\\s*(uberx|uber x|priority|comfort|black|flash|juntos|moto|uber\\s*\\w*|x)\\s*$");
-    public static final long OCR_GAP_MS = 800, OCR_TRAVA_MS = 3000; // 5.234: era 6 s (23/12: travou 5 vezes, perto do começo das corridas; a oferta fica uns 10 s na tela)
+    public static final long OCR_GAP_MS = 800, OCR_TRAVA_MS = 3000, OCR_LENDO_MS = 8000; // 5.234: era 6 s (23/12: travou 5 vezes, perto do começo das corridas; a oferta fica uns 10 s na tela)
     /** 5.234 (diagnóstico 23/12: 10 corridas do Uber e só 4 ofertas lidas): com outro app na frente (mapa, conversa), a vigia da tela parava em 5 s e o cartão
      *  do Uber por cima só era visto se o outro app mandasse evento. Agora, com a jornada aberta (andamento ou pausa) e a tela acesa, a vigia continua:
      *  olha a lista de janelas a cada 1,2 s e só lê a imagem se houver cartão do Uber. */
@@ -242,7 +247,7 @@ public final class UberReader {
     }
     private static volatile long visivelAt;
     /** Para o diagnóstico: por que a oferta da corrida que começou não foi lida. */
-    static String estadoLeitura(long now) { return "Uber visto na tela há " + (visivelAt == 0 ? "?" : (now - visivelAt) / 1000 + " s") + ", última imagem há " + (ocrAt == 0 ? "?" : (now - ocrAt) / 1000 + " s") + (ocrBusy ? " (travada)" : "") + ", vigia " + (polling ? "ligada" : "desligada") + ", prints com erro: " + shotFails; }
+    static String estadoLeitura(long now) { return "Uber visto na tela há " + (visivelAt == 0 ? "?" : (now - visivelAt) / 1000 + " s") + ", última imagem há " + (ocrAt == 0 ? "?" : (now - ocrAt) / 1000 + " s") + (ocrBusy ? " (travada)" : "") + ", vigia " + (polling ? "ligada" : "desligada") + ", prints com erro: " + shotFails + ", leituras " + lidas + ", poupadas " + poupadas; }
     /** 5.184 (Eric, 10/12 13:11, diagnóstico: a oferta de R$21 do Uber às 12:35 chegou só com a notificação, sem evento do Uber, e não foi lida):
      *  quando o Uber manda notificação, tenta ler a tela 6 vezes nos próximos 5 s. */
     private static android.os.Handler NH;
@@ -276,39 +281,59 @@ public final class UberReader {
         Trail.log(s.getFilesDir(), "uber", "notificação do Uber: lendo a tela");
         for (long d : new long[]{350, 1100, 1900, 2700, 3700, 5000}) NH.postDelayed(() -> { try { if (uberVisible(s)) ocr(s, System.currentTimeMillis()); } catch (Throwable ignored) { } }, d);
     }
+    /** 5.241 (Eric, 24/12: "com os 3 aplicativos ligados meu celular trava demais"): ler o texto da imagem é o que mais pesa. Se a tela do Uber está igual à última que foi
+     *  lida e nela não tinha oferta, não lê de novo. Compara uma miniatura; o cartão de oferta muda muito mais que 1% dela. Com oferta na tela lê sempre. */
+    public static final int MINI_W = 36, MINI_H = 80; static final long IGUAL_MAX_MS = 4000;
+    private static volatile int[] miniLida; private static volatile long miniAt; private static volatile boolean miniOferta; static volatile long lidas, poupadas;
+    public static boolean temCartao(String t) { return t != null && (t.contains("Tenho interesse") || t.contains("Aceitar") || t.contains("incluíd") || t.contains("Est. de")); }
+    public static boolean mesmaTela(int[] a, int[] b) {
+        if (a == null || b == null || a.length != b.length || a.length == 0) return false;
+        int dif = 0, max = a.length / 100;
+        for (int i = 0; i < a.length; i++) {
+            int d = Math.abs((a[i] >> 16 & 255) - (b[i] >> 16 & 255)) + Math.abs((a[i] >> 8 & 255) - (b[i] >> 8 & 255)) + Math.abs((a[i] & 255) - (b[i] & 255));
+            if (d > 36 && ++dif > max) return false;
+        }
+        return true;
+    }
+    public static boolean poupa(int[] nova, int[] lida, boolean tinhaOferta, long desde) { return !tinhaOferta && desde >= 0 && desde < IGUAL_MAX_MS && mesmaTela(nova, lida); }
     static void ocr(CopilotService s, long now) {
-        if (ocrBusy && now - ocrAt > OCR_TRAVA_MS) { ocrBusy = false; try { Trail.log(s.getFilesDir(), "uber", "leitura da tela travada: destravei"); } catch (Throwable ignored) { } } // 5.185: depois das 15:14 de 10/12 não leu mais nada
+        if (destrava(ocrBusy, lendo, now - ocrAt)) { ocrBusy = false; lendo = false; miniLida = null; try { Trail.log(s.getFilesDir(), "uber", "leitura da tela travada: destravei"); } catch (Throwable ignored) { } } // 5.185: depois das 15:14 de 10/12 não leu mais nada
         if (android.os.Build.VERSION.SDK_INT < 30 || ocrBusy || now - ocrAt < OCR_GAP_MS) return; // 5.154: no máximo a cada 1,5 s; 5.159: 0,9 s
         if (!ShotGate.take(android.os.SystemClock.uptimeMillis())) return;
-        ocrAt = now; ocrBusy = true;
+        ocrAt = now; ocrBusy = true; lendo = false; final long id = ++ocrId;
         try {
             s.takeScreenshot(0, worker, new android.accessibilityservice.AccessibilityService.TakeScreenshotCallback() {
-                public void onFailure(int error) { ocrBusy = false; shotFails++; long t = System.currentTimeMillis(); if (t - shotFailLog > 30_000L) { shotFailLog = t; try { Trail.log(s.getFilesDir(), "uber", "print da tela falhou (código " + error + ", " + shotFails + " vezes): outro app tirando print ao mesmo tempo?"); } catch (Throwable ignored) { } } }
+                public void onFailure(int error) { solta(id); shotFails++; long t = System.currentTimeMillis(); if (t - shotFailLog > 30_000L) { shotFailLog = t; try { Trail.log(s.getFilesDir(), "uber", "print da tela falhou (código " + error + ", " + shotFails + " vezes): outro app tirando print ao mesmo tempo?"); } catch (Throwable ignored) { } } }
                 public void onSuccess(android.accessibilityservice.AccessibilityService.ScreenshotResult result) {
+                    if (id != ocrId) { try { result.getHardwareBuffer().close(); } catch (Throwable ignored) { } return; }
                     android.graphics.Bitmap bmp = null;
                     try {
                         try { android.graphics.Bitmap hw = android.graphics.Bitmap.wrapHardwareBuffer(result.getHardwareBuffer(), result.getColorSpace()); if (hw != null) { bmp = hw.copy(android.graphics.Bitmap.Config.ARGB_8888, false); hw.recycle(); } } finally { result.getHardwareBuffer().close(); }
-                        if (bmp == null) { ocrBusy = false; return; }
+                        if (bmp == null) { solta(id); return; }
+                        android.graphics.Bitmap mb = android.graphics.Bitmap.createScaledBitmap(bmp, MINI_W, MINI_H, true); final int[] mini = new int[MINI_W * MINI_H]; mb.getPixels(mini, 0, MINI_W, 0, 0, MINI_W, MINI_H); if (mb != bmp) mb.recycle();
+                        if (poupa(mini, miniLida, miniOferta, now - miniAt)) { poupadas++; bmp.recycle(); solta(id); return; }
                         final float scale = bmp.getWidth() > 900 ? 0.75f : 1f;
                         if (scale < 1f) { android.graphics.Bitmap sm = android.graphics.Bitmap.createScaledBitmap(bmp, Math.round(bmp.getWidth() * scale), Math.round(bmp.getHeight() * scale), true); if (sm != bmp) { bmp.recycle(); bmp = sm; } }
                         if (recognizer == null) { Class<?> opt = Class.forName("com.google.mlkit.vision.text.latin.TextRecognizerOptions"); Object options = opt.getField("DEFAULT_OPTIONS").get(null); recognizer = Class.forName("com.google.mlkit.vision.text.TextRecognition").getMethod("getClient", Class.forName("com.google.mlkit.vision.text.TextRecognizerOptionsInterface")).invoke(null, options); }
-                        final android.graphics.Bitmap img = bmp;
+                        final android.graphics.Bitmap img = bmp; if (id == ocrId) lendo = true;
                         ((com.google.mlkit.vision.text.TextRecognizer) recognizer).process(com.google.mlkit.vision.common.InputImage.fromBitmap(img, 0)).addOnSuccessListener(worker, found -> {
                             try {
+                                if (id != ocrId) return;
                                 ArrayList<String> read = new ArrayList<>(); ArrayList<android.graphics.Rect> boxes = new ArrayList<>();
                                 for (com.google.mlkit.vision.text.Text.TextBlock b : found.getTextBlocks()) for (com.google.mlkit.vision.text.Text.Line l : b.getLines()) { read.add(l.getText()); android.graphics.Rect r = l.getBoundingBox(); boxes.add(r == null ? null : new android.graphics.Rect(Math.round(r.left / scale), Math.round(r.top / scale), Math.round(r.right / scale), Math.round(r.bottom / scale))); }
+                                miniOferta = temCartao(String.join(" | ", read)); miniAt = now; miniLida = mini; lidas++;
                                 fromImage(s, read, boxes);
-                            } catch (Throwable ignored) { } finally { img.recycle(); ocrBusy = false; }
-                        }).addOnFailureListener(worker, err -> { img.recycle(); ocrBusy = false; });
-                    } catch (Throwable t) { if (bmp != null) bmp.recycle(); ocrBusy = false; }
+                            } catch (Throwable ignored) { } finally { img.recycle(); solta(id); }
+                        }).addOnFailureListener(worker, err -> { miniLida = null; img.recycle(); solta(id); });
+                    } catch (Throwable t) { if (bmp != null) bmp.recycle(); solta(id); }
                 }
             });
-        } catch (Throwable t) { ocrBusy = false; }
+        } catch (Throwable t) { solta(id); }
     }
     private static volatile android.graphics.Rect xSpot;
     static void fromImage(CopilotService s, List<String> read, List<android.graphics.Rect> boxes) {
         String joined = String.join(" | ", read);
-        if (!(joined.contains("Tenho interesse") || joined.contains("Aceitar") || joined.contains("incluíd") || joined.contains("Est. de"))) {
+        if (!temCartao(joined)) {
             // 5.195 (Eric, 11/12 20:00: oferta de R$17 em ~5 km sem aviso e sem nenhum registro): tela do Uber com R$ e km mas sem o botão conhecido fica guardada no diagnóstico
             if (joined.contains("R$") && joined.matches("(?s).*\\d\\s*km.*")) synchronized (UberReader.class) { if (!joined.equals(lastJoined)) { lastJoined = joined; ocrSamples.add("sem botão " + new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date()) + " " + (joined.length() > 1500 ? joined.substring(0, 1500) : joined)); while (ocrSamples.size() > 12) ocrSamples.remove(0); } }
             return;
@@ -330,10 +355,8 @@ public final class UberReader {
                 rever(s, joined.replace(" | ", "\n")); // 5.234
                 lembra(s); // 5.238
                 long now = System.currentTimeMillis();
-                if (key.equals(xKey) && xSpot != null && xTries < 5 && now - xAt > 1200) { xTries++; xAt = now; final android.graphics.Rect xs = xSpot;
-                    String node = clickXNode(s, xs.left, xs.top);
-                    if (node == null) tapAt(s, xs.left + (xTries % 2 == 0 ? -12 : 12), xs.top + (xTries % 2 == 0 ? 10 : -10), xTries >= 3 ? 160 : 90);
-                    Trail.log(s.getFilesDir(), "uber", "X de novo (" + xTries + "ª" + (node != null ? ", acessibilidade: " + node : ", toque") + "): o cartão continuou na tela"); }
+                // 5.241 (25/12: em 35 de 39 ofertas o cartão ficou na tela, com 91 toques repetidos à toa): um toque só; se não pegou, fica anotado
+                if (key.equals(xKey) && xTries == 1 && now - xAt > 1200) { xTries++; Trail.log(s.getFilesDir(), "uber", "o X não pegou: o cartão continuou na tela (não repito)"); }
                 return;
             }
             lastKey = key; String d = describe(f); offers.add(d); while (offers.size() > 40) offers.remove(0); Trail.log(s.getFilesDir(), "uber", "oferta vista (imagem): " + d); }

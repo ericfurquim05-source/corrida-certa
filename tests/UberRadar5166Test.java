@@ -9,7 +9,7 @@ public class UberRadar5166Test {
         if (!UberReader.buttonKind("2 UberX | R$ 6,03 | Aceitar").equals("chamada")) throw new AssertionError("chamada");
         String u = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/UberReader.java")), "UTF-8");
         if (!u.contains("String key = f[0] + \"|\" + f[1] + \"|\" + f[2] + \"|\" + buttonKind(joined);")) throw new AssertionError("radar e chamada são ofertas diferentes");
-        if (!u.contains("xTries < 5 && now - xAt > 1200")) throw new AssertionError("até 5 X no mesmo cartão");
+        if (!u.contains("xTries == 1 && now - xAt > 1200")) throw new AssertionError("5.241: um X por cartão, sem repetir");
         if (!u.contains("b.height() > dm.heightPixels * 0.15f) return true;") || u.contains("(!w.isActive() || b.height() < dm.heightPixels * 0.9f)")) throw new AssertionError("cartão do Uber por cima da tela inicial conta");
         if (!u.contains("o Android cancelou o toque")) throw new AssertionError("diagnóstico do toque");
         System.out.println("ok 5.166 Uber: radar e chamada separados, X até 5 vezes, cartão por cima da tela inicial");

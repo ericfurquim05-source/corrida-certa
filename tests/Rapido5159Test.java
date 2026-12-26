@@ -63,7 +63,7 @@ public class Rapido5159Test {
         ok(ur.indexOf("if (!uberVisible(s))") > 0 && ur.indexOf("if (!uberVisible(s))") < ur.indexOf("handle(s, f, joined.replace(\" | \", \"\\n\"), acc, xSpot)"), "só age com o Uber na tela (não lê vídeo/print de outro app)");
         ok(ur.contains("if (labels.isEmpty()) { if (uberVisible(s)) ocr(s, now); return; }"), "evento do Uber atrás de outro app não lê a tela");
         ok(UberReader.X_DELAY_MS <= 150 && UberReader.OCR_GAP_MS <= 900, "Uber recusa sem esperar 0,6 s e lê a cada 0,9 s");
-        ok(ur.contains("X de novo"), "Uber: toca o X de novo se o cartão continuar");
+        ok(ur.contains("o X não pegou") && !ur.contains("X de novo"), "5.241: Uber toca o X uma vez só");
         // 6) 99: leitura por tempo a cada 1 s (era 3 s) e X com leitura velha pede leitura nova
         ok(src("src/br/com/corridacerta/Shot99.java").contains("POLL_GAP_MS=1000"), "99 lê a cada 1 s");
         ok(src("src/br/com/corridacerta/Negocia99.java").contains("X esperando leitura nova"), "99: X não fica parado com leitura velha");
