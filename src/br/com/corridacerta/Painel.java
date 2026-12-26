@@ -533,7 +533,7 @@ public final class Painel extends Activity {
             Negocia99.load(this); // 5.236: o que mudou nos botões vale na hora
             LinearLayout rb = row(); rb.setPadding(dp(12), dp(10), dp(12), dp(10)); rb.setBackground(round(SOFT, 14));
             LinearLayout rt = column(); rt.addView(text("Régua por km rodado", 14, INK, true));
-            rt.addView(text(Negocia99.reguaEnabled(this) ? "Ligada: abaixo do valor, a 99 recusa todas; o Rota negocia o que paga R$1,50/km+. Conta busca + viagem. O aviso do Uber se ajusta em Corridão no Uber. Filtro só de mercado e de parada." : "Desligada: valem as regras antigas (pico, fora do pico, encaixe, tempo).", 12, MUTED, false));
+            rt.addView(text(Negocia99.reguaEnabled(this) ? "Ligada: abaixo do valor, a 99 negocia até a régua ou recusa; o Rota negocia o que paga R$1,50/km+. Conta busca + viagem. O aviso do Uber se ajusta em Corridão no Uber. Filtro só de mercado e de parada." : "Desligada: valem as regras antigas (pico, fora do pico, encaixe, tempo).", 12, MUTED, false));
             if (Negocia99.reguaEnabled(this)) rt.addView(text(Negocia99.mediaInfo(), 12, INK, true)); // 5.202
             if (Negocia99.reguaEnabled(this)) rt.addView(action("Km de viagem hoje (fora da média)", Math.round(Negocia99.foraKmHoje) + " km • a energia continua no gasto do dia", this::foraKmDialog)); // 5.203
             rb.addView(rt, new LinearLayout.LayoutParams(0, -2, 1));
@@ -541,8 +541,10 @@ public final class Painel extends Activity {
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2); rlp.setMargins(0, dp(12), 0, 0); c.addView(rb, rlp);
             if (Negocia99.reguaEnabled(this)) { // 5.236: ajustáveis sem atualização
                 c.addView(stepper("99: aceitar a partir de", true, money(Negocia99.n99Cents) + "/km", Negocia99.PREF_REGUA, Negocia99.PREF_99, Negocia99.N99_DEFAULT, 10, 150, 600, false));
+                c.addView(stepper("99: corrida mínima", true, money(Negocia99.min99), Negocia99.PREF_REGUA, Negocia99.PREF_MIN99, Negocia99.MIN99_DEFAULT, 50, 600, 2000, false)); // 5.243
+                c.addView(stepper("99: negociar oferta a partir de", Negocia99.neg99, money(Negocia99.de99) + "/km", Negocia99.PREF_NEG99, Negocia99.PREF_DE99, Negocia99.DE99_DEFAULT, 10, 100, 300));
                 c.addView(stepper("Rota: aceitar a partir de", true, money(Negocia99.reguaCents) + "/km", Negocia99.PREF_REGUA, Negocia99.PREF_ROTA, (int) Negocia99.REGUA_RATE_CENTS, 10, 150, 600, false));
-                c.addView(stepper("Corrida abaixo de R$10 (todas)", true, money(Negocia99.curtaCents) + "/km", Negocia99.PREF_REGUA, Negocia99.PREF_CURTA, (int) Negocia99.REGUA_CURTA_RATE, 10, 150, 800, false));
+                c.addView(stepper(Negocia99.neg99 ? "Rota: corrida abaixo de R$10" : "Corrida abaixo de R$10 (todas)", true, money(Negocia99.curtaCents) + "/km", Negocia99.PREF_REGUA, Negocia99.PREF_CURTA, (int) Negocia99.REGUA_CURTA_RATE, 10, 150, 800, false));
             }
         }
         // 5.213: sem a opção "Abrir e ligar os apps ao iniciar" (o app não liga os apps sozinho)
