@@ -62,7 +62,7 @@ public final class Rota77Acceptor implements Runnable {
     private String readStage="aguardando captura",ocrError="";
     private long captureSuccessAt;
     public static org.json.JSONObject captureDiagnostic(){Rota77Acceptor a=instance;return new org.json.JSONObject().put("failures",a==null?0:a.captureFailures).put("last_error",a==null?0:a.lastCaptureError).put("last_success_at",a==null?0:a.captureSuccessAt).put("ocr_results",a==null?0:a.ocrResults).put("last_ocr_lines",a==null?0:a.ocrLines).put("last_accept_buttons",a==null?0:a.ocrButtons).put("ocr_errors",a==null?0:a.ocrErrors).put("last_text_at",a==null?0:a.lastTextAt).put("stage",a==null?"serviço desconectado":a.readStage).put("ocr_error",a==null?"":a.ocrError).put("capture_window",a==null?-1:a.captureWindow).put("result_window",a==null?-1:a.resultWindow).put("window_drops",a==null?0:a.windowDrops).put("foreground_package",a==null?"":a.foregroundPackage).put("last_ocr_age_ms",a==null?0:a.lastOcrAgeMs).put("stale_results",a==null?0:a.staleResults).put("reading_samples",a==null?new org.json.JSONArray():a.readingSamples).put("rota_negociacao_status",RotaNegociator.status());}
-    private boolean pulseQueued;
+    private boolean pulseQueued,rotaVista; private long rotaVistaAt;
     private final Runnable pulse=new Runnable(){public void run(){pulseQueued=false;if(!stopped)tick();}};
     private String offerKey = "", offerId = "", sentId = "";
     private Offer savedOffer, sentOffer;
@@ -81,6 +81,7 @@ public final class Rota77Acceptor implements Runnable {
         if (instance != null) instance.stopped = true;
         instance = new Rota77Acceptor(s);
         instance.ledger.modeChanged(Rota77App.minimum(s),Rota77App.automatic(s),Rota77App.rateMinimum(s));
+        try{Trail.log(s.getFilesDir(),"rota77","leitura (re)iniciada pelo Android • Auto Aceita "+(Rota77App.automatic(s)?"ligado":"desligado"));}catch(Throwable ignored){} // 5.242
         instance.handler.post(instance);
     }
     public static void stop(CopilotService s) {
@@ -212,7 +213,8 @@ public final class Rota77Acceptor implements Runnable {
             List<AccessibilityNodeInfo> roots = new ArrayList<>();
             Set<Integer> ids = new HashSet<>();
             AccessibilityNodeInfo active = visibleRoot(service);
-            if (!target(active)) return;
+            boolean vejo=target(active);if(vejo!=rotaVista){rotaVista=vejo;long nv=System.currentTimeMillis();if(vejo&&nv-rotaVistaAt>30_000L){rotaVistaAt=nv;trail("tela da Rota apareceu: leitura ligada"+(enabled()?"":" (Auto Aceita desligado)"));}} // 5.242: diz no diagnóstico se o app viu ou não a tela
+            if (!vejo) return;
             roots.add(active); ids.add(active.getWindowId());
             List<AccessibilityWindowInfo> windows = service.getWindows();
             if (windows != null) for (AccessibilityWindowInfo w : windows) {

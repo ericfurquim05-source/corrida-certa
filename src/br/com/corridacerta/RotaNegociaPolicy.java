@@ -4,6 +4,9 @@ public final class RotaNegociaPolicy {
  private static final Pattern LEG=Pattern.compile("\\(\\s*(\\d{1,3}(?:[.,]\\d{1,3})?)\\s*(km|m)\\s*\\)",Pattern.CASE_INSENSITIVE);
  /** 5.235: R$/km da negociação; na régua única, área especial não pede menos que a régua. */
  static long wantRate(boolean special,long fare){return special?(Negocia99.reguaOn?Math.max(220,wantFor(fare)):220):wantFor(fare);}
+ /** 5.242 (Eric, 26/12 17:03: "tocou uma de R$32 a 2,32 e o Rota não aceitou sozinho"): quando o texto da tela vinha sem as distâncias ou sem o botão, a negociação travava tudo e o
+  *  app nem chegava a ler a oferta pela imagem. Agora só trava se tem botão de aceitar e nenhum R$/km para conferir; no resto a leitura e a régua seguem. Pura. */
+ public static boolean trava(int accepts,boolean temRate){return accepts>1||(accepts==1&&!temRate);}
  public static BigDecimal distance(String raw){Matcher m=LEG.matcher(raw);BigDecimal sum=BigDecimal.ZERO;int n=0;while(m.find()){BigDecimal v=new BigDecimal(m.group(1).replace(',','.'));if(m.group(2).equalsIgnoreCase("m"))v=v.movePointLeft(3);sum=sum.add(v);n++;}return n==2 && sum.signum()>0?sum:null;}
  /** 4.40: R$/km do aceite automático (centavos). Abaixo dele o app negocia pedindo 10 centavos a mais. Padrão 1,80. */
  public static volatile long acceptRateCents=200; // 5.15: começa em R$2,00 (antes 1,80 até abrir o app: a proposta podia sair a R$1,90/km)

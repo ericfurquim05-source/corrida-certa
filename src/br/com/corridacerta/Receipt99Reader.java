@@ -99,6 +99,8 @@ public final class Receipt99Reader {
 
     /** 5.159 (Eric, 09/12: "o aceite foi mais devagar que o dedo"): notificação do Rota, da 99 ou do Uber. Anota a hora (com ms)
      *  para comparar com a hora em que a oferta apareceu na tela, e já manda o Rota olhar a tela. Nada de outros apps é lido. */
+    /** 5.242: canal e tipo da notificação, para saber qual delas é corrida tocando. */
+    private static String canal(AccessibilityEvent e) { try { android.os.Parcelable d = e.getParcelableData(); if (d instanceof android.app.Notification) { android.app.Notification n = (android.app.Notification) d; return " • canal " + n.getChannelId() + (n.category == null ? "" : "/" + n.category) + ((n.flags & android.app.Notification.FLAG_ONGOING_EVENT) != 0 ? " fixa" : ""); } } catch (Throwable ignored) { } return ""; }
     private static String lastNote = "";
     static void notification(CopilotService service, AccessibilityEvent event) {
         try {
@@ -112,7 +114,7 @@ public final class Receipt99Reader {
             if (rota) try { Rota77Acceptor.scan(service); } catch (Throwable ignored) { }
             try { Jornada.notification(service, rota ? Conecta.ROTA : n99 ? Conecta.N99 : Conecta.UBER, t); } catch (Throwable ignored) { } // 5.170: reconectar
             if (!rota && !n99) try { UberReader.notified(service); } catch (Throwable ignored) { } // 5.184: a oferta do Uber chega com notificação: lê a tela várias vezes
-            Trail.log(service.getFilesDir(), "notificação", (rota ? "Rota" : n99 ? "99" : "Uber") + " " + new java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(new java.util.Date()) + ": " + (t.isEmpty() ? "(sem texto)" : t));
+            Trail.log(service.getFilesDir(), "notificação", (rota ? "Rota" : n99 ? "99" : "Uber") + " " + new java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(new java.util.Date()) + ": " + (t.isEmpty() ? "(sem texto)" : t) + canal(event));
         } catch (Throwable ignored) { }
     }
 

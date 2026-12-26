@@ -46,7 +46,7 @@ private static android.accessibilityservice.AccessibilityService owner;
   if(!normal.contains("negocia"))return;
   long fare=-1;int accepts=0;Pattern action=Pattern.compile("(?i)^aceitar por r\\$\\s*(\\d+(?:[.,]\\d{1,2})?)(?:\\s*\\(\\d+\\))?$");
   for(AccessibilityNodeInfo n:nodes){Matcher m=action.matcher(label(n).trim());if(m.matches()){fare=RotaNegociaPolicy.amount(m.group(1));accepts++;}}
-  BigDecimal km=RotaNegociaPolicy.distance(raw);if(accepts!=1 || fare<0 || km==null){blocked=true;status="Rota: busca, viagem ou valor incompletos; manual";return;}
+  BigDecimal km=RotaNegociaPolicy.distance(raw);if(accepts!=1 || fare<0 || km==null){blocked=RotaNegociaPolicy.trava(accepts,Rota77Policy.hasRate(Arrays.asList(raw.split("\n"))));status="Rota: busca, viagem ou valor incompletos; manual";return;}
   boolean special=Rota77Policy.manualArea(raw);
   if(!Negocia99.reguaOn&&!Tempo.on&&!(Negocia99.picoOn&&Negocia99.peakNow&&!Negocia99.idleNow)&&VoltaCentro.applies(s,normal)!=null&&fare>=km.doubleValue()*VoltaCentro.voltaRateCents){status="Rota: "+VoltaCentro.applies(s,normal)+" (aceita sem negociar)";blocked=false;return;} // 5.88
   if(!Busy.rotaAllowed(s)){status="Rota: uma corrida por vez (corrida em andamento ou pedido na 99 aguardando)";return;} // 5.86
