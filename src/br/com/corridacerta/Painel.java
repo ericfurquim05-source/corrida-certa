@@ -700,7 +700,7 @@ public final class Painel extends Activity {
         final android.content.SharedPreferences p = Store.prefs(this); boolean on = p.getBoolean(PoaGuia.PREF_ON, true);
         LinearLayout c = card(); LinearLayout hd = row(); hd.addView(text("Porto Alegre: direção boa", 17, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
         Switch sw = new Switch(this); sw.setChecked(on); sw.setOnCheckedChangeListener((v, x) -> { p.edit().putBoolean(PoaGuia.PREF_ON, x).apply(); render(); }); hd.addView(sw); c.addView(hd);
-        c.addView(text("Só em Porto Alegre, com a jornada rodando. Fora de corrida, a voz diz pra onde ir e a notificação abre o mapa. Oferta do Uber que passa por bairro do mapa de risco (ou passageiro suspeito) mostra ⚠ no cartão e, se for corrida boa, a voz fala \"Alerta\" em vez de \"Pode aceitar\". Nunca toca no Uber.", 12, MUTED, false));
+        c.addView(text("Só em Porto Alegre, com a jornada rodando. Fora de corrida, a voz diz pra onde ir e a notificação abre o mapa. Oferta do Uber que passa por bairro do mapa de risco (ou passageiro suspeito) mostra o cartão roxo \"⚠ PERIGO\" e a voz fala \"Alerta\" dizendo se é a busca ou o destino. Lê só o Uber: no inDrive não tem alerta. Nunca toca no Uber.", 12, MUTED, false));
         if (on) { final PoaGuia.Hub h = PoaGuia.agora(System.currentTimeMillis());
             c.addView(text("Agora: " + h.name + " • " + h.why, 15, ACCENT, true));
             TextView b = text("🧭 Ir pra lá (abre o mapa)", 15, ON, true); b.setGravity(Gravity.CENTER); b.setBackground(round(ACCENT, 16)); b.setPadding(dp(14), dp(11), dp(14), dp(11));
@@ -710,6 +710,7 @@ public final class Painel extends Activity {
                 names(RiscoMetro.PREF, "Mapa de risco", "\"# SEMPRE\": alerta a qualquer hora. \"# NOITE\": alerta das 20h às 6h. \"Bairro @ Cidade\" só vale naquela cidade. Um por linha."); }));
             c.addView(action("Bairros bons", RiscoMetro.parse(BairroBom.lista(this)).size() + " bairros: o cartão mostra ★ e a voz avisa quando a corrida termina num deles", () -> { if (!p.contains(BairroBom.PREF)) p.edit().putString(BairroBom.PREF, BairroBom.DEFAULT).apply(); // 5.233
                 names(BairroBom.PREF, "Bairros bons", "Onde vale a pena a corrida terminar. \"Bairro @ Cidade\" só vale naquela cidade. Um por linha."); })); }
+        c.addView(action("🔔 Testar os alertas agora", "Toque e escute: perigo (destino Restinga), bairro bom (Bela Vista) e passageiro novo. Se não falar os três, não rode confiando no alerta.", () -> { String e = UberReader.testar(); Toast.makeText(this, e == null ? "Testando: 3 avisos em 20 segundos" : e, Toast.LENGTH_LONG).show(); })); // 5.245
         final boolean pas = p.getBoolean(RiscoMetro.PREF_PASSAGEIRO, true); // 5.229
         c.addView(action(pas ? "Alerta de passageiro: ligado" : "Alerta de passageiro: desligado", "Passageiro com menos de 50 viagens (o número entre parênteses depois da nota), ou nota abaixo de 4,80.", () -> { p.edit().putBoolean(RiscoMetro.PREF_PASSAGEIRO, !pas).apply(); render(); }));
         content.addView(c);

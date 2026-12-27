@@ -16,7 +16,7 @@ public class Corridao5173Test {
         ok(!UberReader.corridao(3000, 18.0, min, rate), "R$30 a R$1,67/km: não avisa");
         ok(!UberReader.corridao(2500, 0, min, rate), "sem km: não avisa");
         String u = read("src/br/com/corridacerta/UberReader.java");
-        ok(u.contains(": \"Pode aceitar!\")") && u.contains("offerCard(s, o, true, false); notifyGood(s, o, rk0);") && u.contains("FLAG_NOT_TOUCHABLE") && u.contains("if (emCorrida) return;") && u.contains("Filtros.block(o.pickupKm, o.km(), o.cents) != null) { falaRisco(s, o, cr, key, now); return; }"), "fala só o corridão, nunca em corrida, respeita o Só perto");
+        ok(u.contains(": \"Pode aceitar!\")") && u.contains("offerCard(s, o, true, false); notifyGood(s, o, rk0, risco);") && u.contains("FLAG_NOT_TOUCHABLE") && u.contains("if (emCorrida) return;") && u.contains("Filtros.block(o.pickupKm, o.km(), o.cents) != null) { offerCard(s, o, false, false); falaRisco(s, o, cr, key, now); return; }"), "fala só o corridão, nunca em corrida, respeita o Só perto");
         String m = read("apktool/AndroidManifest.xml");
         ok(m.contains("<queries>") && m.contains("com.app99.driver") && m.contains("com.ubercab.driver") && m.contains("br.com.rota77.taxi.drivermachine") && m.contains("android.intent.category.LAUNCHER\"/></intent>"), "manifesto deixa ver a 99, o Uber e o Rota");
         ok(read("src/br/com/corridacerta/Conecta.java").contains("queryIntentActivities(q, 0)"), "abre o app mesmo sem a intent padrão");
@@ -28,7 +28,7 @@ public class Corridao5173Test {
         ok(bm.contains("BubbleFace.screenRect()") && bm.contains("WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT"), "5.174: menu pequeno ao lado da bolinha, não tampa a tela");
         ok(Bloqueio.forcarAgora(System.currentTimeMillis() - 60_000, System.currentTimeMillis()) && !Bloqueio.forcarAgora(0, System.currentTimeMillis()) && !Bloqueio.forcarAgora(System.currentTimeMillis() - 4 * 60_000, System.currentTimeMillis()), "5.174: liberar de novo em até 3 min = forçar");
         ok(read("src/br/com/corridacerta/Ultima.java").contains("p.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL") && read("src/br/com/corridacerta/Ultima.java").contains("(int) (380 * d)"), "5.174: Dados da corrida compacto em cima");
-        ok(u.contains("buzz(s); speak(s, c.toString());") && u.contains("Voz.say(s, what, true)") /* 5.190: pela voz do app (20% só para falar; a fala espera a voz iniciar) */, "5.180: corridão vibra e a voz não se perde enquanto inicia");
+        ok(u.contains("if (risco != null && al.lugar) perigo(s, c.toString(), now); else speak(s, c.toString());") && u.contains("Voz.say(s, what, true)") /* 5.190: pela voz do app (20% só para falar; a fala espera a voz iniciar) */, "5.180: corridão vibra e a voz não se perde enquanto inicia");
         String pa = read("src/br/com/corridacerta/Painel.java");
         ok(pa.contains("String[][] ps0 = {{\"Rota\"") && !pa.contains("hero.addView(text(\"Ganhos por plataforma\""), "5.180: ganhos por plataforma lado a lado no topo");
         ok(pa.indexOf("jornadaCard(); //") < pa.indexOf("pertoCard(); //"), "5.180: Só perto desceu (topo é para os números)");

@@ -160,7 +160,7 @@ public final class UberReader {
         double[] lg = Tempo.legs(o.text); o.pickupMin = lg != null ? lg[0] : 0; o.tripMin = lg != null ? lg[1] : 0;
         long now = System.currentTimeMillis(); Uber.seen(o, now); // 5.156
         String[] why = {""}; int d = Uber.decide(o, Uber.busyOther(s, now), why); // 5.192: em corrida do Uber, a próxima do Uber é avaliada normal
-        revO = o; verdeLembrou = true; // 5.234; 5.238: oferta nova zera o 2º aviso
+        revO = o; revVistos.clear(); riscoFala = null; try { RiscoMetro.Alerta a0 = RiscoMetro.alerta(s, o.text, now); if (a0 != null) revVistos.addAll(a0.nomes); } catch (Throwable ignored) { } verdeLembrou = true; // 5.234; 5.238: oferta nova zera o 2º aviso
         sayOffer(s, o, d); // 5.169 (Eric, 09/12 20:19): o X do Uber não vai (tela protegida); então o app FALA a oferta, pra ele decidir de ouvido sem olhar pro celular
         if (d == Uber.LEAVE) { Trail.log(s.getFilesDir(), "uber", "deixou para você: " + why[0]); return; }
         if (d == Uber.REFUSE && !Jornada.rejeitaAgora()) { Trail.log(s.getFilesDir(), "uber", "auto rejeita desligado: não tocou no X (" + why[0] + ")"); return; } // 5.170
@@ -341,9 +341,9 @@ public final class UberReader {
         synchronized (UberReader.class) { if (!joined.equals(lastJoined)) { lastJoined = joined; ocrSamples.add(new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date()) + " " + (joined.length() > 1500 ? joined.substring(0, 1500) : joined)); while (ocrSamples.size() > 12) ocrSamples.remove(0); } }
         read = fixMoney(read); // 5.187: "R$ 13,0l" (l no lugar do 1) não era lido e o app pegava outro R$ da tela (R$143,30)
         int pl = priceLine(read, boxes, s.getResources().getDisplayMetrics().heightPixels);
-        if (pl < 0) { logOnce(s, "preço do cartão do Uber não lido (sem R$ entre a categoria e a busca): oferta ignorada"); return; }
-        double[] f = parse(read, pl); if (f == null) return; // 5.164: o preço do cartão, não o "R$22,01" do topo
-        if (suspicious(f[0], f[1] + f[2])) { logOnce(s, String.format(Locale.ROOT, "leitura suspeita: R$%.2f em %.1f km (R$%.2f/km, acima de R$%.0f/km): oferta ignorada", f[0], f[1] + f[2], f[0] / (f[1] + f[2]), MAX_RATE)); return; }
+        if (pl < 0) { logOnce(s, "preço do cartão do Uber não lido (sem R$ entre a categoria e a busca): oferta ignorada"); alertaSemPreco(s, joined); return; }
+        double[] f = parse(read, pl); if (f == null) { alertaSemPreco(s, joined); return; } // 5.164: o preço do cartão, não o "R$22,01" do topo
+        if (suspicious(f[0], f[1] + f[2])) { logOnce(s, String.format(Locale.ROOT, "leitura suspeita: R$%.2f em %.1f km (R$%.2f/km, acima de R$%.0f/km): oferta ignorada", f[0], f[1] + f[2], f[0] / (f[1] + f[2]), MAX_RATE)); alertaSemPreco(s, joined); return; }
         // onde fica o X: na linha da categoria (UberX, Priority...), na direita do cartão
         xSpot = null; int w = s.getResources().getDisplayMetrics().widthPixels;
         int priceY = -1; for (int i = 0; i < read.size(); i++) { android.graphics.Rect b = boxes.get(i); if (b != null && PRICE.matcher(read.get(i)).find() && !read.get(i).contains("/km") && !read.get(i).trim().startsWith("+")) { priceY = b.centerY(); break; } }
@@ -353,7 +353,7 @@ public final class UberReader {
         synchronized (UberReader.class) {
             if (key.equals(lastKey)) { // 5.159: a mesma oferta continua na tela depois do X: toca de novo
                 rever(s, joined.replace(" | ", "\n")); // 5.234
-                lembra(s); // 5.238
+                lembra(s); lembraRisco(s); // 5.238 / 5.245
                 long now = System.currentTimeMillis();
                 // 5.241 (25/12: em 35 de 39 ofertas o cartão ficou na tela, com 91 toques repetidos à toa): um toque só; se não pegou, fica anotado
                 if (key.equals(xKey) && xTries == 1 && now - xAt > 1200) { xTries++; Trail.log(s.getFilesDir(), "uber", "o X não pegou: o cartão continuou na tela (não repito)"); }
@@ -519,7 +519,36 @@ public final class UberReader {
     private static void falaRisco(CopilotService s, Uber.Offer o, int cor, String key, long now) {
         try { RiscoMetro.Alerta al = RiscoMetro.alerta(s, o.text, now); String f = RiscoMetro.fala(al, cor); if (f == null) return; f += BairroBom.junto(al, BairroBom.nome(s, o.text)); // 5.234
            
-            spokenKey = key; spokenAt = now; Trail.log(s.getFilesDir(), "uber", "voz: " + f + " • " + reais(o.cents)); buzz(s); speak(s, f); } catch (Throwable ignored) { }
+            spokenKey = key; spokenAt = now; Trail.log(s.getFilesDir(), "uber", "voz: " + f + " • " + reais(o.cents)); buzz(s); if (al.lugar) { perigo(s, f, now); } else speak(s, f); } catch (Throwable ignored) { }
+    }
+    /** 5.245: perigo fala alto e, se a oferta continua na tela 4 s depois, fala mais uma vez. */
+    private static volatile long riscoAt; private static volatile String riscoFala;
+    private static void perigo(CopilotService s, String f, long now) { riscoAt = now; riscoFala = f; Voz.perigo(s, f); }
+    static void lembraRisco(CopilotService s) {
+        try { long now = System.currentTimeMillis(); String f = riscoFala; if (f == null || !lembrar(riscoAt, false, now)) return; riscoFala = null; if (Uber.busyOther(s, now)) return;
+            Trail.log(s.getFilesDir(), "uber", "2º alerta de perigo: a oferta continua na tela"); buzz(s); Voz.perigo(s, f); } catch (Throwable ignored) { }
+    }
+    /** 5.245: preço ou km não lido: a oferta era ignorada e o alerta também. Agora o lugar perigoso fala mesmo assim (uma vez a cada 30 s por lugar). */
+    private static volatile String semPrecoFoi = ""; private static volatile long semPrecoAt;
+    static void alertaSemPreco(CopilotService s, String joined) {
+        try { long now = System.currentTimeMillis(); if (!uberVisible(s) || Uber.busyOther(s, now)) return; RiscoMetro.Alerta al = RiscoMetro.alerta(s, joined.replace(" | ", " "), now); if (al == null || !al.forte || !al.lugar) return;
+            String k = al.nomes.toString(); if (k.equals(semPrecoFoi) && now - semPrecoAt < 30_000L) return; semPrecoFoi = k; semPrecoAt = now;
+            Trail.log(s.getFilesDir(), "uber", "voz (sem preço lido): Alerta: " + al.motivo); buzz(s); Voz.perigo(s, "Alerta: " + al.motivo); } catch (Throwable ignored) { }
+    }
+    /** 5.245: botão "Testar os alertas" (Início → Porto Alegre): passa ofertas de mentira pelo mesmo caminho das de verdade. */
+    public static final String[] TESTE = {
+            "2 Comfort Exclusivo\nR$ 30,00\n4 min 1.2 km\n★ 4,96 (853)\nAvenida Ipiranga, Partenon,\nPorto Alegre\nVerificado\n12 minutos 4.4 km\nEstrada João Antônio da Silveira, 900, Restinga,\nPorto Alegre\nAceitar",
+            "2 Black Exclusivo\nR$ 32,00\n4 min 1.3 km\n★ 4,96 (853)\nRua Malgaxe, Vila Ipiranga,\nPorto Alegre\nVerificado\n12 minutos 4.7 km\nR. Dr. Barbosa Gonçalves, 10, Bela Vista,\nPorto Alegre\nAceitar",
+            "2 Comfort Exclusivo\nR$ 31,00\n4 min 1.1 km\n★ 5,00 (7)\nRua Padre Chagas, 300, Moinhos de Vento,\nPorto Alegre\n12 minutos 4.9 km\nAv. Carlos Gomes, 300, Boa Vista,\nPorto Alegre\nAceitar" };
+    public static Uber.Offer ofertaTeste(int i) { double[] f = parse(java.util.Arrays.asList(TESTE[i].split("\n"))); if (f == null) return null; Uber.Offer o = new Uber.Offer(); o.cents = Math.round(f[0] * 100); o.pickupKm = f[1]; o.tripKm = f[2]; o.text = Receipt99.normalized(TESTE[i]).replace('\n', ' '); return o; }
+    /** null = começou; senão, por que não dá pra testar agora. */
+    public static String testar() {
+        final CopilotService s = CopilotService.instance; if (s == null) return "O app não está ligado na Acessibilidade: SEM alerta nenhum. Ligue antes de rodar.";
+        if (Uber.busyOther(s, System.currentTimeMillis())) return "Tem corrida aberta no Rota ou na 99. Termine a corrida e teste de novo.";
+        if (!Store.prefs(s).getBoolean(PREF_VOZ, true)) return "O aviso do Uber está desligado nos Ajustes.";
+        Trail.log(s.getFilesDir(), "uber", "teste dos alertas (botão)");
+        for (int i = 0; i < TESTE.length; i++) { final int k = i; main().postDelayed(() -> { try { spokenKey = ""; Uber.Offer o = ofertaTeste(k); if (o != null) sayOffer(s, o, Uber.LEAVE); verdeLembrou = true; riscoFala = null; } catch (Throwable ignored) { } }, i * 8000L); }
+        return null;
     }
     /** 5.233: "Bairro bom: X" no amarelo, pelo destino. Se o alerta de risco falou, não fala. */
     private static void falaBom(CopilotService s, Uber.Offer o, int cor, String key, long now) {
@@ -531,15 +560,17 @@ public final class UberReader {
     private static volatile Uber.Offer revO;
     /** Pura: 2 = apareceu lugar perigoso, 1 = apareceu bairro bom, 0 = nada novo. */
     public static int novidade(RiscoMetro.Alerta antes, String bomAntes, RiscoMetro.Alerta agora, String bomAgora) {
-        if (agora != null && agora.lugar && agora.forte && !(antes != null && antes.lugar)) return 2;
+        if (agora != null && agora.lugar && agora.forte && !(antes != null && antes.nomes.containsAll(agora.nomes))) return 2; // 5.245: a busca já alertada não esconde o destino
         return bomAgora != null && bomAntes == null && !(agora != null && agora.forte) ? 1 : 0;
     }
+    private static final java.util.Set<String> revVistos = new java.util.HashSet<>();
     static void rever(CopilotService s, String text) {
-        try { Uber.Offer o = revO; if (o == null || !Store.prefs(s).getBoolean(PREF_VOZ, true)) return; long now = System.currentTimeMillis();
-            String t = Receipt99.normalized(text).replace('\n', ' '); int nv = novidade(RiscoMetro.alerta(s, o.text, now), BairroBom.nome(s, o.text), RiscoMetro.alerta(s, t, now), BairroBom.nome(s, t)); if (nv == 0) return;
-            revO = null; if (Uber.busyOther(s, now)) return; o.text = t; android.content.SharedPreferences sp = Store.prefs(s);
+        try { Uber.Offer o = revO; if (o == null) return; long now = System.currentTimeMillis(); boolean voz = Store.prefs(s).getBoolean(PREF_VOZ, true);
+            String t = Receipt99.normalized(text).replace('\n', ' '); RiscoMetro.Alerta antes = RiscoMetro.alerta(s, o.text, now), agora = RiscoMetro.alerta(s, t, now); int nv = novidade(antes, BairroBom.nome(s, o.text), agora, BairroBom.nome(s, t));
+            if (nv == 0 || nv == 1 && !voz) return; if (nv == 2 && !revVistos.addAll(agora.nomes)) return; // 5.245: cada lugar perigoso uma vez por oferta
+            if (Uber.busyOther(s, now)) return; o.text = t; android.content.SharedPreferences sp = Store.prefs(s);
             int cr = cor(o.cents, o.km(), sp.getInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT), sp.getInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT), sp.getInt(PREF_AMARELO, AMARELO_DEFAULT)); String key = o.cents + "|" + Math.round(o.km() * 10);
-            offerCard(s, o, cr == VERDE, false); if (nv == 2) falaRisco(s, o, cr, key, now); else falaBom(s, o, cr, key, now);
+            offerCard(s, o, cr == VERDE, false); if (nv == 2) { verdeLembrou = true; falaRisco(s, o, cr, key, now); } else falaBom(s, o, cr, key, now);
         } catch (Throwable ignored) { }
     }
     static void sayOffer(CopilotService s, Uber.Offer o, int decision) {
@@ -547,8 +578,8 @@ public final class UberReader {
             android.content.SharedPreferences sp = Store.prefs(s);
             migrar5224(sp); // 5.224
             if (!sp.getBoolean("uber_alerta_v5181", false)) { android.content.SharedPreferences.Editor e = sp.edit().putBoolean("uber_alerta_v5181", true); if (sp.getInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT) == 2000) e.putInt(PREF_ALERTA_MIN, 1500); e.apply(); } // 5.181: R$20 → R$15
-            if (!sp.getBoolean(PREF_VOZ, true)) return;
             String key = o.cents + "|" + Math.round(o.km() * 10); long now = System.currentTimeMillis();
+            if (!sp.getBoolean(PREF_VOZ, true)) { RiscoMetro.Alerta p = RiscoMetro.alerta(s, o.text, now); if (p != null && p.forte && p.lugar && !Uber.busyOther(s, now) && !(key.equals(spokenKey) && now - spokenAt < 20_000L)) { offerCard(s, o, false, false); falaRisco(s, o, VERMELHO, key, now); } return; } // 5.245: aviso de corrida desligado não desliga o de perigo
             if (key.equals(spokenKey) && now - spokenAt < 20_000L) return;
             boolean emCorrida = false; try { emCorrida = Uber.busyOther(s, now); } catch (Throwable ignored) { } // 5.192: a próxima corrida do próprio Uber (no fim da viagem) também fala
             int cr = cor(o.cents, o.km(), sp.getInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT), sp.getInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT), sp.getInt(PREF_AMARELO, AMARELO_DEFAULT));
@@ -560,17 +591,17 @@ public final class UberReader {
                 return;
             }
             if (emCorrida) return; // em corrida: nem avisa
-            if (Filtros.block(o.pickupKm, o.km(), o.cents) != null) { falaRisco(s, o, cr, key, now); return; } // "Só perto" ligado; 5.232: o alerta de lugar fala mesmo assim
-            try { String lst = Alertas.blockReason(o.text); if (lst != null && !Alertas.passes(o.cents, o.cents / 100.0 / o.km(), Alertas.minCents(), Alertas.rateCents())) { falaRisco(s, o, cr, key, now); return; } } catch (Throwable ignored) { } // local da lista/área rosa: R$2,80/km
+            if (Filtros.block(o.pickupKm, o.km(), o.cents) != null) { offerCard(s, o, false, false); falaRisco(s, o, cr, key, now); return; } // "Só perto" ligado; 5.232: o alerta de lugar fala mesmo assim
+            try { String lst = Alertas.blockReason(o.text); if (lst != null && !Alertas.passes(o.cents, o.cents / 100.0 / o.km(), Alertas.minCents(), Alertas.rateCents())) { offerCard(s, o, false, false); falaRisco(s, o, cr, key, now); return; } } catch (Throwable ignored) { } // local da lista/área rosa: R$2,80/km
             spokenKey = key; spokenAt = now;
             long rk0 = Math.round(o.cents / o.km());
             RiscoMetro.Alerta al = RiscoMetro.alerta(s, o.text, now); String risco = al != null && al.forte ? al.motivo : null; // 5.229 (Eric, 20/12 20:14: "em vez de falar aceita, falar alerta")
             StringBuilder c = new StringBuilder(risco != null ? "Alerta: " + risco : "Pode aceitar!"); // 5.194 (Eric, 11/12 18:34: "não precisa nem falar muito, é só falar pode aceitar"): o valor fica no cartão
             { String bom = BairroBom.nome(s, o.text); if (risco == null) { if (bom != null) c.append(" Bairro bom: ").append(bom); } else c.append(BairroBom.junto(al, bom)); } // 5.233/5.234
-            offerCard(s, o, true, false); notifyGood(s, o, rk0); // 5.189
+            offerCard(s, o, true, false); notifyGood(s, o, rk0, risco); // 5.189
             Trail.log(s.getFilesDir(), "uber", "aviso de corridão: " + reais(o.cents) + " • " + reais(rk0) + "/km" + (risco != null ? " • ALERTA: " + risco : ""));
             verdeAt = now; verdeLembrou = risco != null; // 5.238: com alerta de risco não insiste
-            buzz(s); speak(s, c.toString());
+            buzz(s); if (risco != null && al.lugar) perigo(s, c.toString(), now); else speak(s, c.toString());
             if (true) return;
             long rk = o.km() > 0 ? Math.round(o.cents / o.km()) : 0;
             int v = verdict(o.cents / 100.0, o.km(), Negocia99.minNow(), rateNow());
@@ -620,6 +651,12 @@ public final class UberReader {
     }
     /** 5.189 (Eric, 10/12 21:20: "antes funcionava o cartão; foi alguma coisa que a gente fez"): desde a 5.164 o cartão só aparecia com o
      *  "Uber automático" desligado. Volta o mesmo cartão (o mesmo jeito de desenhar, que sempre funcionou), menor, com o lucro, em toda oferta. */
+    /** Pura: o título do cartão. Com alerta forte nunca diz "aceita". */
+    public static String titulo(boolean inRide, boolean good, boolean mid, RiscoMetro.Alerta al) {
+        boolean forte = al != null && al.forte;
+        if (inRide) return "UBER • EM CORRIDA"; if (forte && al.lugar) return "⚠ PERIGO: " + al.motivo.toUpperCase(new Locale("pt", "BR"));
+        return good ? forte ? "UBER • PAGA BEM, CUIDADO" : "UBER • BOA ✓  aceita" : mid ? "UBER • NO LIMITE" : "UBER • RUIM ✗";
+    }
     static void offerCard(final CopilotService s, final Uber.Offer o, final boolean good, final boolean inRide) {
         final double km = o.km(); final double rate = km > 0 ? o.cents / 100.0 / km : 0;
         double fuel = 0.28; try { fuel = OfferCard.fuelPerKm(s); } catch (Throwable ignored) { }
@@ -629,10 +666,11 @@ public final class UberReader {
         RiscoMetro.Alerta al = null; try { al = RiscoMetro.alerta(s, o.text, System.currentTimeMillis()); } catch (Throwable ignored) { } // 5.229
         String risco = al == null ? null : (al.forte ? "ALERTA: " : "") + al.motivo;
         String bom = BairroBom.nome(s, o.text); // 5.233
-        final String head = (inRide ? "UBER • EM CORRIDA" : good ? "UBER • BOA ✓  aceita" : mid ? "UBER • NO LIMITE" : "UBER • RUIM ✗") + (risco != null ? "  ⚠ " + risco.toUpperCase(new Locale("pt", "BR")) : "") + (bom != null ? "  ★ " + bom.toUpperCase(new Locale("pt", "BR")) : "");
+        final boolean perigo = al != null && al.forte && al.lugar, suspeito = al != null && al.forte && !al.lugar; // 5.245: corrida que paga bem pra lugar perigoso saía verde, escrito "BOA ✓ aceita"
+        final String head = titulo(inRide, good, mid, al) + (risco != null && !perigo ? "  ⚠ " + risco.toUpperCase(new Locale("pt", "BR")) : "") + (bom != null ? "  ★ " + bom.toUpperCase(new Locale("pt", "BR")) : "");
         final String line = String.format(new Locale("pt", "BR"), "R$ %.2f • %.1f km • R$ %.2f/km", o.cents / 100.0, km, rate);
         final String rule = String.format(new Locale("pt", "BR"), "lucro R$ %.2f • busca %.1f + viagem %.1f km", Double.isNaN(profit) ? 0 : profit, o.pickupKm, o.tripKm);
-        final int color = inRide ? 0xF0475569 : good ? 0xF02E7D32 : mid ? 0xF0B7791F : 0xF0C62828;
+        final int color = inRide ? 0xF0475569 : perigo ? 0xF07B1FA2 : good && suspeito ? 0xF0B7791F : good ? 0xF02E7D32 : mid ? 0xF0B7791F : 0xF0C62828;
         main().post(() -> {
             try {
                 float d = s.getResources().getDisplayMetrics().density;
@@ -647,20 +685,21 @@ public final class UberReader {
                 }
                 view.removeAllViews();
                 android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(); bg.setColor(color); bg.setCornerRadius(18 * d); view.setBackground(bg);
-                view.addView(text(s, head, good ? 22 : 17, true)); view.addView(text(s, line, good ? 24 : 19, true)); view.addView(text(s, rule, 13, false));
+                view.addView(text(s, head, good || perigo ? 22 : 17, true)); view.addView(text(s, line, good ? 24 : 19, true)); view.addView(text(s, rule, 13, false));
                 final int token = ++gen;
-                main().postDelayed(() -> { if (token == gen) hide(); }, good ? 12000 : 7000);
+                main().postDelayed(() -> { if (token == gen) hide(); }, good || perigo ? 12000 : 7000);
             } catch (Throwable t) { try { Trail.log(s.getFilesDir(), "uber", "cartão não abriu: " + t); } catch (Throwable ignored) { } }
         });
     }
     /** 5.187: além da faixa, a corrida boa vira uma notificação que aparece no alto (o Android desenha; não depende do app). */
     static final String CH_GOOD = "uber_boa";
-    static void notifyGood(CopilotService s, Uber.Offer o, long rk) {
+    static void notifyGood(CopilotService s, Uber.Offer o, long rk) { notifyGood(s, o, rk, null); }
+    static void notifyGood(CopilotService s, Uber.Offer o, long rk, String risco) {
         try {
             android.app.NotificationManager nm = (android.app.NotificationManager) s.getSystemService(android.content.Context.NOTIFICATION_SERVICE); if (nm == null) return;
             if (nm.getNotificationChannel(CH_GOOD) == null) { android.app.NotificationChannel ch = new android.app.NotificationChannel(CH_GOOD, "Corrida boa no Uber", android.app.NotificationManager.IMPORTANCE_HIGH); ch.enableVibration(true); ch.setVibrationPattern(new long[]{0, 450, 180, 450, 180, 650}); nm.createNotificationChannel(ch); }
-            String t = String.format(new Locale("pt", "BR"), "✓ ACEITA • R$ %.2f • R$ %.2f/km", o.cents / 100.0, rk / 100.0);
-            String b = String.format(new Locale("pt", "BR"), "%.1f km rodados (busca %.1f + viagem %.1f)", o.km(), o.pickupKm, o.tripKm);
+            String t = String.format(new Locale("pt", "BR"), (risco != null ? "⚠ CUIDADO" : "✓ ACEITA") + " • R$ %.2f • R$ %.2f/km", o.cents / 100.0, rk / 100.0);
+            String b = String.format(new Locale("pt", "BR"), "%.1f km rodados (busca %.1f + viagem %.1f)", o.km(), o.pickupKm, o.tripKm); if (risco != null) b = risco + " • " + b;
             android.app.Notification n = new android.app.Notification.Builder(s, CH_GOOD).setSmallIcon(android.R.drawable.star_big_on).setContentTitle(t).setContentText(b)
                     .setCategory(android.app.Notification.CATEGORY_MESSAGE).setAutoCancel(true).setTimeoutAfter(20_000L).setColor(0xFF22C55E).build();
             nm.notify(7701, n);
@@ -676,7 +715,7 @@ public final class UberReader {
     }
     public static synchronized JSONObject diagnostic() {
         JSONObject o = new JSONObject();
-        try { o.put("ofertas", new JSONArray(offers)).put("amostras_tela", new JSONArray(samples)).put("leituras_imagem", new JSONArray(ocrSamples)); } catch (Throwable ignored) { }
+        try { o.put("ofertas", new JSONArray(offers)).put("amostras_tela", new JSONArray(samples)).put("leituras_imagem", new JSONArray(ocrSamples)).put("voz_do_android", Voz.estado); } catch (Throwable ignored) { }
         return o;
     }
 }

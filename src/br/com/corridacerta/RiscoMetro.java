@@ -25,23 +25,39 @@ public final class RiscoMetro {
     private RiscoMetro() {}
     public static final String PREF = "risco_metro_v1", PREF_ON = "poa_guia_on", PREF_PASSAGEIRO = "alerta_passageiro_on";
     public static final int NOTA_MIN = 480;
+    /** 5.245: conferida com os territórios do RS Seguro COMunidade (governo do RS, mar/2026). Faltavam Cascata (real, 23/12 13:34: R$16,74 com destino Cascata e o app
+     *  só falou da busca no Partenon), Bom Jesus de dia, Jardim Carvalho, Leopoldina, Umbu, Santos Dumont... "Fração" de bairro grande fica só de noite. */
+    static final String SEMPRE_5245 = "Cascata @ Porto Alegre\nBom Jesus @ Porto Alegre\nJardim Carvalho @ Porto Alegre\nJardim Leopoldina\nCosta e Silva @ Porto Alegre\nAparício Borges @ Porto Alegre\nVila João Pessoa\n"
+            + "Umbu @ Alvorada\nPiratini @ Alvorada\nBrigadeira @ Canoas\nSantos Dumont @ São Leopoldo\nRio dos Sinos @ São Leopoldo\nSanto Afonso @ Novo Hamburgo\n"
+            + "Jari @ Viamão\nAugusta @ Viamão\nSaint Hilaire @ Viamão\nEsmeralda @ Viamão\n";
+    static final String NOITE_5245 = "Santo Antônio @ Porto Alegre\nNavegantes @ Porto Alegre\nMedianeira @ Porto Alegre\nTeresópolis @ Porto Alegre\nNonoai @ Porto Alegre\nCampina @ São Leopoldo\nScharlau @ São Leopoldo\n"
+            + "Industrial @ Novo Hamburgo\nLiberdade @ Novo Hamburgo\nGravataí\nVista Alegre @ Cachoeirinha\nJardim Betânia @ Cachoeirinha\nGranja Esperança @ Cachoeirinha\nAnair @ Cachoeirinha\nSanta Rita @ Guaíba\nColina @ Guaíba\n";
     public static final String DEFAULT =
             "# SEMPRE (alerta a qualquer hora)\n"
             + "Rubem Berta\nPasso das Pedras\nSanta Rosa de Lima\nRestinga\nMário Quintana\nLomba do Pinheiro\nSanta Tereza @ Porto Alegre\nPartenon\nSarandi @ Porto Alegre\nMorro da Cruz\nVila Cruzeiro\n"
             + "Formosa @ Alvorada\nMaria Regina @ Alvorada\nAparecida @ Alvorada\nAlgarve @ Alvorada\nAmericana @ Alvorada\nSumaré @ Alvorada\n"
             + "Santa Isabel @ Viamão\nKrahe @ Viamão\nViamópolis @ Viamão\nCecília @ Viamão\n"
-            + "Guajuviras @ Canoas\nMathias Velho @ Canoas\n"
+            + "Guajuviras @ Canoas\nMathias Velho @ Canoas\n" + SEMPRE_5245
             + "# NOITE (alerta das 20h às 6h; de dia só o ⚠ no cartão)\n"
-            + "Alvorada\nViamão\nCristal @ Porto Alegre\nBom Jesus @ Porto Alegre\nAgronomia @ Porto Alegre\nFarrapos @ Porto Alegre\nHumaitá @ Porto Alegre\nVila Jardim @ Porto Alegre\nGlória @ Porto Alegre\nSão José @ Porto Alegre\n"
+            + "Alvorada\nViamão\nCristal @ Porto Alegre\nAgronomia @ Porto Alegre\nFarrapos @ Porto Alegre\nHumaitá @ Porto Alegre\nVila Jardim @ Porto Alegre\nGlória @ Porto Alegre\nSão José @ Porto Alegre\n"
             + "Niterói @ Canoas\nEstância Velha @ Canoas\nHarmonia @ Canoas\nRio Branco @ Canoas\nMato Grande @ Canoas\n"
             + "Vargas @ Sapucaia\nCamboim @ Sapucaia\nNova Sapucaia\nCapão da Cruz @ Sapucaia\nLomba da Palmeira @ Sapucaia\n"
-            + "Santos Dumont @ São Leopoldo\nFeitoria @ São Leopoldo\nArroio da Manteiga @ São Leopoldo\nVicentina @ São Leopoldo\n"
-            + "Canudos @ Novo Hamburgo\nSanto Afonso @ Novo Hamburgo";
+            + "Feitoria @ São Leopoldo\nArroio da Manteiga @ São Leopoldo\nVicentina @ São Leopoldo\n"
+            + "Canudos @ Novo Hamburgo\n" + NOITE_5245.trim();
+    /** Pura: quem já editou a lista também recebe os bairros novos (sem repetir), na seção certa. */
+    public static String juntar(String lista, String sempre, String noite) {
+        java.util.Set<String> tem = new java.util.HashSet<>(); for (Item i : parse(lista)) tem.add(i.bairro + "@" + i.cidade + (i.noite ? "n" : ""));
+        StringBuilder s = new StringBuilder("# SEMPRE\n"), n = new StringBuilder("\n# NOITE\n");
+        for (Item i : parse(sempre)) if (!tem.contains(i.bairro + "@" + i.cidade)) s.append(i.nome).append(i.nome.contains("@") || i.cidade == null ? "" : " @ " + i.cidade).append('\n');
+        for (Item i : parse(noite)) if (!tem.contains(i.bairro + "@" + i.cidade) && !tem.contains(i.bairro + "@" + i.cidade + "n")) n.append(i.nome).append(i.nome.contains("@") || i.cidade == null ? "" : " @ " + i.cidade).append('\n');
+        return s + lista.trim() + n.toString().replaceAll("\\s+$", "");
+    }
     static final String[] CIDADES = { "porto alegre", "alvorada", "viamao", "canoas", "sapucaia", "esteio", "sao leopoldo", "novo hamburgo", "gravatai", "cachoeirinha", "guaiba", "eldorado do sul" };
 
     public static final class Item { public final String nome, bairro, cidade; public final boolean noite;
         Item(String nome, String bairro, String cidade, boolean noite) { this.nome = nome; this.bairro = bairro; this.cidade = cidade; this.noite = noite; } }
-    public static final class Alerta { public final String motivo; public final boolean forte, lugar; public Alerta(String m, boolean f, boolean l) { motivo = m; forte = f; lugar = l; } }
+    public static final class Alerta { public final String motivo; public final boolean forte, lugar; /** 5.245: lugares perigosos (fortes) desta oferta. */ public final java.util.Set<String> nomes = new java.util.LinkedHashSet<>();
+        public Alerta(String m, boolean f, boolean l) { motivo = m; forte = f; lugar = l; if (f && l) nomes.add(m); } }
     /** 5.232 (Eric, 23/12 01:07: tocou Santa Cecília, em Viamão, e ele não ouviu nada: a voz só falava nas verdes). Pura: o que falar numa oferta que
      *  NÃO é verde, ou null. Lugar perigoso fala em qualquer cor; só o passageiro (poucas viagens/nota) fala no amarelo, pra não falar em toda corrida ruim. */
     public static String fala(Alerta al, int cor) { return al == null || !al.forte || !al.lugar && cor < UberReader.AMARELO ? null : "Alerta: " + al.motivo; }
@@ -56,11 +72,55 @@ public final class RiscoMetro {
             if (b.length() >= 4) out.add(new Item(p[0].trim(), b, cid == null || cid.isEmpty() ? null : cid, noite)); }
         return out;
     }
-    /** Pura: primeiro item que aparece no texto (os de SEMPRE antes dos de NOITE). */
-    public static Item match(String text, List<Item> items) {
-        String n = norm(text); Item noite = null;
-        for (Item it : items) { if (!n.contains(" " + it.bairro + " ")) continue; if (it.cidade != null && !n.contains(" " + it.cidade + " ")) continue; if (!it.noite) return it; if (noite == null) noite = it; }
-        return noite;
+    // ---------- 5.245: onde o bairro aparece (endereço de busca, de destino, rua com o mesmo nome ou só escrito no mapa) ----------
+    /** A leitura da imagem troca I/1/l, 0/O e rn/m ("canud0s", "lpiranga", "Rubern"): compara igualando. */
+    static String igual(String s) { return s.replace('i', 'l').replace('1', 'l').replace('0', 'o').replace("rn", "m"); }
+    private static final String TIPO = "r|rua|av|avenida|estr|estrada|trav|travessa|tv|praca|pca|rodovia|rod|beco|alameda|largo|viela|acesso|ponte|viaduto|elevada";
+    private static final Pattern RUA = Pattern.compile("(?:^|[ ,])(?:" + igual(TIPO) + ") (?:(?:" + igual("cel|coronel|dr|dra|gen|general|prof|professor|cap|capitao|mal|marechal|padre|pe|dom") + ") )?(?:(?:de|da|do|das|dos) )?$");
+    private static final Pattern NOSSO = Pattern.compile("(?:alerta|perlgo)(?: [a-z]+){0,6} ?$");
+    private static final Pattern CID;
+    static { StringBuilder b = new StringBuilder(); for (String c : CIDADES) b.append(b.length() == 0 ? "" : "|").append(igual(c).replace(" ", " ?")); CID = Pattern.compile("(?<![a-z])(" + b + ")(?![a-z])"); }
+    /** Texto só com letras, espaço e vírgula (o traço entre partes do endereço vira vírgula; a vírgula de "2,5 km" some). */
+    static String limpo(String text) {
+        String t = Receipt99.normalized(text == null ? "" : text).replaceAll("(\\d)[.,](?=\\d)", "$1 ").replaceAll("\\s[-–—]\\s", " , ").replaceAll("[^a-z0-9,]+", " ").replaceAll(" ?(?:, ?)+", ",").trim();
+        return igual(t);
+    }
+    public static final int MAPA = 0, ENDERECO = 1, BUSCA = 2, DESTINO = 3;
+    public static final class Lugar { public final Item item; public final int onde; Lugar(Item i, int o) { item = i; onde = o; } String nome() { return item.nome.replaceAll("\\s*@.*", ""); } }
+    /** Pura: todos os lugares da lista que estão num ENDEREÇO da oferta (e os que só aparecem no mapa, como MAPA).
+     *  Vale: "Partenon, Porto Alegre" ou "..., Partenon". Não vale: "Av. Farrapos" (rua), "Rio Branco, Porto Alegre" para o Rio Branco de Canoas. */
+    public static List<Lugar> lugares(String text, List<Item> items) {
+        String t = limpo(text); List<Lugar> out = new ArrayList<>(); List<Integer> fim = new ArrayList<>(); boolean temCidade = false;
+        Matcher c = CID.matcher(t); while (c.find()) { temCidade = true; String antes = t.substring(0, c.start()); if (antes.endsWith(",") || c.group(1).startsWith("porto") && !antes.isEmpty()) fim.add(c.end()); }
+        int corte = fim.size() >= 2 ? fim.get(fim.size() - 2) : -1;
+        for (Item it : items) {
+            boolean eCidade = false; for (String x : CIDADES) if (x.equals(it.bairro)) eCidade = true;
+            String cid = it.cidade == null ? null : igual(it.cidade); int melhor = -1;
+            Matcher m = Pattern.compile("(?<![a-z0-9])" + igual(it.bairro).replace(" ", " ?") + "(?![a-z0-9])").matcher(t);
+            while (m.find()) {
+                String antes = t.substring(0, m.start()), depois = t.substring(m.end()); if (RUA.matcher(antes).find()) continue; if (NOSSO.matcher(antes).find()) continue; // o nosso próprio cartão na tela
+                Matcher p = CID.matcher(depois); String prox = p.find() && depois.substring(0, p.start()).matches(" ?,? ?") ? p.group(1).replace(" ", "") : null;
+                boolean certo;
+                if (eCidade) certo = antes.endsWith(","); // a cidade no fim do endereço
+                else if (prox != null) { if (cid != null && !cid.replace(" ", "").equals(prox)) continue; certo = true; }
+                else { if (cid != null && temCidade && !t.replace(" ", "").contains(cid.replace(" ", ""))) continue; certo = antes.endsWith(",") || depois.startsWith(","); }
+                if (!certo && eCidade) continue;
+                int onde = !certo ? MAPA : corte < 0 ? ENDERECO : m.start() > corte ? DESTINO : BUSCA; if (onde > melhor) melhor = onde;
+                if (onde == BUSCA || onde == DESTINO) { boolean ja = false; for (Lugar l : out) if (l.item == it && l.onde == onde) ja = true; if (!ja) out.add(new Lugar(it, onde)); melhor = 9; }
+            }
+            if (melhor == MAPA || melhor == ENDERECO) out.add(new Lugar(it, melhor));
+        }
+        return out;
+    }
+    /** Pura: o primeiro lugar num endereço (os de SEMPRE antes dos de NOITE). */
+    public static Item match(String text, List<Item> items) { Item noite = null; for (Lugar l : lugares(text, items)) { if (l.onde == MAPA) continue; if (!l.item.noite) return l.item; if (noite == null) noite = l.item; } return noite; }
+    /** Pura: "destino Cascata e busca Partenon". Bairro ganha da cidade inteira ("Viamão" não repete com "Santa Isabel"). */
+    private static String frase(List<Lugar> ls) {
+        StringBuilder b = new StringBuilder(); for (int onde : new int[]{DESTINO, BUSCA, ENDERECO, MAPA}) { Lugar w = null;
+            for (Lugar l : ls) if (l.onde == onde && (w == null || w.item.cidade == null && l.item.cidade != null && igual(l.item.cidade).equals(igual(w.item.bairro)))) w = l;
+            if (w == null) continue; if (onde == ENDERECO && b.length() > 0) continue;
+            if (b.length() > 0) b.append(" e "); b.append(onde == DESTINO ? "destino " : onde == BUSCA ? "busca " : "").append(w.nome()); }
+        return b.toString();
     }
     public static boolean noite(int hour) { return hour >= 20 || hour < 6; }
     /** Região metropolitana (GPS) ou o texto fala uma das cidades. */
@@ -84,16 +144,21 @@ public final class RiscoMetro {
         if (v < 0 && n == 500 && !ver) return "passageiro novo, sem verificação";
         return null;
     }
-    /** Pura: junta tudo. */
+    /** Pura: junta tudo. 5.245: olha os dois endereços e diz qual é o perigoso. */
     public static Alerta alerta(String text, List<Item> items, boolean metro, int hour, boolean checaPassageiro, int notaMin) {
-        Item it = metro ? match(text, items) : null; String pas = checaPassageiro ? passageiro(text, notaMin) : null;
-        if (it != null && (!it.noite || noite(hour))) return new Alerta(it.nome.replaceAll("\\s*@.*", "") + (pas != null ? " e " + pas : ""), true, true);
+        List<Lugar> fortes = new ArrayList<>(), fracos = new ArrayList<>(), mapa = new ArrayList<>();
+        if (metro) for (Lugar l : lugares(text, items)) { if (l.onde == MAPA) { if (!l.item.noite) mapa.add(l); } else if (!l.item.noite || noite(hour)) fortes.add(l); else fracos.add(l); }
+        String pas = checaPassageiro ? passageiro(text, notaMin) : null;
+        if (!fortes.isEmpty()) { Alerta a = new Alerta(frase(fortes) + (pas != null ? " e " + pas : ""), true, true); a.nomes.clear(); for (Lugar l : fortes) a.nomes.add(l.nome()); return a; }
         if (pas != null) return new Alerta(pas, true, false);
-        if (it != null) return new Alerta(it.nome.replaceAll("\\s*@.*", "") + " (à noite)", false, true);
+        if (!fracos.isEmpty()) return new Alerta(frase(fracos) + " (à noite)", false, true);
+        if (!mapa.isEmpty()) return new Alerta("perto de " + frase(mapa.subList(0, 1)), false, true);
         return null;
     }
 
-    public static String lista(Context c) { try { return Store.prefs(c).getString(PREF, DEFAULT); } catch (Throwable t) { return DEFAULT; } }
+    public static String lista(Context c) { try { android.content.SharedPreferences p = Store.prefs(c);
+        if (p.contains(PREF) && !p.getBoolean("risco_v5245", false)) p.edit().putString(PREF, juntar(p.getString(PREF, DEFAULT), SEMPRE_5245, NOITE_5245)).putBoolean("risco_v5245", true).apply(); // 5.245
+        return p.getString(PREF, DEFAULT); } catch (Throwable t) { return DEFAULT; } }
     /** Para a oferta do Uber. */
     public static Alerta alerta(Context c, String text, long now) {
         try { if (c == null) return null; android.content.SharedPreferences p = Store.prefs(c);

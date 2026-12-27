@@ -34,11 +34,11 @@ public final class BairroBom {
         return t.substring(fim2, last);
     }
     /** O Uber escreve "Shopping Praia Belas" (diagnóstico 23/12 14:06), sem o "de": tira shopping/center e de/da/do dos dois lados. */
-    private static String liso(String s) { return RiscoMetro.norm(s).replaceAll(" (?:shopping|center|de|da|do)(?= )", ""); }
+    private static String liso(String s) { return RiscoMetro.norm(s).replaceAll(" (?:sh[o0]pp[il1]ng|center|de|da|do)(?= )", ""); }
     /** Pura: alerta de lugar com destino bom = o perigo é na BUSCA (20/12 21:03: Partenon → Petrópolis, R$21,05, só falou "Alerta: Partenon"). Mantém o alerta e diz o destino. */
     public static String junto(RiscoMetro.Alerta al, String bairro) { return al != null && al.lugar && bairro != null ? ". Destino bom: " + bairro : ""; }
     /** 5.234: a leitura da imagem troca I por l ("Vila lpiranga"): compara sem diferenciar. */
-    private static String igual(String s) { return s.replace('i', 'l').replace('1', 'l'); }
+    private static String igual(String s) { return RiscoMetro.igual(s); }
     /** Pura: nome do bairro bom do destino, ou null. O bairro tem que estar colado na cidade ("..., Bela Vista, Porto Alegre"): "Av. Independência, 100, Centro" não vale.
      *  5.234 (Eric, 23/12 14:31: corrida pro Praia de Belas e ele não avisou): lugar com nome vem sem bairro ("Praia de Belas Shopping, Porto Alegre"); também vale. */
     public static String nome(String text, List<RiscoMetro.Item> lista) {

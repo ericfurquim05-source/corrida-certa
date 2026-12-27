@@ -17,30 +17,40 @@ public final class Voz {
 
     public static void say(Context c, String text) { say(c, text, false); }
     /** always: fala mesmo com a voz desligada nos Ajustes (aviso do corridão do Uber). */
-    public static void say(Context c, String text, boolean always) {
+    public static void say(Context c, String text, boolean always) { say(c, text, always, false); }
+    /** 5.245: alerta de perigo: volume de pelo menos 60% (os outros avisos: 20%) e sempre fala, mesmo se a frase acabou de ser dita para outra oferta. */
+    public static void perigo(Context c, String text) { say(c, text, true, true); }
+    private static long criadaAt; static volatile String estado = "ainda não usada";
+    /** Pura: a voz do Android morreu ou nunca ficou pronta? Então cria outra (antes ficava muda até reiniciar o celular). */
+    public static boolean refazer(boolean existe, boolean pronta, long desdeCriada) { return existe && !pronta && desdeCriada > 8000; }
+    private static void solta() { try { if (tts != null) tts.shutdown(); } catch (Throwable ignored) { } tts = null; ready = false; }
+    private static void say(Context c, String text, boolean always, boolean alto) {
         try {
             if (c == null) c = CopilotService.instance; if (c == null || text == null) return;
             if (!always && !Store.prefs(c).getBoolean(PREF_ON, true)) return;
             long now = System.currentTimeMillis();
-            if (text.equals(lastText) && now - lastAt < 8000) return; // não repete a mesma frase
+            if (!alto && text.equals(lastText) && now - lastAt < 8000) return; // não repete a mesma frase
             lastText = text; lastAt = now;
-            volume(c);
+            volume(c, alto ? 0.6 : 0.2);
             final Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
+            if (refazer(tts != null, ready, now - criadaAt)) { estado = "não respondeu: refeita"; solta(); }
             if (tts == null) {
-                pending = text;
+                pending = text; criadaAt = now;
                 tts = new TextToSpeech(app, st -> {
                     ready = st == TextToSpeech.SUCCESS;
+                    estado = ready ? "pronta" : "falhou ao abrir (" + st + ")"; if (!ready) criadaAt = 0;
                     if (ready) { try { tts.setLanguage(new Locale("pt", "BR")); } catch (Throwable ignored) { } listen(app); if (pending != null) { speak(pending); pending = null; } }
                 });
                 return;
             }
-            if (ready) speak(text); else pending = text;
+            if (!ready) { pending = text; return; }
+            if (!speak(text)) { estado = "caiu: refeita"; solta(); say(c, text, always, true); } // 5.245
         } catch (Throwable ignored) { }
     }
 
-    private static void speak(String t) {
+    private static boolean speak(String t) {
         Bundle b = new Bundle(); b.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
-        tts.speak(t, TextToSpeech.QUEUE_FLUSH, b, "cc" + System.nanoTime());
+        return tts.speak(t, TextToSpeech.QUEUE_FLUSH, b, "cc" + System.nanoTime()) == TextToSpeech.SUCCESS;
     }
 
     /** 5.190: volume que estava antes da fala (-1 = não mexeu) e o que o app pôs. */
@@ -48,10 +58,10 @@ public final class Voz {
     private static android.os.Handler h;
     private static android.os.Handler handler() { if (h == null) h = new android.os.Handler(android.os.Looper.getMainLooper()); return h; }
     /** Volume de mídia no mínimo em 20% enquanto fala. */
-    static void volume(Context c) {
+    static void volume(Context c, double parte) {
         try {
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE); if (am == null) return;
-            int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), want = target(max), cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+            int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), want = parte > 0.2 ? (int) Math.ceil(max * parte) : target(max), cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
             restoreGen++;
             if (cur < want) { if (restoreTo < 0) restoreTo = cur; setTo = want; am.setStreamVolume(AudioManager.STREAM_MUSIC, want, 0); }
             final Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c; final long g = restoreGen;

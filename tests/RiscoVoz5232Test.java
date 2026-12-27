@@ -9,7 +9,7 @@ public class RiscoVoz5232Test {
         String via = "Comfort R$ 18,40 * 4,95 (312) Verificado 6 min (2.1 km) Av. Sertório, Porto Alegre 25 min (14.8 km) R. das Flores, Santa Cecília, Viamão";
         RiscoMetro.Alerta v = RiscoMetro.alerta(via, l, true, 1, true, 480);
         ok(v != null && v.forte && v.lugar, "Santa Cecília em Viamão é alerta forte");
-        for (int c : new int[]{UberReader.VERMELHO, UberReader.AMARELO}) { String f = RiscoMetro.fala(v, c); ok(f != null && f.startsWith("Alerta: Cecília"), "fala na cor " + c + ": " + f); }
+        for (int c : new int[]{UberReader.VERMELHO, UberReader.AMARELO}) { String f = RiscoMetro.fala(v, c); ok(f != null && f.startsWith("Alerta: destino Cecília"), "fala na cor " + c + ": " + f); }
         ok(RiscoMetro.fala(RiscoMetro.alerta(via, l, true, 14, true, 480), UberReader.VERMELHO) != null, "de dia também (é da lista SEMPRE)");
         RiscoMetro.Alerta outro = RiscoMetro.alerta("UberX R$ 20,00 * 4,95 (312) R. A, Centro, Viamão", l, true, 1, true, 480);
         ok(RiscoMetro.fala(outro, UberReader.VERMELHO) != null, "Viamão de noite, qualquer bairro");

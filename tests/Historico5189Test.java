@@ -20,7 +20,7 @@ public class Historico5189Test {
         String p = read("src/br/com/corridacerta/Painel.java");
         ok(p.contains("Receipt99.uberHistory(getFilesDir())") && p.contains("\"Corrida do Uber\""), "Histórico mostra o Uber");
         String u = read("src/br/com/corridacerta/UberReader.java");
-        ok(u.contains("if (o.km() > 0) offerCard(s, o, false, emCorrida);") && u.contains("offerCard(s, o, true, false); notifyGood(s, o, rk0);") && u.contains("main().post(() -> {"), "cartão de antes em toda oferta, desenhado na linha da tela");
+        ok(u.contains("if (o.km() > 0) offerCard(s, o, false, emCorrida);") && u.contains("offerCard(s, o, true, false); notifyGood(s, o, rk0, risco);") && u.contains("main().post(() -> {"), "cartão de antes em toda oferta, desenhado na linha da tela");
         System.out.println("ok 5.189 cartão do Uber e Histórico do Uber");
     }
 }

@@ -10,7 +10,7 @@ public class Aviso5238Test {
         ok(UberReader.POLL_MS <= 900 && UberReader.OCR_GAP_MS < UberReader.POLL_MS, "lê a cada 0,9 s");
         ok(UberReader.NO_ACCEPT, "no Uber quem aceita é o motorista");
         String u = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/UberReader.java")), "UTF-8");
-        ok(u.contains("verdeLembrou = risco != null;") && u.contains("lembra(s); // 5.238") && u.contains("if (Uber.busyOther(s, now)) return;\n            Trail.log(s.getFilesDir(), \"uber\", \"2º aviso"), "não insiste com alerta de risco nem com passageiro no carro");
+        ok(u.contains("verdeLembrou = risco != null;") && u.contains("lembra(s); lembraRisco(s); // 5.238") && u.contains("if (Uber.busyOther(s, now)) return;\n            Trail.log(s.getFilesDir(), \"uber\", \"2º aviso"), "não insiste com alerta de risco nem com passageiro no carro");
         System.out.println("ok 5.238");
     }
 }
