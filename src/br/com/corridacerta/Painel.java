@@ -1301,7 +1301,7 @@ public final class Painel extends Activity {
         LinearLayout c = card(); c.setBackground(round(ACCENT_SOFT, 22));
         c.addView(text("Versão nova: " + Updater.name(this), 17, INK, true));
         String n = Updater.notes(this); if (!n.isEmpty()) c.addView(text(n, 13, MUTED, false));
-        c.addView(action("Atualizar agora", "Baixa e instala; o Android pede para confirmar", () -> Updater.install(this)));
+        c.addView(action("Atualizar agora", "Baixa uma vez e instala; o Android pede para confirmar" + Updater.peso(this), () -> Updater.install(this)));
         content.addView(c);
     }
 

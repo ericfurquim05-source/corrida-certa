@@ -34,7 +34,7 @@ import org.json.JSONObject;
  * Cada seção é montada separadamente: falha em uma não impede as outras. Nada é enviado sozinho.
  */
 public final class Diag {
-    static final String VERSION = "5.245";
+    static final String VERSION = "5.246";
     private static final String AUTHORITY = "br.com.corridacerta.rota77.financefiles";
 
     private Diag() {}
@@ -171,7 +171,7 @@ public final class Diag {
         put(out, "gerado_em", () -> new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date(now)));
         put(out, "problema_descrito", () -> problem == null ? "" : problem.trim());
         put(out, "app", () -> { android.content.pm.PackageInfo p = c.getPackageManager().getPackageInfo(c.getPackageName(), 0); return new JSONObject().put("versao", p.versionName).put("version_code", p.versionCode).put("pacote", c.getPackageName()); });
-        put(out, "aparelho", () -> new JSONObject().put("modelo", Build.MANUFACTURER + " " + Build.MODEL).put("android", Build.VERSION.RELEASE).put("sdk", Build.VERSION.SDK_INT));
+        put(out, "aparelho", () -> new JSONObject().put("modelo", Build.MANUFACTURER + " " + Build.MODEL).put("android", Build.VERSION.RELEASE).put("sdk", Build.VERSION.SDK_INT).put("abis", String.join(",", Build.SUPPORTED_ABIS)));
         put(out, "acessibilidade", () -> new JSONObject().put("ligada_nas_configuracoes", accessibilityOn(c)).put("servico_conectado", CopilotService.instance != null).put("app_na_frente", foreground()));
         put(out, "rota77", () -> new JSONObject().put("status", Rota77Acceptor.status()).put("captura", Rota77Acceptor.captureDiagnostic()).put("automatico", Rota77App.automatic(c)).put("minimo_centavos", Rota77App.minimum(c)).put("taxa_minima_centavos_km", Rota77App.rateMinimum(c)).put("total_automatico_da_tela", Store.prefs(c).getBoolean("rota77AutoOfficialTotal", false)).put("tela_inicial_valor_centavos", Watch77.lastCents).put("tela_inicial_lida_em", Watch77.lastSeenAt).put("tela_inicial_amostra", Watch77.sample));
         put(out, "regra_tempo", () -> new JSONObject().put("ligada", Tempo.on).put("aceita_centavos_min_pico", Tempo.rateCents).put("aceita_centavos_min_fora", Tempo.rateOffCents).put("negocia_centavos_min", Tempo.negCents)); // 5.136

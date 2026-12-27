@@ -16,6 +16,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.Toast;
+import java.io.File;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -64,6 +65,8 @@ public final class Updater {
     private static SharedPreferences p(Context c) { return Store.prefs(c); }
     public static boolean available(Context c) { return newer(p(c).getLong("upd_code", 0), current(c)); }
     public static String name(Context c) { return p(c).getString("upd_name", ""); }
+    /** " (13 MB, uma vez só)" ou " (já baixado)". */
+    public static String peso(Context c) { long s = p(c).getLong("upd_size", 0); return pronto(c) != null ? " • já baixado, não gasta internet" : s > 0 ? " • " + Math.max(1, Math.round(s / 1048576.0)) + " MB" : ""; }
     public static String notes(Context c) { return p(c).getString("upd_notes", ""); }
 
     /** Procura versão nova em segundo plano (no máximo a cada 'gapMs'). */
@@ -72,12 +75,12 @@ public final class Updater {
         final Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
         long now = System.currentTimeMillis();
         if (now - p(app).getLong("upd_at", 0) < gapMs) return;
-        checking = true;
+        checking = true; limpa(app);
         new Thread(() -> {
             try {
                 JSONObject o = best(fetch(VERSION_URLS[0]), fetch(VERSION_URLS[1])); if (o == null) return;
                 p(app).edit().putLong("upd_at", System.currentTimeMillis()).putLong("upd_code", o.optLong("versionCode")).putString("upd_name", o.optString("versionName"))
-                        .putString("upd_url", o.optString("url")).putString("upd_notes", o.optString("notes")).apply();
+                        .putString("upd_url", o.optString("url")).putString("upd_notes", o.optString("notes")).putLong("upd_size", o.optLong("size")).putString("upd_sha", o.optString("sha256")).apply();
                 Runnable r = achou; if (r != null && newer(o.optLong("versionCode"), current(app))) new Handler(Looper.getMainLooper()).post(r);
                 if (newer(o.optLong("versionCode"), current(app)) && p(app).getLong("upd_notified", 0) != o.optLong("versionCode")) {
                     p(app).edit().putLong("upd_notified", o.optLong("versionCode")).apply();
@@ -126,7 +129,7 @@ public final class Updater {
     private static void abre(final Activity a, String m) {
         try { if (janela != null) janela.dismiss(); } catch (Throwable ignored) { } janela = null; tela = new java.lang.ref.WeakReference<>(a);
         try {
-            janela = new android.app.AlertDialog.Builder(a).setTitle("Atualização").setMessage(m).setPositiveButton("Instalar", null).setNeutralButton("Baixar pelo navegador", (d, w) -> navegador(a)).setNegativeButton("Fechar", null).show();
+            janela = new android.app.AlertDialog.Builder(a).setTitle("Atualização").setMessage(m).setPositiveButton("Instalar", null).setNeutralButton(pronto(a) != null ? null : "Baixar pelo navegador", (d, w) -> navegador(a)).setNegativeButton("Fechar", null).show(); // já baixado: sem oferecer baixar de novo
             final android.widget.Button b = janela.getButton(android.app.AlertDialog.BUTTON_POSITIVE);
             b.setOnClickListener(v -> { Intent k = confirmar; if (k != null) try { a.startActivity(k); return; } catch (Throwable ignored) { } if (!installing || preso(passoAt, System.currentTimeMillis())) { installing = false; install(a); } });
         } catch (Throwable ignored) { }
@@ -142,7 +145,7 @@ public final class Updater {
             new Handler(Looper.getMainLooper()).post(() -> { try { if (a.isFinishing() || janela != j || !j.isShowing()) return; if (nova) install(a); else j.setMessage(o == null ? "Não consegui procurar. Confira a internet, ou baixe pelo navegador." : "Você já está na versão mais nova (" + Diag.VERSION + ")."); } catch (Throwable ignored) { } });
         }, "cc-update-find").start();
     }
-    private static void guarda(Context app, JSONObject o) { p(app).edit().putLong("upd_at", System.currentTimeMillis()).putLong("upd_code", o.optLong("versionCode")).putString("upd_name", o.optString("versionName")).putString("upd_url", o.optString("url")).putString("upd_notes", o.optString("notes")).apply(); }
+    private static void guarda(Context app, JSONObject o) { p(app).edit().putLong("upd_at", System.currentTimeMillis()).putLong("upd_code", o.optLong("versionCode")).putString("upd_name", o.optString("versionName")).putString("upd_url", o.optString("url")).putString("upd_notes", o.optString("notes")).putLong("upd_size", o.optLong("size")).putString("upd_sha", o.optString("sha256")).apply(); }
 
     /** Baixa e instala (o Android pede a confirmação). */
     public static void install(final Activity a) {
@@ -156,48 +159,101 @@ public final class Updater {
                     .setNeutralButton("Baixar pelo navegador", (d, w) -> navegador(a)).setNegativeButton("Fechar", null).show();
             return;
         }
-        installing = true; confirmar = null; abre(a, "Baixando a versão " + name(a) + "…");
-        final Context app = a.getApplicationContext(); passo(app, "Baixando a versão " + name(a) + "…");
+        final Context app = a.getApplicationContext(); final long vez = ++corrida; installing = true; confirmar = null; sessao = -1;
+        final File ja = pronto(app); final String ini = ja != null ? "Já está baixado. Instalando…" : "Baixando a versão " + name(a) + "…"; abre(a, ini); passo(app, ini);
         new Thread(() -> {
-            PackageInstaller.Session s = null; HttpURLConnection h = null;
             try {
-                PackageInstaller pi = app.getPackageManager().getPackageInstaller();
-                for (PackageInstaller.SessionInfo v : pi.getMySessions()) try { pi.abandonSession(v.getSessionId()); } catch (Throwable ignored) { } // tentativa velha presa
-                PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-                sp.setAppPackageName(app.getPackageName());
-                int id = pi.createSession(sp); s = pi.openSession(id);
-                h = (HttpURLConnection) new URL(url).openConnection(); h.setRequestProperty("Accept-Encoding", "identity"); h.setConnectTimeout(15000); h.setReadTimeout(30000);
-                int code = h.getResponseCode(); if (code != 200) throw new IllegalStateException("resposta " + code);
-                long total = h.getContentLengthLong(), feito = 0, mostrado = 0;
-                try (InputStream in = h.getInputStream(); OutputStream out = s.openWrite("cc.apk", 0, total)) {
-                    byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) { out.write(b, 0, n); feito += n; passoAt = System.currentTimeMillis(); if (feito - mostrado >= 1048576) { mostrado = feito; mostra(progresso(feito, total)); } } s.fsync(out);
-                }
-                if (total > 0 && feito != total) throw new IllegalStateException("veio pela metade");
-                registerReceiver(app);
-                Intent cb = new Intent(ACTION).setPackage(app.getPackageName());
-                PendingIntent pend = PendingIntent.getBroadcast(app, id, cb, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
-                passo(app, "Baixou. Se a pergunta do Android não abrir, toque em Instalar.");
-                s.commit(pend.getIntentSender()); s.close(); s = null;
-            } catch (Throwable t) {
-                installing = false;
-                if (s != null) try { s.abandon(); } catch (Throwable ignored) { }
-                passo(app, "Não consegui baixar (" + t.getMessage() + "). Confira a internet e toque em Instalar, ou baixe pelo navegador.");
-            } finally { if (h != null) h.disconnect(); }
+                File f = ja;
+                if (f == null) { f = arquivo(app, p(app).getLong("upd_code", 0));
+                    baixa(url, f, p(app).getLong("upd_size", 0), p(app).getString("upd_sha", ""), (feito, total) -> { if (vez != corrida) throw new IllegalStateException("outra tentativa começou"); passoAt = System.currentTimeMillis(); mostra(progresso(feito, total)); });
+                    log(app, "baixou inteiro: " + f.length() / 1048576 + " MB (fica guardado até instalar)"); }
+                if (vez == corrida) entrega(app, f, 0, vez);
+            } catch (Throwable t) { if (vez != corrida) return; installing = false; passo(app, "A internet caiu (" + t.getMessage() + "). O que já baixou está guardado: toque em Instalar e continua de onde parou."); }
         }, "cc-update-install").start();
     }
 
+    // ---------- 5.246 (Eric, 27/12 12:20, no 4G: "tive que baixar 3 vezes pra instalar... gastei 150 MB"): baixa uma vez só ----------
+    private static volatile long corrida; private static volatile int sessao = -1, tentou;
+    public interface Anda { void em(long feito, long total); }
+    static File arquivo(Context c, long code) { File d = new File(c.getNoBackupFilesDir(), "atualizacao"); d.mkdirs(); return new File(d, "cc_" + code + ".apk"); }
+    /** O instalador da versão nova já baixado e conferido, ou null. */
+    static File pronto(Context c) { try { File f = arquivo(c, p(c).getLong("upd_code", 0)); return f.exists() && available(c) ? f : null; } catch (Throwable t) { return null; } }
+    /** Apaga instalador de versão que já está instalada (ou mais velha). */
+    static void limpa(Context c) { try { File[] l = new File(c.getNoBackupFilesDir(), "atualizacao").listFiles(); if (l == null) return; long cur = current(c); for (File f : l) if (velho(f.getName(), cur)) f.delete(); } catch (Throwable ignored) { } }
+    public static boolean velho(String nome, long atual) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("cc_(\\d+)\\.apk(?:\\.part)?").matcher(nome); return !m.matches() || Long.parseLong(m.group(1)) <= atual; }
+    public static String sha(File f) throws Exception {
+        java.security.MessageDigest d = java.security.MessageDigest.getInstance("SHA-256"); try (InputStream in = new java.io.FileInputStream(f)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) d.update(b, 0, n); }
+        StringBuilder s = new StringBuilder(); for (byte x : d.digest()) s.append(String.format("%02x", x)); return s.toString();
+    }
+    public static volatile long PAUSA_MS = 3000;
+    /** Baixa para "destino.part" e só troca o nome quando está inteiro. Se cair, continua de onde parou (até 6 quedas seguidas sem andar). Testável sem Android. */
+    public static void baixa(String url, File destino, long tamanho, String sha256, Anda anda) throws Exception {
+        File part = new File(destino.getPath() + ".part"); int quedas = 0; boolean refez = false;
+        while (true) {
+            long tem = part.length(), antes = tem; if (tamanho > 0 && tem > tamanho) { part.delete(); tem = 0; }
+            if (!(tamanho > 0 && tem == tamanho)) {
+                HttpURLConnection h = null;
+                try {
+                    h = (HttpURLConnection) new URL(url).openConnection(); h.setRequestProperty("Accept-Encoding", "identity"); h.setConnectTimeout(15000); h.setReadTimeout(30000);
+                    if (tem > 0) h.setRequestProperty("Range", "bytes=" + tem + "-");
+                    int code = h.getResponseCode(); if (code == 416) { part.delete(); if (++quedas > 6) throw new java.io.IOException("resposta 416"); continue; }
+                    if (code != 200 && code != 206) throw new java.io.IOException("resposta " + code);
+                    String cr = h.getHeaderField("Content-Range"); boolean segue = code == 206 && cr != null && cr.startsWith("bytes " + tem + "-"); if (!segue && code == 206) { part.delete(); throw new java.io.IOException("pedaço errado"); }
+                    if (!segue) tem = 0; long falta = h.getContentLengthLong(), total = falta >= 0 ? tem + falta : tamanho, mostrado = tem;
+                    try (InputStream in = h.getInputStream(); OutputStream out = new java.io.FileOutputStream(part, segue)) {
+                        byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) { out.write(b, 0, n); tem += n; if (tem - mostrado >= 524288) { mostrado = tem; if (anda != null) anda.em(tem, total); } }
+                    }
+                    if (total > 0 && tem < total) throw new java.io.IOException("caiu no meio");
+                } catch (java.io.IOException e) {
+                    quedas = part.length() > antes ? 1 : quedas + 1; if (quedas > 6) throw e;
+                    if (anda != null) anda.em(part.length(), tamanho); Thread.sleep(PAUSA_MS); continue;
+                } finally { if (h != null) h.disconnect(); }
+            }
+            boolean ok = (tamanho <= 0 || part.length() == tamanho) && (sha256 == null || sha256.isEmpty() || sha256.equalsIgnoreCase(sha(part)));
+            if (!ok) { part.delete(); if (refez) throw new java.io.IOException("arquivo veio com defeito"); refez = true; continue; }
+            destino.delete(); if (!part.renameTo(destino)) throw new java.io.IOException("não consegui guardar o arquivo"); return;
+        }
+    }
+    /** "Session files in use" (26/12 18:12 e 27/12 12:12 e 12:13): o celular ainda mexia no arquivo. Tenta de novo com o mesmo arquivo, esperando mais. */
+    public static final long[] ESPERA_MS = {1500, 8000, 20_000};
+    public static boolean tentaDeNovo(int st, String msg, int vez) { return st != PackageInstaller.STATUS_SUCCESS && msg != null && (msg.contains("files in use") || msg.contains("INVALID_URI") || msg.contains("INTERNAL_ERROR")) && vez + 1 < ESPERA_MS.length; }
+    private static void entrega(final Context app, final File f, final int n, final long vez) {
+        PackageInstaller.Session s = null;
+        try {
+            tentou = n; PackageInstaller pi = app.getPackageManager().getPackageInstaller();
+            for (PackageInstaller.SessionInfo v : pi.getMySessions()) try { pi.abandonSession(v.getSessionId()); } catch (Throwable ignored) { } // tentativa velha presa
+            PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL); sp.setAppPackageName(app.getPackageName()); sp.setSize(f.length());
+            int id = pi.createSession(sp); s = pi.openSession(id);
+            try (InputStream in = new java.io.FileInputStream(f); OutputStream out = s.openWrite("cc.apk", 0, f.length())) { byte[] b = new byte[65536]; int k; while ((k = in.read(b)) > 0) out.write(b, 0, k); s.fsync(out); }
+            passo(app, n == 0 ? "Baixado. Preparando a instalação…" : "O celular ainda estava mexendo no arquivo. Tentando de novo SEM baixar (" + (n + 1) + " de " + ESPERA_MS.length + ")…");
+            Thread.sleep(ESPERA_MS[n]); if (vez != corrida) { s.abandon(); s = null; return; }
+            registerReceiver(app); sessao = id;
+            Intent cb = new Intent(ACTION).setPackage(app.getPackageName());
+            PendingIntent pend = PendingIntent.getBroadcast(app, id, cb, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
+            passo(app, "Pronto. Se a pergunta do Android não abrir, toque em Instalar.");
+            s.commit(pend.getIntentSender()); s.close(); s = null;
+        } catch (Throwable t) {
+            if (s != null) try { s.abandon(); } catch (Throwable ignored) { }
+            if (vez != corrida) return; installing = false; passo(app, "Não consegui instalar (" + t.getMessage() + "). O arquivo está guardado: toque em Instalar, não baixa de novo.");
+        }
+    }
+
     private static BroadcastReceiver receiver;
-    private static synchronized void registerReceiver(Context app) {
+    private static synchronized void registerReceiver(final Context app) {
         if (receiver != null) return;
-        receiver = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) {
-            int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        receiver = new BroadcastReceiver() { @Override public void onReceive(final Context c, Intent i) {
+            int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE), id = i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
+            if (id != -1 && id != sessao) return; // 5.246: resposta de uma tentativa velha não derruba a de agora
             if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                 Intent k = i.getParcelableExtra(Intent.EXTRA_INTENT); passoAt = System.currentTimeMillis(); log(c, "o Android pediu a confirmação");
                 if (k != null) { Activity a = tela.get(); confirmar = k; try { if (a != null && !a.isFinishing()) a.startActivity(k); else c.startActivity(new Intent(k).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Throwable t) { passo(c, "Toque em Instalar para continuar."); } }
                 return;
             }
-            installing = false; confirmar = null;
-            if (st != PackageInstaller.STATUS_SUCCESS) { String m = motivo(st, i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)); passo(c, m); toast(c, m); }
+            confirmar = null; sessao = -1; if (st == PackageInstaller.STATUS_SUCCESS) { installing = false; return; }
+            String msg = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE); final File f = pronto(app); final long vez = corrida; final int n = tentou + 1;
+            log(c, "o Android respondeu: " + motivo(st, msg));
+            if (f != null && tentaDeNovo(st, msg, tentou)) { passoAt = System.currentTimeMillis(); new Thread(() -> entrega(app, f, n, vez), "cc-update-retry").start(); return; }
+            installing = false; String m = motivo(st, msg) + (f != null ? "\n\nO arquivo está guardado: toque em Instalar, não baixa de novo." : ""); passo(c, m); toast(c, m);
         } };
         IntentFilter f = new IntentFilter(ACTION);
         if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, f, Context.RECEIVER_NOT_EXPORTED); else app.registerReceiver(receiver, f);

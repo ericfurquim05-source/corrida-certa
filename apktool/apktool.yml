@@ -9,12 +9,11 @@ sdkInfo:
 packageInfo:
   forcedPackageId: 127
 versionInfo:
-  versionCode: '372'
-  versionName: '5.245'
+  versionCode: '373'
+  versionName: '5.246'
 doNotCompress:
 - arsc
 - png
-- so
 - META-INF/androidx.activity_activity.version
 - META-INF/androidx.annotation_annotation-experimental.version
 - META-INF/androidx.appcompat_appcompat-resources.version
