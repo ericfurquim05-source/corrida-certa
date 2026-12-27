@@ -46,7 +46,10 @@ public final class Geo {
         // só o GPS soma km (a posição pela rede pula de um lado pro outro e inventaria km)
         if (!android.location.LocationManager.GPS_PROVIDER.equals(l.getProvider())) return;
         boolean stopped = l.hasSpeed() && l.getSpeed() < 1.0f; // menos de 3,6 km/h
-        double d = feed(l.getLatitude(), l.getLongitude(), l.hasAccuracy(), l.getAccuracy(), stopped, now);
+        long quando = horaDoFix(now, android.os.SystemClock.elapsedRealtime(), l.getElapsedRealtimeNanos() / 1_000_000L);
+        if (!restaurado) { restaurado = true; try { retoma(Store.prefs(c).getString(PONTO, ""), now); } catch (Throwable ignored) { } }
+        double d = feed(l.getLatitude(), l.getLongitude(), l.hasAccuracy(), l.getAccuracy(), stopped, quando, l.hasSpeed() ? l.getSpeed() : -1);
+        if (lastAt == quando) try { Store.prefs(c).edit().putString(PONTO, ponto()).apply(); } catch (Throwable ignored) { }
         if (d <= 0) return;
         try {
             String k = "gps_km_" + Rota77Ledger.day(now);
@@ -56,7 +59,25 @@ public final class Geo {
         } catch (Throwable ignored) { }
     }
     /** 5.45: a conta do km de cada leitura do GPS, sem Android (a simulação dos testes usa esta mesma função). Devolve os km a somar. */
-    public static double feed(double la, double lo, boolean hasAcc, float accRaw, boolean stopped, long now) {
+    public static double feed(double la, double lo, boolean hasAcc, float accRaw, boolean stopped, long now) { return feed(la, lo, hasAcc, accRaw, stopped, now, -1); }
+    /** 5.244 (Eric, 26/12 21:24: "no carro deu 79 km e no aplicativo 70"). Três furos: (1) o Android fechou o app e o trecho até a leitura seguinte sumia; (2) com o celular
+     *  travando as leituras chegavam juntas, pareciam 300 km/h e eram jogadas fora; (3) curva e buraco do GPS contavam em linha reta. */
+    static final String PONTO = "gps_ultimo_ponto"; private static volatile boolean restaurado; private static volatile double lastSpeed = -1;
+    /** Pura: a hora em que o GPS mediu, e não a hora em que o celular entregou. */
+    public static long horaDoFix(long agora, long ligadoAgora, long ligadoNoFix) { long atraso = ligadoAgora - ligadoNoFix; return ligadoNoFix <= 0 || atraso < 0 || atraso > 10 * 60_000L ? agora : agora - atraso; }
+    public static String ponto() { return Double.isNaN(lastLat) ? "" : lastLat + "|" + lastLon + "|" + lastAt + "|" + lastAcc; }
+    /** Volta a contar do último ponto de antes de o app ser fechado (até 30 min). */
+    public static void retoma(String s, long now) {
+        if (!Double.isNaN(lastLat) || s == null || s.isEmpty()) return;
+        try { String[] p = s.split("\\|"); long at = Long.parseLong(p[2]); if (now - at < 0 || now - at >= GAP_MS) return; float ac = Float.parseFloat(p[3]); lastLon = Double.parseDouble(p[1]); lastAt = at; lastAcc = ac; lastSpeed = -1; lastLat = Double.parseDouble(p[0]); } catch (Throwable ignored) { }
+    }
+    /** Pura: km de verdade do trecho. Leituras seguidas: velocidade x tempo pega a curva (no máximo 25% acima da reta). Buraco de mais de 30 s andando: a rua é uns 20% maior que a reta. */
+    public static double trecho(double reta, double horas, double v1, double v2) {
+        double s = horas * 3600;
+        if (s > 0 && s <= 15 && v1 >= 0 && v2 >= 0) return Math.max(reta, Math.min(reta * 1.25, (v1 + v2) / 2 * s / 1000));
+        return s > 30 && reta > 0.3 ? reta * 1.2 : reta;
+    }
+    public static double feed(double la, double lo, boolean hasAcc, float accRaw, boolean stopped, long now, double speed) {
         fixes++;
         // 5.41: precisão até 25 m (28/11 à tarde bateu com o hodômetro: GPS 111 km, carro 109 km)
         if (hasAcc && accRaw > 25) { badFixes++; return 0; }
@@ -68,13 +89,13 @@ public final class Geo {
             int st = step(d, acc, lastAcc, stopped, hours);
             if (st == KEEP) return 0; // parado ou dentro do erro do GPS: não soma nem troca o ponto de referência
             if (st == SKIP) { skips++; skippedKm += d; }
-            if (st == ADD) add = d;
+            if (st == ADD) add = trecho(d, hours, lastSpeed, speed);
         }
-        lastLat = la; lastLon = lo; lastAt = now; lastAcc = acc;
+        lastLat = la; lastLon = lo; lastAt = now; lastAcc = acc; lastSpeed = speed;
         return add;
     }
     /** Só para testes: zera o trajeto (como o app reiniciando). */
-    public static void resetTrack() { lastLat = Double.NaN; lastLon = Double.NaN; lastAt = 0; lastAcc = 20f; fixes = badFixes = skips = 0; skippedKm = 0; }
+    public static void resetTrack() { lastLat = Double.NaN; lastLon = Double.NaN; lastAt = 0; lastAcc = 20f; lastSpeed = -1; fixes = badFixes = skips = 0; skippedKm = 0; }
     private static volatile float lastAcc = 20f;
     static final int ADD = 1, KEEP = 0, SKIP = 2;
     /** 5.41: ADD soma o trecho; KEEP ignora e mantém o ponto anterior (parado/ruído); SKIP ignora e troca o ponto (salto ou buraco). */

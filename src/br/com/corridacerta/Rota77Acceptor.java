@@ -71,6 +71,13 @@ public final class Rota77Acceptor implements Runnable {
 
     private Rota77Acceptor(CopilotService s) { service = s; ledger=Rota77App.ledger(s); }
     public static String status(){return instance==null?"Serviço não conectado":RotaNegociator.blocksAcceptance()?RotaNegociator.status():instance.lastMessage;}
+    /** 5.244: por que o Android fechou o app da última vez (memória, erro, atualização...), uma vez por fechamento. */
+    private static void porQueFechou(Context c){
+        if(Build.VERSION.SDK_INT<30)return;
+        try{List<android.app.ApplicationExitInfo> l=((android.app.ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE)).getHistoricalProcessExitReasons(null,0,1);if(l==null||l.isEmpty())return;android.app.ApplicationExitInfo x=l.get(0);
+            SharedPreferences p=Store.prefs(c);if(p.getLong("saida_vista",0)==x.getTimestamp())return;p.edit().putLong("saida_vista",x.getTimestamp()).apply();
+            Trail.log(c.getFilesDir(),"app fechado",new java.text.SimpleDateFormat("dd/MM HH:mm:ss",java.util.Locale.ROOT).format(new java.util.Date(x.getTimestamp()))+" motivo "+x.getReason()+" importância "+x.getImportance()+" memória "+x.getRss()/1024+" MB: "+x.getDescription());}catch(Throwable ignored){}
+    }
     public static void start(CopilotService s) {
         SharedPreferences p = Store.prefs(s);
         try { RotaNegociaPolicy.floor(s); FareColors.load(s); RotaNegociaPolicy.acceptRateCents = Rota77App.rateMinimum(s); RotaNegociaPolicy.load(s); Alertas.defaults(s); } catch (Throwable ignored) { }
@@ -81,6 +88,7 @@ public final class Rota77Acceptor implements Runnable {
         if (instance != null) instance.stopped = true;
         instance = new Rota77Acceptor(s);
         instance.ledger.modeChanged(Rota77App.minimum(s),Rota77App.automatic(s),Rota77App.rateMinimum(s));
+        porQueFechou(s);
         try{Trail.log(s.getFilesDir(),"rota77","leitura (re)iniciada pelo Android • Auto Aceita "+(Rota77App.automatic(s)?"ligado":"desligado"));}catch(Throwable ignored){} // 5.242
         instance.handler.post(instance);
     }
