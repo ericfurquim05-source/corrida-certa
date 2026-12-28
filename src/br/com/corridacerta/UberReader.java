@@ -33,7 +33,8 @@ public final class UberReader {
     /** 5.188: suspeito só valor alto E por km alto (R$143,30 em 12,4 km). Corrida curta de verdade passa (R$14,07 em 2,3 km = R$6,12/km, 10/12 19:42). Pura. */
     public static boolean suspicious(double price, double km) { return km > 0 && price > MAX_SHORT && price / km > MAX_RATE; }
     private static volatile String lastOnce = "";
-    static void logOnce(CopilotService s, String m) { if (m.equals(lastOnce)) return; lastOnce = m; try { Trail.log(s.getFilesDir(), "uber", m); } catch (Throwable ignored) { } }
+    private static volatile long lastOnceAt;
+    static void logOnce(CopilotService s, String m) { long t = System.currentTimeMillis(); if (m.equals(lastOnce) && t - lastOnceAt < 60_000L) { lastOnceAt = t; return; } lastOnce = m; lastOnceAt = t; /* 5.248: a mesma falha, minutos depois, é outra oferta */ try { Trail.log(s.getFilesDir(), "uber", m); } catch (Throwable ignored) { } }
     private static final Pattern MONEY_OCR = Pattern.compile("(R\\$\\s*)([0-9lIiO|o]{1,4}(?:\\.[0-9lIiO|o]{3})*,[0-9lIiO|o]{2})");
     /** Pura (testada): troca l, I, i, | por 1 e O, o por 0 dentro do valor em R$ lido da imagem ("R$ 13,0l" → "R$ 13,01"). */
     /** 5.191 (Gentilly faz igual): "2,l km" / "I2 min (3,| km)": l, I e | grudados num número antes de km/min viram 1. */
@@ -110,12 +111,15 @@ public final class UberReader {
 
     private static long overlayAt;
     /** 5.154: o cartão de oferta do Uber por cima de outro app é uma janela grande do Uber que não é a ativa (o "Uber →" pequeno não conta). */
+    /** 5.248 (28/12 11:31, R$15,38, viagem começou e o "Uber na tela" era de 19 min antes): cartão por cima de outro app cuja janela o Android não abre para leitura.
+     *  Se o título diz Uber, é ele. Se é uma janela de app sem título, olha a imagem também (o cartão só vale se tiver categoria, preço e Aceitar). Teclado, barra do sistema e o nosso cartão, não. */
+    public static boolean desconhecida(int tipo, String titulo) { String t = titulo == null ? "" : titulo.trim().toLowerCase(Locale.ROOT); return t.contains("uber") || t.isEmpty() && tipo == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION; }
     static boolean uberCard(CopilotService s) {
         try {
             android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
             for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) {
                 AccessibilityNodeInfo r = w.getRoot(); CharSequence title = android.os.Build.VERSION.SDK_INT >= 24 ? w.getTitle() : null;
-                boolean uber = r != null ? isUber(r.getPackageName()) : title != null && title.toString().toLowerCase(Locale.ROOT).contains("uber"); if (r != null) r.recycle(); if (!uber) continue;
+                boolean uber = r != null ? isUber(r.getPackageName()) : desconhecida(w.getType(), title == null ? null : title.toString()); if (r != null) r.recycle(); if (!uber) continue;
                 android.graphics.Rect b = new android.graphics.Rect(); w.getBoundsInScreen(b);
                 if (b.width() > dm.widthPixels * 0.6f && b.height() > dm.heightPixels * 0.15f) return true; // 5.166: o cartão por cima da tela inicial às vezes vem como janela ativa e grande
             }
@@ -238,6 +242,10 @@ public final class UberReader {
     private static final java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();
     private static final Pattern CAT = Pattern.compile("(?i)\\b(uber\\s*x|priority|comfort|black|flash|juntos|moto|uber\\s*green|xl)\\b");
     private static final Pattern CHIP = Pattern.compile("(?i)^\\s*(uberx|uber x|priority|comfort|black|flash|juntos|moto|uber\\s*\\w*|x)\\s*$");
+    /** 5.248 (Eric, 28/12 12:51: "minha bateria tá consumindo muito rápido"; medido: 950 leituras da tela em 36 min): sem oferta há mais de 15 s, fotografa a tela a cada 1,8 s em vez de 0,8 s
+     *  (a oferta fica uns 10 s na tela). Com oferta, ou logo depois de uma notificação do Uber, volta ao ritmo rápido. */
+    public static final long CALMO_MS = 1800; private static volatile long ofertaAt, pressaAte;
+    public static long ritmo(long desdeOferta, boolean pressa) { return pressa || desdeOferta >= 0 && desdeOferta < 15_000L ? OCR_GAP_MS : CALMO_MS; }
     public static final long OCR_GAP_MS = 800, OCR_TRAVA_MS = 3000, OCR_LENDO_MS = 8000; // 5.234: era 6 s (23/12: travou 5 vezes, perto do começo das corridas; a oferta fica uns 10 s na tela)
     /** 5.234 (diagnóstico 23/12: 10 corridas do Uber e só 4 ofertas lidas): com outro app na frente (mapa, conversa), a vigia da tela parava em 5 s e o cartão
      *  do Uber por cima só era visto se o outro app mandasse evento. Agora, com a jornada aberta (andamento ou pausa) e a tela acesa, a vigia continua:
@@ -277,7 +285,7 @@ public final class UberReader {
     }
     static void notified(final CopilotService s) {
         if (NH == null) NH = new android.os.Handler(android.os.Looper.getMainLooper());
-        poll(s);
+        pressaAte = System.currentTimeMillis() + 8000; poll(s);
         Trail.log(s.getFilesDir(), "uber", "notificação do Uber: lendo a tela");
         for (long d : new long[]{350, 1100, 1900, 2700, 3700, 5000}) NH.postDelayed(() -> { try { if (uberVisible(s)) ocr(s, System.currentTimeMillis()); } catch (Throwable ignored) { } }, d);
     }
@@ -298,7 +306,7 @@ public final class UberReader {
     public static boolean poupa(int[] nova, int[] lida, boolean tinhaOferta, long desde) { return !tinhaOferta && desde >= 0 && desde < IGUAL_MAX_MS && mesmaTela(nova, lida); }
     static void ocr(CopilotService s, long now) {
         if (destrava(ocrBusy, lendo, now - ocrAt)) { ocrBusy = false; lendo = false; miniLida = null; try { Trail.log(s.getFilesDir(), "uber", "leitura da tela travada: destravei"); } catch (Throwable ignored) { } } // 5.185: depois das 15:14 de 10/12 não leu mais nada
-        if (android.os.Build.VERSION.SDK_INT < 30 || ocrBusy || now - ocrAt < OCR_GAP_MS) return; // 5.154: no máximo a cada 1,5 s; 5.159: 0,9 s
+        if (android.os.Build.VERSION.SDK_INT < 30 || ocrBusy || now - ocrAt < ritmo(now - ofertaAt, now < pressaAte)) return; // 5.154: no máximo a cada 1,5 s; 5.159: 0,9 s
         if (!ShotGate.take(android.os.SystemClock.uptimeMillis())) return;
         ocrAt = now; ocrBusy = true; lendo = false; final long id = ++ocrId;
         try {
@@ -321,7 +329,7 @@ public final class UberReader {
                                 if (id != ocrId) return;
                                 ArrayList<String> read = new ArrayList<>(); ArrayList<android.graphics.Rect> boxes = new ArrayList<>();
                                 for (com.google.mlkit.vision.text.Text.TextBlock b : found.getTextBlocks()) for (com.google.mlkit.vision.text.Text.Line l : b.getLines()) { read.add(l.getText()); android.graphics.Rect r = l.getBoundingBox(); boxes.add(r == null ? null : new android.graphics.Rect(Math.round(r.left / scale), Math.round(r.top / scale), Math.round(r.right / scale), Math.round(r.bottom / scale))); }
-                                miniOferta = temCartao(String.join(" | ", read)); miniAt = now; miniLida = mini; lidas++;
+                                miniOferta = temCartao(String.join(" | ", read)); if (miniOferta) ofertaAt = System.currentTimeMillis(); miniAt = now; miniLida = mini; lidas++;
                                 fromImage(s, read, boxes);
                             } catch (Throwable ignored) { } finally { img.recycle(); solta(id); }
                         }).addOnFailureListener(worker, err -> { miniLida = null; img.recycle(); solta(id); });
@@ -335,7 +343,7 @@ public final class UberReader {
         String joined = String.join(" | ", read);
         if (!temCartao(joined)) {
             // 5.195 (Eric, 11/12 20:00: oferta de R$17 em ~5 km sem aviso e sem nenhum registro): tela do Uber com R$ e km mas sem o botão conhecido fica guardada no diagnóstico
-            if (joined.contains("R$") && joined.matches("(?s).*\\d\\s*km.*")) synchronized (UberReader.class) { if (!joined.equals(lastJoined)) { lastJoined = joined; ocrSamples.add("sem botão " + new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date()) + " " + (joined.length() > 1500 ? joined.substring(0, 1500) : joined)); while (ocrSamples.size() > 12) ocrSamples.remove(0); } }
+            if (joined.contains("R$") && !joined.contains("lucro R$") && joined.matches("(?s).*\\d\\s*km.*")) synchronized (UberReader.class) { if (!joined.equals(lastJoined)) { lastJoined = joined; ocrSamples.add("sem botão " + new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date()) + " " + (joined.length() > 1500 ? joined.substring(0, 1500) : joined)); while (ocrSamples.size() > 12) ocrSamples.remove(0); } }
             return;
         }
         synchronized (UberReader.class) { if (!joined.equals(lastJoined)) { lastJoined = joined; ocrSamples.add(new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date()) + " " + (joined.length() > 1500 ? joined.substring(0, 1500) : joined)); while (ocrSamples.size() > 12) ocrSamples.remove(0); } }
