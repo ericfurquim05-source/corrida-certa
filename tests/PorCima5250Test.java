@@ -19,7 +19,7 @@ public class PorCima5250Test {
         // inDrive com parada no meio
         AlertaApps.Aviso v = AlertaApps.indrive(Arrays.asList("Pedido de viagem", "R$ 1,4/km", "R$ 32", "Av. Carlos Gomes 100 (Boa Vista)", "Rua B 20 (Sarandi, Porto Alegre - RS)", "Rua C 30 (Maria Regina, Alvorada - RS)", "Aceitar por R$ 32"), m, true, 15, false, true);
         ok(v != null && v.frase.contains("Maria Regina") && v.frase.contains("Sarandi"), "com parada: " + (v == null ? "nada" : v.frase));
-        String s = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/UberReader.java")), "UTF-8"); ok(s.contains("coberto(s)) ocr(s, now, true)") && s.contains("NO_ACCEPT = true"), "ligado, e nunca aceita no Uber");
+        String s = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/UberReader.java")), "UTF-8"); ok(s.contains("&& vigia(s)) ocr(s, now, true)") /* 5.255: sempre, não só com a tela de trás vazia */ && s.contains("NO_ACCEPT = true"), "ligado, e nunca aceita no Uber");
         System.out.println("ok 5.250");
     }
 }

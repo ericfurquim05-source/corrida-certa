@@ -134,7 +134,7 @@ public final class UberReader {
             if (!isUber(e.getPackageName())) { // 5.154: com o Uber atrás, o cartão aparece por cima do app que está na frente
                 if (now - overlayAt < 1500) return; overlayAt = now;
                 if (!polling && vigia(s)) poll(s); // 5.234
-                if (uberCard(s)) ocr(s, now);
+                if (uberCard(s)) ocr(s, now); else if (e.getEventType() == AccessibilityEvent.TYPE_WINDOWS_CHANGED && vigia(s)) ocr(s, now, true); // 5.255: abriu janela por cima
                 return;
             }
             if (now - lastAt < 700) return; lastAt = now;
@@ -280,7 +280,7 @@ public final class UberReader {
         NH.post(new Runnable() { public void run() {
             long now = System.currentTimeMillis();
             try { if (uberVisible(s)) { pollSeen = now; visivelAt = now; ocr(s, now); }
-                else if ((sobre() || now - cegoAt >= CEGO_MS) && !Uber.inRide(now) && vigia(s) && coberto(s)) ocr(s, now, true); } catch (Throwable ignored) { } // 5.250
+                else if ((sobre() || now - cegoAt >= CEGO_MS) && vigia(s)) ocr(s, now, true); } catch (Throwable ignored) { } // 5.255 (Eric, 28/12 20:40: "as ofertas do Uber aparecem por cima das outras coisas"): com o mapa na frente a tela tem texto e a procura não rodava; agora roda sempre
             if (now - pollSeen > 5000 && !vigia(s)) { polling = false; return; }
             NH.postDelayed(this, POLL_MS);
         } });
@@ -289,7 +289,7 @@ public final class UberReader {
         if (NH == null) NH = new android.os.Handler(android.os.Looper.getMainLooper());
         pressaAte = System.currentTimeMillis() + 8000; poll(s);
         Trail.log(s.getFilesDir(), "uber", "notificação do Uber: lendo a tela");
-        for (long d : new long[]{350, 1100, 1900, 2700, 3700, 5000}) NH.postDelayed(() -> { try { if (uberVisible(s)) ocr(s, System.currentTimeMillis()); } catch (Throwable ignored) { } }, d);
+        for (long d : new long[]{350, 1100, 1900, 2700, 3700, 5000}) NH.postDelayed(() -> { try { ocr(s, System.currentTimeMillis(), !uberVisible(s)); } catch (Throwable ignored) { } }, d);
     }
     /** 5.241 (Eric, 24/12: "com os 3 aplicativos ligados meu celular trava demais"): ler o texto da imagem é o que mais pesa. Se a tela do Uber está igual à última que foi
      *  lida e nela não tinha oferta, não lê de novo. Compara uma miniatura; o cartão de oferta muda muito mais que 1% dela. Com oferta na tela lê sempre. */
@@ -315,20 +315,26 @@ public final class UberReader {
         for (int i = 0; i < n.getChildCount() && soma < 60; i++) { AccessibilityNodeInfo f = n.getChild(i); if (f != null) { soma = letras(f, prof + 1, soma); f.recycle(); } } return soma;
     }
     static boolean coberto(CopilotService s) { AccessibilityNodeInfo r = null; try { r = s.getRootInActiveWindow(); return r == null || letras(r, 0, 0) < 60; } catch (Throwable t) { return false; } finally { if (r != null) try { r.recycle(); } catch (Throwable ignored) { } } }
-    private static final Pattern CARTAO_CAT = Pattern.compile("^\\W*(?:\\d\\s+)?(?:uber\\s?x|uber\\s?green|priority|comfort|black|flash|juntos)(?:\\s+(?:exclusivo|bag|premium))?\\W*$");
+    private static final Pattern CARTAO_CAT = Pattern.compile("^\\W*(?:[\\dl]\\s*)?(?:uber\\s*)?(?:x|green|priority|comfort|black|flash|juntos|electric|planet|taxi|prioridade)(?:[\\s•·|]+(?:x|priority|exclusivo|bag|premium|comfort|black|electric|prioridade|reserva|\\W))*\\W*$");
+    private static final Pattern ACEITAR = Pattern.compile("^\\W*(?:aceitar|tenho interesse)(?:\\W+\\w{0,2})?\\W*$");
+    /** Pura: sinal de cartão do Uber numa foto pequena (categoria ou botão): vale ler de novo inteira. */
+    public static boolean pista(List<String> read) { boolean c = false, a = false; for (String x : read) { String t = Receipt99.normalized(x).trim(); if (t.length() > 2 && CARTAO_CAT.matcher(t).matches()) c = true; if (ACEITAR.matcher(t).matches()) a = true; } return c && a; }
     /** Pura: as linhas do cartão do Uber numa foto com outro app atrás (da linha da categoria pra baixo), ou null se não é cartão do Uber. Caixas {esq, topo, dir, base}. */
-    public static List<Integer> soCartao(List<String> read, List<int[]> boxes) {
-        int topo = -1, acc = -1; boolean marca = false, km = false;
+    public static List<Integer> soCartao(List<String> read, List<int[]> boxes) { return soCartao(read, boxes, true); }
+    /** exigeMarca = false quando o app da frente não é de corrida (mapa, conversa): categoria + botão + R$ + km já bastam. */
+    public static List<Integer> soCartao(List<String> read, List<int[]> boxes, boolean exigeMarca) {
+        int topo = -1, acc = -1; boolean marca = false, km = false, rs = false;
         for (int i = 0; i < read.size() && i < boxes.size(); i++) { int[] b = boxes.get(i); if (b == null) continue; String t = Receipt99.normalized(read.get(i)).trim();
-            if (CARTAO_CAT.matcher(t).matches() && b[1] > topo) topo = b[1]; if ((t.equals("aceitar") || t.startsWith("tenho interesse")) && b[1] > acc) acc = b[1]; }
+            if (t.length() > 2 && CARTAO_CAT.matcher(t).matches() && b[1] > topo) topo = b[1]; if (ACEITAR.matcher(t).matches() && b[1] > acc) acc = b[1]; }
         if (topo < 0 || acc <= topo) return null; List<Integer> out = new ArrayList<>();
-        for (int i = 0; i < read.size() && i < boxes.size(); i++) { int[] b = boxes.get(i); if (b == null || b[3] < topo) continue; out.add(i); String t = Receipt99.normalized(read.get(i)); if (t.contains("est. de") || t.contains("exclusivo") || t.contains("verificad") || t.contains("tenho interesse") || t.contains("incluid")) marca = true; if (t.matches("(?s).*\\d\\s*k?m\\b.*")) km = true; }
-        return marca && km ? out : null;
+        for (int i = 0; i < read.size() && i < boxes.size(); i++) { int[] b = boxes.get(i); if (b == null || b[3] < topo) continue; out.add(i); String t = Receipt99.normalized(read.get(i)); if (t.contains("est. de") || t.contains("exclusivo") || t.contains("verificad") || t.contains("tenho interesse") || t.contains("incluid")) marca = true; if (t.matches("(?s).*\\d\\s*k?m\\b.*")) km = true; if (t.matches("(?s).*r\\s?[$s]\\s?\\d.*")) rs = true; }
+        return km && (marca || !exigeMarca && rs) ? out : null;
     }
+    private static boolean frenteCorrida(CopilotService s) { AccessibilityNodeInfo r = null; try { r = s.getRootInActiveWindow(); if (r == null || r.getPackageName() == null) return false; String p = r.getPackageName().toString(); return p.contains("app99") || p.contains("inDriver") || p.contains("rota"); } catch (Throwable t) { return false; } finally { if (r != null) try { r.recycle(); } catch (Throwable ignored) { } } }
     /** Foto tirada com outro app na frente: se tem um cartão do Uber por cima, lê só ele. true = era do Uber. */
     static boolean porCima(CopilotService s, List<String> read, List<android.graphics.Rect> boxes) {
         ArrayList<int[]> bx = new ArrayList<>(); for (android.graphics.Rect r : boxes) bx.add(r == null ? null : new int[]{r.left, r.top, r.right, r.bottom});
-        List<Integer> q = soCartao(read, bx); if (q == null) return false; ArrayList<String> r2 = new ArrayList<>(); ArrayList<android.graphics.Rect> b2 = new ArrayList<>(); for (int i : q) { r2.add(read.get(i)); b2.add(boxes.get(i)); }
+        List<Integer> q = soCartao(read, bx); if (q == null && !frenteCorrida(s)) q = soCartao(read, bx, false); if (q == null) return false; ArrayList<String> r2 = new ArrayList<>(); ArrayList<android.graphics.Rect> b2 = new ArrayList<>(); for (int i : q) { r2.add(read.get(i)); b2.add(boxes.get(i)); }
         long t = System.currentTimeMillis(); if (t > sobreAte) Trail.log(s.getFilesDir(), "uber", "cartão do Uber por cima de outro app, achado pela foto"); sobreAte = t + 5000; ofertaAt = t; fromImage(s, r2, b2); return true;
     }
     /** Pura: a foto é de uma tela do inDrive ou da 99 (só vale se tiver um cartão do Uber por cima). */
@@ -350,7 +356,7 @@ public final class UberReader {
                         if (bmp == null) { solta(id); return; }
                         android.graphics.Bitmap mb = android.graphics.Bitmap.createScaledBitmap(bmp, MINI_W, MINI_H, true); final int[] mini = new int[MINI_W * MINI_H]; mb.getPixels(mini, 0, MINI_W, 0, 0, MINI_W, MINI_H); if (mb != bmp) mb.recycle();
                         if (poupa(mini, miniLida, miniOferta, now - miniAt)) { poupadas++; bmp.recycle(); solta(id); return; }
-                        final float scale = bmp.getWidth() > 900 ? 0.75f : 1f;
+                        final float scale = bmp.getWidth() > 900 ? as_cegas && !sobre() ? 0.5f : 0.75f : 1f; // 5.255: a procura é numa foto menor (pesa menos); achou sinal, lê de novo inteira
                         if (scale < 1f) { android.graphics.Bitmap sm = android.graphics.Bitmap.createScaledBitmap(bmp, Math.round(bmp.getWidth() * scale), Math.round(bmp.getHeight() * scale), true); if (sm != bmp) { bmp.recycle(); bmp = sm; } }
                         if (recognizer == null) { Class<?> opt = Class.forName("com.google.mlkit.vision.text.latin.TextRecognizerOptions"); Object options = opt.getField("DEFAULT_OPTIONS").get(null); recognizer = Class.forName("com.google.mlkit.vision.text.TextRecognition").getMethod("getClient", Class.forName("com.google.mlkit.vision.text.TextRecognizerOptionsInterface")).invoke(null, options); }
                         final android.graphics.Bitmap img = bmp; if (id == ocrId) lendo = true;
@@ -359,8 +365,9 @@ public final class UberReader {
                                 if (id != ocrId) return;
                                 ArrayList<String> read = new ArrayList<>(); ArrayList<android.graphics.Rect> boxes = new ArrayList<>();
                                 for (com.google.mlkit.vision.text.Text.TextBlock b : found.getTextBlocks()) for (com.google.mlkit.vision.text.Text.Line l : b.getLines()) { read.add(l.getText()); android.graphics.Rect r = l.getBoundingBox(); boxes.add(r == null ? null : new android.graphics.Rect(Math.round(r.left / scale), Math.round(r.top / scale), Math.round(r.right / scale), Math.round(r.bottom / scale))); }
-                                miniOferta = temCartao(String.join(" | ", read)); if (miniOferta) ofertaAt = System.currentTimeMillis(); miniAt = now; miniLida = mini; lidas++;
-                                if (as_cegas && !uberVisible(s)) porCima(s, read, boxes); else if (outroApp(read)) porCima(s, read, boxes); /* 5.251: lia a tela do inDrive como se fosse Uber */ else fromImage(s, read, boxes);
+                                boolean tras = as_cegas && !uberVisible(s) || outroApp(read); miniAt = now; miniLida = mini; lidas++; /* 5.251: lia a tela do inDrive como se fosse Uber */
+                                if (tras) { miniOferta = porCima(s, read, boxes); if (!miniOferta && pista(read)) { miniOferta = true; if (!sobre()) sobreAte = System.currentTimeMillis() + 3000; } }
+                                else { miniOferta = temCartao(String.join(" | ", read)); if (miniOferta) ofertaAt = System.currentTimeMillis(); fromImage(s, read, boxes); }
                             } catch (Throwable ignored) { } finally { img.recycle(); solta(id); }
                         }).addOnFailureListener(worker, err -> { miniLida = null; img.recycle(); solta(id); });
                     } catch (Throwable t) { if (bmp != null) bmp.recycle(); solta(id); }
@@ -591,7 +598,7 @@ public final class UberReader {
     }
     /** 5.233: "Bairro bom: X" no amarelo, pelo destino. Se o alerta de risco falou, não fala. */
     private static void falaBom(CopilotService s, Uber.Offer o, int cor, String key, long now) {
-        try { String f = BairroBom.fala(BairroBom.nome(s, o.text), RiscoMetro.alerta(s, o.text, now), o.cents, o.km()); if (f == null) return;
+        try { String f = BairroBom.fala(BairroBom.nome(s, o.text), RiscoMetro.alerta(s, o.text, now), o.cents, o.km()); if (f == null) f = BairroBom.mesmoBarata(BairroBom.nome(s, o.text), RiscoMetro.alerta(s, o.text, now)); if (f == null) return; // 5.255
             spokenKey = key; spokenAt = now; Trail.log(s.getFilesDir(), "uber", "voz: " + f + " • " + reais(o.cents)); speak(s, f); } catch (Throwable ignored) { }
     }
     /** 5.234: a oferta só era avaliada na 1ª leitura da imagem; se o endereço ainda não tinha saído, o bairro (bom ou perigoso) nunca era visto.

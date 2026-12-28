@@ -48,11 +48,15 @@ public final class BairroBom {
             for (String c : TODAS) if (n.endsWith(b + igual(liso(c).trim()) + " ")) return it.nome; }
         return null;
     }
+    /** 5.255. Pura: em Porto Alegre o "bom" só vale se a rua também for (a Protásio Alves 5451 vem escrita "Petrópolis" e é Vila Jardim), e vale pela rua quando o bairro não veio escrito. */
+    public static String comRua(String nome, String text) { String d = destino(text); if (d == null) return nome; if (!Receipt99.normalized(d).contains("porto alegre")) return nome; LocalPoa.Local l = LocalPoa.local(LocalPoa.pontas(text)[1], null); return l.nivel == LocalPoa.BOM ? l.nome : null; }
     /** Pura: o que falar pelo destino, ou null. 5.234: a partir de R$10 e R$2,00 por km rodado (os tirinhos dele pagam R$2 a R$3). */
     public static final long MIN_RATE = 200;
     public static String fala(String bairro, RiscoMetro.Alerta al, long cents, double kmRodado) {
         return bairro == null || al != null && al.forte || !(kmRodado > 0) || cents < MIN_CENTS || cents < kmRodado * MIN_RATE - 1e-6 ? null : "Bairro bom: " + bairro;
     }
+    /** 5.255 (Eric, 28/12 20:40: "ele tem que me dizer, ó, é bom"): destino bom sempre é dito, mesmo se a corrida paga pouco. Pura. */
+    public static String mesmoBarata(String bairro, RiscoMetro.Alerta al) { return bairro == null || al != null && (al.forte || al.duvida) ? null : "Destino bom: " + bairro + ". Paga pouco"; }
     public static String lista(Context c) { try { return Store.prefs(c).getString(PREF, DEFAULT); } catch (Throwable t) { return DEFAULT; } }
-    public static String nome(Context c, String text) { try { return c == null || !PoaGuia.on(c) ? null : nome(text, RiscoMetro.parse(lista(c))); } catch (Throwable t) { return null; } }
+    public static String nome(Context c, String text) { try { if (c == null || !PoaGuia.on(c)) return null; String n = nome(text, RiscoMetro.parse(lista(c))); LocalPoa.ensure(c); return comRua(n, text); } catch (Throwable t) { return null; } }
 }
