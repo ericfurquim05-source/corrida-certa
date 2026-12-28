@@ -31,19 +31,24 @@ public final class RiscoMetro {
             + "Umbu @ Alvorada\nPiratini @ Alvorada\nBrigadeira @ Canoas\nSantos Dumont @ São Leopoldo\nRio dos Sinos @ São Leopoldo\nSanto Afonso @ Novo Hamburgo\n"
             + "Jari @ Viamão\nAugusta @ Viamão\nSaint Hilaire @ Viamão\nEsmeralda @ Viamão\n";
     static final String NOITE_5245 = "Santo Antônio @ Porto Alegre\nNavegantes @ Porto Alegre\nMedianeira @ Porto Alegre\nTeresópolis @ Porto Alegre\nNonoai @ Porto Alegre\nCampina @ São Leopoldo\nScharlau @ São Leopoldo\n"
-            + "Industrial @ Novo Hamburgo\nLiberdade @ Novo Hamburgo\nGravataí\nVista Alegre @ Cachoeirinha\nJardim Betânia @ Cachoeirinha\nGranja Esperança @ Cachoeirinha\nAnair @ Cachoeirinha\nSanta Rita @ Guaíba\nColina @ Guaíba\n";
+            + "Industrial @ Novo Hamburgo\nLiberdade @ Novo Hamburgo\nGravataí\nVista Alegre @ Cachoeirinha\nGranja Esperança @ Cachoeirinha\nAnair @ Cachoeirinha\nSanta Rita @ Guaíba\nColina @ Guaíba\n";
+    /** 5.247 (Eric, 28/12 08:52: "Canoas, Gravataí... tem bocada ali; de dia é mais de boa, à noite vou rodar só nos bairros nobres"): cidades em volta de Porto Alegre.
+     *  De dia falam só os bairros com homicídio/facção em notícia da polícia ou SSP; das 20h às 6h, qualquer cidade vizinha inteira. */
+    static final String SEMPRE_5247 = "Rincão da Madalena @ Gravataí\nMorada do Vale II @ Gravataí\nCaveira @ Gravataí\nVila Rica @ Gravataí\nSanta Cruz @ Gravataí\n"
+            + "Primavera @ Esteio\nTrês Marias @ Esteio\nBetânia @ Cachoeirinha\nVila da Paz @ Eldorado do Sul\n";
+    static final String NOITE_5247 = "Morada do Vale @ Gravataí\nHípica @ Esteio\nCohab @ Guaíba\nCanoas\nEsteio\nSapucaia\nCachoeirinha\nGuaíba\nEldorado do Sul\nNova Santa Rita\nSão Leopoldo\nNovo Hamburgo\n";
     public static final String DEFAULT =
             "# SEMPRE (alerta a qualquer hora)\n"
             + "Rubem Berta\nPasso das Pedras\nSanta Rosa de Lima\nRestinga\nMário Quintana\nLomba do Pinheiro\nSanta Tereza @ Porto Alegre\nPartenon\nSarandi @ Porto Alegre\nMorro da Cruz\nVila Cruzeiro\n"
             + "Formosa @ Alvorada\nMaria Regina @ Alvorada\nAparecida @ Alvorada\nAlgarve @ Alvorada\nAmericana @ Alvorada\nSumaré @ Alvorada\n"
             + "Santa Isabel @ Viamão\nKrahe @ Viamão\nViamópolis @ Viamão\nCecília @ Viamão\n"
-            + "Guajuviras @ Canoas\nMathias Velho @ Canoas\n" + SEMPRE_5245
+            + "Guajuviras @ Canoas\nMathias Velho @ Canoas\n" + SEMPRE_5245 + SEMPRE_5247
             + "# NOITE (alerta das 20h às 6h; de dia só o ⚠ no cartão)\n"
             + "Alvorada\nViamão\nCristal @ Porto Alegre\nAgronomia @ Porto Alegre\nFarrapos @ Porto Alegre\nHumaitá @ Porto Alegre\nVila Jardim @ Porto Alegre\nGlória @ Porto Alegre\nSão José @ Porto Alegre\n"
             + "Niterói @ Canoas\nEstância Velha @ Canoas\nHarmonia @ Canoas\nRio Branco @ Canoas\nMato Grande @ Canoas\n"
             + "Vargas @ Sapucaia\nCamboim @ Sapucaia\nNova Sapucaia\nCapão da Cruz @ Sapucaia\nLomba da Palmeira @ Sapucaia\n"
             + "Feitoria @ São Leopoldo\nArroio da Manteiga @ São Leopoldo\nVicentina @ São Leopoldo\n"
-            + "Canudos @ Novo Hamburgo\n" + NOITE_5245.trim();
+            + "Canudos @ Novo Hamburgo\n" + NOITE_5245 + NOITE_5247.trim();
     /** Pura: quem já editou a lista também recebe os bairros novos (sem repetir), na seção certa. */
     public static String juntar(String lista, String sempre, String noite) {
         java.util.Set<String> tem = new java.util.HashSet<>(); for (Item i : parse(lista)) tem.add(i.bairro + "@" + i.cidade + (i.noite ? "n" : ""));
@@ -52,7 +57,7 @@ public final class RiscoMetro {
         for (Item i : parse(noite)) if (!tem.contains(i.bairro + "@" + i.cidade) && !tem.contains(i.bairro + "@" + i.cidade + "n")) n.append(i.nome).append(i.nome.contains("@") || i.cidade == null ? "" : " @ " + i.cidade).append('\n');
         return s + lista.trim() + n.toString().replaceAll("\\s+$", "");
     }
-    static final String[] CIDADES = { "porto alegre", "alvorada", "viamao", "canoas", "sapucaia", "esteio", "sao leopoldo", "novo hamburgo", "gravatai", "cachoeirinha", "guaiba", "eldorado do sul" };
+    static final String[] CIDADES = { "porto alegre", "alvorada", "viamao", "canoas", "sapucaia", "esteio", "sao leopoldo", "novo hamburgo", "gravatai", "cachoeirinha", "guaiba", "eldorado do sul", "nova santa rita" };
 
     public static final class Item { public final String nome, bairro, cidade; public final boolean noite;
         Item(String nome, String bairro, String cidade, boolean noite) { this.nome = nome; this.bairro = bairro; this.cidade = cidade; this.noite = noite; } }
@@ -158,6 +163,7 @@ public final class RiscoMetro {
 
     public static String lista(Context c) { try { android.content.SharedPreferences p = Store.prefs(c);
         if (p.contains(PREF) && !p.getBoolean("risco_v5245", false)) p.edit().putString(PREF, juntar(p.getString(PREF, DEFAULT), SEMPRE_5245, NOITE_5245)).putBoolean("risco_v5245", true).apply(); // 5.245
+        if (p.contains(PREF) && !p.getBoolean("risco_v5247", false)) p.edit().putString(PREF, juntar(p.getString(PREF, DEFAULT), SEMPRE_5247, NOITE_5247)).putBoolean("risco_v5247", true).apply(); // 5.247
         return p.getString(PREF, DEFAULT); } catch (Throwable t) { return DEFAULT; } }
     /** Para a oferta do Uber. */
     public static Alerta alerta(Context c, String text, long now) {

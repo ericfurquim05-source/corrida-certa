@@ -23,7 +23,7 @@ public class Baixa5246Test {
         f.delete(); estraga = true; Updater.baixa(url, f, apk.length, sha, null); ok(Arrays.equals(Files.readAllBytes(f.toPath()), apk), "com defeito: refaz");
         f.delete(); try { Updater.baixa(url, f, apk.length, "00", null); ok(false, "não pode aceitar"); } catch (IOException e) { ok(!f.exists(), "defeito duas vezes não instala"); }
         f.delete(); part.delete(); Updater.baixa(url, f, 0, "", null); ok(f.length() == apk.length, "sem tamanho no version.json");
-        ss.close(); f.delete(); try { Updater.baixa(url, f, apk.length, sha, null); ok(false, "sem internet"); } catch (IOException e) { ok(!f.exists(), "sem internet avisa"); }
+        ss.close(); f.delete(); part.delete(); ServerSocket nada = new ServerSocket(0); String semNet = "http://127.0.0.1:" + nada.getLocalPort() + "/cc.apk"; nada.close(); try { Updater.baixa(semNet, f, apk.length, sha, null); ok(false, "sem internet"); } catch (IOException e) { ok(!f.exists(), "sem internet avisa"); }
         // a resposta real do celular dele repete sem baixar, até 3 vezes; cancelar não repete
         String em = "INSTALL_FAILED_INTERNAL_ERROR: INSTALL_FAILED_INTERNAL_ERROR: Session files in use"; ok(Updater.tentaDeNovo(1, em, 0) && Updater.tentaDeNovo(1, em, 1) && !Updater.tentaDeNovo(1, em, 2) && !Updater.tentaDeNovo(3, "INSTALL_FAILED_ABORTED: User rejected permissions", 0) && !Updater.tentaDeNovo(1, null, 0), "repete");
         ok(Updater.velho("cc_372.apk", 372) && Updater.velho("cc_372.apk.part", 373) && !Updater.velho("cc_373.apk", 372) && Updater.velho("lixo", 1), "limpa só o que já instalou");
