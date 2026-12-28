@@ -716,7 +716,7 @@ public final class Painel extends Activity {
         c.addView(action(pm > 0 ? "inDrive: pula sozinho abaixo de " + money(pm) + "/km" : "inDrive: não pula por preço", "Pelo R$/km que o inDrive mostra. Toque para trocar: 1,90 • 2,00 • 2,20 • desligado • 1,50 • 1,70 • 1,80.", () -> { int k = 0; for (int i = 0; i < AlertaApps.OPCOES.length; i++) if (AlertaApps.OPCOES[i] == pm) k = i; p.edit().putInt(AlertaApps.PREF_PULAR_MIN, AlertaApps.OPCOES[(k + 1) % AlertaApps.OPCOES.length]).apply(); render(); }));
         c.addView(action("🔔 Testar os alertas agora", "Toque e escute: perigo (destino Restinga), bairro bom (Bela Vista), passageiro novo e perigo no 99. Se não falar os quatro, não rode confiando no alerta.", () -> { String e = UberReader.testar(); Toast.makeText(this, e == null ? "Testando: 4 avisos em 30 segundos" : e, Toast.LENGTH_LONG).show(); })); // 5.245
         final boolean pas = p.getBoolean(RiscoMetro.PREF_PASSAGEIRO, true); // 5.229
-        c.addView(action(pas ? "Alerta de passageiro: ligado" : "Alerta de passageiro: desligado", "Passageiro com menos de 50 viagens (o número entre parênteses depois da nota), ou nota abaixo de 4,80.", () -> { p.edit().putBoolean(RiscoMetro.PREF_PASSAGEIRO, !pas).apply(); render(); }));
+        c.addView(action(pas ? "Alerta de passageiro: ligado" : "Alerta de passageiro: desligado", "Só avisa, não recusa: passageiro com menos de 30 viagens (o número entre parênteses depois da nota), ou nota abaixo de 4,80.", () -> { p.edit().putBoolean(RiscoMetro.PREF_PASSAGEIRO, !pas).apply(); render(); }));
         content.addView(c);
     }
     // ---------- 5.172: áreas no mapa ----------

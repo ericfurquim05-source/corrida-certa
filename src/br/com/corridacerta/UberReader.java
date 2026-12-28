@@ -295,7 +295,7 @@ public final class UberReader {
      *  lida e nela não tinha oferta, não lê de novo. Compara uma miniatura; o cartão de oferta muda muito mais que 1% dela. Com oferta na tela lê sempre. */
     public static final int MINI_W = 36, MINI_H = 80; static final long IGUAL_MAX_MS = 4000;
     private static volatile int[] miniLida; private static volatile long miniAt; private static volatile boolean miniOferta; static volatile long lidas, poupadas;
-    public static boolean temCartao(String t) { return t != null && (t.contains("Tenho interesse") || t.contains("Aceitar") || t.contains("incluíd") || t.contains("Est. de")); }
+    public static boolean temCartao(String t) { return t != null && !t.contains("Aceitar dinheiro") /* 5.253: é a tela Preferências do Uber, não uma oferta (28/12 16:44, 17:55 e 17:57) */ && (t.contains("Tenho interesse") || t.contains("Aceitar") || t.contains("incluíd") || t.contains("Est. de")); }
     public static boolean mesmaTela(int[] a, int[] b) {
         if (a == null || b == null || a.length != b.length || a.length == 0) return false;
         int dif = 0, max = a.length / 100;

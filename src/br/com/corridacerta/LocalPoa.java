@@ -104,7 +104,11 @@ public final class LocalPoa {
     private static String titulo(String s) { String ac = ACENTO.get(s.trim().replaceAll("\\s+", " ")); if (ac != null) return ac; StringBuilder b = new StringBuilder(); for (String w : s.trim().split("\\s+")) if (!w.isEmpty()) b.append(b.length() == 0 ? "" : " ").append(w.length() < 3 ? w : Character.toUpperCase(w.charAt(0)) + w.substring(1)); return b.toString(); }
 
     /** Pura: que lugar é este endereço? aqui = cidade do GPS quando o app não escreve a cidade (null = Porto Alegre; "" = fora da região). */
-    public static Local local(String endereco, String aqui) {
+    public static Local local(String endereco, String aqui) { // 5.253: a mesma oferta é relida a cada 2 s: guarda a resposta pra não pesar no celular
+        String k = RUAS.size() + "|" + aqui + "|" + endereco; synchronized (PRONTOS) { Local l = PRONTOS.get(k); if (l == null) { if (PRONTOS.size() > 200) PRONTOS.clear(); PRONTOS.put(k, l = calcula(endereco, aqui)); } return l; }
+    }
+    private static final Map<String, Local> PRONTOS = new HashMap<>();
+    private static Local calcula(String endereco, String aqui) {
         String t = " " + Receipt99.normalized(endereco == null ? "" : endereco).replaceAll("(?:\\bpor )?\\br ?[$s] ?\\d+(?:[.,]\\d{1,2})?(?: ?/ ?km)?", " , ").replaceAll("\\(?\\s*(?:\\d+ ?min\\w*\\.?)?\\s*[•,(]?\\s*\\d+(?:[.,]\\d+)? ?k?m\\b\\s*\\)?", " , ").replaceAll("\\b(?:aceitar|verificad[oa]|esperando passageiro|bairro|exclusivo|tenho interesse)\\b", " , ").replaceAll("[|•·]", " ").replaceAll(" [-–—] ", " , ").replaceAll("[()]", " , ").replaceAll("(?:\\s*,)+\\s*", ", ").replaceAll("\\s+", " ") + " ";
         String cid = null; int fim = t.length(); Matcher c = CID.matcher(t); while (c.find()) { String resto = t.substring(c.end()); if (resto.replaceAll("\\brs\\b|\\brio grande do sul\\b|brasil|\\bdo sul\\b", "").replaceAll("[^a-z]", "").length() > 3) continue; cid = c.group(1).replaceAll("\\s+", " "); fim = c.start(); break; }
         if (cid == null) { if (aqui != null && aqui.isEmpty()) return new Local(FORA, ""); cid = aqui == null ? "porto alegre" : aqui; } if (VALE.contains(cid)) { Local f = new Local(FORA, titulo(cid)); f.cidade = cid; return f; }

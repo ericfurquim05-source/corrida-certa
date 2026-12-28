@@ -140,8 +140,9 @@ public final class RiscoMetro {
      *  ele pediu: "no mínimo umas 50 viagens"). Pura: o número logo depois da nota, ou -1 (não confunde com "4 min" / "5.7 km"). */
     private static final Pattern VIAGENS = Pattern.compile("(?:★|\\*|\\bt)\\s*[1-5][,.]\\d{2}\\s*\\(?\\s*(\\d{1,5})\\s*\\)?(?!\\d|\\s*(?:min|km|m\\b|h\\b|[,.]\\d))");
     public static int viagens(String text) { if (text == null) return -1; Matcher m = VIAGENS.matcher(text.toLowerCase()); return m.find() ? Integer.parseInt(m.group(1)) : -1; }
-    public static final int VIAGENS_MIN = 50;
-    /** Pura: alerta de passageiro: menos de 50 viagens, nota abaixo do mínimo, ou (sem o número) 5,00 sem "Verificado". */
+    /** 5.253 (Eric, 28/12 18:01: "tem que ser tipo umas 30 no mínimo... não vai recusar por quantidade de corrida, né?"): era 50. Só avisa; nunca recusa nem pula por isso. */
+    public static final int VIAGENS_MIN = 30;
+    /** Pura: alerta de passageiro: menos de 30 viagens, nota abaixo do mínimo, ou (sem o número) 5,00 sem "Verificado". */
     public static String passageiro(String text, int min) {
         int n = nota(text); if (n < 0) return null; boolean ver = Receipt99.normalized(text).contains("verificad"); int v = viagens(text);
         if (v >= 0 && v < VIAGENS_MIN) return "passageiro com " + v + (v == 1 ? " viagem" : " viagens");

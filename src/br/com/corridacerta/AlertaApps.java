@@ -64,7 +64,7 @@ public final class AlertaApps {
     /** "Formosa", não "Formosa e Alvorada": o bairro ganha da cidade inteira. */
     private static String nomes(Set<String> s) { StringBuilder b = new StringBuilder(); List<String> cid = java.util.Arrays.asList(RiscoMetro.CIDADES); boolean tem = false; for (String n : s) if (!cid.contains(Receipt99.normalized(n))) tem = true;
         for (String n : s) { if (tem && cid.contains(Receipt99.normalized(n))) continue; boolean maior = false; for (String o : s) if (!o.equals(n) && o.startsWith(n + " ")) maior = true; if (maior) continue; if (b.length() > 0) b.append(" e "); b.append(n); } return b.toString(); }
-    /** Pura: passageiro da 99 ("4,92 • 125 corridas"): nota abaixo do mínimo ou menos de 50 corridas, ou null. */
+    /** Pura: passageiro da 99 ("4,92 • 125 corridas"): nota abaixo do mínimo ou menos de 30 corridas, ou null. */
     public static String passageiro99(String t, int min) {
         Matcher m = PASS.matcher(Receipt99.normalized(t == null ? "" : t)); if (!m.find()) return null; int n = Integer.parseInt(m.group(1)) * 100 + Integer.parseInt(m.group(2)), v = Integer.parseInt(m.group(3));
         return v < RiscoMetro.VIAGENS_MIN ? "passageiro com " + v + (v == 1 ? " corrida" : " corridas") : n < min ? "passageiro com nota " + n / 100 + "," + String.format(Locale.ROOT, "%02d", n % 100) : null;
