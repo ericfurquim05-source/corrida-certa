@@ -17,17 +17,17 @@ public class AlertaApps5249Test {
             ok(a != null && a.lugar && a.lugares.size() == 2 && a.cents == 800 && Math.abs(a.km - 5.7) < 0.1, "inDrive real " + im + (a == null ? "" : a.lugares + " " + a.cents + " " + a.km));
             ok(a.frase.equals("destino Jardim Carvalho e busca Bom Jesus e passageiro com 9 corridas"), "frase inDrive " + im + ": " + a.frase); }
         ok(AlertaApps.indrive(l(real.replace("Bom Jesus", "Bela Vista").replace("Jardim Carvalho", "Petrópolis")), R, true, 14, false, false).frase.contains("inDrive pede cuidado"), "aviso do próprio inDrive");
-        ok(AlertaApps.indrive(l(ind("Rua Padre Chagas 30 (Moinhos de Vento)", "Av. Farrapos, 454 (Floresta, Porto Alegre - RS)")), R, true, 23, false, true) == null, "inDrive bom não alerta (Av. Farrapos é rua)");
+        ok(AlertaApps.indrive(l(ind("Rua Padre Chagas 30 (Moinhos de Vento)", "Av. Farrapos, 454 (Floresta, Porto Alegre - RS)")), R, true, 14, false, true) == null, "inDrive bom não alerta (Av. Farrapos é rua)");
         ok(AlertaApps.indrive(l(real), R, false, 14, false, true) == null, "fora da Grande POA não fala");
         ok(AlertaApps.indrive(l("Online\nSolicitações\nR$ 8\nRestinga"), R, true, 14, false, true) == null && AlertaApps.indrive(l(real.replace("PIX", "Cheguei")), R, true, 14, false, true) == null, "lista e corrida andando não falam");
         // todos os bairros da lista, na busca e no destino, na 99 (sem e com cidade) e no inDrive
         for (RiscoMetro.Item it : R) { String b = it.nome.replaceAll("\\s*@.*", ""), c = it.cidade == null ? "Porto Alegre" : it.cidade.equals("sapucaia") ? "Sapucaia do Sul" : it.cidade; boolean ec = CID.contains(it.bairro);
             String com = ec ? "Rua das Flores, 120 - Centro, " + b : "Rua das Flores, 120 - " + b + ", " + c, sem = "Rua das Flores, 120, " + b, bom = "Rua Padre Chagas, 300, Moinhos de Vento";
-            for (int lado = 0; lado < 2; lado++) for (String e : new String[]{com, sem}) { String bu = lado == 0 ? e : bom, de = lado == 0 ? bom : e;
+            for (int lado = 0; lado < 2; lado++) for (String e : new String[]{com, sem}) { if (e == sem && it.cidade != null && !it.cidade.equals("porto alegre") && LocalPoa.local("Rua Qualquer, 1, " + b, null).nivel < LocalPoa.NAO_SEI) continue; /* 5.252: "Rio Branco" sem cidade é o de Porto Alegre, não o de Canoas */ String bu = lado == 0 ? e : bom, de = lado == 0 ? bom : e;
                 String cab = "Negocia • Nova\nR$14,07\nR$1,30/km\n4,92 • 125 corridas\n", acc = "\nAceitar por R$14,07\nR$14,80\nR$15,10";
                 for (String t : new String[]{cab + "(6 min 2,8 km)\n" + bu + "\n(7 min 3,4 km)\n" + de + acc, cab + "6 min (2,8 km)\n" + bu.replace(", ", ",\n") + "\n7 min (3,4 km)\n" + de + acc, cab.toUpperCase() + "(6 min 2,8 km)\n" + bu.toUpperCase() + "\n(7 min 3,4 km)\n" + de.toUpperCase() + acc, "Pop Expresso\nR$14,07\n4,92 • 125 corridas\n(6 min 2,8 km)\n" + bu + "\n(7 min 3,4 km)\n" + de + "\nAceitar\n(17 s)" }) {
                     AlertaApps.Aviso a = um(t, 23); ok(a != null && a.lugar && a.frase.contains((lado == 0 ? "busca " : "destino ") + b) && a.cents == 1407 && Math.abs(a.km - 6.2) < 0.01, "99 " + b + " lado " + lado + ": " + (a == null ? "nada" : a.frase + " " + a.cents + " " + a.km) + "\n" + t);
-                    AlertaApps.Aviso d = um(t, 14); ok((d != null) == !it.noite, "99 de dia " + b); }
+                    AlertaApps.Aviso d = um(t, 14); ok(d != null || it.noite, "99 de dia " + b); /* 5.252: quase tudo alerta de dia também */ }
                 // imagem que lê os dois trechos antes dos endereços: alerta igual, sem dizer o lado
                 AlertaApps.Aviso m = um(cab + "(6 min 2,8 km) (7 min 3,4 km)\n" + bu + "\n" + de + acc, 23); ok(m != null && m.frase.contains(b), "99 embaralhada " + b);
                 String cb = ec ? "Rua das Flores 120 (" + b + ")" : e == com ? "Rua das Flores 120 (" + b + ", " + c + " - RS)" : "Rua das Flores 120 (" + b + ")", bb = "Rua Padre Chagas 300 (Moinhos de Vento)";

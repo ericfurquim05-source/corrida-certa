@@ -72,3 +72,4 @@ RiscoMetro
 Carregadores
 BairroBom
 AlertaApps
+LocalPoa

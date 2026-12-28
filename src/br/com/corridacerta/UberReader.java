@@ -636,6 +636,7 @@ public final class UberReader {
             long rk0 = Math.round(o.cents / o.km());
             RiscoMetro.Alerta al = RiscoMetro.alerta(s, o.text, now); String risco = al != null && al.forte ? al.motivo : null; // 5.229 (Eric, 20/12 20:14: "em vez de falar aceita, falar alerta")
             StringBuilder c = new StringBuilder(risco != null ? "Alerta: " + risco : "Pode aceitar!"); // 5.194 (Eric, 11/12 18:34: "não precisa nem falar muito, é só falar pode aceitar"): o valor fica no cartão
+            if (al != null && al.duvida && risco == null) c = new StringBuilder("Paga bem, mas confira o endereço"); /* 5.252 */ else
             { String bom = BairroBom.nome(s, o.text); if (risco == null) { if (bom != null) c.append(" Bairro bom: ").append(bom); } else c.append(BairroBom.junto(al, bom)); } // 5.233/5.234
             offerCard(s, o, true, false); notifyGood(s, o, rk0, risco); // 5.189
             Trail.log(s.getFilesDir(), "uber", "aviso de corridão: " + reais(o.cents) + " • " + reais(rk0) + "/km" + (risco != null ? " • ALERTA: " + risco : ""));
@@ -693,7 +694,7 @@ public final class UberReader {
     /** Pura: o título do cartão. Com alerta forte nunca diz "aceita". */
     public static String titulo(boolean inRide, boolean good, boolean mid, RiscoMetro.Alerta al) {
         boolean forte = al != null && al.forte;
-        if (inRide) return "UBER • EM CORRIDA"; if (forte && al.lugar) return "⚠ PERIGO: " + al.motivo.toUpperCase(new Locale("pt", "BR"));
+        if (inRide) return "UBER • EM CORRIDA"; if (al != null && al.duvida && !forte) return "UBER • CONFIRA O ENDEREÇO"; if (forte && al.lugar) return "⚠ PERIGO: " + al.motivo.toUpperCase(new Locale("pt", "BR"));
         return good ? forte ? "UBER • PAGA BEM, CUIDADO" : "UBER • BOA ✓  aceita" : mid ? "UBER • NO LIMITE" : "UBER • RUIM ✗";
     }
     static void offerCard(final CopilotService s, final Uber.Offer o, final boolean good, final boolean inRide) {
@@ -709,7 +710,7 @@ public final class UberReader {
         final String head = titulo(inRide, good, mid, al) + (risco != null && !perigo ? "  ⚠ " + risco.toUpperCase(new Locale("pt", "BR")) : "") + (bom != null ? "  ★ " + bom.toUpperCase(new Locale("pt", "BR")) : "");
         final String line = String.format(new Locale("pt", "BR"), "R$ %.2f • %.1f km • R$ %.2f/km", o.cents / 100.0, km, rate);
         final String rule = String.format(new Locale("pt", "BR"), "lucro R$ %.2f • busca %.1f + viagem %.1f km", Double.isNaN(profit) ? 0 : profit, o.pickupKm, o.tripKm);
-        final int color = inRide ? 0xF0475569 : perigo ? 0xF07B1FA2 : good && suspeito ? 0xF0B7791F : good ? 0xF02E7D32 : mid ? 0xF0B7791F : 0xF0C62828;
+        final int color = inRide ? 0xF0475569 : perigo ? 0xF07B1FA2 : good && (suspeito || al != null && al.duvida) ? 0xF0B7791F : good ? 0xF02E7D32 : mid ? 0xF0B7791F : 0xF0C62828;
         main().post(() -> {
             try {
                 float d = s.getResources().getDisplayMetrics().density;
