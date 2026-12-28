@@ -1133,6 +1133,8 @@ public final class Negocia99 {
                 if (fb == null) fb = Paradas.block(c.text, c.offerCents > 0 ? c.offerCents : c.cents, c.km); // 5.179: com parada só com R$3,00/km rodado
                 if (fb == null) continue;
                 Plan x = new Plan(0, -1, -1, null, "não vale negociar: " + fb); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); }
+            for (int i = 0; i < plans.size(); i++) { Plan c = plans.get(i); if (c.kind == 0) continue; String pv = AlertaApps.veta(s, c.text, c.key, now); if (pv == null) continue; // 5.249: lugar do mapa de risco nunca é aceito nem negociado sozinho
+                Plan x = new Plan(0, -1, -1, null, pv + ": você decide"); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); }
             // 5.08: corrida do Rota 77 em andamento: não aceita nem negocia na 99 (o X das ruins continua); volta sozinho quando ela termina
             boolean rotaBusy = Busy.enabled(s) && (Busy.inRota(s, now) || Busy.justAccepted99(now) || Uber.inRide(now) || Busy.in99(s.getFilesDir(), now)); /* 5.164 (Eric, 09/12 12:49): em corrida da 99 também, oferta nova leva X */ /* 5.153: corrida do Uber também trava */ // 5.86: acabou de aceitar uma da 99 também trava
             // 5.13: encaixe entre apps: oferta da 99 que embarca perto do destino da corrida do Rota passa

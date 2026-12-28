@@ -64,6 +64,7 @@ public final class Receipt99Reader {
         if (event.getEventType() == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) { notification(service, event); return; } // 5.159
         if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) { try { StringBuilder cb = new StringBuilder(); for (CharSequence ct : event.getText()) if (ct != null) cb.append(ct); if (cb.length() == 0 && event.getContentDescription() != null) cb.append(event.getContentDescription()); Jornada.clicked(service, Conecta.appOf(service, event.getPackageName()), cb.toString()); } catch (Throwable ignored) { } } // 5.170
         UberReader.event(service, event); // 5.54: Uber só leitura
+        AlertaApps.event(service, event); // 5.249: alerta de perigo no inDrive
         if (!panelMigrated) {
             panelMigrated = true;
             // 4.22: cartões da oferta ficam só o tempo de ler (4 s) em vez de 30 s. Feito uma única vez.
@@ -160,7 +161,7 @@ public final class Receipt99Reader {
             reads++;
             String key = period[0] + "\n" + String.join("\n", lines);
             sample = key.length() > 2000 ? key.substring(0, 2000) : key;
-            TagPanel99.read(service, lines, now);
+            TagPanel99.read(service, lines, now); AlertaApps.tela99(service, lines, now); // 5.249
             Shot99.fromEvent = !poll;
             Shot99.request(service, root.getWindowId(), period[0], lines, now);
             if (key.equals(previous)) return true;

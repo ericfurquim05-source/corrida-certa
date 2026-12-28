@@ -556,6 +556,7 @@ public final class UberReader {
         if (!Store.prefs(s).getBoolean(PREF_VOZ, true)) return "O aviso do Uber está desligado nos Ajustes.";
         Trail.log(s.getFilesDir(), "uber", "teste dos alertas (botão)");
         for (int i = 0; i < TESTE.length; i++) { final int k = i; main().postDelayed(() -> { try { spokenKey = ""; Uber.Offer o = ofertaTeste(k); if (o != null) sayOffer(s, o, Uber.LEAVE); verdeLembrou = true; riscoFala = null; } catch (Throwable ignored) { } }, i * 8000L); }
+        main().postDelayed(() -> AlertaApps.testar(s), TESTE.length * 8000L); // 5.249: a 99 também
         return null;
     }
     /** 5.233: "Bairro bom: X" no amarelo, pelo destino. Se o alerta de risco falou, não fala. */
