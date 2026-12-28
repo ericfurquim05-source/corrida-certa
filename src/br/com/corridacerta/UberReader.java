@@ -331,6 +331,8 @@ public final class UberReader {
         List<Integer> q = soCartao(read, bx); if (q == null) return false; ArrayList<String> r2 = new ArrayList<>(); ArrayList<android.graphics.Rect> b2 = new ArrayList<>(); for (int i : q) { r2.add(read.get(i)); b2.add(boxes.get(i)); }
         long t = System.currentTimeMillis(); if (t > sobreAte) Trail.log(s.getFilesDir(), "uber", "cartão do Uber por cima de outro app, achado pela foto"); sobreAte = t + 5000; ofertaAt = t; fromImage(s, r2, b2); return true;
     }
+    /** Pura: a foto é de uma tela do inDrive ou da 99 (só vale se tiver um cartão do Uber por cima). */
+    public static boolean outroApp(List<String> read) { String t = Receipt99.normalized(String.join(" ", read)); return t.contains("pedido de viagem") || t.contains("ofereca sua tarifa") || t.contains("aceitar por") || t.contains("preco justo") || t.contains("passos para novos motoristas"); }
     static void ocr(CopilotService s, long now) { ocr(s, now, false); }
     static void ocr(CopilotService s, long now, boolean as_cegas) {
         if (destrava(ocrBusy, lendo, now - ocrAt)) { ocrBusy = false; lendo = false; miniLida = null; try { Trail.log(s.getFilesDir(), "uber", "leitura da tela travada: destravei"); } catch (Throwable ignored) { } } // 5.185: depois das 15:14 de 10/12 não leu mais nada
@@ -358,7 +360,7 @@ public final class UberReader {
                                 ArrayList<String> read = new ArrayList<>(); ArrayList<android.graphics.Rect> boxes = new ArrayList<>();
                                 for (com.google.mlkit.vision.text.Text.TextBlock b : found.getTextBlocks()) for (com.google.mlkit.vision.text.Text.Line l : b.getLines()) { read.add(l.getText()); android.graphics.Rect r = l.getBoundingBox(); boxes.add(r == null ? null : new android.graphics.Rect(Math.round(r.left / scale), Math.round(r.top / scale), Math.round(r.right / scale), Math.round(r.bottom / scale))); }
                                 miniOferta = temCartao(String.join(" | ", read)); if (miniOferta) ofertaAt = System.currentTimeMillis(); miniAt = now; miniLida = mini; lidas++;
-                                if (as_cegas && !uberVisible(s)) porCima(s, read, boxes); else fromImage(s, read, boxes);
+                                if (as_cegas && !uberVisible(s)) porCima(s, read, boxes); else if (outroApp(read)) porCima(s, read, boxes); /* 5.251: lia a tela do inDrive como se fosse Uber */ else fromImage(s, read, boxes);
                             } catch (Throwable ignored) { } finally { img.recycle(); solta(id); }
                         }).addOnFailureListener(worker, err -> { miniLida = null; img.recycle(); solta(id); });
                     } catch (Throwable t) { if (bmp != null) bmp.recycle(); solta(id); }

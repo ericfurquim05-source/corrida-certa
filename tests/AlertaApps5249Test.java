@@ -44,7 +44,7 @@ public class AlertaApps5249Test {
         Map<String, Long> d = new HashMap<>(); ok(AlertaApps.novo(d, "a", 1000, 5000) && !AlertaApps.novo(d, "a", 3000, 5000) && AlertaApps.novo(d, "a", 7000, 5000), "não repete toda hora");
         // ligações: leitura por texto, por imagem, inDrive e o automático da 99
         String b = "src/br/com/corridacerta/"; String r = new String(Files.readAllBytes(Paths.get(b + "Receipt99Reader.java")), "UTF-8"), s = new String(Files.readAllBytes(Paths.get(b + "Shot99.java")), "UTF-8"), g = new String(Files.readAllBytes(Paths.get(b + "Negocia99.java")), "UTF-8"), al = new String(Files.readAllBytes(Paths.get(b + "AlertaApps.java")), "UTF-8");
-        ok(r.contains("AlertaApps.tela99(") && r.contains("AlertaApps.event(") && s.contains("AlertaApps.tela99(") && g.contains("AlertaApps.veta("), "ligado"); ok(!al.contains("dispatchGesture") && !al.contains("performAction"), "nunca toca na tela");
+        ok(r.contains("AlertaApps.tela99(") && r.contains("AlertaApps.event(") && s.contains("AlertaApps.tela99(") && g.contains("AlertaApps.veta("), "ligado"); ok(!al.contains("dispatchGesture") && !al.contains("tapAt(") && al.split("performAction").length == 2, "só um clique: o Pular do inDrive (5.251)");
         System.out.println("ok 5.249: " + n + " conferências");
     }
 }

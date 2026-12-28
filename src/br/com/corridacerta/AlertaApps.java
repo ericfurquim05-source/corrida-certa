@@ -15,7 +15,8 @@ import java.util.regex.Pattern;
 
 /**
  * 5.249 (Eric, 28/12 14:43: "tem que botar esse alerta de perigo também no 99... o certo era funcionar no inDrive também"):
- * o mesmo mapa de risco do Uber nas ofertas da 99 e do inDrive. Só lê e avisa (voz, vibração e cartão roxo); nunca toca na tela.
+ * o mesmo mapa de risco do Uber nas ofertas da 99 e do inDrive. Só lê e avisa (voz, vibração e cartão roxo); na 99 nunca toca na tela;
+ * no inDrive só aperta "Pular" nos lugares perigosos (5.251). Nunca aceita.
  * Na 99 o bairro vem quase sempre sem a cidade ("Rua X, 100, Restinga (7 min 3 km)"). O inDrive nunca foi lido antes: a tela dele
  * vai para o diagnóstico para conferir com uma oferta de verdade.
  */
@@ -88,10 +89,9 @@ public final class AlertaApps {
      *  "Aceitar por R$ 8"). Na lista o endereço não aparece: só avalia com a oferta aberta. null = nada a avisar. */
     public static Aviso indrive(List<String> linhas, List<RiscoMetro.Item> mapa, boolean metro, int hora, boolean imagem, boolean checaPassageiro) {
         String t = Receipt99.normalized(String.join(" \n ", linhas)); if (!metro || !t.contains("aceitar") || !MONEY_SOLTO.matcher(t).find() || ANDANDO.matcher(t).find()) return null;
-        Aviso a = new Aviso(); Matcher m = Pattern.compile("aceitar por\\s*r\\s?[$s]\\s?(\\d{1,4})(?:[,.](\\d{2}))?(?!\\d)").matcher(t); if (m.find()) a.cents = Long.parseLong(m.group(1)) * 100 + (m.group(2) == null ? 0 : Long.parseLong(m.group(2)));
-        m = Pattern.compile("r\\s?[$s]\\s?(\\d{1,2}(?:[,.]\\d{1,2})?)\\s*/\\s*km").matcher(t); if (m.find() && a.cents > 0) { double r = Double.parseDouble(m.group(1).replace(',', '.')); if (r > 0) a.km = a.cents / 100.0 / r; } // o R$/km do inDrive já conta a busca
+        Aviso a = valores(t); Matcher m;
         Set<String> todos = perigos(t, !imagem, mapa, true, hora); a.lugares.addAll(todos);
-        List<String> par = new ArrayList<>(); m = Pattern.compile("[^()]{4,80}\\([^()]{3,70}\\)").matcher(t); while (m.find()) if (m.group().replaceAll(".*\\(", "").replaceAll("[^a-z]", "").length() >= 4) par.add(m.group()); // "rua x 337 (bairro)"
+        List<String> par = enderecos(t); // "rua x 337 (bairro)"
         Set<String> b = new LinkedHashSet<>(), d = new LinkedHashSet<>(); if (par.size() >= 2) { b = perigos(par.get(0), false, mapa, true, hora); d = perigos(par.get(par.size() - 1), false, mapa, true, hora); } // com parada no meio: 1º é a busca, último é o destino
         Set<String> dois = new LinkedHashSet<>(b); dois.addAll(d); a.lugares.addAll(dois); boolean certo = !dois.isEmpty() && dois.containsAll(todos);
         a.frase = certo ? (d.isEmpty() ? "" : "destino " + nomes(d)) + (d.isEmpty() || b.isEmpty() ? "" : " e ") + (b.isEmpty() ? "" : "busca " + nomes(b)) : nomes(a.lugares);
@@ -123,19 +123,20 @@ public final class AlertaApps {
                 if (a.lugar && ultimosLugares.equals(a.lugares)) mesma = true;
                 if (a.lugar && now - ultimaAt < 15_000L && ultimosLugares.containsAll(a.lugares)) continue; // a mesma oferta lida de outro jeito (texto e imagem)
                 if (novo(ditos, a.chave(), now, 180_000L)) novos.add(a); }
-            if (!novos.isEmpty()) avisa(s, "no 99", "99", novos, os.size(), now);
+            if (!novos.isEmpty()) avisa(s, "no 99", "99", novos, os.size(), now, true);
             else if (mesma && !repetiu && now - ultimaAt >= 4000 && now - ultimaAt <= 15_000) { repetiu = true; if (!calado(s, now)) { Trail.log(s.getFilesDir(), "99", "2º alerta de perigo: a oferta continua na tela"); UberReader.buzz(s); Voz.perigo(s, ultima); } }
         } catch (Throwable t) { try { Trail.log(s.getFilesDir(), "99", "alerta de perigo: erro " + t); } catch (Throwable ignored) { } }
     }
     /** Com passageiro do Uber ou do Rota no carro não fala (mostra só o cartão). */
     private static boolean calado(CopilotService s, long now) { try { return Uber.inRide(now) || Busy.inRota(s, now); } catch (Throwable t) { return false; } }
-    private static void avisa(CopilotService s, String onde, String app, List<Aviso> as, int naTela, long now) {
+    private static void avisa(CopilotService s, String onde, String app, List<Aviso> as, int naTela, long now, boolean desenha) {
         String f = voz(onde, as, naTela); boolean lugar = false; Set<String> ls = new LinkedHashSet<>(); for (Aviso a : as) if (a.lugar) { lugar = true; ls.addAll(a.lugares); }
         boolean mudo = calado(s, now); Trail.log(s.getFilesDir(), app, (mudo ? "cartão (em corrida, sem voz): " : "voz: ") + f);
         if (lugar) { ultima = f; ultimosLugares = ls; ultimaAt = now; repetiu = false; }
         if (!mudo) { UberReader.buzz(s); if (lugar) Voz.perigo(s, f); else Voz.say(s, f, true); }
+        if (!desenha) return;
         StringBuilder c = new StringBuilder(); for (Aviso a : as) { if (c.length() > 0) c.append('\n'); c.append(a.lugar ? "⚠ PERIGO: " : "⚠ ").append(a.frase.toUpperCase(new Locale("pt", "BR"))); if (a.cents > 0) c.append('\n').append(app).append(" • ").append(Cartao.line(a.cents, a.km)); }
-        final String txt = c.toString(); final boolean roxo = lugar; main().postDelayed(() -> cartao(s, txt, roxo), 200); // por cima dos outros cartões
+        final String txt = c.toString(); final boolean roxo = lugar; main().postDelayed(() -> cartao(s, txt, roxo ? ROXO : AMARELO, 12_000L), 200); // por cima dos outros cartões
     }
     /** O automático da 99 nunca aceita nem negocia corrida que passa por lugar perigoso (e lembra por 3 min, se a próxima leitura perder o bairro). */
     static synchronized String veta(CopilotService s, String texto, String chave, long now) {
@@ -146,18 +147,47 @@ public final class AlertaApps {
         } catch (Throwable t) { return null; }
     }
     private static android.view.WindowManager wm; private static android.widget.TextView view; private static int gen;
-    private static void cartao(CopilotService s, String txt, boolean roxo) {
+    /** Segura o cartão que já está na tela por mais este tempo. */
+    private static void dura(long ms) { final int g = ++gen; main().postDelayed(() -> { if (g == gen) { some(); aberta = ""; } }, ms); }
+    private static void cartao(CopilotService s, String txt, int cor, long ms) {
         try {
             some(); float d = s.getResources().getDisplayMetrics().density; wm = (android.view.WindowManager) s.getSystemService(android.content.Context.WINDOW_SERVICE);
             android.widget.TextView t = new android.widget.TextView(s); t.setText(txt); t.setTextColor(0xFFFFFFFF); t.setTextSize(20); t.setTypeface(null, android.graphics.Typeface.BOLD); int p = Math.round(14 * d); t.setPadding(p, p, p, p);
-            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(); bg.setColor(roxo ? 0xF07B1FA2 : 0xF0B7791F); bg.setCornerRadius(18 * d); t.setBackground(bg);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(); bg.setColor(cor); bg.setCornerRadius(18 * d); t.setBackground(bg);
             android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(s.getResources().getDisplayMetrics().widthPixels - Math.round(24 * d), -2, android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                     android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, android.graphics.PixelFormat.TRANSLUCENT);
             lp.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL; lp.y = Math.round(40 * d); wm.addView(t, lp); view = t;
-            final int g = ++gen; main().postDelayed(() -> { if (g == gen) some(); }, 12_000L);
+            dura(ms);
         } catch (Throwable t) { try { Trail.log(s.getFilesDir(), "99", "cartão de perigo não abriu: " + t); } catch (Throwable ignored) { } }
     }
     private static void some() { gen++; if (view != null && wm != null) try { wm.removeView(view); } catch (Throwable ignored) { } view = null; }
+
+    // ---------- 5.251 (Eric, 28/12 16:06: "se não aparecer o alerta, quer dizer que tá de boa?... precisa aparecer pelo menos o cartãozinho verde"): toda oferta aberta no inDrive tem cartão ----------
+    public static final int VERDE = 0xF02E7D32, ROXO = 0xF07B1FA2, AMARELO = 0xF0B7791F, CINZA = 0xF0475569;
+    public static final class Cartao3 { public Aviso aviso; public String cabeca = ""; public int cor; public long cents = -1; public double km = 0; public String texto() { return cabeca + (cents > 0 ? "\ninDrive • " + Cartao.line(cents, km) : ""); } }
+    private static boolean temCidade(String g) { for (String c : RiscoMetro.CIDADES) if (g.contains(c)) return true; return false; }
+    /** Pura: "tijuca, alvorada" de "rua esperanca, 139 (tijuca, alvorada - rs)". */
+    static String bairroDe(String par) { String g = par.replaceAll("(?s).*\\(", "").replace(")", "").replaceAll("\\s+", " ").replaceAll("\\s*-\\s*rs\\b.*", "").trim(); int k = g.lastIndexOf(" - "); if (k >= 0) g = g.substring(k + 3); return g.replace(", rio grande do sul", "").trim(); }
+    /** Pura: o cartão da oferta aberta, ou null se não há oferta aberta. "aqui" = cidade do GPS (o inDrive não escreve a cidade quando é a mesma). */
+    public static Cartao3 cartao3(List<String> linhas, List<RiscoMetro.Item> mapa, List<RiscoMetro.Item> bons, boolean metro, String aqui, int hora, boolean imagem, boolean checaPassageiro) {
+        String t = Receipt99.normalized(String.join(" \n ", linhas)); if (!metro || !ABERTA.matcher(t).find() || ANDANDO.matcher(t).find()) return null;
+        Cartao3 c = new Cartao3(); Aviso a = indrive(linhas, mapa, true, hora, imagem, checaPassageiro); c.aviso = a; Aviso v = valores(t); c.cents = v.cents; c.km = v.km;
+        if (a != null && a.lugar) { c.cor = ROXO; c.cabeca = "⚠ PERIGO: " + a.frase.toUpperCase(new Locale("pt", "BR")); return c; }
+        List<String> par = enderecos(t); if (par.size() < 2) { c.cor = AMARELO; c.cabeca = "NÃO LI OS 2 ENDEREÇOS: CONFIRA VOCÊ"; return c; }
+        StringBuilder tudo = new StringBuilder(); List<String> com = new ArrayList<>(); for (String p : par) { String g = p.substring(p.lastIndexOf('(')); String x = temCidade(g) || aqui == null ? p : p.substring(0, p.length() - 1) + ", " + aqui + ")"; com.add(x); tudo.append(x).append(" , "); }
+        Set<String> fraco = perigos(tudo.toString(), false, mapa, true, 23); String dest = com.get(com.size() - 1); RiscoMetro.Item bom = RiscoMetro.match(endereco(dest, false), bons); String pas = a != null ? "  ⚠ " + a.frase.toUpperCase(new Locale("pt", "BR")) : "";
+        if (!fraco.isEmpty()) { c.cor = AMARELO; c.cabeca = "ATENÇÃO: " + nomes(fraco).toUpperCase(new Locale("pt", "BR")) + " (PERIGOSO À NOITE)" + pas; }
+        else if (bom != null) { c.cor = pas.isEmpty() ? VERDE : AMARELO; c.cabeca = "✓ DESTINO BOM: " + bom.nome.replaceAll("\\s*@.*", "").toUpperCase(new Locale("pt", "BR")) + pas; }
+        else { c.cor = CINZA; c.cabeca = "FORA DA LISTA, CONFIRA: " + bairroDe(dest).toUpperCase(new Locale("pt", "BR")) + pas; }
+        return c;
+    }
+    private static final Pattern ABERTA = Pattern.compile("aceitar por\\s*r\\s?[$s]");
+    private static List<String> enderecos(String t) { List<String> par = new ArrayList<>(); Matcher m = Pattern.compile("[^()]{4,160}\\([^()]{3,110}\\)").matcher(t); while (m.find()) if (m.group().replaceAll("(?s).*\\(", "").replaceAll("[^a-z]", "").length() >= 4) par.add(m.group()); return par; }
+    private static Aviso valores(String t) {
+        Aviso a = new Aviso(); Matcher m = Pattern.compile("aceitar por\\s*r\\s?[$s]\\s?(\\d{1,4})(?:[,.](\\d{2}))?(?!\\d)").matcher(t); if (m.find()) a.cents = Long.parseLong(m.group(1)) * 100 + (m.group(2) == null ? 0 : Long.parseLong(m.group(2)));
+        m = Pattern.compile("r\\s?[$s]\\s?(\\d{1,2}(?:[,.]\\d{1,2})?)\\s*/\\s*km").matcher(t); if (m.find() && a.cents > 0) { double r = Double.parseDouble(m.group(1).replace(',', '.')); if (r > 0) a.km = a.cents / 100.0 / r; } // o R$/km do inDrive já conta a busca
+        return a;
+    }
 
     // ---------- inDrive ----------
     private static long lidoAt, fotoAt, amostraAt; private static boolean marcada; private static volatile boolean fotoBusy; private static Object recognizer; private static final java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -170,8 +200,8 @@ public final class AlertaApps {
     private static void leIndrive(CopilotService s) {
         lidoAt = System.currentTimeMillis(); List<String> l = new ArrayList<>(); boolean achou = false;
         try { List<AccessibilityWindowInfo> ws = s.getWindows(); if (ws != null) for (AccessibilityWindowInfo w : ws) { AccessibilityNodeInfo r = w.getRoot(); if (r == null) continue; if (eIndrive(r.getPackageName())) { achou = true; junta(r, l, 0); } r.recycle(); } } catch (Throwable ignored) { }
-        if (!achou || !metro(s, String.join(" ", l))) return;
-        if (String.join("", l).replaceAll("[^A-Za-z0-9]", "").length() >= 60) telaIndrive(s, l, lidoAt, false); else foto(s);
+        if (!achou) { if (!aberta.isEmpty()) { aberta = ""; some(); } return; }
+        if (String.join("", l).replaceAll("[^A-Za-z0-9]", "").length() >= 60) telaIndrive(s, l, lidoAt, false); else if (metro(s, "")) foto(s);
     }
     private static void junta(AccessibilityNodeInfo n, List<String> out, int prof) {
         if (n == null || prof > 35 || out.size() > 300) return;
@@ -182,10 +212,56 @@ public final class AlertaApps {
         try {
             String t = Receipt99.normalized(String.join(" | ", l)).replaceAll("sinet\\.\\S+", "").replaceAll("[\\s|]*\\|[\\s|]*", " | ").replaceAll("\\s+", " ");
             if (now - amostraAt > 60_000L && MONEY_SOLTO.matcher(t).find()) { amostraAt = now; Trail.log(s.getFilesDir(), "indrive", "TEXTO LIDO" + (imagem ? " (imagem)" : "") + ": " + t.substring(0, Math.min(700, t.length()))); }
-            Aviso a = indrive(l, RiscoMetro.parse(RiscoMetro.lista(s)), metro(s, t), hora(now), imagem, Store.prefs(s).getBoolean(RiscoMetro.PREF_PASSAGEIRO, true)); if (a == null) return;
-            if (!novo(ditos, "indrive|" + a.chave(), now, 60_000L)) { if (a.lugar && ultimosLugares.equals(a.lugares) && !repetiu && now - ultimaAt >= 4000 && now - ultimaAt <= 15_000) { repetiu = true; if (!calado(s, now)) { UberReader.buzz(s); Voz.perigo(s, ultima); } } return; }
-            List<Aviso> as = new ArrayList<>(); as.add(a); avisa(s, "no inDrive", "inDrive", as, 1, now); if (a.lugar) main().postDelayed(() -> { try { leIndrive(s); } catch (Throwable ignored) { } }, 4600); // tela parada não avisa: olha de novo e repete se a oferta continua aberta
+            Cartao3 c = cartao3(l, RiscoMetro.parse(RiscoMetro.lista(s)), RiscoMetro.parse(BairroBom.lista(s)), metro(s, t), aqui(), hora(now), imagem, Store.prefs(s).getBoolean(RiscoMetro.PREF_PASSAGEIRO, true));
+            if (!(c != null && c.aviso != null && c.aviso.lugar) && !imagem) { Aviso v = pagaPouco(l, Store.prefs(s).getInt(PREF_PULAR_MIN, PULAR_MIN)); // 5.251: o perigoso é tratado (e falado) abaixo
+                if (v != null && pula(s, v, now)) { aberta = ""; main().post(() -> some()); return; } }
+            if (c == null) { if (!aberta.isEmpty()) { aberta = ""; main().post(() -> some()); } return; } // a oferta fechou: o cartão sai junto
+            Aviso a = c.aviso; boolean pulou = false;
+            if (a != null && a.lugar && !imagem && Store.prefs(s).getBoolean(PREF_PULAR, true)) pulou = pula(s, a, now);
+            boolean fala = a != null && novo(ditos, (pulou ? "pulei|" : "indrive|") + a.chave(), now, 60_000L);
+            if (pulou) { if (fala) { String f = "Pulei no inDrive: " + a.frase; Trail.log(s.getFilesDir(), "inDrive", "voz: " + f); if (!calado(s, now)) Voz.say(s, f, true); } }
+            else if (fala) { List<Aviso> as = new ArrayList<>(); as.add(a); avisa(s, "no inDrive", "inDrive", as, 1, now, false); }
+            else if (a != null && a.lugar && ultimosLugares.equals(a.lugares) && !repetiu && now - ultimaAt >= 4000 && now - ultimaAt <= 15_000) { repetiu = true; if (!calado(s, now)) { UberReader.buzz(s); Voz.perigo(s, ultima); } }
+            final String txt = c.texto(), chave = txt + pulou; final int cor = c.cor;
+            if (pulou) { aberta = ""; main().post(() -> some()); } // tela livre
+            else if (!chave.equals(aberta)) { aberta = chave; Trail.log(s.getFilesDir(), "inDrive", "cartão: " + txt.replace("\n", " • ")); main().post(() -> cartao(s, txt, cor, 6000L)); } else main().post(() -> dura(6000L));
+            if (!imagem && !relendo) { relendo = true; main().postDelayed(() -> { relendo = false; try { leIndrive(s); } catch (Throwable ignored) { } }, 2000); } // enquanto a oferta está aberta o cartão fica
         } catch (Throwable x) { try { Trail.log(s.getFilesDir(), "indrive", "alerta de perigo: erro " + x); } catch (Throwable ignored) { } }
+    }
+    private static volatile String aberta = ""; private static boolean relendo;
+    private static String aqui() { try { if (!Geo.live() || Geo.hereText == null) return null; String h = Receipt99.normalized(Geo.hereText); String r = null; for (String c : RiscoMetro.CIDADES) if (h.contains(", " + c)) r = c; return r; } catch (Throwable t) { return null; } }
+    // ---------- 5.251: "Pular" (Eric, 28/12 16:07: "quando venha esses bairros perigosos, já aperte em pular sozinho... já sai da minha tela") ----------
+    public static final String PREF_PULAR = "indrive_pular";
+    /** 5.251 (Eric, 28/12 16:12: "abaixo de 1,90 vamos apertar em pular... acima de 1,90 eu dou uma avaliada"): centavos por km, do jeito que o inDrive mostra; 0 = desligado. */
+    public static final String PREF_PULAR_MIN = "indrive_pular_min"; public static final int PULAR_MIN = 190; public static final int[] OPCOES = {190, 200, 220, 0, 150, 170, 180};
+    /** Pura: oferta aberta que mostra menos que o mínimo por km, ou null (sem o R$/km na tela não pula: pode ser boa). */
+    public static Aviso pagaPouco(List<String> linhas, int min) {
+        String t = Receipt99.normalized(String.join(" \n ", linhas)); if (min <= 0 || !ABERTA.matcher(t).find() || ANDANDO.matcher(t).find()) return null;
+        Matcher m = Pattern.compile("r\\s?[$s]\\s?(\\d{1,2}(?:[,.]\\d{1,2})?)\\s*/\\s*km").matcher(t); if (!m.find()) return null; long r = Math.round(Double.parseDouble(m.group(1).replace(',', '.')) * 100); if (r <= 0 || r >= min || m.find()) return null; // dois R$/km = não sei qual é
+        Aviso a = valores(t); if (a.cents <= 0) return null; a.lugar = false; a.frase = "paga " + Voz.reais(a.cents) + " a " + Voz.rate(r) + " o km" + (enderecos(t).isEmpty() ? "" : " " + bairroDe(enderecos(t).get(enderecos(t).size() - 1))); return a;
+    }
+    private static final Map<String, long[]> pulos = new java.util.HashMap<>();
+    /** Pura: é o botão Pular (com ou sem contagem) e nada mais. */
+    public static boolean ePular(String t) { return Receipt99.normalized(t == null ? "" : t).trim().matches("pular(?:\\s*\\(?\\d{0,2}\\s*s?\\)?)?"); }
+    private static AccessibilityNodeInfo acha(AccessibilityNodeInfo n, int prof) {
+        if (n == null || prof > 35) return null; if (n.isVisibleToUser()) { CharSequence t = n.getText() != null ? n.getText() : n.getContentDescription(); if (t != null && ePular(t.toString())) return AccessibilityNodeInfo.obtain(n); }
+        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo f = n.getChild(i); if (f == null) continue; AccessibilityNodeInfo r = acha(f, prof + 1); f.recycle(); if (r != null) return r; } return null;
+    }
+    /** Aperta só o botão "Pular" do inDrive, no máximo 2 vezes por oferta. Nunca aceita nem oferece valor. true = apertou agora ou já tinha apertado. */
+    private static boolean pula(CopilotService s, Aviso a, long now) {
+        String k = a.chave(); long[] v = pulos.get(k); if (v != null && now - v[0] < 1500) return true; if (v != null && v[1] >= 2 && now - v[0] < 60_000L) return false;
+        AccessibilityNodeInfo b = null;
+        try {
+            List<AccessibilityWindowInfo> ws = s.getWindows(); if (ws != null) for (AccessibilityWindowInfo w : ws) { AccessibilityNodeInfo r = w.getRoot(); if (r == null) continue; if (b == null && eIndrive(r.getPackageName())) b = acha(r, 0); r.recycle(); }
+            if (b == null) return false; boolean ok = false; AccessibilityNodeInfo n = b; for (int i = 0; i < 4 && n != null && !ok; i++) { if (n.isClickable()) ok = n.performAction(AccessibilityNodeInfo.ACTION_CLICK); if (!ok) n = n.getParent(); else break; if (n != null && n.isClickable() && temAceitar(n, 0)) break; }
+            if (pulos.size() > 100) pulos.clear(); pulos.put(k, new long[]{now, v == null || now - v[0] >= 60_000L ? 1 : v[1] + 1});
+            Trail.log(s.getFilesDir(), "inDrive", (ok ? "apertou Pular: " : "o botão Pular não respondeu: ") + a.frase); return ok;
+        } catch (Throwable t) { return false; } finally { if (b != null) try { b.recycle(); } catch (Throwable ignored) { } }
+    }
+    /** O pai clicável também contém o Aceitar? Então não é o botão: não toca. */
+    private static boolean temAceitar(AccessibilityNodeInfo n, int prof) {
+        if (n == null || prof > 12) return false; CharSequence t = n.getText(), c = n.getContentDescription(); if (Receipt99.normalized((t == null ? "" : t) + " " + (c == null ? "" : c)).contains("aceitar")) return true;
+        for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo f = n.getChild(i); if (f == null) continue; boolean r = temAceitar(f, prof + 1); f.recycle(); if (r) return true; } return false;
     }
     /** O inDrive não entregou o texto: lê pela imagem, no máximo a cada 2 s. */
     private static void foto(final CopilotService s) {
