@@ -60,7 +60,7 @@ public class Rapido5159Test {
         List<int[]> b4 = Arrays.asList(new int[]{40, 2080, 300, 2140}, new int[]{40, 1400, 400, 1480}, new int[]{40, 1600, 500, 1650}, new int[]{40, 1800, 500, 1850}, new int[]{60, 2050, 1020, 2170});
         ok(UberReader.xPoint(t4, b4, W, H) == null, "sem X lido e a categoria cai em cima do Aceitar: não toca");
         String ur = src("src/br/com/corridacerta/UberReader.java");
-        ok(ur.indexOf("if (!uberVisible(s))") > 0 && ur.indexOf("if (!uberVisible(s))") < ur.indexOf("handle(s, f, joined.replace(\" | \", \"\\n\"), acc, xSpot)"), "só age com o Uber na tela (não lê vídeo/print de outro app)");
+        ok(ur.indexOf("if (!sobre() && !uberVisible(s))") > 0 && ur.contains("cartão por cima de outro app: só avisa, não toca no X") && ur.indexOf("if (!sobre() && !uberVisible(s))") < ur.indexOf("handle(s, f, joined.replace(\" | \", \"\\n\"), acc, xSpot)"), "só age com o Uber na tela (não lê vídeo/print de outro app)");
         ok(ur.contains("if (labels.isEmpty()) { if (uberVisible(s)) ocr(s, now); return; }"), "evento do Uber atrás de outro app não lê a tela");
         ok(UberReader.X_DELAY_MS <= 150 && UberReader.OCR_GAP_MS <= 900, "Uber recusa sem esperar 0,6 s e lê a cada 0,9 s");
         ok(ur.contains("o X não pegou") && !ur.contains("X de novo"), "5.241: Uber toca o X uma vez só");

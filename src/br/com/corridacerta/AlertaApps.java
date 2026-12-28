@@ -92,7 +92,7 @@ public final class AlertaApps {
         m = Pattern.compile("r\\s?[$s]\\s?(\\d{1,2}(?:[,.]\\d{1,2})?)\\s*/\\s*km").matcher(t); if (m.find() && a.cents > 0) { double r = Double.parseDouble(m.group(1).replace(',', '.')); if (r > 0) a.km = a.cents / 100.0 / r; } // o R$/km do inDrive já conta a busca
         Set<String> todos = perigos(t, !imagem, mapa, true, hora); a.lugares.addAll(todos);
         List<String> par = new ArrayList<>(); m = Pattern.compile("[^()]{4,80}\\([^()]{3,70}\\)").matcher(t); while (m.find()) if (m.group().replaceAll(".*\\(", "").replaceAll("[^a-z]", "").length() >= 4) par.add(m.group()); // "rua x 337 (bairro)"
-        Set<String> b = new LinkedHashSet<>(), d = new LinkedHashSet<>(); if (par.size() == 2) { b = perigos(par.get(0), false, mapa, true, hora); d = perigos(par.get(1), false, mapa, true, hora); }
+        Set<String> b = new LinkedHashSet<>(), d = new LinkedHashSet<>(); if (par.size() >= 2) { b = perigos(par.get(0), false, mapa, true, hora); d = perigos(par.get(par.size() - 1), false, mapa, true, hora); } // com parada no meio: 1º é a busca, último é o destino
         Set<String> dois = new LinkedHashSet<>(b); dois.addAll(d); a.lugares.addAll(dois); boolean certo = !dois.isEmpty() && dois.containsAll(todos);
         a.frase = certo ? (d.isEmpty() ? "" : "destino " + nomes(d)) + (d.isEmpty() || b.isEmpty() ? "" : " e ") + (b.isEmpty() ? "" : "busca " + nomes(b)) : nomes(a.lugares);
         if (t.contains("tenha cuidado ness")) { if (a.lugares.isEmpty()) { a.lugares.add("aviso do inDrive"); a.frase = "o próprio inDrive pede cuidado nesse percurso"; } }
@@ -180,7 +180,7 @@ public final class AlertaApps {
     }
     static synchronized void telaIndrive(CopilotService s, List<String> l, long now, boolean imagem) {
         try {
-            String t = Receipt99.normalized(String.join(" | ", l)).replaceAll("\\s+", " ");
+            String t = Receipt99.normalized(String.join(" | ", l)).replaceAll("sinet\\.\\S+", "").replaceAll("[\\s|]*\\|[\\s|]*", " | ").replaceAll("\\s+", " ");
             if (now - amostraAt > 60_000L && MONEY_SOLTO.matcher(t).find()) { amostraAt = now; Trail.log(s.getFilesDir(), "indrive", "TEXTO LIDO" + (imagem ? " (imagem)" : "") + ": " + t.substring(0, Math.min(700, t.length()))); }
             Aviso a = indrive(l, RiscoMetro.parse(RiscoMetro.lista(s)), metro(s, t), hora(now), imagem, Store.prefs(s).getBoolean(RiscoMetro.PREF_PASSAGEIRO, true)); if (a == null) return;
             if (!novo(ditos, "indrive|" + a.chave(), now, 60_000L)) { if (a.lugar && ultimosLugares.equals(a.lugares) && !repetiu && now - ultimaAt >= 4000 && now - ultimaAt <= 15_000) { repetiu = true; if (!calado(s, now)) { UberReader.buzz(s); Voz.perigo(s, ultima); } } return; }
@@ -197,7 +197,8 @@ public final class AlertaApps {
                     if (b == null) { fotoBusy = false; return; }
                     if (recognizer == null) { Class<?> o = Class.forName("com.google.mlkit.vision.text.latin.TextRecognizerOptions"); recognizer = Class.forName("com.google.mlkit.vision.text.TextRecognition").getMethod("getClient", Class.forName("com.google.mlkit.vision.text.TextRecognizerOptionsInterface")).invoke(null, o.getField("DEFAULT_OPTIONS").get(null)); }
                     final android.graphics.Bitmap img = b; ((com.google.mlkit.vision.text.TextRecognizer) recognizer).process(com.google.mlkit.vision.common.InputImage.fromBitmap(img, 0)).addOnSuccessListener(worker, f -> {
-                        try { List<String> l = new ArrayList<>(); for (com.google.mlkit.vision.text.Text.TextBlock k : f.getTextBlocks()) for (com.google.mlkit.vision.text.Text.Line x : k.getLines()) if (!Shot99.own(x.getText())) l.add(x.getText()); telaIndrive(s, l, System.currentTimeMillis(), true); } finally { img.recycle(); fotoBusy = false; }
+                        try { List<String> l = new ArrayList<>(); List<android.graphics.Rect> bx = new ArrayList<>(); for (com.google.mlkit.vision.text.Text.TextBlock k : f.getTextBlocks()) for (com.google.mlkit.vision.text.Text.Line x : k.getLines()) if (!Shot99.own(x.getText())) { l.add(x.getText()); bx.add(x.getBoundingBox()); }
+                            if (!UberReader.porCima(s, l, bx)) /* 5.250: era o cartão do Uber por cima do inDrive */ telaIndrive(s, l, System.currentTimeMillis(), true); } finally { img.recycle(); fotoBusy = false; }
                     }).addOnFailureListener(worker, x -> { img.recycle(); fotoBusy = false; });
                 } catch (Throwable t) { fotoBusy = false; } } });
         } catch (Throwable t) { fotoBusy = false; }

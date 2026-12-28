@@ -170,6 +170,7 @@ public final class UberReader {
         if (d == Uber.REFUSE && !Jornada.rejeitaAgora()) { Trail.log(s.getFilesDir(), "uber", "auto rejeita desligado: não tocou no X (" + why[0] + ")"); return; } // 5.170
         if (d == Uber.REFUSE) {
             if (now - acceptedAt < 4000) { Trail.log(s.getFilesDir(), "uber", "não tocou no X: acabou de aceitar uma (" + why[0] + ")"); return; }
+            if (!uberVisible(s)) { Trail.log(s.getFilesDir(), "uber", "cartão por cima de outro app: só avisa, não toca no X (" + why[0] + ")"); return; } // 5.250
             Trail.log(s.getFilesDir(), "uber", "X: " + why[0]);
             if (xBox != null) { // 5.164: na hora, sem esperar a fila da tela
                 String node = clickXNode(s, xBox.left, xBox.top); // 5.167: o Uber ignora o toque do app no X (09/12 16:18-16:20: 4 toques, cartão ficou); o clique pela acessibilidade não é toque
@@ -278,7 +279,8 @@ public final class UberReader {
         polling = true; pollSeen = System.currentTimeMillis();
         NH.post(new Runnable() { public void run() {
             long now = System.currentTimeMillis();
-            try { if (uberVisible(s)) { pollSeen = now; visivelAt = now; ocr(s, now); } } catch (Throwable ignored) { }
+            try { if (uberVisible(s)) { pollSeen = now; visivelAt = now; ocr(s, now); }
+                else if ((sobre() || now - cegoAt >= CEGO_MS) && !Uber.inRide(now) && vigia(s) && coberto(s)) ocr(s, now, true); } catch (Throwable ignored) { } // 5.250
             if (now - pollSeen > 5000 && !vigia(s)) { polling = false; return; }
             NH.postDelayed(this, POLL_MS);
         } });
@@ -304,11 +306,37 @@ public final class UberReader {
         return true;
     }
     public static boolean poupa(int[] nova, int[] lida, boolean tinhaOferta, long desde) { return !tinhaOferta && desde >= 0 && desde < IGUAL_MAX_MS && mesmaTela(nova, lida); }
-    static void ocr(CopilotService s, long now) {
+    /** 5.250 (diagnóstico 28/12 15:52: às 15:35 a oferta Black de R$14,39 abriu por cima do inDrive e o Android não mostrou a janela do Uber; quem viu o cartão foi só a foto do inDrive, e o Uber não foi lido):
+     *  o app da frente ficou sem texto nenhum = tem algo por cima. Olha a imagem a cada 2,5 s e só aceita se for mesmo um cartão do Uber. */
+    public static final long CEGO_MS = 2500; private static volatile long cegoAt, sobreAte;
+    static boolean sobre() { return System.currentTimeMillis() < sobreAte; }
+    private static int letras(AccessibilityNodeInfo n, int prof, int soma) {
+        if (n == null || prof > 25 || soma >= 60) return soma; CharSequence t = n.getText(), c = n.getContentDescription(); soma += t != null ? t.length() : c != null ? c.length() : 0;
+        for (int i = 0; i < n.getChildCount() && soma < 60; i++) { AccessibilityNodeInfo f = n.getChild(i); if (f != null) { soma = letras(f, prof + 1, soma); f.recycle(); } } return soma;
+    }
+    static boolean coberto(CopilotService s) { AccessibilityNodeInfo r = null; try { r = s.getRootInActiveWindow(); return r == null || letras(r, 0, 0) < 60; } catch (Throwable t) { return false; } finally { if (r != null) try { r.recycle(); } catch (Throwable ignored) { } } }
+    private static final Pattern CARTAO_CAT = Pattern.compile("^\\W*(?:\\d\\s+)?(?:uber\\s?x|uber\\s?green|priority|comfort|black|flash|juntos)(?:\\s+(?:exclusivo|bag|premium))?\\W*$");
+    /** Pura: as linhas do cartão do Uber numa foto com outro app atrás (da linha da categoria pra baixo), ou null se não é cartão do Uber. Caixas {esq, topo, dir, base}. */
+    public static List<Integer> soCartao(List<String> read, List<int[]> boxes) {
+        int topo = -1, acc = -1; boolean marca = false, km = false;
+        for (int i = 0; i < read.size() && i < boxes.size(); i++) { int[] b = boxes.get(i); if (b == null) continue; String t = Receipt99.normalized(read.get(i)).trim();
+            if (CARTAO_CAT.matcher(t).matches() && b[1] > topo) topo = b[1]; if ((t.equals("aceitar") || t.startsWith("tenho interesse")) && b[1] > acc) acc = b[1]; }
+        if (topo < 0 || acc <= topo) return null; List<Integer> out = new ArrayList<>();
+        for (int i = 0; i < read.size() && i < boxes.size(); i++) { int[] b = boxes.get(i); if (b == null || b[3] < topo) continue; out.add(i); String t = Receipt99.normalized(read.get(i)); if (t.contains("est. de") || t.contains("exclusivo") || t.contains("verificad") || t.contains("tenho interesse") || t.contains("incluid")) marca = true; if (t.matches("(?s).*\\d\\s*k?m\\b.*")) km = true; }
+        return marca && km ? out : null;
+    }
+    /** Foto tirada com outro app na frente: se tem um cartão do Uber por cima, lê só ele. true = era do Uber. */
+    static boolean porCima(CopilotService s, List<String> read, List<android.graphics.Rect> boxes) {
+        ArrayList<int[]> bx = new ArrayList<>(); for (android.graphics.Rect r : boxes) bx.add(r == null ? null : new int[]{r.left, r.top, r.right, r.bottom});
+        List<Integer> q = soCartao(read, bx); if (q == null) return false; ArrayList<String> r2 = new ArrayList<>(); ArrayList<android.graphics.Rect> b2 = new ArrayList<>(); for (int i : q) { r2.add(read.get(i)); b2.add(boxes.get(i)); }
+        long t = System.currentTimeMillis(); if (t > sobreAte) Trail.log(s.getFilesDir(), "uber", "cartão do Uber por cima de outro app, achado pela foto"); sobreAte = t + 5000; ofertaAt = t; fromImage(s, r2, b2); return true;
+    }
+    static void ocr(CopilotService s, long now) { ocr(s, now, false); }
+    static void ocr(CopilotService s, long now, boolean as_cegas) {
         if (destrava(ocrBusy, lendo, now - ocrAt)) { ocrBusy = false; lendo = false; miniLida = null; try { Trail.log(s.getFilesDir(), "uber", "leitura da tela travada: destravei"); } catch (Throwable ignored) { } } // 5.185: depois das 15:14 de 10/12 não leu mais nada
         if (android.os.Build.VERSION.SDK_INT < 30 || ocrBusy || now - ocrAt < ritmo(now - ofertaAt, now < pressaAte)) return; // 5.154: no máximo a cada 1,5 s; 5.159: 0,9 s
         if (!ShotGate.take(android.os.SystemClock.uptimeMillis())) return;
-        ocrAt = now; ocrBusy = true; lendo = false; final long id = ++ocrId;
+        ocrAt = now; ocrBusy = true; lendo = false; final long id = ++ocrId; if (as_cegas) cegoAt = now;
         try {
             s.takeScreenshot(0, worker, new android.accessibilityservice.AccessibilityService.TakeScreenshotCallback() {
                 public void onFailure(int error) { solta(id); shotFails++; long t = System.currentTimeMillis(); if (t - shotFailLog > 30_000L) { shotFailLog = t; try { Trail.log(s.getFilesDir(), "uber", "print da tela falhou (código " + error + ", " + shotFails + " vezes): outro app tirando print ao mesmo tempo?"); } catch (Throwable ignored) { } } }
@@ -330,7 +358,7 @@ public final class UberReader {
                                 ArrayList<String> read = new ArrayList<>(); ArrayList<android.graphics.Rect> boxes = new ArrayList<>();
                                 for (com.google.mlkit.vision.text.Text.TextBlock b : found.getTextBlocks()) for (com.google.mlkit.vision.text.Text.Line l : b.getLines()) { read.add(l.getText()); android.graphics.Rect r = l.getBoundingBox(); boxes.add(r == null ? null : new android.graphics.Rect(Math.round(r.left / scale), Math.round(r.top / scale), Math.round(r.right / scale), Math.round(r.bottom / scale))); }
                                 miniOferta = temCartao(String.join(" | ", read)); if (miniOferta) ofertaAt = System.currentTimeMillis(); miniAt = now; miniLida = mini; lidas++;
-                                fromImage(s, read, boxes);
+                                if (as_cegas && !uberVisible(s)) porCima(s, read, boxes); else fromImage(s, read, boxes);
                             } catch (Throwable ignored) { } finally { img.recycle(); solta(id); }
                         }).addOnFailureListener(worker, err -> { miniLida = null; img.recycle(); solta(id); });
                     } catch (Throwable t) { if (bmp != null) bmp.recycle(); solta(id); }
@@ -338,7 +366,7 @@ public final class UberReader {
             });
         } catch (Throwable t) { solta(id); }
     }
-    private static volatile android.graphics.Rect xSpot;
+    private static volatile android.graphics.Rect xSpot; private static long semPrecoLog; private static boolean now5250() { long t = System.currentTimeMillis(); if (t - semPrecoLog < 60_000L) return false; semPrecoLog = t; return true; }
     static void fromImage(CopilotService s, List<String> read, List<android.graphics.Rect> boxes) {
         String joined = String.join(" | ", read);
         if (!temCartao(joined)) {
@@ -349,7 +377,7 @@ public final class UberReader {
         synchronized (UberReader.class) { if (!joined.equals(lastJoined)) { lastJoined = joined; ocrSamples.add(new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date()) + " " + (joined.length() > 1500 ? joined.substring(0, 1500) : joined)); while (ocrSamples.size() > 12) ocrSamples.remove(0); } }
         read = fixMoney(read); // 5.187: "R$ 13,0l" (l no lugar do 1) não era lido e o app pegava outro R$ da tela (R$143,30)
         int pl = priceLine(read, boxes, s.getResources().getDisplayMetrics().heightPixels);
-        if (pl < 0) { logOnce(s, "preço do cartão do Uber não lido (sem R$ entre a categoria e a busca): oferta ignorada"); alertaSemPreco(s, joined); return; }
+        if (pl < 0) { logOnce(s, "preço do cartão do Uber não lido (sem R$ entre a categoria e a busca): oferta ignorada"); if (now5250()) Trail.log(s.getFilesDir(), "uber", "TEXTO DO CARTÃO SEM PREÇO: " + joined.substring(0, Math.min(500, joined.length()))); alertaSemPreco(s, joined); return; }
         double[] f = parse(read, pl); if (f == null) { alertaSemPreco(s, joined); return; } // 5.164: o preço do cartão, não o "R$22,01" do topo
         if (suspicious(f[0], f[1] + f[2])) { logOnce(s, String.format(Locale.ROOT, "leitura suspeita: R$%.2f em %.1f km (R$%.2f/km, acima de R$%.0f/km): oferta ignorada", f[0], f[1] + f[2], f[0] / (f[1] + f[2]), MAX_RATE)); alertaSemPreco(s, joined); return; }
         // onde fica o X: na linha da categoria (UberX, Priority...), na direita do cartão
@@ -357,7 +385,7 @@ public final class UberReader {
         int priceY = -1; for (int i = 0; i < read.size(); i++) { android.graphics.Rect b = boxes.get(i); if (b != null && PRICE.matcher(read.get(i)).find() && !read.get(i).contains("/km") && !read.get(i).trim().startsWith("+")) { priceY = b.centerY(); break; } }
         xSpot = xSpotOf(read, boxes, w, s.getResources().getDisplayMetrics().heightPixels); // 5.159: o X do cartão novo fica na linha do Aceitar
         String key = f[0] + "|" + f[1] + "|" + f[2] + "|" + buttonKind(joined); // 5.166: o "Tenho interesse" (radar) e o "Aceitar" (chamada) da mesma viagem são duas ofertas
-        if (!uberVisible(s)) { synchronized (UberReader.class) { if (!key.equals(notUberKey)) { notUberKey = key; Trail.log(s.getFilesDir(), "uber", "cartão parecido com Uber numa tela que não é do Uber (vídeo, print...): ignorado • janelas: " + windowsDesc(s)); } } return; } // 5.159 (09/12: leu um vídeo do Instagram e tocou no "X")
+        if (!sobre() && !uberVisible(s)) { synchronized (UberReader.class) { if (!key.equals(notUberKey)) { notUberKey = key; Trail.log(s.getFilesDir(), "uber", "cartão parecido com Uber numa tela que não é do Uber (vídeo, print...): ignorado • janelas: " + windowsDesc(s)); } } return; } // 5.159 (09/12: leu um vídeo do Instagram e tocou no "X")
         synchronized (UberReader.class) {
             if (key.equals(lastKey)) { // 5.159: a mesma oferta continua na tela depois do X: toca de novo
                 rever(s, joined.replace(" | ", "\n")); // 5.234
@@ -539,7 +567,7 @@ public final class UberReader {
     /** 5.245: preço ou km não lido: a oferta era ignorada e o alerta também. Agora o lugar perigoso fala mesmo assim (uma vez a cada 30 s por lugar). */
     private static volatile String semPrecoFoi = ""; private static volatile long semPrecoAt;
     static void alertaSemPreco(CopilotService s, String joined) {
-        try { long now = System.currentTimeMillis(); if (!uberVisible(s) || Uber.busyOther(s, now)) return; RiscoMetro.Alerta al = RiscoMetro.alerta(s, joined.replace(" | ", " "), now); if (al == null || !al.forte || !al.lugar) return;
+        try { long now = System.currentTimeMillis(); if (!sobre() && !uberVisible(s) || Uber.busyOther(s, now)) return; RiscoMetro.Alerta al = RiscoMetro.alerta(s, joined.replace(" | ", " "), now); if (al == null || !al.forte || !al.lugar) return;
             String k = al.nomes.toString(); if (k.equals(semPrecoFoi) && now - semPrecoAt < 30_000L) return; semPrecoFoi = k; semPrecoAt = now;
             Trail.log(s.getFilesDir(), "uber", "voz (sem preço lido): Alerta: " + al.motivo); buzz(s); Voz.perigo(s, "Alerta: " + al.motivo); } catch (Throwable ignored) { }
     }
