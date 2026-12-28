@@ -130,6 +130,9 @@ public final class LocalPoa {
         String j = k.replace(" ", ""); if (j.length() < 7) return null; int best = 2; for (String b : NOME.keySet()) { int d = dist(j, b.replace(" ", ""), 1); if (d < best) { best = d; m = b; } } return best < 2 ? NOME.get(m) : null; // leitura da imagem com 1 letra errada
     }
 
+    /** Pura: o endereço do GPS ("Petrópolis, Porto Alegre, Av. Dr. Nilo Peçanha, 384 - Petrópolis, Porto Alegre - RS, 90470-001, Brasil") no formato das ofertas: do primeiro "Rua/Av" até a cidade. */
+    public static String doGps(String g) { String t = Receipt99.normalized(g == null ? "" : g).replaceAll(",? *\\d{5}-?\\d{3}.*$", "").replaceAll(" *- *rs\\b.*$", ""); Matcher m = TIPO.matcher(t); if (m.find()) return t.substring(m.start()); int k = t.lastIndexOf(", porto alegre"); return k > 0 ? t.substring(0, k) + ", porto alegre" : t; }
+
     // ---------- as duas pontas da oferta do Uber (cada endereço termina em ", cidade") ----------
     private static final Pattern FIM = Pattern.compile("(?:[,\\-]\\s*|(?<=[a-z] ))(?:" + String.join("|", RiscoMetro.CIDADES).replace(" ", "\\s+") + "|" + String.join("|", VALE).replace(" ", "\\s+") + ")(?![a-z])(?! alegre)");
     /** Pura: {busca, destino}; "" quando não dá pra separar. */

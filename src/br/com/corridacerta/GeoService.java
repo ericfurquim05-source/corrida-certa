@@ -50,10 +50,13 @@ public final class GeoService extends Service implements LocationListener {
                 if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5_000L, 10f, this, Looper.getMainLooper());
                 if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 30_000L, 50f, this, Looper.getMainLooper());
             }
+            relogio.removeCallbacks(confere); relogio.postDelayed(confere, 30_000L); // 5.254
         } catch (Throwable t) { stopSelf(); }
         return START_STICKY;
     }
-    @Override public void onDestroy() { try { ((LocationManager) getSystemService(LOCATION_SERVICE)).removeUpdates(this); } catch (Throwable ignored) { } super.onDestroy(); }
+    /** 5.254: parado, o GPS não manda posição nova (só a cada 10 m): confere a dica pelo relógio. */
+    private final android.os.Handler relogio = new android.os.Handler(Looper.getMainLooper()); private final Runnable confere = new Runnable() { public void run() { try { PoaGuia.tick(GeoService.this, Geo.lat, Geo.lon, System.currentTimeMillis()); } catch (Throwable ignored) { } relogio.postDelayed(this, 30_000L); } };
+    @Override public void onDestroy() { relogio.removeCallbacks(confere); try { ((LocationManager) getSystemService(LOCATION_SERVICE)).removeUpdates(this); } catch (Throwable ignored) { } super.onDestroy(); }
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override public void onLocationChanged(Location l) { Geo.onFix(this, l); try { Bloqueio.tick(this); } catch (Throwable ignored) { } } // 5.150
     @Override public void onStatusChanged(String p, int s, Bundle b) { }

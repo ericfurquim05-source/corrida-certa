@@ -181,7 +181,7 @@ public final class RiscoMetro {
     /** Para a oferta do Uber. */
     public static Alerta alerta(Context c, String text, long now) {
         try { if (c == null) return null; android.content.SharedPreferences p = Store.prefs(c);
-            boolean metro = p.getBoolean(PREF_ON, true) && emMetro(text, Geo.live(), Geo.lat, Geo.lon);
+            boolean metro = p.getBoolean(PREF_ON, true) && emMetro(text, !Double.isNaN(Geo.lat) /* 5.254: parado o GPS fica velho, mas o lugar é o mesmo */, Geo.lat, Geo.lon);
             Calendar k = Calendar.getInstance(); k.setTimeInMillis(now);
             int h = k.get(Calendar.HOUR_OF_DAY); Alerta a = alerta(text, parse(lista(c)), metro, h, p.getBoolean(PREF_PASSAGEIRO, true), NOTA_MIN); if (!metro) return a;
             LocalPoa.ensure(c); String[] pt = LocalPoa.pontas(text); Alerta r = comRuas(a, pt[0].isEmpty() ? null : LocalPoa.local(pt[0], null), LocalPoa.local(pt[1], null), h, false);

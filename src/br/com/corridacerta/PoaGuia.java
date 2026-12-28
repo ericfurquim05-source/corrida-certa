@@ -70,20 +70,42 @@ public final class PoaGuia {
 
     // ---------- no app ----------
     public static boolean on(Context c) { try { return Store.prefs(c).getBoolean(PREF_ON, true); } catch (Throwable t) { return false; } }
-    public static Hub agora(long now) { Calendar k = Calendar.getInstance(); k.setTimeInMillis(now); return sugestao(k.get(Calendar.DAY_OF_WEEK), k.get(Calendar.HOUR_OF_DAY)); }
-    private static volatile String lastHub = ""; private static volatile long lastAt;
-    /** Cada leitura do GPS (Geo.onFix). */
-    public static void tick(Context c, double lat, double lon, long now) {
+    public static Hub agora(long now) { Calendar k = Calendar.getInstance(); k.setTimeInMillis(now); int h = k.get(Calendar.HOUR_OF_DAY); Hub u = sugestao(k.get(Calendar.DAY_OF_WEEK), h); return seguro(u, h) ? u : MOINHOS; }
+    // ---------- 5.254 (Eric, 28/12 20:11: "agora eu tô parado, por que não me deu nenhuma dica?... às vezes eu tô rodando e ele me dá dica") ----------
+    /** O GPS só manda posição quando o carro anda 10 m, e a dica só era conferida ali: parado, nunca rodava. Agora um relógio de 30 s confere (GeoService), e a dica só sai com o carro parado de verdade. */
+    public static final long PARADO_MS = 5 * 60_000L, PARADO_RUIM_MS = 2 * 60_000L, PARADO_MUITO_MS = 20 * 60_000L, RUIM_GAP_MS = 10 * 60_000L; public static final double PARADO_KM = 0.12, MUITO_KM = 6.0;
+    public static final int NADA = 0, SAIA = 1, SUGERE = 2, FIQUE = 3;
+    /** Pura: o que dizer. ruim = o bairro onde está parado alerta nesta hora. */
+    public static int decide(boolean on, boolean poa, boolean busy, long paradoMs, boolean ruim, double distKm, long secoMs, long desdeFalaMs, long desdeRuimMs, boolean mesmo) {
+        if (!on || !poa || busy) return NADA;
+        if (ruim) return paradoMs >= PARADO_RUIM_MS && desdeRuimMs >= RUIM_GAP_MS ? SAIA : NADA; // segurança: não espera ficar seco e não tem limite de distância
+        if (paradoMs < PARADO_MS || secoMs < SECO_MS || desdeFalaMs < (mesmo ? SAY_GAP_MS : SAY_MIN_MS)) return NADA;
+        if (distKm <= NEAR_HUB_KM) return paradoMs >= PARADO_MUITO_MS ? FIQUE : NADA;
+        return distKm <= (paradoMs >= PARADO_MUITO_MS ? MUITO_KM : MAX_HUB_KM) ? SUGERE : NADA;
+    }
+    /** Pura: ponto que pode ser sugerido nesta hora. À noite só bairro bom; o Barra fica no Cristal, que está no mapa de perigo. */
+    public static boolean seguro(Hub h, int hour) { return h != BARRA && (!RiscoMetro.noite(hour) || h == MOINHOS || h == PETROPOLIS || h == IGUATEMI || h == PRAIA_DE_BELAS); }
+    /** Pura: o ponto seguro mais perto; com a lista da hora toda insegura, o bairro bom mais perto. */
+    public static Hub pertoSeguro(int dow, int hour, double lat, double lon) {
+        Hub best = null; double bd = Double.MAX_VALUE; for (Hub[] g : new Hub[][] { opcoes(dow, hour), { MOINHOS, PETROPOLIS, IGUATEMI, PRAIA_DE_BELAS } }) { for (Hub h : g) { if (!seguro(h, hour)) continue; double d = Geo.distKm(lat, lon, h.lat, h.lon); if (d < bd) { bd = d; best = h; } } if (best != null) return best; } return MOINHOS;
+    }
+    private static double pLat = Double.NaN, pLon = Double.NaN; private static long paradoDesde;
+    /** Pura no uso: anda mais de 120 m = não está parado. Devolve há quanto tempo está parado. */
+    public static synchronized long parado(double lat, double lon, long now) { if (Double.isNaN(pLat) || Geo.distKm(pLat, pLon, lat, lon) > PARADO_KM) { pLat = lat; pLon = lon; paradoDesde = now; } return now - paradoDesde; }
+    private static volatile String lastHub = ""; private static volatile long lastAt, ruimAt;
+    /** Cada leitura do GPS (Geo.onFix) e o relógio de 30 s com o carro parado (GeoService). */
+    public static synchronized void tick(Context c, double lat, double lon, long now) {
         try {
-            if (c == null || !inPoa(lat, lon) || !on(c)) return;
+            if (c == null || Double.isNaN(lat)) return; long parado = parado(lat, lon, now); if (parado < PARADO_RUIM_MS || !inPoa(lat, lon) || !on(c)) return;
             if (!Jornada.ativa(c)) return; // só com a jornada rodando
-            boolean busy = Uber.inRide(now); CopilotService s = CopilotService.instance; if (!busy && s != null) try { busy = Uber.busy(s, now); } catch (Throwable ignored) { }
-            Calendar k = Calendar.getInstance(); k.setTimeInMillis(now); Hub h = perto(k.get(Calendar.DAY_OF_WEEK), k.get(Calendar.HOUR_OF_DAY), lat, lon); double d = Geo.distKm(lat, lon, h.lat, h.lon);
+            boolean busy = Uber.inRide(now) || AlertaApps.emCorridaIndrive(now); CopilotService s = CopilotService.instance; if (!busy && s != null) try { busy = Uber.busy(s, now); } catch (Throwable ignored) { }
+            Calendar k = Calendar.getInstance(); k.setTimeInMillis(now); int hora = k.get(Calendar.HOUR_OF_DAY); Hub h = pertoSeguro(k.get(Calendar.DAY_OF_WEEK), hora, lat, lon); double d = Geo.distKm(lat, lon, h.lat, h.lon);
+            LocalPoa.ensure(c); String onde = Geo.hereText == null ? "" : Geo.hereText; LocalPoa.Local l = onde.isEmpty() ? null : LocalPoa.local(LocalPoa.doGps(onde), null); boolean ruim = l != null && l.agora(hora) == LocalPoa.PERIGO && d > 0.7;
             long lw = Math.max(Jornada.lastWork, Store.prefs(c).getLong(Jornada.LAST_WORK, 0)); long seco = lw > 0 ? now - lw : Long.MAX_VALUE;
-            if (!falar(true, true, busy, d, seco, h.name, lastHub, lastAt, now)) return;
-            lastHub = h.name; lastAt = now;
-            Voz.say(c, frase(h), true); notificar(c, h, d);
-            Trail.log(c.getFilesDir(), "poa", "direção boa: " + h.name + " (" + h.why + "), a " + String.format(Locale.ROOT, "%.1f", d) + " km");
+            int q = decide(true, true, busy, parado, ruim, d, seco, now - lastAt, now - ruimAt, h.name.equals(lastHub)); if (q == NADA) return;
+            String f = q == SAIA ? "Atenção: você está parado em " + l.nome + ". Melhor sair daí. Vá para " + h.name : q == FIQUE ? "Aqui perto já é ponto bom: " + h.name + ". Pode esperar" : frase(h);
+            if (q == SAIA) ruimAt = now; lastHub = h.name; lastAt = now; Voz.say(c, f, true); if (q != FIQUE) notificar(c, h, d);
+            Trail.log(c.getFilesDir(), "poa", "voz: " + f + " (" + String.format(Locale.ROOT, "%.1f", d) + " km, parado há " + parado / 60_000L + " min)");
         } catch (Throwable ignored) { }
     }
     static final String CH = "poa_direcao";

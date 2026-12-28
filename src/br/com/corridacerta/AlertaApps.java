@@ -113,6 +113,9 @@ public final class AlertaApps {
         if (a.lugares.isEmpty()) { if (p == null || !(a.km > 0) || a.cents < a.km * 170) return null; a.lugar = false; a.frase = p; return a; }
         if (p != null) a.frase += " e " + p; return a;
     }
+    /** 5.254: em corrida do inDrive? A dica "Parado aqui?" saiu às 16:25 com passageiro do inDrive no carro. Pura: 1 começou, -1 acabou, 0 não diz nada. */
+    public static int viagemIndrive(String t) { return t.contains("viagem concluida") || t.contains("pedidos de viagem") || t.contains("viagem cancelada") || t.contains("avalie") ? -1 : t.contains("a viagem comecou") || t.contains("aperte o cinto") || t.contains("passageiro esta a caminho") || t.contains("cancelar viagem") || t.contains("va ate o passageiro") ? 1 : 0; }
+    private static volatile long corridaIndriveAt; static boolean emCorridaIndrive(long now) { return corridaIndriveAt > 0 && now - corridaIndriveAt < 60 * 60_000L; }
     private static final Pattern MONEY_SOLTO = Pattern.compile("r\\s?[$s]\\s?\\d|\\d\\s?(?:r[$]|brl)"), ANDANDO = Pattern.compile("cheguei|estou no local|iniciar (?:a )?(?:viagem|corrida)|(?:finalizar|concluir|terminar) (?:a )?(?:viagem|corrida)");
 
     // ---------- no aparelho ----------
@@ -224,6 +227,7 @@ public final class AlertaApps {
     static synchronized void telaIndrive(CopilotService s, List<String> l, long now, boolean imagem) {
         try {
             String t = Receipt99.normalized(String.join(" | ", l)).replaceAll("sinet\\.\\S+", "").replaceAll("[\\s|]*\\|[\\s|]*", " | ").replaceAll("\\s+", " ");
+            int vi = imagem ? 0 : viagemIndrive(t); if (vi != 0) corridaIndriveAt = vi > 0 ? now : 0; // 5.254
             if (now - amostraAt > 60_000L && MONEY_SOLTO.matcher(t).find()) { amostraAt = now; Trail.log(s.getFilesDir(), "indrive", "TEXTO LIDO" + (imagem ? " (imagem)" : "") + ": " + t.substring(0, Math.min(700, t.length()))); }
             LocalPoa.ensure(s); Cartao3 c = cartao3(l, RiscoMetro.parse(RiscoMetro.lista(s)), RiscoMetro.parse(BairroBom.lista(s)), metro(s, t), aqui(), hora(now), imagem, Store.prefs(s).getBoolean(RiscoMetro.PREF_PASSAGEIRO, true));
             if (!(c != null && c.aviso != null && c.aviso.lugar) && !imagem) { Aviso v = pagaPouco(l, Store.prefs(s).getInt(PREF_PULAR_MIN, PULAR_MIN)); // 5.251: o perigoso é tratado (e falado) abaixo
@@ -242,7 +246,7 @@ public final class AlertaApps {
         } catch (Throwable x) { try { Trail.log(s.getFilesDir(), "indrive", "alerta de perigo: erro " + x); } catch (Throwable ignored) { } }
     }
     private static volatile String aberta = ""; private static boolean relendo;
-    private static String aqui() { try { if (!Geo.live() || Geo.hereText == null) return null; String h = Receipt99.normalized(Geo.hereText); if (h.isEmpty()) return null; String r = ""; for (String c : RiscoMetro.CIDADES) if (h.contains(", " + c)) r = c; return r; /* "" = o GPS está fora da região */ } catch (Throwable t) { return null; } }
+    private static String aqui() { try { if (Geo.hereText == null) return null; /* 5.254: parado há mais de 5 min o GPS não manda nada, mas a última cidade continua valendo */ String h = Receipt99.normalized(Geo.hereText); if (h.isEmpty()) return null; String r = ""; for (String c : RiscoMetro.CIDADES) if (h.contains(", " + c)) r = c; return r; /* "" = o GPS está fora da região */ } catch (Throwable t) { return null; } }
     // ---------- 5.251: "Pular" (Eric, 28/12 16:07: "quando venha esses bairros perigosos, já aperte em pular sozinho... já sai da minha tela") ----------
     public static final String PREF_PULAR = "indrive_pular";
     /** 5.251 (Eric, 28/12 16:12: "abaixo de 1,90 vamos apertar em pular... acima de 1,90 eu dou uma avaliada"): centavos por km, do jeito que o inDrive mostra; 0 = desligado. */
