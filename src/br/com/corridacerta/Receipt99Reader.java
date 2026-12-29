@@ -164,6 +164,7 @@ public final class Receipt99Reader {
             String key = period[0] + "\n" + String.join("\n", lines);
             sample = key.length() > 2000 ? key.substring(0, 2000) : key;
             TagPanel99.read(service, lines, now); AlertaApps.tela99(service, lines, now); // 5.249
+            try { Saldo99.olha(service, root.getWindowId(), lines, now); } catch (Throwable ignored) { } // 5.265
             Shot99.fromEvent = !poll;
             Shot99.request(service, root.getWindowId(), period[0], lines, now);
             if (key.equals(previous)) return true;
@@ -179,6 +180,8 @@ public final class Receipt99Reader {
         }
     }
 
+    /** 5.265: a 99 parada na tela às vezes não manda evento nenhum e ninguém olhava; o relógio do app acorda a leitura. */
+    static void acorda() { handler.post(() -> { try { if (polling || CopilotService.instance == null || !Store.prefs(CopilotService.instance).getBoolean("on_99", true)) return; polling = true; emptyTicks = 3; handler.post(tick); } catch (Throwable ignored) { } }); }
     static void submit(java.io.File dir, List<String> text, String period, long now) {
         // 4.49: guarda as corridas feitas na 99. 4.50: também lê "Seus ganhos > Diários" e salva o total do dia
         // (só com a data do dia na tela, e nunca abaixo do valor já salvo).

@@ -86,7 +86,7 @@ public final class Bloqueio extends VpnService {
 
     // ---------- 5.264 (Eric, 29/12 14:38: "acaba a corrida e não volta a internet dos outros; às vezes começa e não corta") ----------
     /** O corte só era conferido quando a tela mudava ou o carro andava 10 m. Agora tem relógio próprio: 3 s com corrida ou corte, 8 s sem. */
-    private static volatile android.os.Handler relogio; private static volatile Context ctx; private static final Runnable confere = new Runnable() { @Override public void run() { Context c = ctx; try { if (c != null) tick(c); } catch (Throwable ignored) { } android.os.Handler h = relogio; if (h != null) h.postDelayed(this, passo(applied, lastRide)); } };
+    private static volatile android.os.Handler relogio; private static volatile Context ctx; private static final Runnable confere = new Runnable() { @Override public void run() { Context c = ctx; try { if (c != null) tick(c); } catch (Throwable ignored) { } try { Receipt99Reader.acorda(); } catch (Throwable ignored) { } android.os.Handler h = relogio; if (h != null) h.postDelayed(this, passo(applied, lastRide)); } };
     private static volatile boolean lastRide;
     /** Pura. */
     public static long passo(int aplicado, boolean corrida) { return aplicado != 0 || corrida ? TICK_MS + 100 : 8000L; }

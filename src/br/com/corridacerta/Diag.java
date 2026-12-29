@@ -34,7 +34,7 @@ import org.json.JSONObject;
  * Cada seção é montada separadamente: falha em uma não impede as outras. Nada é enviado sozinho.
  */
 public final class Diag {
-    static final String VERSION = "5.264";
+    static final String VERSION = "5.265";
     private static final String AUTHORITY = "br.com.corridacerta.rota77.financefiles";
 
     private Diag() {}
@@ -179,6 +179,7 @@ public final class Diag {
         put(out, "uma_corrida_por_vez", () -> new JSONObject().put("ligado", Busy.enabled(c)).put("agora", String.valueOf(Busy.status(c))).put("rota_em_corrida_desde", Rota77App.ledger(c).activeRideSince(now)).put("corrida_99", Busy.in99(dir, now)));
         put(out, "localizacao", () -> new JSONObject().put("ruas_porto_alegre", LocalPoa.ruas()).put("ligada", Geo.enabled(c)).put("endereco_gps_agora", Geo.hereText).put("endereco_gps_ha_s", Geo.hereAt > 0 ? (System.currentTimeMillis() - Geo.hereAt) / 1000 : -1).put("encaixe_entre_apps", Geo.crossOn(c)).put("mapa_ruas", Mapa.ensure(c) ? Mapa.streetCount() : 0).put("permissao", GeoService.permitted(c)).put("ao_vivo", Geo.live()).put("km_gps_hoje", Geo.kmToday(c)).put("gps_leituras", Geo.stats()).put("rota_em_corrida", Rota77App.ledger(c).activeRideText(now)).put("corrida_99", Busy.ride99Text()));
         put(out, "rota77_hoje", () -> Rota77App.ledger(c).production(now, null));
+        put(out, "saldo_99", () -> Saldo99.diag());
         put(out, "leitura_99", () -> Receipt99Reader.diagnostic());
         put(out, "leitura_uber", () -> UberReader.diagnostic());
         put(out, "negocia_99", () -> Negocia99.enabled(c) ? "ligado" : "desligado");
