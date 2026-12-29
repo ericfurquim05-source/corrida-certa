@@ -353,7 +353,7 @@ public final class UberReader {
     static void ocr(CopilotService s, long now) { ocr(s, now, false); }
     static void ocr(CopilotService s, long now, boolean as_cegas) {
         if (destrava(ocrBusy, lendo, now - ocrAt)) { ocrBusy = false; lendo = false; miniLida = null; try { Trail.log(s.getFilesDir(), "uber", "leitura da tela travada: destravei"); } catch (Throwable ignored) { } } // 5.185: depois das 15:14 de 10/12 não leu mais nada
-        if (android.os.Build.VERSION.SDK_INT < 30 || ocrBusy || now - ocrAt < espera(ritmo(now - ofertaAt, now < pressaAte), mesmas)) return; // 5.154: no máximo a cada 1,5 s; 5.159: 0,9 s
+        if (android.os.Build.VERSION.SDK_INT < 30 || ocrBusy || as_cegas && Shot99.comPressa(now) /* 5.257 */ || now - ocrAt < espera(ritmo(now - ofertaAt, now < pressaAte), mesmas)) return; // 5.154: no máximo a cada 1,5 s; 5.159: 0,9 s
         if (!ShotGate.take(android.os.SystemClock.uptimeMillis())) return;
         ocrAt = now; ocrBusy = true; lendo = false; final long id = ++ocrId; if (as_cegas) cegoAt = now;
         try {

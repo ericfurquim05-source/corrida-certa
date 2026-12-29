@@ -98,6 +98,10 @@ public final class LocalPoa {
     }
     private static final Pattern CID;
     static { StringBuilder b = new StringBuilder(); for (String c : RiscoMetro.CIDADES) b.append(b.length() == 0 ? "" : "|").append(c.replace(" ", "\\s*")); for (String c : VALE) b.append('|').append(c.replace(" ", "\\s*")); CID = Pattern.compile("(?:[,\\-]\\s*|(?<=[a-z] ))(" + b + ")(?![a-z])"); }
+    /** Pura: este nome é de bairro de Porto Alegre? */
+    static boolean ePoa(String n) { return NOME.containsKey(solto(n)); }
+    /** Pura: um pedaço por "Rua/Av/..." do texto (o que vem antes do primeiro, nome de lugar ou do mapa, fica de fora). */
+    static List<String> ruasDe(String t) { List<String> out = new ArrayList<>(); Matcher m = TIPO.matcher(t); int i = -1; while (m.find()) { if (i >= 0) out.add(t.substring(i, m.start())); i = m.start(); } if (i >= 0) out.add(t.substring(i)); java.util.Iterator<String> it = out.iterator(); while (it.hasNext()) if (it.next().replaceAll("[^a-z]", "").length() < 6) it.remove(); return out; }
     static String oficial(String k) { return nome(k); }
     private static String nome(String k) { String n = NOME.get(solto(k)); return n == null ? k : n; }
     private static final Map<String, String> ACENTO = new HashMap<>(); static { for (String a : "viamao=Viamão;gravatai=Gravataí;guaiba=Guaíba;sao leopoldo=São Leopoldo;niteroi=Niterói;nossa senhora das gracas=Nossa Senhora das Graças;eldorado do sul=Eldorado do Sul".split(";")) { String[] p = a.split("="); ACENTO.put(p[0], p[1]); } }
@@ -109,7 +113,7 @@ public final class LocalPoa {
     }
     private static final Map<String, Local> PRONTOS = new HashMap<>();
     private static Local calcula(String endereco, String aqui) {
-        String t = " " + Receipt99.normalized(endereco == null ? "" : endereco).replaceAll("(?:\\bpor )?\\br ?[$s] ?\\d+(?:[.,]\\d{1,2})?(?: ?/ ?km)?", " , ").replaceAll("\\(?\\s*(?:\\d+ ?min\\w*\\.?)?\\s*[•,(]?\\s*\\d+(?:[.,]\\d+)? ?k?m\\b\\s*\\)?", " , ").replaceAll("\\b(?:aceitar|verificad[oa]|esperando passageiro|bairro|exclusivo|tenho interesse)\\b", " , ").replaceAll("[|•·]", " ").replaceAll(" [-–—] ", " , ").replaceAll("[()]", " , ").replaceAll("(?:\\s*,)+\\s*", ", ").replaceAll("\\s+", " ") + " ";
+        String t = " " + Receipt99.normalized(endereco == null ? "" : endereco).replaceAll("(?:\\bpor )?\\br ?[$s] ?\\d+(?:[.,]\\d{1,2})?(?: ?/ ?km)?", " , ").replaceAll("\\(?\\s*(?:\\d+ ?min\\w*\\.?)?\\s*[•,(]?\\s*\\d+(?:[.,]\\d+)? ?k?m\\b\\s*\\)?", " , ").replaceAll("\\b(?:tentando encontrar|a solicitacao de corrida expirou|nao afeta a ta|agendadas|ir agora|escolher|aceitar|verificad[oa]|esperando passageiro|bairro|exclusivo|tenho interesse)\\b", " , ").replaceAll("[|•·]", " ").replaceAll(" [-–—] ", " , ").replaceAll("[()]", " , ").replaceAll("(?:\\s*,)+\\s*", ", ").replaceAll("\\s+", " ") + " ";
         String cid = null; int fim = t.length(); Matcher c = CID.matcher(t); while (c.find()) { String resto = t.substring(c.end()); if (resto.replaceAll("\\brs\\b|\\brio grande do sul\\b|brasil|\\bdo sul\\b", "").replaceAll("[^a-z]", "").length() > 3) continue; cid = c.group(1).replaceAll("\\s+", " "); fim = c.start(); break; }
         if (cid == null) { if (aqui != null && aqui.isEmpty()) return new Local(FORA, ""); cid = aqui == null ? "porto alegre" : aqui; } if (VALE.contains(cid)) { Local f = new Local(FORA, titulo(cid)); f.cidade = cid; return f; }
         String h = t.substring(0, fim).replaceAll(", rio grande do sul", "").replaceAll("[ ,]+$", ""); String[] partes = h.split(","); String ult = partes.length == 0 ? "" : partes[partes.length - 1].trim();
@@ -119,12 +123,15 @@ public final class LocalPoa {
         String esc = null; for (int i = partes.length - 1; i >= 0 && i >= partes.length - 3 && esc == null; i--) { String p = partes[i].trim(); if (p.isEmpty() || TIPO.matcher(p + " x").find()) continue; esc = bairro(p); }
         int[][] tr = trechos(h.trim() + " "); int[] lug = null; if (tr == null) { String k = solto(h); int tam = 0; for (Map.Entry<String, int[]> e : LUGARES.entrySet()) if (e.getKey().length() > tam && (" " + k + " ").contains(" " + e.getKey() + " ")) { lug = e.getValue(); tam = e.getKey().length(); } }
         if (lug != null) tr = new int[][]{{0, 0, lug[0], lug[1]}};
+        // 5.257: sem cidade escrita, com um bairro que não é de Porto Alegre ("Av. Sen. Salgado Filho, 1820 - Cecília" é Viamão): a rua de mesmo nome da capital não vale, só se o número existir nela
+        if (tr != null && lug == null && esc == null && fim == t.length() && partes.length > 1 && ult.matches("[a-z' ]{4,40}") && !TIPO.matcher(ult + " x").find() && !(tr.length > 0 && noNumero(h, tr))) tr = null;
         if (esc != null && tr != null) { List<int[]> so = new ArrayList<>(); for (int[] a : tr) if (solto(nome(BAIRROS.get(a[2]))).equals(solto(esc))) so.add(a); if (!so.isEmpty()) tr = so.toArray(new int[0][]); }
         Local best = null; if (tr != null) { // sem o número, a rua que passa por vários bairros vale pelo pior
             for (int[] a : tr) { String b = nome(BAIRROS.get(a[2])); Local l = new Local(NIVEL.get(solto(b)), b); l.rua = true; if (a[3] >= 0) { l.perto = nome(BAIRROS.get(a[3])); if (l.nivel == BOM) l.nivel = DIA; } if (best == null || l.nivel > best.nivel) best = l; } }
         if (esc != null) { Local e = new Local(NIVEL.get(solto(esc)), esc); if (best == null) best = e; else if (e.nivel >= best.nivel) { e.rua = true; e.perto = best.perto; best = e; } } // o app diz um bairro e a prefeitura outro: vale o pior
         if (best == null) best = new Local(NAO_SEI, NAO); return best;
     }
+    private static boolean noNumero(String h, int[][] tr) { Matcher q = Pattern.compile("[ ,](\\d{1,5})(?=\\s*,|\\s*$|\\s+-)").matcher(h); int n = -1; while (q.find()) n = Integer.parseInt(q.group(1)); if (n < 0) return false; for (int[] a : tr) if (a[0] > 0 && n >= a[0] && n <= a[1]) return true; return false; }
     private static String bairro(String p) {
         String k = solto(p); if (NOME.containsKey(k)) return NOME.get(k); String m = null; for (String b : NOME.keySet()) if (b.length() >= 6 && (" " + k + " ").contains(" " + b + " ") && (m == null || b.length() > m.length())) m = b; if (m != null) return NOME.get(m);
         String j = k.replace(" ", ""); if (j.length() < 7) return null; int best = 2; for (String b : NOME.keySet()) { int d = dist(j, b.replace(" ", ""), 1); if (d < best) { best = d; m = b; } } return best < 2 ? NOME.get(m) : null; // leitura da imagem com 1 letra errada

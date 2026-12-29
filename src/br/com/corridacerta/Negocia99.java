@@ -511,9 +511,11 @@ public final class Negocia99 {
     static final long STALE_MS = 3500, ACCEPT_WINDOW_MS = 8000;
     /** 5.19: pede leituras novas da tela da 99 (o print sai em ~0,7 s, em vez de esperar 3 s com a tela parada). */
     private static void reread(CopilotService s) {
-        main().postDelayed(() -> { try { Receipt99Reader.poke(s); } catch (Throwable ignored) { } }, 300);
+        if (Shot99.comPressa(System.currentTimeMillis())) for (int k = 1; k <= 3; k++) main().postDelayed(() -> { try { Receipt99Reader.poke(s); } catch (Throwable ignored) { } }, 60L + 250L * k); // 5.257: a 2ª foto do aceite não espera
+        else main().postDelayed(() -> { try { Receipt99Reader.poke(s); } catch (Throwable ignored) { } }, 300);
         main().postDelayed(() -> { try { Receipt99Reader.poke(s); } catch (Throwable ignored) { } }, 1200);
     }
+    private static final java.util.HashMap<String, Integer> semBotao = new java.util.HashMap<>();
     private static boolean trustRead;
     /** Quantas linhas parecem teclas do teclado numérico (só dígitos separados por espaço, ex.: "1 4 7"). */
     static int keypadDigits(List<String> lines) { int n = 0; for (String l : lines) if (Receipt99.normalized(l).trim().matches("^[0-9](\\s+[0-9]){1,3}$")) n++; return n; }
@@ -553,6 +555,18 @@ public final class Negocia99 {
     private static final java.util.Map<String, String> listedWhy = new java.util.HashMap<>();
     /** 5.21: oferta que não pode entrar durante a corrida do Rota vai pro X na hora (antes ficava na tela até expirar). */
     public static final String ROTA_WHY = "corrida do Rota 77 em andamento";
+    /** 5.257 (Eric, 28/12 21:08: R$9,40 dentro da regra e "botão Aceitar não achado"): a imagem às vezes gruda o botão com o X ou com um nome do mapa ("x aceitar", "aceitar santa ce").
+     *  Pura: a caixa só da palavra "aceitar", ou null. Duas linhas com a palavra = não toca (não sabe qual é). */
+    private static final java.util.regex.Pattern GRUDADO = java.util.regex.Pattern.compile("^(?:[x×]\\s+)?aceitar(?:\\s+[a-z.]{1,12}){0,2}$");
+    public static int[] botaoGrudado(List<String> lines, List<int[]> boxes) {
+        int[] out = null; for (int i = 0; i < lines.size() && i < boxes.size(); i++) { String t = Receipt99.normalized(lines.get(i)).trim(); if (!t.contains("aceitar")) continue; if (out != null) return null;
+            int[] b = boxes.get(i); if (b == null || !GRUDADO.matcher(t).matches()) return null; int k = t.indexOf("aceitar"); double w = (b[2] - b[0]) / (double) t.length(); out = new int[]{(int) (b[0] + k * w), b[1], (int) (b[0] + (k + 7) * w), b[3]}; }
+        return out; }
+    /** 5.257. Pura: a oferta expirou: não adianta tocar em nada. ("Tentando encontrar" é o rodapé da 99 conectada, não quer dizer que passou.) */
+    public static boolean tarde(String all) { return all.contains("solicitacao de corrida expirou"); }
+    /** 5.257. Pura: lista "Ir agora / Agendadas" com botão "Escolher": o app só avisa, quem escolhe é você. */
+    public static boolean listaEscolher(String all) { return all.contains("escolher") && (all.contains("ir agora") || all.contains("agendadas") || all.contains("solicitacoes")); }
+    static final String SEM_BOTAO = "valor fixo dentro da regra, botão Aceitar não achado";
     static boolean hasFixedAccept(List<String> lines) { for (String l : lines) if (FIXED_ACCEPT.matcher(Receipt99.normalized(l).trim()).matches()) return true; return false; }
     /** 5.17: botão de aceitar da oferta de valor fixo: "Aceitar", "Aceitar corrida" ou "Aceitar R$ 9,50". */
     static final java.util.regex.Pattern FIXED_ACCEPT = java.util.regex.Pattern.compile("aceitar(?: a| esta| essa| proxima| a proxima)?(?: corrida| viagem)?(?: r\\$ ?\\d{1,3}(?:[.,]\\d{2})?)?"); // 5.114: também "Aceitar próxima corrida"
@@ -714,6 +728,10 @@ public final class Negocia99 {
                                 return a;
                             }
                         }
+                        { int[] g = botaoGrudado(lines, boxes); if (g != null) {
+                            Plan a = new Plan(3, -1, price, g, "aceitar valor fixo " + money(price) + " (" + String.format(new Locale("pt", "BR"), "%.2f", price / 100.0 / km) + "/km)");
+                            a.key = price + "|" + Math.round(lg[0] * 10) + "|" + Math.round(km * 10); a.offerCents = price; a.km = km; a.pickupKm = lg[0]; a.rateNeeded = fr; a.byTime = tlf != null;
+                            return a; } }
                         // 5.33: cartão "Prioritário" sem botão Aceitar: aceita tocando em cima do valor (26/11 17:33: R$15,60, aceito à mão)
                         if (all.contains("prioritario") && priceIdx >= 0 && priceIdx < boxes.size() && boxes.get(priceIdx) != null && !all.contains("aceitar")) {
                             Plan a = new Plan(3, priceIdx, price, boxes.get(priceIdx), "aceitar valor fixo " + money(price) + " tocando no valor (" + String.format(new Locale("pt", "BR"), "%.2f", price / 100.0 / km) + "/km)");
@@ -721,7 +739,7 @@ public final class Negocia99 {
                             return a;
                         }
                     }
-                    Plan r = new Plan(0, -1, -1, null, price >= want ? "valor fixo dentro da regra, botão Aceitar não achado (aceite você)" : "abaixo da regra e sem Negocia (valor fixo " + money(price) + ", " + String.format(new Locale("pt", "BR"), "%.2f", price / 100.0 / km) + "/km)");
+                    Plan r = new Plan(0, -1, -1, null, price >= want ? SEM_BOTAO + " (aceite você)" : "abaixo da regra e sem Negocia (valor fixo " + money(price) + ", " + String.format(new Locale("pt", "BR"), "%.2f", price / 100.0 / km) + "/km)");
                     r.key = price + "|" + Math.round(lg[0] * 10) + "|" + Math.round(km * 10); r.offerCents = price; r.km = km; r.pickupKm = lg[0]; r.byTime = tlf != null;
                     return r;
                 }
@@ -1085,6 +1103,7 @@ public final class Negocia99 {
             String all = Receipt99.normalized(String.join(" ", lines));
             if (dialogTarget > 0 && now < dialogUntil && (all.contains("sua oferta") || all.contains("confirmar oferta") || !all.contains("aceitar por"))) { dialog(s, lines, boxes, shotAt); return; }
             if (dialogTarget > 0 && now >= dialogUntil && !confirmed) giveUp(s, "a tela Sua oferta não foi reconhecida a tempo");
+            if (tarde(all) || listaEscolher(all)) return; // 5.257
             load(s);
             List<int[]> bx = new ArrayList<>();
             for (Rect r : boxes) bx.add(r == null ? null : new int[]{r.left, r.top, r.right, r.bottom});
@@ -1177,6 +1196,12 @@ public final class Negocia99 {
                 String wy = c0.kind == 1 ? "pede " + money(c0.cents) : c0.kind == 0 ? (c0.why != null && c0.why.startsWith(ROTA_WHY) && c0.why.contains(Busy.ASK_WHY) ? Busy.ASK_WHY : c0.why) : "";
                 if (c0.kind != 0 || (c0.why != null && !c0.why.isEmpty())) Cartao.show(s, "99", cc, c0.km, c0.pickupKm, v, wy); }
             for (Plan c : plans) if (c.kind == 0 && !why.containsKey(c.key) && (all.contains("aceitar") || c.offerCents > 0)) { why.put(c.key, now); log(s, "não negociou: " + c.why); } // 5.114: valor fixo também deixa o motivo
+            if (p == null && plans.size() == 1 && plans.get(0).why != null && plans.get(0).why.startsWith(SEM_BOTAO) && !rotaBusy) { // 5.257: paga a regra e o botão não saiu na foto: lê de novo já, e na 3ª avisa você
+                Plan c = plans.get(0); int n = semBotao.getOrDefault(c.key, 0) + 1; if (semBotao.size() > 60) semBotao.clear(); semBotao.put(c.key, n);
+                if (n <= 4) { Shot99.pressa(now); reread(s); }
+                if (n == 2 && AlertaApps.veta(s, c.text, c.key, now) == null) { log(s, "não achei o botão: avisou você"); Voz.say(s, "Boa na noventa e nove, " + Voz.reais(c.offerCents) + ". Aceita você", true); }
+                return;
+            }
             if (p == null) {
                 // 4.90/4.96: oferta que não vale negociar, ou de valor fixo (sem Negocia) abaixo da regra, é recusada no "X Não afeta a TA" na primeira leitura, para a próxima vir logo.
                 if ((dismissOn || rotaBusy) && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= STALE_MS && plans.size() == 1 && plans.get(0).kind == 0
@@ -1221,7 +1246,7 @@ public final class Negocia99 {
             // uma leitura errada de km não aceita corrida abaixo da regra.
             if (p.kind == 3) {
                 // 5.19: a 2ª leitura é pedida na hora (com a tela parada ela só vinha depois de 4 s ou mais, e o aceite nunca acontecia)
-                if (!p.key.equals(acceptKey) || now - acceptAt > ACCEPT_WINDOW_MS) { acceptKey = p.key; acceptAt = now; reread(s); return; }
+                if (!p.key.equals(acceptKey) || now - acceptAt > ACCEPT_WINDOW_MS) { acceptKey = p.key; acceptAt = now; Shot99.pressa(now); reread(s); return; }
                 acceptKey = "";
             }
             // 4.87: trava de segurança: um toque que não é "aceitar" nunca pode cair perto de um botão "Aceitar por".

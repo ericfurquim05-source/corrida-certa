@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 public final class AlertaApps {
     private AlertaApps() { }
     static final String INDRIVE = "sinet.startup.inDriver";
-    public static final class Oferta { public String texto = "", busca = "", destino = ""; public long cents = -1; public double km = 0; }
+    public static final class Oferta { /** os dois endereços foram achados pela rua (não pela ordem dos trechos). */ public boolean soltos; public String texto = "", busca = "", destino = ""; public long cents = -1; public double km = 0; }
     public static final class Aviso { public String frase; public final Set<String> lugares = new LinkedHashSet<>(); public long cents = -1; public double km = 0; public boolean lugar = true, /** 5.252: bairro perigoso conhecido de Porto Alegre ou da lista (pode apertar Pular); cidade vizinha e endereço não reconhecido só avisam. */ pular;
         public String chave() { return cents + "|" + lugares + (lugar ? "" : frase); } }
 
@@ -33,11 +33,22 @@ public final class AlertaApps {
     private static long valor(Matcher m) { return Long.parseLong(m.group(1)) * 100 + Long.parseLong(m.group(2)); }
 
     /** Pura: separa a tela da 99 em ofertas (cada uma termina no seu botão "Aceitar"). Tela sem botão de aceitar ou sem trecho "(7 min 3 km)" não é oferta. */
+    /** 5.257 (telas reais da 99 em Porto Alegre, 28/12 21:08): na lista o botão é "Escolher"; "Tentando encontrar" fica no rodapé e às vezes é a única pista. */
+    private static final Pattern BOTAO99 = Pattern.compile("\\baceitar\\b|\\bescolher\\b|tentando encontrar");
+    /** 5.257. Pura: tira o que vem depois do botão ("moinhos de vento x aceitar augusta": Augusta é nome do mapa), só quando a rua antes dele já foi reconhecida no mapa da prefeitura. */
+    static String semRabo(String e) { Matcher m = RABO.matcher(e); if (!m.find() || m.start() < 6) return e; String c = e.substring(0, m.start()); LocalPoa.Local l = LocalPoa.local(c, null); return l.rua && l.nivel != LocalPoa.NAO_SEI ? c : e; }
+    private static final Pattern RABO = Pattern.compile("(?:\\s[x×])?\\s(?:aceitar|escolher|tentando encontrar)\\b|\\s[x×]\\s*$");
+    /** 5.257. Pura: acha os endereços depois do 1º trecho, um por "Rua/Av", em qualquer ordem que a imagem leia. O 1º é a busca, o último é o destino. */
+    static void enderecos99(Oferta o, String x, int ini) {
+        String t = LEG.matcher(x.substring(ini)).replaceAll(" ; ").replace('\n', ' '); List<String> ruas = new ArrayList<>();
+        for (String p : t.split(";")) for (String e0 : LocalPoa.ruasDe(p)) { String e = semRabo(e0); LocalPoa.Local l = LocalPoa.local(e, null); if (l.nivel == LocalPoa.NAO_SEI && ruas.size() >= 2) continue; String c = e.replaceAll("[^a-z0-9]", ""); if (ruas.isEmpty() || !ruas.get(ruas.size() - 1).replaceAll("[^a-z0-9]", "").equals(c)) ruas.add(e); }
+        if (ruas.size() < 2) return; o.busca = ruas.get(0); o.destino = ruas.get(ruas.size() - 1); o.soltos = true;
+    }
     public static List<Oferta> ofertas(List<String> linhas) {
         List<Oferta> out = new ArrayList<>(); if (linhas == null) return out;
         String t = Receipt99.normalized(String.join(" \n ", linhas));
-        if (!t.contains("aceitar") || t.contains("finalizar corrida") || t.contains("seus ganhos")) return out;
-        String[] partes = t.split("(?<=aceitar)"); List<String> blocos = new ArrayList<>(); StringBuilder b = new StringBuilder();
+        if (!BOTAO99.matcher(t).find() || t.contains("regras da cidade") || t.contains("finalizar corrida") || t.contains("seus ganhos")) return out;
+        String[] partes = t.split("(?<=\\baceitar\\b)|(?<=\\bescolher\\b)"); List<String> blocos = new ArrayList<>(); StringBuilder b = new StringBuilder();
         for (String p : partes) { b.append(p); if (LEG.matcher(b).find() || blocos.isEmpty()) { blocos.add(b.toString()); b.setLength(0); } }
         if (b.length() > 0 && !blocos.isEmpty()) blocos.set(blocos.size() - 1, blocos.get(blocos.size() - 1) + b); // o que vem depois do último botão (a imagem às vezes lê o endereço por último)
         for (int i = 0; i < blocos.size(); i++) {
@@ -48,6 +59,7 @@ public final class AlertaApps {
             Matcher ac = Pattern.compile("^ (?:por )?\\s*" + MONEY.pattern()).matcher(i + 1 < partes.length && blocos.size() == partes.length - 1 ? partes[i + 1] : ""); if (ac.find()) o.cents = valor(ac);
             if (pos.size() == 2) { String meio = x.substring(pos.get(0)[1], pos.get(1)[0]), fim = x.substring(pos.get(1)[1]);
                 if (meio.replaceAll("[^a-z]", "").length() >= 6 && fim.replaceAll("[^a-z]", "").replace("aceitar", "").length() >= 4) { o.busca = meio; o.destino = fim; } } // os dois endereços no lugar certo
+            enderecos99(o, x, pos.get(0)[1]); // 5.257: a rua ganha da ordem (o "jardim sabara" do mapa virava a busca)
             out.add(o);
         }
         return out;
@@ -70,7 +82,7 @@ public final class AlertaApps {
         return v < RiscoMetro.VIAGENS_MIN ? "passageiro com " + v + (v == 1 ? " corrida" : " corridas") : n < min ? "passageiro com nota " + n / 100 + "," + String.format(Locale.ROOT, "%02d", n % 100) : null;
     }
     /** 5.252. Pura: "Rio Branco" sem cidade escrita, em Porto Alegre, não é o Rio Branco de Canoas: tira os nomes que são só de outra cidade. */
-    private static void outraCidade(Set<String> s, LocalPoa.Local l, List<RiscoMetro.Item> mapa) { if (l == null || l.nivel == LocalPoa.NAO_SEI) return; java.util.Iterator<String> it = s.iterator(); while (it.hasNext()) { String n = it.next(); boolean outra = false, mesma = false; for (RiscoMetro.Item i : mapa) if (i.nome.replaceAll("\\s*@.*", "").equals(n)) { if (i.cidade != null && !i.cidade.equals(l.cidade)) outra = true; else mesma = true; } if (outra && !mesma) it.remove(); } }
+    private static void outraCidade(Set<String> s, LocalPoa.Local l, List<RiscoMetro.Item> mapa) { if (l == null || l.nivel == LocalPoa.NAO_SEI) return; java.util.Iterator<String> it = s.iterator(); while (it.hasNext()) { String n = it.next(); if (!LocalPoa.ePoa(n)) continue; /* 5.257: "Cecília" só existe em Viamão: continua valendo */ boolean outra = false, mesma = false; for (RiscoMetro.Item i : mapa) if (i.nome.replaceAll("\\s*@.*", "").equals(n)) { if (i.cidade != null && !i.cidade.equals(l.cidade)) outra = true; else mesma = true; } if (outra && !mesma) it.remove(); } }
     /** 5.252. Pura: põe no conjunto o que o mapa completo acha deste endereço (se ainda não está lá). */
     private static LocalPoa.Local ruas(Set<String> s, String endereco, String aqui, int hora) { LocalPoa.Local l = LocalPoa.local(endereco, aqui); if (l.alerta(hora) && !(l.nivel == LocalPoa.NAO_SEI && !s.isEmpty()) && !RiscoMetro.ja(s, l)) s.add(l.dito()); return l; }
     private static boolean conhecido(Set<String> s, LocalPoa.Local... ls) { for (LocalPoa.Local l : ls) if (l != null && l.nivel == LocalPoa.PERIGO && l.cidade.equals("porto alegre")) return true; List<String> cid = java.util.Arrays.asList(RiscoMetro.CIDADES); for (String n : s) { boolean c = n.startsWith(LocalPoa.NAO); for (String x : cid) if (Receipt99.normalized(n).startsWith(x)) c = true; if (!c && ls.length == 0) return true; } return false; }
@@ -78,7 +90,7 @@ public final class AlertaApps {
     public static Aviso avalia(Oferta o, List<RiscoMetro.Item> mapa, boolean metro, int hora, boolean checaPassageiro) { return avalia(o, mapa, metro, null, hora, checaPassageiro); }
     public static Aviso avalia(Oferta o, List<RiscoMetro.Item> mapa, boolean metro, String aqui, int hora, boolean checaPassageiro) {
         if (!metro) return null; Aviso a = new Aviso(); a.cents = o.cents; a.km = o.km;
-        Set<String> todos = perigos(o.texto, false, mapa, true, hora), d = o.destino.isEmpty() ? new LinkedHashSet<>() : perigos(o.destino, false, mapa, true, hora), b = o.busca.isEmpty() ? new LinkedHashSet<>() : perigos(o.busca, false, mapa, true, hora);
+        Set<String> todos = perigos(o.soltos ? o.busca + " ; " + o.destino : o.texto, false, mapa, true, hora), d = o.destino.isEmpty() ? new LinkedHashSet<>() : perigos(o.destino, false, mapa, true, hora), b = o.busca.isEmpty() ? new LinkedHashSet<>() : perigos(o.busca, false, mapa, true, hora);
         if (!o.destino.isEmpty() && !o.busca.isEmpty()) { Set<String> antes = new LinkedHashSet<>(d); antes.addAll(b); outraCidade(d, LocalPoa.local(o.destino, aqui), mapa); outraCidade(b, LocalPoa.local(o.busca, aqui), mapa); for (String z : antes) if (!d.contains(z) && !b.contains(z)) todos.remove(z); }
         if (!o.destino.isEmpty()) ruas(d, o.destino, aqui, hora); if (!o.busca.isEmpty()) ruas(b, o.busca, aqui, hora); else if (o.destino.isEmpty() && todos.isEmpty()) todos.add("endereço " + LocalPoa.NAO); // 5.252
         a.lugares.addAll(d); a.lugares.addAll(b); boolean certo = a.lugares.containsAll(todos); a.lugares.addAll(todos);
@@ -87,6 +99,11 @@ public final class AlertaApps {
         if (certo) a.frase = (d.isEmpty() ? "" : "destino " + nomes(d)) + (d.isEmpty() || b.isEmpty() ? "" : " e ") + (b.isEmpty() ? "" : "busca " + nomes(b)); else a.frase = nomes(a.lugares);
         if (p != null) a.frase += " e " + p; return a;
     }
+    private static final Map<Long, Long> duvidas = new java.util.HashMap<>();
+    /** Pura: o aviso é só "não reconheci"? */
+    public static boolean soDuvida(Aviso a) { if (!a.lugar || a.lugares.isEmpty()) return false; for (String n : a.lugares) if (!n.contains(LocalPoa.NAO)) return false; return true; }
+    /** 5.257. Pura: "Destino bom na 99" quando as duas pontas foram reconhecidas e o destino é bom, ou null. */
+    public static String bom99(Oferta o, List<RiscoMetro.Item> mapa, String aqui, int hora, boolean pas) { if (!o.soltos || avalia(o, mapa, true, aqui, hora, pas) != null) return null; LocalPoa.Local l = LocalPoa.local(o.destino, aqui); return l.nivel == LocalPoa.BOM ? "99, destino bom: " + l.nome : null; }
     /** Pura: a frase falada (com mais de uma oferta na tela, diz de qual é). */
     public static String voz(String app, List<Aviso> as, int naTela) {
         StringBuilder b = new StringBuilder("Alerta " + app + ": "); int n = 0;
@@ -137,7 +154,9 @@ public final class AlertaApps {
             for (Oferta o : os) { Aviso a = avalia(o, mapa, true, aq, hora(now), pas); if (a == null) continue;
                 if (a.lugar && ultimosLugares.equals(a.lugares)) mesma = true;
                 if (a.lugar && now - ultimaAt < 15_000L && ultimosLugares.containsAll(a.lugares)) continue; // a mesma oferta lida de outro jeito (texto e imagem)
+                if (soDuvida(a)) { Long v = duvidas.get(o.cents); if (v == null || now - v > 30_000L) { if (duvidas.size() > 50) duvidas.clear(); duvidas.put(o.cents, now); continue; } if (now - v < 1500) continue; } // 5.257: a 1ª foto às vezes sai cortada: só fala que não reconheceu se continuar assim
                 if (novo(ditos, a.chave(), now, 180_000L)) novos.add(a); }
+            if (novos.isEmpty() && os.size() == 1) { String bom = bom99(os.get(0), mapa, aq, hora(now), pas); if (bom != null && novo(ditos, "bom99|" + os.get(0).cents, now, 120_000L)) { Trail.log(s.getFilesDir(), "99", "voz: " + bom); if (!calado(s, now)) Voz.say(s, bom, true); } }
             if (!novos.isEmpty()) avisa(s, "no 99", "99", novos, os.size(), now, true);
             else if (mesma && !repetiu && now - ultimaAt >= 4000 && now - ultimaAt <= 15_000) { repetiu = true; if (!calado(s, now)) { Trail.log(s.getFilesDir(), "99", "2º alerta de perigo: a oferta continua na tela"); UberReader.buzz(s); Voz.perigo(s, ultima); } }
         } catch (Throwable t) { try { Trail.log(s.getFilesDir(), "99", "alerta de perigo: erro " + t); } catch (Throwable ignored) { } }
@@ -153,14 +172,19 @@ public final class AlertaApps {
         StringBuilder c = new StringBuilder(); for (Aviso a : as) { if (c.length() > 0) c.append('\n'); c.append(a.lugar ? "⚠ PERIGO: " : "⚠ ").append(a.frase.toUpperCase(new Locale("pt", "BR"))); if (a.cents > 0) c.append('\n').append(app).append(" • ").append(Cartao.line(a.cents, a.km)); }
         final String txt = c.toString(); final boolean roxo = lugar; main().postDelayed(() -> cartao(s, txt, roxo ? ROXO : AMARELO, 12_000L), 200); // por cima dos outros cartões
     }
+    /** 5.257. Pura: por que o automático não pode mexer nesta oferta (vazio = as duas ruas foram reconhecidas e nenhuma é de risco). Nome solto do mapa não conta. */
+    public static Set<String> motivos99(String texto, List<RiscoMetro.Item> mapa, String aqui, int hora) {
+        String t = Receipt99.normalized(texto); List<Oferta> os = ofertas(java.util.Arrays.asList(BOTAO99.matcher(t).find() ? texto : texto + " aceitar")); Set<String> p = new LinkedHashSet<>();
+        for (Oferta o : os) { if (o.destino.isEmpty() || o.busca.isEmpty()) { p.addAll(perigos(o.texto, false, mapa, true, hora)); p.add("endereço " + LocalPoa.NAO); continue; } Aviso a = avalia(o, mapa, true, aqui, hora, false); if (a != null) p.addAll(a.lugares); }
+        if (os.isEmpty()) p.add("endereço " + LocalPoa.NAO); return p;
+    }
     /** O automático da 99 nunca aceita nem negocia corrida que passa por lugar perigoso (e lembra por 3 min, se a próxima leitura perder o bairro). */
     static synchronized String veta(CopilotService s, String texto, String chave, long now) {
         try {
             Long v = vetados.get(chave); if (v != null && now - v < 180_000L) return "lugar perigoso"; if (texto == null || !metro(s, texto)) return null;
-            LocalPoa.ensure(s); Set<String> p = new LinkedHashSet<>(perigos(texto, false, RiscoMetro.parse(RiscoMetro.lista(s)), true, hora(now))); List<Oferta> os = ofertas(java.util.Arrays.asList(texto)); String aq = aqui();
-            for (Oferta o : os) { if (o.destino.isEmpty()) p.add("endereço " + LocalPoa.NAO); else { ruas(p, o.destino, aq, hora(now)); ruas(p, o.busca, aq, hora(now)); } } if (os.isEmpty()) p.add("endereço " + LocalPoa.NAO); // 5.252: na dúvida não aceita sozinho
+            LocalPoa.ensure(s); Set<String> p = motivos99(texto, RiscoMetro.parse(RiscoMetro.lista(s)), aqui(), hora(now));
             if (p.isEmpty()) return null;
-            if (vetados.size() > 100) vetados.clear(); vetados.put(chave, now); return "lugar perigoso: " + nomes(p);
+            boolean certo = false; for (String n : p) if (!n.contains(LocalPoa.NAO)) certo = true; if (certo) { if (vetados.size() > 100) vetados.clear(); vetados.put(chave, now); } /* 5.257: "não reconheci" não trava 3 min: a próxima foto pode ler direito */ return (certo ? "lugar perigoso: " : "") + nomes(p);
         } catch (Throwable t) { return null; }
     }
     private static android.view.WindowManager wm; private static android.widget.TextView view; private static int gen;
