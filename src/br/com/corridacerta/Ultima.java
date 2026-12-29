@@ -44,7 +44,7 @@ public final class Ultima {
     public static void started(Context c, String app, long cents, double km, double minutes, String raw) {
         R r = get(System.currentTimeMillis()); if (r != null && r.app.equals(app) && System.currentTimeMillis() - r.at < 10 * 60_000L) return;
         if (cents <= 0) return;
-        set(c, app, cents, km, minutes, "aceita na mão", raw, false);
+        set(c, app, cents, km, minutes, "aceita na mão", raw, false); if (app.equals("Uber")) UberReader.aceitouRuim(c, cents); // 5.259
     }
 
     /** Pura: monta o registro (testes). */

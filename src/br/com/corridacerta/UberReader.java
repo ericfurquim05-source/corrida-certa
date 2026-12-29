@@ -580,7 +580,13 @@ public final class UberReader {
     }
     /** 5.245: perigo fala alto e, se a oferta continua na tela 4 s depois, fala mais uma vez. */
     private static volatile long riscoAt; private static volatile String riscoFala;
-    private static void perigo(CopilotService s, String f, long now) { riscoAt = now; riscoFala = f; Voz.perigo(s, f); }
+    private static void perigo(CopilotService s, String f, long now) { riscoAt = now; riscoFala = f; guardaRuim(f, now); Voz.perigo(s, f); }
+    /** 5.259: se ele aceitar mesmo assim (não ouviu, ou o nome escrito enganou), avisa uma vez, a tempo de cancelar. */
+    private static volatile String ruim; private static volatile long ruimAt, ruimCents;
+    private static void guardaRuim(String f, long now) { ruim = f; ruimAt = now; Uber.Offer o = revO; ruimCents = o == null ? -1 : o.cents; }
+    /** Pura. */
+    public static String fraseAceitou(String f, long cents, long centsRuim, long haMs) { if (f == null || cents <= 0 || cents != centsRuim || haMs < 0 || haMs > 90_000L) return null; return "Atenção! Tu aceitou corrida pra lugar ruim: " + f.replaceFirst("^Alerta[^:]*: ", "").replaceFirst("\\. Destino bom.*", "") + ". Ainda dá pra cancelar"; }
+    static void aceitouRuim(final android.content.Context c, long cents) { try { final String f = fraseAceitou(ruim, cents, ruimCents, System.currentTimeMillis() - ruimAt); if (f == null) return; ruim = null; riscoFala = null; Trail.log(c.getFilesDir(), "uber", "voz: " + f); Voz.perigo(c, f); } catch (Throwable ignored) { } }
     static void lembraRisco(CopilotService s) {
         try { long now = System.currentTimeMillis(); String f = riscoFala; if (f == null || !lembrar(riscoAt, false, now)) return; riscoFala = null; if (Uber.busyOther(s, now)) return;
             Trail.log(s.getFilesDir(), "uber", "2º alerta de perigo: a oferta continua na tela"); buzz(s); Voz.perigo(s, f); } catch (Throwable ignored) { }
@@ -589,7 +595,7 @@ public final class UberReader {
     private static volatile String semPrecoFoi = ""; private static volatile long semPrecoAt;
     static void alertaSemPreco(CopilotService s, String joined) {
         try { long now = System.currentTimeMillis(); if (!sobre() && !uberVisible(s) || Uber.busyOther(s, now)) return; RiscoMetro.Alerta al = RiscoMetro.alerta(s, joined.replace(" | ", " "), now); if (al == null || !al.forte || !al.lugar) return;
-            String k = al.nomes.toString(); if (k.equals(semPrecoFoi) && now - semPrecoAt < 30_000L) return; semPrecoFoi = k; semPrecoAt = now;
+            String k = al.nomes.toString(); if (k.equals(semPrecoFoi) && now - semPrecoAt < 30_000L || now - ruimAt < 12_000L) return; /* 5.259: a mesma oferta não muda de resposta */ semPrecoFoi = k; semPrecoAt = now;
             Trail.log(s.getFilesDir(), "uber", "voz (sem preço lido): Alerta: " + al.motivo); buzz(s); Voz.perigo(s, "Alerta: " + al.motivo); } catch (Throwable ignored) { }
     }
     /** 5.245: botão "Testar os alertas" (Início → Porto Alegre): passa ofertas de mentira pelo mesmo caminho das de verdade. */
@@ -610,9 +616,11 @@ public final class UberReader {
     }
     /** 5.233: "Bairro bom: X" no amarelo, pelo destino. Se o alerta de risco falou, não fala. */
     private static void falaBom(CopilotService s, Uber.Offer o, int cor, String key, long now) {
-        try { String f = BairroBom.fala(BairroBom.nome(s, o.text), RiscoMetro.alerta(s, o.text, now), o.cents, o.km()); if (f == null) f = BairroBom.mesmoBarata(BairroBom.nome(s, o.text), RiscoMetro.alerta(s, o.text, now)); if (f == null) return; // 5.255
+        try { String f = BairroBom.fala(BairroBom.nome(s, o.text), RiscoMetro.alerta(s, o.text, now), o.cents, o.km()); if (f == null) f = BairroBom.mesmoBarata(BairroBom.nome(s, o.text), RiscoMetro.alerta(s, o.text, now)); if (f == null) f = deDia(RiscoMetro.alerta(s, o.text, now)); if (f == null) return; // 5.255; 5.259: toda oferta lida tem resposta
             spokenKey = key; spokenAt = now; Trail.log(s.getFilesDir(), "uber", "voz: " + f + " • " + reais(o.cents)); speak(s, f); } catch (Throwable ignored) { }
     }
+    /** 5.259. Pura: lugar que só serve de dia, e é de dia. */
+    public static String deDia(RiscoMetro.Alerta al) { return al == null || al.forte || !al.lugar || al.duvida || !al.motivo.contains("(só de dia)") ? null : "Agora de dia pode: " + al.motivo.replace(" (só de dia)", "") + ". Paga pouco"; }
     /** 5.234: a oferta só era avaliada na 1ª leitura da imagem; se o endereço ainda não tinha saído, o bairro (bom ou perigoso) nunca era visto.
      *  Nas leituras seguintes da MESMA oferta, se agora apareceu, fala e redesenha o cartão. Uma vez por oferta. */
     private static volatile Uber.Offer revO;

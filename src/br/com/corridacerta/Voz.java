@@ -19,7 +19,9 @@ public final class Voz {
     /** always: fala mesmo com a voz desligada nos Ajustes (aviso do corridão do Uber). */
     public static void say(Context c, String text, boolean always) { say(c, text, always, false); }
     /** 5.245: alerta de perigo: volume de pelo menos 60% (os outros avisos: 20%) e sempre fala, mesmo se a frase acabou de ser dita para outra oferta. */
-    public static void perigo(Context c, String text) { say(c, text, true, true); }
+    public static void perigo(Context c, String text) { say(c, naoVai(text), true, true); }
+    /** 5.259 (Eric, 28/12 23:01: "não posso ficar na dúvida. Se tu falar que é ruim, tudo certo"): a primeira coisa que ele ouve é a decisão. Pura. */
+    public static String naoVai(String t) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("^Alerta( no [^:]{1,10})?: (.*)$").matcher(t == null ? "" : t); if (!m.find()) return t; String app = m.group(1) == null ? "" : m.group(1) + ","; boolean sei = !m.group(2).replaceAll("(?:destino|busca|endereço) " + LocalPoa.NAO + "(?: e )?", "").trim().isEmpty(); return "Não vai" + app + (app.isEmpty() ? "! " : " ") + (sei ? "Lugar ruim: " : "Na dúvida, não: ") + m.group(2); }
     private static long criadaAt; static volatile String estado = "ainda não usada";
     /** Pura: a voz do Android morreu ou nunca ficou pronta? Então cria outra (antes ficava muda até reiniciar o celular). */
     public static boolean refazer(boolean existe, boolean pronta, long desdeCriada) { return existe && !pronta && desdeCriada > 8000; }

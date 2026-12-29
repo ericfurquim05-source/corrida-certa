@@ -25,12 +25,12 @@ import java.util.regex.Pattern;
 public final class LocalPoa {
     private LocalPoa() { }
     public static final int FORA = -1, BOM = 0, DIA = 1, NAO_SEI = 2, PERIGO = 3; public static final String ASSET = "mapa_poa.tsv", NAO = "que não reconheci";
-    public static final class Local { public int nivel; public String nome = "", cidade = "porto alegre", perto; public boolean rua;
+    public static final class Local { public int nivel; public String nome = "", cidade = "porto alegre", perto; /** 5.259: o nome que o Uber/99 escreveu e que engana ("Chácara das Pedras" no Morro Santana). */ public String escrito, talvez; public boolean rua;
         Local(int n, String s) { nivel = n; nome = s; }
         /** Com a hora: o que é só de dia vira perigo das 20h às 6h. */
         public int agora(int hora) { return nivel == DIA && RiscoMetro.noite(hora) ? PERIGO : nivel; }
         public boolean alerta(int hora) { return agora(hora) >= NAO_SEI; }
-        public String dito() { return perto != null && nivel != PERIGO ? nome + " (perto de " + perto + ")" : nome; } }
+        public String dito() { return talvez != null ? nome + ", mas a avenida está sem número e pode ser " + talvez : escrito != null ? nome + ", o endereço diz " + escrito + " mas não é" : perto != null && nivel != PERIGO ? nome + " (perto de " + perto + ")" : nome; } }
 
     static final String BONS = "Auxiliadora;Bela Vista;Boa Vista;Bom Fim;Chácara das Pedras;Higienópolis;Independência;Jardim Europa;Menino Deus;Moinhos de Vento;Mont'Serrat;Petrópolis;Praia de Belas;Rio Branco;Santa Cecília;Três Figueiras";
     static final String SO_DIA = "Aberta dos Morros;Anchieta;Azenha;Belém Novo;Camaquã;Cavalhada;Centro Histórico;Cidade Baixa;Cristo Redentor;Espírito Santo;Farroupilha;Floresta;Guarujá;Hípica;Ipanema;Jardim Botânico;Jardim do Salso;Jardim Floresta;Jardim Isabel;Jardim Itu;Jardim Lindóia;"
@@ -40,7 +40,7 @@ public final class LocalPoa {
     /** Nomes que os apps e o povo usam e não são bairro oficial. */
     private static final String APELIDOS = "centro=Centro Histórico;sao jose=Vila São José;montserrat=Mont'Serrat;mont serrat=Mont'Serrat;passo da areia=Passo d'Areia;passo dareia=Passo d'Areia;chac pedras=Chácara das Pedras;jardim itu sabara=Jardim Itu;itu sabara=Jardim Itu;iapi=Passo d'Areia;"
             + "vila farrapos=Farrapos;vila cruzeiro=Santa Tereza;cruzeiro do sul=Santa Tereza;morro da cruz=Vila São José;timbauva=Mário Quintana;parque dos maias=Rubem Berta;jardim planalto=Passo das Pedras;restinga nova=Restinga;restinga velha=Restinga;leopoldina=Jardim Leopoldina;"
-            + "ilha da pintada=Arquipélago;ilha das flores=Arquipélago;ilha grande dos marinheiros=Arquipélago;ilha do pavao=Arquipélago;porto seco=Sarandi;lajeado=Lageado;parque sao sebastiao=São Sebastião;cohab cavalhada=Cavalhada;humaita navegantes=Humaitá;vila safira=Mário Quintana;mato sampaio=Bom Jesus";
+            + "ilha da pintada=Arquipélago;ilha das flores=Arquipélago;ilha grande dos marinheiros=Arquipélago;ilha do pavao=Arquipélago;porto seco=Sarandi;lajeado=Lageado;parque sao sebastiao=São Sebastião;cohab cavalhada=Cavalhada;humaita navegantes=Humaitá;vila safira=Mário Quintana;mato sampaio=Bom Jesus;alto petropolis=Morro Santana;protasio alves=Mário Quintana;jardim protasio alves=Mário Quintana;chacara da fumaca=Mário Quintana;vila ipe=Jardim Carvalho;alto teresopolis=Teresópolis;jardim bento goncalves=Partenon";
     /** Nas cidades vizinhas, só estes não alertam de dia. O resto da cidade alerta sempre. */
     static final String OK_VIZINHO = "canoas:centro,marechal rondon,moinhos de vento,nossa senhora das gracas,igara;gravatai:centro,alphaville;cachoeirinha:centro;esteio:centro;sapucaia:centro;sao leopoldo:centro,morro do espelho;novo hamburgo:centro,hamburgo velho;guaiba:centro;eldorado do sul:centro;nova santa rita:centro";
     private static final Set<String> VALE = new HashSet<>(Arrays.asList("lajeado", "estrela", "arroio do meio", "cruzeiro do sul", "teutonia", "santa clara do sul", "encantado", "venancio aires", "bom retiro do sul", "taquari"));
@@ -51,6 +51,29 @@ public final class LocalPoa {
     private static void poe(String b, int n) { NIVEL.put(solto(b), n); NOME.put(solto(b), b); }
     static String solto(String s) { return RiscoMetro.igual(Receipt99.normalized(s).replace("'", "").replaceAll("[^a-z0-9]+", " ").trim().replaceAll("\\bd a?reia\\b", "dareia")); }
 
+    // ---------- 5.259: conferir o bairro escrito pela distância ----------
+    private static final Map<Integer, double[]> CENTRO = new HashMap<>(); private static final Map<String, Map<Integer, double[]>> PARTES = new HashMap<>();
+    private static double[] par(String[] w, int i) { return new double[]{Double.parseDouble(w[i]), Double.parseDouble(w[i + 1])}; }
+    private static int id(String bairro) { String k = solto(bairro); for (int i = 0; i < BAIRROS.size(); i++) if (solto(nome(BAIRROS.get(i))).equals(k)) return i; return -1; }
+    /** Primeira rua do endereço, igualada, ou "". */
+    private static String ruaDe(String end) { List<String> r = ruasDe(limpo(end)); return r.isEmpty() ? "" : semTipo(r.get(0).split(",")[0]); }
+    private static boolean temNumero(String end) { return Pattern.compile("[a-z][a-z.' ]*[ ,]+\\d{2,5}(?=\\s*(?:,|-|$))").matcher(limpo(end).trim()).find(); }
+    static double[] ponto(String end) { Local l = calcula(end, null); if (l.nivel == NAO_SEI || !l.cidade.equals("porto alegre")) return null; int b = id(l.nome); Map<Integer, double[]> m = PARTES.get(ruaDe(end)); double[] p = m == null ? null : m.get(b); return p != null ? p : CENTRO.get(b); }
+    /** 5.259 (Eric, 28/12 21:59: "Av. Protásio Alves, Chácara das Pedras", 7,5 km, e era no Morro Santana, CEP 91260-000). Pura: a avenida não tem número, passa em mais de um bairro e a distância da viagem
+     *  não fecha com o bairro escrito? Devolve o bairro perigoso onde ela fecha, ou null (nada a corrigir). */
+    public static Local confere(String destino, String busca, double viagemKm) {
+        if (!(viagemKm > 0) || destino == null || busca == null || temNumero(destino)) return null; synchronized (RUAS) { Map<Integer, double[]> m = PARTES.get(ruaDe(destino)); if (m == null) return null;
+            Local dito = calcula(destino, null); if (!dito.cidade.equals("porto alegre") || dito.nivel == PERIGO || dito.nivel == NAO_SEI) return null; double[] de = ponto(busca); if (de == null) return null;
+            double min = viagemKm * 0.5 - 0.7, max = viagemKm + 0.8; double[] w = m.get(id(dito.nome)); if (w != null) { double d = Geo.distKm(de[0], de[1], w[0], w[1]); if (d >= min && d <= max) { // o bairro escrito fecha: mas em avenida comprida, sem número, um trecho perigoso pode fechar também
+                if (m.size() < 4 || dito.nivel == DIA) return null; String pode = null; double f0 = 1e9; for (Map.Entry<Integer, double[]> e : m.entrySet()) { double x = Geo.distKm(de[0], de[1], e.getValue()[0], e.getValue()[1]); if (x < 0.5 || viagemKm < x * 1.05 || viagemKm > x * 1.9 + 0.3) continue; String n = nome(BAIRROS.get(e.getKey())); if (NIVEL.get(solto(n)) == PERIGO && Math.abs(viagemKm / x - 1.35) < f0) { f0 = Math.abs(viagemKm / x - 1.35); pode = n; } }
+                if (pode == null) return null; Local l = new Local(DIA, dito.nome); l.rua = true; l.talvez = pode; return l; } }
+            Local best = null; double falta = 1e9; for (Map.Entry<Integer, double[]> e : m.entrySet()) { double d = Geo.distKm(de[0], de[1], e.getValue()[0], e.getValue()[1]); if (d < min || d > max) continue; String n = nome(BAIRROS.get(e.getKey())); if (NIVEL.get(solto(n)) != PERIGO) continue; double f = Math.abs(d - viagemKm * 0.72); if (f < falta) { falta = f; best = new Local(PERIGO, n); } }
+            if (best != null) { best.rua = true; best.escrito = dito.nome; } return best; }
+    }
+    private static final Pattern PERNA = Pattern.compile("(\\d+(?:[.,]\\d+)?) ?km\\b(?! ?/)");
+    /** Pura: o destino do cartão do Uber, já conferido pela distância. */
+    public static Local destinoDe(String texto) { String[] p = pontas(texto); Local l = local(p[1], null); Matcher k = Pattern.compile("\\d ?min\\w*\\W{0,5}" + PERNA.pattern()).matcher(Receipt99.normalized(texto)); double v = -1; int n = 0; while (k.find()) if (++n == 2) v = Double.parseDouble(k.group(1).replace(',', '.')); Local c = n == 2 ? confere(p[1], p[0], v) : null; return c != null ? c : l; }
+
     // ---------- ruas ----------
     private static final Map<String, int[][]> RUAS = new HashMap<>(); private static final List<String> BAIRROS = new ArrayList<>(); private static final Map<String, int[]> LUGARES = new HashMap<>(); private static volatile boolean tentou;
     public static int ruas() { return RUAS.size(); }
@@ -58,9 +81,10 @@ public final class LocalPoa {
     /** Abre o mapa sem segurar a tela. */
     static void aquece(final Context c) { if (Achador.app == null && c != null) Achador.app = c.getApplicationContext(); if (tentou || aquecendo) return; aquecendo = true; new Thread(() -> ensure(c)).start(); } private static volatile boolean aquecendo;
     public static void load(InputStream in) throws java.io.IOException {
-        synchronized (RUAS) { RUAS.clear(); BAIRROS.clear(); LUGARES.clear(); BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8")); String l;
+        synchronized (RUAS) { RUAS.clear(); BAIRROS.clear(); LUGARES.clear(); CENTRO.clear(); PARTES.clear(); BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8")); String l;
             while ((l = r.readLine()) != null) { String[] f = l.split("\t"); if (f.length < 3) continue;
-                if (f[0].equals("B")) BAIRROS.add(f[2]);
+                if (f[0].equals("B")) BAIRROS.add(f[2]); else if (f[0].equals("C")) CENTRO.put(Integer.parseInt(f[1]), par(f[2].split(","), 0));
+                else if (f[0].equals("X")) { Map<Integer, double[]> m = new HashMap<>(); for (String v : f[2].split(";")) { String[] w = v.split(","); m.put(Integer.parseInt(w[0]), par(w, 1)); } PARTES.put(chave(f[1].substring(f[1].indexOf(' ') + 1)), m); }
                 else if (f[0].equals("P")) { String[] v = f[2].split(","); LUGARES.put(solto(f[1]), new int[]{Integer.parseInt(v[0]), Integer.parseInt(v[1])}); }
                 else if (f[0].equals("R")) { String[] v = f[2].split(";"); int[][] a = new int[v.length][4]; for (int i = 0; i < v.length; i++) { String[] w = v[i].split(","); for (int k = 0; k < 4; k++) a[i][k] = Integer.parseInt(w[k]); }
                     int e = f[1].indexOf(' '); String key = chave(e < 0 ? f[1] : f[1].substring(e + 1)); if (key.isEmpty()) continue; int[][] o = RUAS.get(key);
@@ -152,8 +176,10 @@ public final class LocalPoa {
         if (best == null) best = new Local(NAO_SEI, NAO); return best;
     }
     private static boolean noNumero(String h, int[][] tr) { Matcher q = Pattern.compile("[ ,](\\d{1,5})(?=\\s*,|\\s*$|\\s+-)").matcher(h); int n = -1; while (q.find()) n = Integer.parseInt(q.group(1)); if (n < 0) return false; for (int[] a : tr) if (a[0] > 0 && n >= a[0] && n <= a[1]) return true; return false; }
+    /** 5.259. Pura: "Alto Petrópolis", "Vila Bom Fim", "Boa Vista do Norte": tem o nome de um bairro bom, mas é outro lugar. */
+    private static boolean engana(String k, String b) { if (NIVEL.get(b) == PERIGO) return false; String r = (" " + k + " ").replace(" " + b + " ", " | "); return r.matches(".*\\b(?:a[l1]to|vl|vi[l1]a|v[l1][l1]a|jardlm|parque|morro|[l1]oteamento|novo|nova|cohab|conjunto|beco|chacara|recanto) \\|.*") || r.matches(".*\\| (?:do su[l1]|do norte|ve[l1]ho|ve[l1]ha|novo|nova|ll|lll)\\b.*"); }
     private static String bairro(String p) {
-        String k = solto(p); if (NOME.containsKey(k)) return NOME.get(k); String m = null; for (String b : NOME.keySet()) if (b.length() >= 6 && (" " + k + " ").contains(" " + b + " ") && (m == null || b.length() > m.length())) m = b; if (m != null) return NOME.get(m);
+        String k = solto(p); if (NOME.containsKey(k)) return NOME.get(k); String m = null; for (String b : NOME.keySet()) if (b.length() >= 6 && !engana(k, b) && (" " + k + " ").contains(" " + b + " ") && (m == null || b.length() > m.length())) m = b; if (m != null) return NOME.get(m);
         { String u = null; int nv = -9; boolean ok = true; if (k.replace(" ", "").length() >= 5) for (String b : NOME.keySet()) { if (!b.startsWith(k)) continue; if (nv != -9 && nv != NIVEL.get(b)) ok = false; nv = NIVEL.get(b); u = b; } if (ok && u != null) return NOME.get(u); } // 5.258: bairro cortado no fim ("rubem", "chacara das")
         String j = k.replace(" ", ""); if (j.length() < 7) return null; int best = 2; for (String b : NOME.keySet()) { int d = dist(j, b.replace(" ", ""), 1); if (d < best) { best = d; m = b; } } return best < 2 ? NOME.get(m) : null; // leitura da imagem com 1 letra errada
     }
@@ -165,7 +191,8 @@ public final class LocalPoa {
     private static final Pattern FIM = Pattern.compile("(?:[,\\-]\\s*|(?<=[a-z] ))(?:" + String.join("|", RiscoMetro.CIDADES).replace(" ", "\\s+") + "|" + String.join("|", VALE).replace(" ", "\\s+") + ")(?![a-z])(?! alegre)");
     /** Pura: {busca, destino}; "" quando não dá pra separar. */
     public static String[] pontas(String text) {
-        String t = Receipt99.normalized(text == null ? "" : text); List<int[]> f = new ArrayList<>(); Matcher m = FIM.matcher(t); while (m.find()) f.add(new int[]{m.start(), m.end()}); int n = f.size(); if (n == 0) return new String[]{"", ""};
+        String t = Receipt99.normalized(text == null ? "" : text); List<int[]> f = new ArrayList<>(); Matcher m = FIM.matcher(t); int ant = 0;
+        while (m.find()) { String c = t.substring(m.start(), m.end()); boolean certo = c.startsWith(",") || c.startsWith("-") || c.trim().startsWith("porto"); /* 5.259: "Alvorada"/"Viamão" soltos são nomes do mapa, só valem com uma rua antes */ if (!certo && !TIPO.matcher(t.substring(ant, m.start()) + " x").find()) continue; f.add(new int[]{m.start(), m.end()}); ant = m.end(); } int n = f.size(); if (n == 0) return new String[]{"", ""};
         String d = t.substring(n > 1 ? f.get(n - 2)[1] : 0, f.get(n - 1)[1]); if (n == 1) return BairroBom.destino(t) != null ? new String[]{"", corta(d)} : new String[]{corta(d), ""}; return new String[]{corta(t.substring(n > 2 ? f.get(n - 3)[1] : 0, f.get(n - 2)[1])), corta(d)};
     }
     /** Tira o que vem antes do endereço (preço, nota, nomes do mapa): começa no último "12 minutos 4,2 km" ou no último "Rua". */

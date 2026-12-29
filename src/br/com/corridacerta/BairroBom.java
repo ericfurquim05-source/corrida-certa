@@ -49,7 +49,7 @@ public final class BairroBom {
         return null;
     }
     /** 5.255. Pura: em Porto Alegre o "bom" só vale se a rua também for (a Protásio Alves 5451 vem escrita "Petrópolis" e é Vila Jardim), e vale pela rua quando o bairro não veio escrito. */
-    public static String comRua(String nome, String text) { String d = destino(text); if (d == null) return nome; if (!Receipt99.normalized(d).contains("porto alegre")) return nome; LocalPoa.Local l = LocalPoa.local(LocalPoa.pontas(text)[1], null); return l.nivel == LocalPoa.BOM ? l.nome : null; }
+    public static String comRua(String nome, String text) { String d = destino(text); if (d == null) return nome; if (!Receipt99.normalized(d).contains("porto alegre")) return nome; LocalPoa.Local l = LocalPoa.destinoDe(text); /* 5.259 */ return l.nivel == LocalPoa.BOM ? l.nome : null; }
     /** Pura: o que falar pelo destino, ou null. 5.234: a partir de R$10 e R$2,00 por km rodado (os tirinhos dele pagam R$2 a R$3). */
     public static final long MIN_RATE = 200;
     public static String fala(String bairro, RiscoMetro.Alerta al, long cents, double kmRodado) {

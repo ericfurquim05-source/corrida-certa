@@ -184,9 +184,9 @@ public final class RiscoMetro {
             boolean metro = p.getBoolean(PREF_ON, true) && emMetro(text, !Double.isNaN(Geo.lat) /* 5.254: parado o GPS fica velho, mas o lugar é o mesmo */, Geo.lat, Geo.lon);
             Calendar k = Calendar.getInstance(); k.setTimeInMillis(now);
             int h = k.get(Calendar.HOUR_OF_DAY); Alerta a = alerta(text, parse(lista(c)), metro, h, p.getBoolean(PREF_PASSAGEIRO, true), NOTA_MIN); if (!metro) return a;
-            LocalPoa.ensure(c); String[] pt = LocalPoa.pontas(text); Alerta r = comRuas(a, pt[0].isEmpty() ? null : LocalPoa.local(pt[0], null), LocalPoa.local(pt[1], null), h, false);
+            LocalPoa.ensure(c); String[] pt = LocalPoa.pontas(text); LocalPoa.Local dst = LocalPoa.destinoDe(text); Alerta r = comRuas(a, pt[0].isEmpty() ? null : LocalPoa.local(pt[0], null), dst, h, false);
             if (r == null || !r.duvida) { if (r != null || now - duvidaAte > 30_000L) duvidaDesde = 0; return r; } // 5.252: a 1ª foto às vezes vem sem o endereço: só vira alerta falado se continuar sem reconhecer
-            if (duvidaDesde == 0 || now - duvidaAte > 30_000L) duvidaDesde = now; duvidaAte = now; return now - duvidaDesde < DUVIDA_MS ? r : comRuas(a, pt[0].isEmpty() ? null : LocalPoa.local(pt[0], null), LocalPoa.local(pt[1], null), h, true);
+            if (duvidaDesde == 0 || now - duvidaAte > 30_000L) duvidaDesde = now; duvidaAte = now; return now - duvidaDesde < DUVIDA_MS ? r : comRuas(a, pt[0].isEmpty() ? null : LocalPoa.local(pt[0], null), dst, h, true);
         } catch (Throwable t) { return null; }
     }
 }

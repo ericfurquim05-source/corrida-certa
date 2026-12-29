@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 public final class AlertaApps {
     private AlertaApps() { }
     static final String INDRIVE = "sinet.startup.inDriver";
-    public static final class Oferta { /** os dois endereços foram achados pela rua (não pela ordem dos trechos). */ public boolean soltos; public String texto = "", busca = "", destino = ""; public long cents = -1; public double km = 0; }
+    public static final class Oferta { /** os dois endereços foram achados pela rua (não pela ordem dos trechos). */ public boolean soltos; /** km só da viagem. */ public double viagem = -1; public String texto = "", busca = "", destino = ""; public long cents = -1; public double km = 0; }
     public static final class Aviso { public String frase; public final Set<String> lugares = new LinkedHashSet<>(); public long cents = -1; public double km = 0; public boolean lugar = true, /** 5.252: bairro perigoso conhecido de Porto Alegre ou da lista (pode apertar Pular); cidade vizinha e endereço não reconhecido só avisam. */ pular;
         public String chave() { return cents + "|" + lugares + (lugar ? "" : frase); } }
 
@@ -53,7 +53,7 @@ public final class AlertaApps {
         if (b.length() > 0 && !blocos.isEmpty()) blocos.set(blocos.size() - 1, blocos.get(blocos.size() - 1) + b); // o que vem depois do último botão (a imagem às vezes lê o endereço por último)
         for (int i = 0; i < blocos.size(); i++) {
             String x = blocos.get(i); Oferta o = new Oferta(); o.texto = x; List<int[]> pos = new ArrayList<>(); Matcher m = LEG.matcher(x);
-            while (m.find()) { double k = Double.parseDouble(m.group(1).replace(',', '.')); if (m.group(2).equals("m")) k /= 1000; if (pos.size() < 2) o.km += k; pos.add(new int[]{m.start(), m.end()}); }
+            while (m.find()) { double k = Double.parseDouble(m.group(1).replace(',', '.')); if (m.group(2).equals("m")) k /= 1000; if (pos.size() < 2) o.km += k; if (pos.size() == 1) o.viagem = k; pos.add(new int[]{m.start(), m.end()}); }
             if (pos.isEmpty()) continue;
             Matcher v = MONEY.matcher(x); int ini = pos.get(0)[0]; while (v.find()) if (o.cents < 0 || v.start() < ini) o.cents = valor(v); // o preço fica antes do 1º trecho
             Matcher ac = Pattern.compile("^ (?:por )?\\s*" + MONEY.pattern()).matcher(i + 1 < partes.length && blocos.size() == partes.length - 1 ? partes[i + 1] : ""); if (ac.find()) o.cents = valor(ac);
@@ -92,7 +92,7 @@ public final class AlertaApps {
         if (!metro) return null; Aviso a = new Aviso(); a.cents = o.cents; a.km = o.km;
         Set<String> todos = perigos(o.soltos ? o.busca + " ; " + o.destino : o.texto, false, mapa, true, hora), d = o.destino.isEmpty() ? new LinkedHashSet<>() : perigos(o.destino, false, mapa, true, hora), b = o.busca.isEmpty() ? new LinkedHashSet<>() : perigos(o.busca, false, mapa, true, hora);
         if (!o.destino.isEmpty() && !o.busca.isEmpty()) { Set<String> antes = new LinkedHashSet<>(d); antes.addAll(b); outraCidade(d, LocalPoa.local(o.destino, aqui), mapa); outraCidade(b, LocalPoa.local(o.busca, aqui), mapa); for (String z : antes) if (!d.contains(z) && !b.contains(z)) todos.remove(z); }
-        if (!o.destino.isEmpty()) ruas(d, o.destino, aqui, hora); if (!o.busca.isEmpty()) ruas(b, o.busca, aqui, hora); else if (o.destino.isEmpty() && todos.isEmpty()) todos.add("endereço " + LocalPoa.NAO); // 5.252
+        LocalPoa.Local cf = LocalPoa.confere(o.destino, o.busca, o.viagem); if (cf != null && cf.alerta(hora)) d.add(cf.dito()); /* 5.259 */ if (!o.destino.isEmpty()) ruas(d, o.destino, aqui, hora); if (!o.busca.isEmpty()) ruas(b, o.busca, aqui, hora); else if (o.destino.isEmpty() && todos.isEmpty()) todos.add("endereço " + LocalPoa.NAO); // 5.252
         a.lugares.addAll(d); a.lugares.addAll(b); boolean certo = a.lugares.containsAll(todos); a.lugares.addAll(todos);
         String p = checaPassageiro ? passageiro99(o.texto, RiscoMetro.NOTA_MIN) : null;
         if (a.lugares.isEmpty()) { if (p == null || !(o.km > 0) || o.cents < o.km * 170) return null; a.lugar = false; a.frase = p; return a; } // só o passageiro: fala nas que pagam alguma coisa
