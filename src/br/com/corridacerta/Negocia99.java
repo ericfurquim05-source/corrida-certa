@@ -33,7 +33,7 @@ public final class Negocia99 {
         try {
             Geo.keepAlive(c); // 5.44
             android.content.SharedPreferences p = Store.prefs(c);
-            barsOn = p.getBoolean(PREF_BARS, true); // 5.161
+            barsOn = p.getBoolean(PREF_BARS, true); terceiraOn = p.getBoolean(PREF_TERCEIRA, true); /* 5.263 */ // 5.161
             // 5.82 (Eric, 01/12 21:31): NEGOCIAR TUDO. Pede R$2,00/km fora do pico, R$2,50/km com passageiro perto (até 1,5 km) e no pico, até o dobro da oferta;
             // X só abaixo de R$1,10/km (quando a 99 nem mostra o R$/km). Parado 15 min sem corrida: aceita uma a partir de R$1,65/km (R$15+).
             if (!p.getBoolean("n99_v582", false)) p.edit().putInt("n99_rate_big", 200).putInt("n99_rate_small", 200).putInt("n99_rate_near", 250).putInt("n99_small_below", 1500).putFloat("n99_near_km", 1.5f)
@@ -695,6 +695,24 @@ public final class Negocia99 {
         if (p.kind == 1 && p.cents >= t[2]) return p;
         return meta(bar(t, "3ª barrinha " + money(t[2]) + (p.kind == 3 ? " (passageiro a " + String.format(new Locale("pt", "BR"), "%.1f", p.pickupKm) + " km; a oferta de " + money(p.offerCents > 0 ? p.offerCents : p.cents) + " já pagava: " + p.why + ")" : " (" + p.why + ")")), p);
     }
+    /** 5.263 (Eric, 29/12 14:21: "abaixo de 1 km pode fazer a terceira oferta... se ficou dentro do 1,50 a gente tenta; se perder muita corrida, volta atrás"): na 99 com Negocia, oferta que JÁ paga a régua e
+     *  passageiro a até 1 km: toca no 3º valor em vez do Aceitar. Não mexe no lápis das outras. Se a mesma oferta voltar pra tela, aceita pelo valor original (não pede duas vezes). */
+    public static final String PREF_TERCEIRA = "n99_terceira_perto", TERCEIRA_WHY = "3ª oferta "; public static volatile boolean terceiraOn = true;
+    public static final long TERCEIRA_VOLTA_MS = 8000L;
+    private static final java.util.HashMap<String, Long> TERCEIRA = new java.util.HashMap<>();
+    /** Pura: troca o aceite pelo 3º valor, ou devolve o mesmo plano. */
+    public static Plan terceira(Plan p, boolean negocia) {
+        if (!terceiraOn || !negocia || p == null || p.kind != 3 || !(p.pickupKm >= 0 && p.pickupKm <= PERTO_KM + 1e-9)) return p;
+        long[][] b; synchronized (BARS) { b = p.key == null ? null : BARS.get(p.key); } if (b == null) return p; // sem Negocia, ou os 3 valores não foram lidos: aceita direto
+        long of = p.offerCents > 0 ? p.offerCents : p.cents; if (!terceiraOk(of, b[0][2], b[1][2], b[2][2])) return p;
+        return meta(bar(b[2], TERCEIRA_WHY + money(b[2][2]) + " (passageiro a " + String.format(new Locale("pt", "BR"), "%.1f", p.pickupKm) + " km; " + money(of) + " já pagava)"), p);
+    }
+    /** Pura: os três valores fazem sentido (crescentes, acima da oferta e no máximo 35% a mais)? Leitura torta não vira pedido. */
+    public static boolean terceiraOk(long offer, long a, long b, long c) { return offer > 0 && a > offer && b > a && c > b && c <= offer * 1.35; }
+    /** Pura: a oferta que já levou o pedido continua ou voltou: agora aceita pelo valor original. */
+    public static boolean terceiraVolta(Long pediuAt, long now) { return pediuAt != null && now - pediuAt >= TERCEIRA_VOLTA_MS; }
+    /** Pura: {deram certo, já resolvidas} dos pedidos da 3ª oferta (os de menos de 15 min ainda esperam). */
+    public static int[] terceiraConta(org.json.JSONArray negs, long now) { int ok = 0, n = 0; if (negs != null) for (int i = 0; i < negs.length(); i++) { org.json.JSONObject o = negs.optJSONObject(i); if (o == null || !"3ª oferta".equals(o.optString("how"))) continue; boolean ac = "aceita".equals(o.optString("result")); if (!ac && now - o.optLong("at") < 900_000L) continue; n++; if (ac) ok++; } return new int[]{ok, n}; }
     private static Plan bar(long[] t, String why) { return new Plan(1, (int) t[3], t[2], new int[]{(int) t[0] - 10, (int) t[1] - 10, (int) t[0] + 10, (int) t[1] + 10}, why); }
     private static Plan meta(Plan x, Plan p) { x.key = p.key; x.text = p.text; x.km = p.km; x.pickupKm = p.pickupKm; x.offerCents = p.offerCents; x.byTime = p.byTime; x.minutes = p.minutes; return x; }
     public static Plan planBoxes(List<String> lines, List<int[]> boxes) {
@@ -1152,6 +1170,7 @@ public final class Negocia99 {
                 plans.set(i, m);
             }
             for (int i = 0; i < plans.size(); i++) plans.set(i, barrinha(plans.get(i))); // 5.161: 3ª barrinha sempre, sem lápis
+            for (int i = 0; i < plans.size(); i++) { Plan c = plans.get(i); Long t3 = TERCEIRA.get(c.key); if (t3 == null) plans.set(i, terceira(c, all.contains("negocia"))); else if (c.kind == 3 && terceiraVolta(t3, now)) { TERCEIRA.put(c.key, Long.MAX_VALUE); done.remove(c.key); log(s, "a oferta voltou depois da 3ª oferta: aceita pelo valor original " + money(c.cents)); } } // 5.263
             for (int i = 0; i < plans.size(); i++) { Plan c = plans.get(i); if (c.kind < 1 || c.kind > 3) continue; // 5.170: filtros "Só perto" (busca/corrida/valor máximos)
                 String fb = Filtros.block(c.pickupKm, c.km, c.offerCents > 0 ? c.offerCents : c.cents);
                 if (fb == null) fb = Paradas.block(c.text, c.offerCents > 0 ? c.offerCents : c.cents, c.km); // 5.179: com parada só com R$3,00/km rodado
@@ -1260,7 +1279,7 @@ public final class Negocia99 {
                 for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
                     Rect r = boxes.get(i);
                     if (r != null && ACCEPT_ANY.matcher(Receipt99.normalized(lines.get(i))).find() && Math.abs(r.centerY() - ty) < Math.max(80, r.height() * 2)) {
-                        done.put(p.key, now); log(s, "toque cancelado: cairia no botão Aceitar (" + p.why + ")"); return;
+                        if (p.why != null && p.why.startsWith(TERCEIRA_WHY)) { TERCEIRA.put(p.key, now - TERCEIRA_VOLTA_MS); reread(s); } /* 5.263: não deu pra tocar no 3º valor: aceita direto */ done.put(p.key, now); log(s, "toque cancelado: cairia no botão Aceitar (" + p.why + ")"); return;
                     }
                 }
             }
@@ -1268,7 +1287,8 @@ public final class Negocia99 {
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
             OfferLog99.mark(s.getFilesDir(), p.key, p.kind == 3 ? OfferLog99.ACEITOU : OfferLog99.NEGOCIOU, now);
             Busy.accepted99(p.text, now);
-            if (p.kind == 1) { Busy.asked99(now); Busy.askValues(p.offerCents, p.cents); log(s, "tocou no valor " + money(p.cents)); logText(s, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); remember(p.cents, p.km, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); /* 5.151: fala só quando a corrida começa */ askTapAt = now; noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, "botão"); return; }
+            final boolean ter = p.kind == 1 && p.why != null && p.why.startsWith(TERCEIRA_WHY); if (ter) { if (TERCEIRA.size() > 80) TERCEIRA.clear(); TERCEIRA.put(p.key, now); } // 5.263
+            if (p.kind == 1) { Busy.asked99(now); Busy.askValues(p.offerCents, p.cents); log(s, "tocou no valor " + money(p.cents)); logText(s, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); remember(p.cents, p.km, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); /* 5.151: fala só quando a corrida começa */ askTapAt = now; noteAsk(s, p.offerCents, p.cents, p.pickupKm, p.km, ter ? "3ª oferta" : "botão"); return; }
             if (p.kind == 3) { accTapKey = p.key; accTapAt = now; accRetried = false; accBox = p.box.clone(); }
             if (p.kind == 3) { Busy.acceptedReal99(now, p.cents); Busy.list99 = Busy.isList99(p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); /* 5.206 */ Busy.accepted99(p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text, now); /* 5.146: destino da corrida pro encaixe */ VoltaCentro.noteAccepted(s, String.join(" \n ", lines), now); log(s, "aceitou sozinho: " + p.why); logText(s, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text); sayRide(s, p.cents, p.km, p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text, p.why, true); return; } // 5.135: "Corrida da 99, R$X, a R$Y o km, pra Z"
             acceptBox = acceptBox(lines, boxes); dialogText = p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text;

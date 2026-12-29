@@ -540,6 +540,8 @@ public final class Painel extends Activity {
             Switch rsw = new Switch(this); rsw.setChecked(Negocia99.reguaEnabled(this)); rsw.setOnCheckedChangeListener((v, x) -> { Negocia99.setRegua(this, x); render(); }); rb.addView(rsw);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2); rlp.setMargins(0, dp(12), 0, 0); c.addView(rb, rlp);
             if (Negocia99.reguaEnabled(this)) { // 5.236: ajustáveis sem atualização
+                { final boolean t3 = Store.prefs(this).getBoolean(Negocia99.PREF_TERCEIRA, true); int[] tc = Negocia99.terceiraConta(Receipt99.negs(getFilesDir()), System.currentTimeMillis()); // 5.263
+                    c.addView(action("99: 3ª oferta com passageiro a até 1 km: " + (t3 ? "ligado" : "desligado"), (tc[1] == 0 ? "Ainda sem resultado." : "Deu certo " + tc[0] + " de " + tc[1] + ".") + " Toque para " + (t3 ? "desligar e aceitar direto." : "ligar."), () -> { Store.prefs(this).edit().putBoolean(Negocia99.PREF_TERCEIRA, !t3).apply(); Negocia99.load(this); render(); })); }
                 c.addView(stepper("99: aceitar a partir de", true, money(Negocia99.n99Cents) + "/km", Negocia99.PREF_REGUA, Negocia99.PREF_99, Negocia99.N99_DEFAULT, 10, 150, 600, false));
                 c.addView(stepper("99: corrida mínima", true, money(Negocia99.min99), Negocia99.PREF_REGUA, Negocia99.PREF_MIN99, Negocia99.MIN99_DEFAULT, 50, 600, 2000, false)); // 5.243
                 c.addView(stepper("99: negociar oferta a partir de", Negocia99.neg99, money(Negocia99.de99) + "/km", Negocia99.PREF_NEG99, Negocia99.PREF_DE99, Negocia99.DE99_DEFAULT, 10, 100, 300));
