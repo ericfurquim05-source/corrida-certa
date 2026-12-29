@@ -146,10 +146,12 @@ public final class RiscoMetro {
     public static String passageiro(String text, int min) {
         int n = nota(text); if (n < 0) return null; boolean ver = Receipt99.normalized(text).contains("verificad"); int v = viagens(text);
         if (v >= 0 && v < VIAGENS_MIN) return "passageiro com " + v + (v == 1 ? " viagem" : " viagens");
-        if (n < min) return "passageiro com nota " + (n / 100) + "," + String.format("%02d", n % 100);
+        if (n < notaMin(v, min)) return "passageiro com nota " + (n / 100) + "," + String.format("%02d", n % 100);
         if (v < 0 && n == 500 && !ver) return "passageiro novo, sem verificação";
         return null;
     }
+    /** 5.260 (print do Eric, 23:20: nota 4,78 com 2.425 corridas, verificado, saiu junto do PERIGO). Pura: quem já tem 100 corridas ou mais só preocupa abaixo de 4,65. */
+    public static int notaMin(int corridas, int min) { return corridas >= 100 ? Math.min(min, 465) : min; }
     /** Pura: junta tudo. 5.245: olha os dois endereços e diz qual é o perigoso. */
     public static Alerta alerta(String text, List<Item> items, boolean metro, int hour, boolean checaPassageiro, int notaMin) {
         List<Lugar> fortes = new ArrayList<>(), fracos = new ArrayList<>(), mapa = new ArrayList<>();
@@ -162,6 +164,7 @@ public final class RiscoMetro {
         return null;
     }
 
+    /** 5.260 */ public static final String MEDIO = " (médio: deixa e sai)";
     public static final long DUVIDA_MS = 2200; private static volatile long duvidaDesde, duvidaAte;
     static boolean ja(java.util.Set<String> nomes, LocalPoa.Local l) { String n = LocalPoa.solto(l.nome); for (String x : nomes) { if (LocalPoa.oficial(x).equals(l.nome)) return true; String y = LocalPoa.solto(x); if (y.length() > 3 && (n.contains(y) || y.contains(n) || !l.cidade.equals("porto alegre") && y.contains(LocalPoa.solto(l.cidade)))) return true; } return false; }
     /** 5.252. Pura: junta o mapa completo (rua, bairro e cidade) ao alerta da lista. Sempre vale o pior dos dois. firme = a dúvida já conta como alerta. */
@@ -172,7 +175,7 @@ public final class RiscoMetro {
         if (f.length() > 0) { Alerta r = new Alerta((lugarForte ? a.motivo + " e " + f : a != null && a.forte ? f + " e " + a.motivo : f.toString()), true, true); r.nomes.clear(); r.nomes.addAll(nomes); return r; }
         if (lugarForte) return a;
         if (n.length() > 0) { if (a != null && a.forte) return a; Alerta r = new Alerta(n + ": confira", false, true); r.duvida = true; return r; }
-        if (a != null) return a; return d.length() > 0 ? new Alerta(d + " (só de dia)", false, true) : null;
+        if (a != null) return a; return d.length() > 0 ? new Alerta(d + (noite(hora) /* de noite só sobra aqui o médio */ ? MEDIO : " (só de dia)"), false, true) : null;
     }
     public static String lista(Context c) { try { android.content.SharedPreferences p = Store.prefs(c);
         if (p.contains(PREF) && !p.getBoolean("risco_v5245", false)) p.edit().putString(PREF, juntar(p.getString(PREF, DEFAULT), SEMPRE_5245, NOITE_5245)).putBoolean("risco_v5245", true).apply(); // 5.245

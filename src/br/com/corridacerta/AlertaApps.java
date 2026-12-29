@@ -79,7 +79,7 @@ public final class AlertaApps {
     /** Pura: passageiro da 99 ("4,92 • 125 corridas"): nota abaixo do mínimo ou menos de 30 corridas, ou null. */
     public static String passageiro99(String t, int min) {
         Matcher m = PASS.matcher(Receipt99.normalized(t == null ? "" : t)); if (!m.find()) return null; int n = Integer.parseInt(m.group(1)) * 100 + Integer.parseInt(m.group(2)), v = Integer.parseInt(m.group(3));
-        return v < RiscoMetro.VIAGENS_MIN ? "passageiro com " + v + (v == 1 ? " corrida" : " corridas") : n < min ? "passageiro com nota " + n / 100 + "," + String.format(Locale.ROOT, "%02d", n % 100) : null;
+        return v < RiscoMetro.VIAGENS_MIN ? "passageiro com " + v + (v == 1 ? " corrida" : " corridas") : n < RiscoMetro.notaMin(v, min) ? "passageiro com nota " + n / 100 + "," + String.format(Locale.ROOT, "%02d", n % 100) : null;
     }
     /** 5.252. Pura: "Rio Branco" sem cidade escrita, em Porto Alegre, não é o Rio Branco de Canoas: tira os nomes que são só de outra cidade. */
     private static void outraCidade(Set<String> s, LocalPoa.Local l, List<RiscoMetro.Item> mapa) { if (l == null || l.nivel == LocalPoa.NAO_SEI) return; java.util.Iterator<String> it = s.iterator(); while (it.hasNext()) { String n = it.next(); if (!LocalPoa.ePoa(n)) continue; /* 5.257: "Cecília" só existe em Viamão: continua valendo */ boolean outra = false, mesma = false; for (RiscoMetro.Item i : mapa) if (i.nome.replaceAll("\\s*@.*", "").equals(n)) { if (i.cidade != null && !i.cidade.equals(l.cidade)) outra = true; else mesma = true; } if (outra && !mesma) it.remove(); } }
@@ -222,7 +222,7 @@ public final class AlertaApps {
         String pas = a != null ? "  ⚠ " + a.frase.toUpperCase(new Locale("pt", "BR")) : ""; Set<String> dia = new LinkedHashSet<>(); LocalPoa.Local dest = null; // 5.252: verde só quando a rua e o bairro são bons nas duas pontas
         for (String p : par) { dest = LocalPoa.local(p, aqui); if (dest.nivel == LocalPoa.DIA) dia.add(dest.dito()); }
         if (dest.nivel == LocalPoa.FORA) { c.cor = CINZA; c.cabeca = "FORA DO MAPA, CONFIRA" + (dest.nome.isEmpty() ? "" : ": " + dest.nome.toUpperCase(new Locale("pt", "BR"))) + pas; }
-        else if (dest.nivel == LocalPoa.DIA) { c.cor = AMARELO; c.cabeca = "SÓ DE DIA: " + dest.dito().toUpperCase(new Locale("pt", "BR")) + pas; }
+        else if (dest.nivel == LocalPoa.DIA) { c.cor = AMARELO; c.cabeca = (dest.medio() && RiscoMetro.noite(hora) ? "MÉDIO, DEIXA E SAI: " : "SÓ DE DIA: ") + dest.dito().toUpperCase(new Locale("pt", "BR")) + pas; }
         else { c.cor = pas.isEmpty() ? VERDE : AMARELO; c.cabeca = "✓ DESTINO BOM: " + dest.nome.toUpperCase(new Locale("pt", "BR")) + (dia.isEmpty() ? "" : " (BUSCA SÓ DE DIA)") + pas; }
         return c;
     }
