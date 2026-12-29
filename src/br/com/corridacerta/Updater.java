@@ -33,14 +33,15 @@ public final class Updater {
      *  o GitHub publica version.json junto do APK na branch apk-rota77 a cada versão que passa nos testes. O segundo endereço é o canal só com o
      *  instalador (5.99), para o dia em que o projeto do código voltar a ser fechado. */
     public static final String[] VERSION_URLS = {"https://raw.githubusercontent.com/ericfurquim05-source/corrida-certa/apk-rota77/version.json",
-            "https://raw.githubusercontent.com/ericfurquim05-source/corrida-certa-apk/main/version.json"};
+            "https://raw.githubusercontent.com/ericfurquim05-source/corrida-certa-apk/main/version.json",
+            /* 5.258 (Eric, 28/12 21:32: "a 57 não tá disponível no aplicativo"): o endereço acima fica até 5 min com a resposta velha; a API do GitHub mostra na hora */ "https://api.github.com/repos/ericfurquim05-source/corrida-certa/contents/version.json?ref=apk-rota77"};
     /** Pura: só baixa instalador dos projetos dele no GitHub. */
     public static boolean allowed(String url) { return url != null && (url.startsWith("https://raw.githubusercontent.com/ericfurquim05-source/corrida-certa") || url.startsWith("https://github.com/ericfurquim05-source/corrida-certa")); }
     /** Pura: das respostas dos canais, a versão mais nova que serve; null se nenhuma. */
     public static JSONObject best(String... bodies) { JSONObject b = null; for (String s : bodies) { JSONObject o = s == null ? null : parse(s); if (o != null && allowed(o.optString("url")) && (b == null || o.optLong("versionCode") > b.optLong("versionCode"))) b = o; } return b; }
     private static String fetch(String url) {
-        try { HttpURLConnection h = (HttpURLConnection) new URL(url + "?t=" + (System.currentTimeMillis() / 60000)).openConnection();
-            h.setConnectTimeout(8000); h.setReadTimeout(8000); h.setUseCaches(false); if (h.getResponseCode() != 200) return null;
+        try { HttpURLConnection h = (HttpURLConnection) new URL(url + (url.contains("?") ? "&t=" : "?t=") + (System.currentTimeMillis() / 60000)).openConnection();
+            h.setConnectTimeout(8000); h.setReadTimeout(8000); h.setUseCaches(false); if (url.contains("api.github.com")) h.setRequestProperty("Accept", "application/vnd.github.raw"); if (h.getResponseCode() != 200) return null;
             try (InputStream in = h.getInputStream()) { return new String(readAll(in), StandardCharsets.UTF_8); } } catch (Throwable t) { return null; }
     }
     static final String ACTION = "br.com.corridacerta.rota77.UPDATE_STATUS", CHANNEL = "atualizacoes";
@@ -78,7 +79,7 @@ public final class Updater {
         checking = true; limpa(app);
         new Thread(() -> {
             try {
-                JSONObject o = best(fetch(VERSION_URLS[0]), fetch(VERSION_URLS[1])); if (o == null) return;
+                JSONObject o = best(fetch(VERSION_URLS[2]), fetch(VERSION_URLS[0]), fetch(VERSION_URLS[1])); if (o == null) return;
                 p(app).edit().putLong("upd_at", System.currentTimeMillis()).putLong("upd_code", o.optLong("versionCode")).putString("upd_name", o.optString("versionName"))
                         .putString("upd_url", o.optString("url")).putString("upd_notes", o.optString("notes")).putLong("upd_size", o.optLong("size")).putString("upd_sha", o.optString("sha256")).apply();
                 Runnable r = achou; if (r != null && newer(o.optLong("versionCode"), current(app))) new Handler(Looper.getMainLooper()).post(r);
@@ -140,7 +141,7 @@ public final class Updater {
     public static void procurar(final Activity a) {
         final Context app = a.getApplicationContext(); abre(a, "Procurando…"); final android.app.AlertDialog j = janela; try { j.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setVisibility(android.view.View.GONE); } catch (Throwable ignored) { }
         new Thread(() -> {
-            final JSONObject o = best(fetch(VERSION_URLS[0]), fetch(VERSION_URLS[1])); if (o != null) guarda(app, o); final boolean nova = o != null && newer(o.optLong("versionCode"), current(app));
+            final JSONObject o = best(fetch(VERSION_URLS[2]), fetch(VERSION_URLS[0]), fetch(VERSION_URLS[1])); if (o != null) guarda(app, o); final boolean nova = o != null && newer(o.optLong("versionCode"), current(app));
             log(app, "procurei: " + (o == null ? "sem resposta" : o.optString("versionName") + (nova ? " é nova" : ", já estou nela")));
             new Handler(Looper.getMainLooper()).post(() -> { try { if (a.isFinishing() || janela != j || !j.isShowing()) return; if (nova) install(a); else j.setMessage(o == null ? "Não consegui procurar. Confira a internet, ou baixe pelo navegador." : "Você já está na versão mais nova (" + Diag.VERSION + ")."); } catch (Throwable ignored) { } });
         }, "cc-update-find").start();

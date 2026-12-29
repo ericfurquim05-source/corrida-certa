@@ -161,6 +161,11 @@ public final class AlertaApps {
             else if (mesma && !repetiu && now - ultimaAt >= 4000 && now - ultimaAt <= 15_000) { repetiu = true; if (!calado(s, now)) { Trail.log(s.getFilesDir(), "99", "2º alerta de perigo: a oferta continua na tela"); UberReader.buzz(s); Voz.perigo(s, ultima); } }
         } catch (Throwable t) { try { Trail.log(s.getFilesDir(), "99", "alerta de perigo: erro " + t); } catch (Throwable ignored) { } }
     }
+    /** 5.258: o mapa respondeu depois do "não reconheci": diz qual é o bairro. */
+    static void achei(LocalPoa.Local l, long now) {
+        try { CopilotService s = CopilotService.instance; if (s == null) return; String f = fraseAchei(l, hora(now)); Trail.log(s.getFilesDir(), "mapa", "voz: " + f); if (calado(s, now)) return; if (l.alerta(hora(now))) Voz.perigo(s, f); else Voz.say(s, f, true); } catch (Throwable ignored) { } }
+    /** Pura. */
+    public static String fraseAchei(LocalPoa.Local l, int hora) { return "Achei o bairro: " + l.dito() + (l.alerta(hora) ? ", perigo" : l.nivel == LocalPoa.BOM ? ", bairro bom" : ", só de dia"); }
     /** Com passageiro do Uber ou do Rota no carro não fala (mostra só o cartão). */
     private static boolean calado(CopilotService s, long now) { try { return Uber.inRide(now) || Busy.inRota(s, now); } catch (Throwable t) { return false; } }
     private static void avisa(CopilotService s, String onde, String app, List<Aviso> as, int naTela, long now, boolean desenha) {

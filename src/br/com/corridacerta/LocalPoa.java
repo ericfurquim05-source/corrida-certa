@@ -56,7 +56,7 @@ public final class LocalPoa {
     public static int ruas() { return RUAS.size(); }
     public static void ensure(Context c) { if (tentou || c == null) return; synchronized (RUAS) { if (tentou) return; try (InputStream in = c.getAssets().open(ASSET)) { load(in); } catch (Throwable t) { try { Trail.log(c.getFilesDir(), "mapa", "ruas de Porto Alegre não abriram: " + t); } catch (Throwable ignored) { } } tentou = true; } }
     /** Abre o mapa sem segurar a tela. */
-    static void aquece(final Context c) { if (tentou || aquecendo) return; aquecendo = true; new Thread(() -> ensure(c)).start(); } private static volatile boolean aquecendo;
+    static void aquece(final Context c) { if (Achador.app == null && c != null) Achador.app = c.getApplicationContext(); if (tentou || aquecendo) return; aquecendo = true; new Thread(() -> ensure(c)).start(); } private static volatile boolean aquecendo;
     public static void load(InputStream in) throws java.io.IOException {
         synchronized (RUAS) { RUAS.clear(); BAIRROS.clear(); LUGARES.clear(); BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8")); String l;
             while ((l = r.readLine()) != null) { String[] f = l.split("\t"); if (f.length < 3) continue;
@@ -82,15 +82,31 @@ public final class LocalPoa {
         for (int i = 1; i <= a.length(); i++) { c[0] = i; int m = i; for (int j = 1; j <= b.length(); j++) { c[j] = Math.min(Math.min(c[j - 1], p[j]) + 1, p[j - 1] + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1)); m = Math.min(m, c[j]); } if (m > max) return max + 1; int[] t = p; p = c; c = t; } return p[b.length()]; }
     private static final Map<String, int[][]> VISTAS = new HashMap<>(); // a procura aproximada é cara: guarda
     private static int[][] acha(String k) {
-        if (k.length() < 3) return null; synchronized (RUAS) { int[][] r = RUAS.get(k); if (r != null || k.length() < 8) return r; if (VISTAS.containsKey(k)) return VISTAS.get(k); int max = k.length() >= 14 ? 2 : 1, best = max + 1; List<int[]> a = new ArrayList<>();
+        if (k.length() < 3) return null; synchronized (RUAS) { int[][] r = RUAS.get(k); if (r != null || k.length() < 7) return r; if (VISTAS.containsKey(k)) return VISTAS.get(k); int max = k.length() >= 14 ? 2 : 1, best = max + 1; List<int[]> a = new ArrayList<>();
             for (Map.Entry<String, int[][]> e : RUAS.entrySet()) { int d = dist(k, e.getKey(), max); if (d > max || d > best) continue; if (d < best) { best = d; a.clear(); } a.addAll(Arrays.asList(e.getValue())); }
             r = a.isEmpty() ? null : a.toArray(new int[0][]); if (VISTAS.size() > 300) VISTAS.clear(); VISTAS.put(k, r); return r; }
     }
+    private static final Pattern NUM_LOJA = Pattern.compile("^(.*?[a-z]{3,}) (\\d{1,5}) .*$"); // 5.258: "carlos gomes 11 lj1"
+    private static final String TITULO = "^(?:dra?|profa?|cel|gen|mal|eng|pe|sen|dep|ver|cap|ten|maj|pres|alm|brig|visc|bar|cons|des|com|sgt|gov|dom|dona)";
+    /** 5.258. Pura: a rua sem o tipo ("Rua", "Av."), igualada para comparar. */
+    static String semTipo(String r) { String t = " " + Receipt99.normalized(r == null ? "" : r).trim() + " "; Matcher m = TIPO.matcher(t); if (m.find()) t = t.substring(m.end()); return chave(t.replaceAll("[ ,]\\d{1,5} *$", "")); }
+    /** 5.258. Pura: a rua que o mapa devolveu é a que foi lida? Aceita poucas letras trocadas, título faltando e nome cortado no fim. */
+    static boolean mesmaRua(String lida, String mapa) { if (lida.length() < 4 || mapa.length() < 4) return false; if (lida.equals(mapa)) return true; int max = Math.min(4, Math.max(1, lida.length() / 5)); if (dist(lida, mapa, max) <= max) return true;
+        String a = lida.replaceFirst(TITULO, ""), b = mapa.replaceFirst(TITULO, ""); if (a.length() >= 6 && b.length() >= 6 && dist(a, b, max) <= max) return true; return lida.length() >= 8 && mapa.startsWith(lida) || a.length() >= 8 && b.startsWith(a) || lida.length() >= 9 && mapa.endsWith(lida); }
+    /** 5.258. Pura: o bairro lido (inteiro, cortado ou com letra trocada) parece este? */
+    static boolean parecido(String lido, String b) { String x = solto(lido).replace(" ", ""), y = solto(b).replace(" ", ""); return x.length() >= 5 && y.length() >= 4 && (x.equals(y) || y.startsWith(x) || x.contains(y) || dist(x, y, 2) <= 2); }
+    /** 5.258: nome cortado ou sem o título: só vale quando todas as ruas que servem dão no mesmo nível de risco. */
+    private static int[][] achaParte(String k) {
+        String sem = k.replaceFirst(TITULO, ""); if (k.length() < 9 && sem.length() < 9) return null; List<int[]> a = new ArrayList<>(); int nv = -9; String kk = "~" + k;
+        synchronized (RUAS) { if (VISTAS.containsKey(kk)) return VISTAS.get(kk); int[][] r = null; boolean ok = true;
+            for (Map.Entry<String, int[][]> e : RUAS.entrySet()) { String m = e.getKey(); if (!(k.length() >= 9 && (m.startsWith(k) || m.endsWith(k)) || sem.length() >= 9 && m.replaceFirst(TITULO, "").equals(sem))) continue;
+                for (int[] x : e.getValue()) { int v = NIVEL.get(solto(nome(BAIRROS.get(x[2])))); if (x[3] >= 0 && v == BOM) v = DIA; if (nv != -9 && nv != v) ok = false; nv = v; a.add(x); } }
+            if (ok && !a.isEmpty()) r = a.toArray(new int[0][]); if (VISTAS.size() > 300) VISTAS.clear(); VISTAS.put(kk, r); return r; } }
     /** Pura: os trechos da rua citada neste endereço (o do número, se ele foi lido), ou null. */
     static int[][] trechos(String t) {
         Matcher m = TIPO.matcher(t); int[][] ach = null; int n = -1, tam = 0;
         while (m.find()) { String s = t.substring(m.end()); Matcher f = Pattern.compile("[,(]| - ").matcher(s); String nome = (f.find() ? s.substring(0, f.start()) : s).trim(), resto = s.substring(Math.min(nome.length(), s.length()));
-            int num = -1; Matcher d = Pattern.compile("^(.*[a-z].*?) (\\d{1,5})$").matcher(nome); int[][] r = null; if (d.matches()) { r = acha(chave(d.group(1))); num = Integer.parseInt(d.group(2)); } if (r == null) { r = acha(chave(nome)); num = -1; }
+            int num = -1; Matcher d = Pattern.compile("^(.*[a-z].*?) (\\d{1,5})$").matcher(nome); int[][] r = null; if (d.matches()) { r = acha(chave(d.group(1))); num = Integer.parseInt(d.group(2)); } if (r == null) { r = acha(chave(nome)); num = -1; } if (r == null) { if (d.matches()) { r = achaParte(chave(d.group(1))); if (r != null) num = Integer.parseInt(d.group(2)); } if (r == null) r = achaParte(chave(nome)); } if (r == null) { Matcher g = NUM_LOJA.matcher(nome); if (g.find()) { r = acha(chave(g.group(1))); if (r != null) num = Integer.parseInt(g.group(2)); } }
             Matcher q = Pattern.compile("^[ ,]*(\\d{1,5})(?!\\d)").matcher(resto); if (num < 0 && q.find()) num = Integer.parseInt(q.group(1)); if (r != null && nome.length() >= tam) { ach = r; n = num; tam = nome.length(); } } // "acesso dois trevo av. dos estados": vale o nome mais comprido
         if (ach == null || n < 0) return ach; List<int[]> c = new ArrayList<>(); int perto = Integer.MAX_VALUE; for (int[] a : ach) if (a[0] > 0 && n >= a[0] && n <= a[1]) c.add(a);
         if (c.isEmpty()) { for (int[] a : ach) if (a[0] > 0) perto = Math.min(perto, Math.min(Math.abs(a[0] - n), Math.abs(a[1] - n))); if (perto <= 300) for (int[] a : ach) if (a[0] > 0 && Math.min(Math.abs(a[0] - n), Math.abs(a[1] - n)) == perto) c.add(a); }
@@ -109,12 +125,16 @@ public final class LocalPoa {
 
     /** Pura: que lugar é este endereço? aqui = cidade do GPS quando o app não escreve a cidade (null = Porto Alegre; "" = fora da região). */
     public static Local local(String endereco, String aqui) { // 5.253: a mesma oferta é relida a cada 2 s: guarda a resposta pra não pesar no celular
-        String k = RUAS.size() + "|" + aqui + "|" + endereco; synchronized (PRONTOS) { Local l = PRONTOS.get(k); if (l == null) { if (PRONTOS.size() > 200) PRONTOS.clear(); PRONTOS.put(k, l = calcula(endereco, aqui)); } return l; }
+        Local pend; String k = RUAS.size() + "|" + aqui + "|" + endereco; synchronized (PRONTOS) { Local l = PRONTOS.get(k); if (l == null) { if (PRONTOS.size() > 200) PRONTOS.clear(); PRONTOS.put(k, l = calcula(endereco, aqui)); } if (l.nivel != NAO_SEI) return l; pend = l; }
+        Local g = Achador.ver(endereco); return g != null ? g : pend; // 5.258: não está no mapa da prefeitura: pergunta ao mapa do Android
     }
     private static final Map<String, Local> PRONTOS = new HashMap<>();
-    private static Local calcula(String endereco, String aqui) {
-        String t = " " + Receipt99.normalized(endereco == null ? "" : endereco).replaceAll("(?:\\bpor )?\\br ?[$s] ?\\d+(?:[.,]\\d{1,2})?(?: ?/ ?km)?", " , ").replaceAll("\\(?\\s*(?:\\d+ ?min\\w*\\.?)?\\s*[•,(]?\\s*\\d+(?:[.,]\\d+)? ?k?m\\b\\s*\\)?", " , ").replaceAll("\\b(?:tentando encontrar|a solicitacao de corrida expirou|nao afeta a ta|agendadas|ir agora|escolher|aceitar|verificad[oa]|esperando passageiro|bairro|exclusivo|tenho interesse)\\b", " , ").replaceAll("[|•·]", " ").replaceAll(" [-–—] ", " , ").replaceAll("[()]", " , ").replaceAll("(?:\\s*,)+\\s*", ", ").replaceAll("\\s+", " ") + " ";
+    /** Pura: o texto do endereço sem preço, km, botões e sinais, com vírgula entre as partes. */
+    static String limpo(String endereco) { return " " + Receipt99.normalized(endereco == null ? "" : endereco).replaceAll("(?:\\bpor )?\\br ?[$s] ?\\d+(?:[.,]\\d{1,2})?(?: ?/ ?km)?", " , ").replaceAll("\\(?\\s*(?:\\d+ ?min\\w*\\.?)?\\s*[•,(]?\\s*\\d+(?:[.,]\\d+)? ?k?m\\b\\s*\\)?", " , ").replaceAll("\\b(?:tentando encontrar|a solicitacao de corrida expirou|nao afeta a ta|agendadas|ir agora|escolher|aceitar|verificad[oa]|esperando passageiro|bairro|exclusivo|tenho interesse)\\b", " , ").replaceAll("[|•·]", " ").replaceAll(" [-–—] ", " , ").replaceAll("[()]", " , ").replaceAll("(?:\\s*,)+\\s*", ", ").replaceAll("\\s+", " ") + " "; }
+    static Local calcula(String endereco, String aqui) {
+        String t = limpo(endereco);
         String cid = null; int fim = t.length(); Matcher c = CID.matcher(t); while (c.find()) { String resto = t.substring(c.end()); if (resto.replaceAll("\\brs\\b|\\brio grande do sul\\b|brasil|\\bdo sul\\b", "").replaceAll("[^a-z]", "").length() > 3) continue; cid = c.group(1).replaceAll("\\s+", " "); fim = c.start(); break; }
+        if (cid == null) { int v = t.lastIndexOf(',') < 0 ? -1 : t.replaceAll("[ ,\\-]+(?:rs)?[ ,\\-]*$", "").lastIndexOf(','); if (v > 0) { String u = t.substring(v + 1).replaceAll("\\brs\\b", "").replaceAll("[^a-z ]", "").trim(); if (u.length() >= 7 && bairro(u) == null) for (String z : RiscoMetro.CIDADES) if (z.length() >= 7 && dist(u, z, 1) <= 1) { cid = z; fim = v; break; } } } // 5.258: "alvvorada"
         if (cid == null) { if (aqui != null && aqui.isEmpty()) return new Local(FORA, ""); cid = aqui == null ? "porto alegre" : aqui; } if (VALE.contains(cid)) { Local f = new Local(FORA, titulo(cid)); f.cidade = cid; return f; }
         String h = t.substring(0, fim).replaceAll(", rio grande do sul", "").replaceAll("[ ,]+$", ""); String[] partes = h.split(","); String ult = partes.length == 0 ? "" : partes[partes.length - 1].trim();
         if (!cid.equals("porto alegre")) { String k = solto(ult); for (String z : OK_VIZINHO.split(";")) if (z.startsWith(cid + ":")) for (String b : z.substring(cid.length() + 1).split(",")) if (solto(b).equals(k)) { Local l = new Local(DIA, titulo(ult) + " de " + titulo(cid)); l.cidade = cid; return l; }
@@ -134,6 +154,7 @@ public final class LocalPoa {
     private static boolean noNumero(String h, int[][] tr) { Matcher q = Pattern.compile("[ ,](\\d{1,5})(?=\\s*,|\\s*$|\\s+-)").matcher(h); int n = -1; while (q.find()) n = Integer.parseInt(q.group(1)); if (n < 0) return false; for (int[] a : tr) if (a[0] > 0 && n >= a[0] && n <= a[1]) return true; return false; }
     private static String bairro(String p) {
         String k = solto(p); if (NOME.containsKey(k)) return NOME.get(k); String m = null; for (String b : NOME.keySet()) if (b.length() >= 6 && (" " + k + " ").contains(" " + b + " ") && (m == null || b.length() > m.length())) m = b; if (m != null) return NOME.get(m);
+        { String u = null; int nv = -9; boolean ok = true; if (k.replace(" ", "").length() >= 5) for (String b : NOME.keySet()) { if (!b.startsWith(k)) continue; if (nv != -9 && nv != NIVEL.get(b)) ok = false; nv = NIVEL.get(b); u = b; } if (ok && u != null) return NOME.get(u); } // 5.258: bairro cortado no fim ("rubem", "chacara das")
         String j = k.replace(" ", ""); if (j.length() < 7) return null; int best = 2; for (String b : NOME.keySet()) { int d = dist(j, b.replace(" ", ""), 1); if (d < best) { best = d; m = b; } } return best < 2 ? NOME.get(m) : null; // leitura da imagem com 1 letra errada
     }
 
