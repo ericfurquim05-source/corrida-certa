@@ -308,12 +308,23 @@ public final class UberReader {
     public static boolean poupa(int[] nova, int[] lida, boolean tinhaOferta, long desde) { return !tinhaOferta && desde >= 0 && desde < IGUAL_MAX_MS && mesmaTela(nova, lida); }
     /** 5.250 (diagnóstico 28/12 15:52: às 15:35 a oferta Black de R$14,39 abriu por cima do inDrive e o Android não mostrou a janela do Uber; quem viu o cartão foi só a foto do inDrive, e o Uber não foi lido):
      *  o app da frente ficou sem texto nenhum = tem algo por cima. Olha a imagem a cada 2,5 s e só aceita se for mesmo um cartão do Uber. */
-    public static final long CEGO_MS = 2500; private static volatile long cegoAt, sobreAte;
+    public static final long CEGO_MS = 2700; private static volatile long cegoAt, sobreAte;
     static boolean sobre() { return System.currentTimeMillis() < sobreAte; }
     private static int letras(AccessibilityNodeInfo n, int prof, int soma) {
         if (n == null || prof > 25 || soma >= 60) return soma; CharSequence t = n.getText(), c = n.getContentDescription(); soma += t != null ? t.length() : c != null ? c.length() : 0;
         for (int i = 0; i < n.getChildCount() && soma < 60; i++) { AccessibilityNodeInfo f = n.getChild(i); if (f != null) { soma = letras(f, prof + 1, soma); f.recycle(); } } return soma;
     }
+    /** 5.256 (Eric, 28/12 21:00: "tá travando"): com outro app na frente, só lê o texto da foto se a parte de baixo mudou (o cartão do Uber muda bem mais que isso) ou se faz 5 s da última leitura. Pura. */
+    public static final long CEGO_MAX_MS = 5000; public static final double CEGO_MUDA = 0.10;
+    public static double mudou(int[] a, int[] b) {
+        if (a == null || b == null || a.length != b.length || a.length < 10) return 1; int ini = a.length * 35 / 100, dif = 0;
+        for (int i = ini; i < a.length; i++) { int d = Math.abs((a[i] >> 16 & 255) - (b[i] >> 16 & 255)) + Math.abs((a[i] >> 8 & 255) - (b[i] >> 8 & 255)) + Math.abs((a[i] & 255) - (b[i] & 255)); if (d > 18) dif++; } // branco do cartão x cinza claro do mapa = 34
+        return dif / (double) (a.length - ini);
+    }
+    public static boolean poupaCego(int[] nova, int[] lida, long desde) { return lida != null && desde >= 0 && desde < CEGO_MAX_MS && mudou(nova, lida) < CEGO_MUDA; }
+    /** 5.256: a mesma oferta já lida 3 vezes continua na tela: basta conferir a cada 2,2 s (o 2º aviso é entre 4 e 12 s). */
+    public static final long ESTAVEL_MS = 2200; private static volatile int mesmas;
+    public static long espera(long ritmo, int mesmas) { return mesmas >= 3 ? Math.max(ritmo, ESTAVEL_MS) : ritmo; }
     static boolean coberto(CopilotService s) { AccessibilityNodeInfo r = null; try { r = s.getRootInActiveWindow(); return r == null || letras(r, 0, 0) < 60; } catch (Throwable t) { return false; } finally { if (r != null) try { r.recycle(); } catch (Throwable ignored) { } } }
     private static final Pattern CARTAO_CAT = Pattern.compile("^\\W*(?:[\\dl]\\s*)?(?:uber\\s*)?(?:x|green|priority|comfort|black|flash|juntos|electric|planet|taxi|prioridade)(?:[\\s•·|]+(?:x|priority|exclusivo|bag|premium|comfort|black|electric|prioridade|reserva|\\W))*\\W*$");
     private static final Pattern ACEITAR = Pattern.compile("^\\W*(?:aceitar|tenho interesse)(?:\\W+\\w{0,2})?\\W*$");
@@ -342,7 +353,7 @@ public final class UberReader {
     static void ocr(CopilotService s, long now) { ocr(s, now, false); }
     static void ocr(CopilotService s, long now, boolean as_cegas) {
         if (destrava(ocrBusy, lendo, now - ocrAt)) { ocrBusy = false; lendo = false; miniLida = null; try { Trail.log(s.getFilesDir(), "uber", "leitura da tela travada: destravei"); } catch (Throwable ignored) { } } // 5.185: depois das 15:14 de 10/12 não leu mais nada
-        if (android.os.Build.VERSION.SDK_INT < 30 || ocrBusy || now - ocrAt < ritmo(now - ofertaAt, now < pressaAte)) return; // 5.154: no máximo a cada 1,5 s; 5.159: 0,9 s
+        if (android.os.Build.VERSION.SDK_INT < 30 || ocrBusy || now - ocrAt < espera(ritmo(now - ofertaAt, now < pressaAte), mesmas)) return; // 5.154: no máximo a cada 1,5 s; 5.159: 0,9 s
         if (!ShotGate.take(android.os.SystemClock.uptimeMillis())) return;
         ocrAt = now; ocrBusy = true; lendo = false; final long id = ++ocrId; if (as_cegas) cegoAt = now;
         try {
@@ -356,6 +367,7 @@ public final class UberReader {
                         if (bmp == null) { solta(id); return; }
                         android.graphics.Bitmap mb = android.graphics.Bitmap.createScaledBitmap(bmp, MINI_W, MINI_H, true); final int[] mini = new int[MINI_W * MINI_H]; mb.getPixels(mini, 0, MINI_W, 0, 0, MINI_W, MINI_H); if (mb != bmp) mb.recycle();
                         if (poupa(mini, miniLida, miniOferta, now - miniAt)) { poupadas++; bmp.recycle(); solta(id); return; }
+                        if (as_cegas && !sobre() && now >= pressaAte && poupaCego(mini, miniLida, now - miniAt)) { poupadas++; bmp.recycle(); solta(id); return; } // 5.256
                         final float scale = bmp.getWidth() > 900 ? as_cegas && !sobre() ? 0.5f : 0.75f : 1f; // 5.255: a procura é numa foto menor (pesa menos); achou sinal, lê de novo inteira
                         if (scale < 1f) { android.graphics.Bitmap sm = android.graphics.Bitmap.createScaledBitmap(bmp, Math.round(bmp.getWidth() * scale), Math.round(bmp.getHeight() * scale), true); if (sm != bmp) { bmp.recycle(); bmp = sm; } }
                         if (recognizer == null) { Class<?> opt = Class.forName("com.google.mlkit.vision.text.latin.TextRecognizerOptions"); Object options = opt.getField("DEFAULT_OPTIONS").get(null); recognizer = Class.forName("com.google.mlkit.vision.text.TextRecognition").getMethod("getClient", Class.forName("com.google.mlkit.vision.text.TextRecognizerOptionsInterface")).invoke(null, options); }
@@ -366,8 +378,8 @@ public final class UberReader {
                                 ArrayList<String> read = new ArrayList<>(); ArrayList<android.graphics.Rect> boxes = new ArrayList<>();
                                 for (com.google.mlkit.vision.text.Text.TextBlock b : found.getTextBlocks()) for (com.google.mlkit.vision.text.Text.Line l : b.getLines()) { read.add(l.getText()); android.graphics.Rect r = l.getBoundingBox(); boxes.add(r == null ? null : new android.graphics.Rect(Math.round(r.left / scale), Math.round(r.top / scale), Math.round(r.right / scale), Math.round(r.bottom / scale))); }
                                 boolean tras = as_cegas && !uberVisible(s) || outroApp(read); miniAt = now; miniLida = mini; lidas++; /* 5.251: lia a tela do inDrive como se fosse Uber */
-                                if (tras) { miniOferta = porCima(s, read, boxes); if (!miniOferta && pista(read)) { miniOferta = true; if (!sobre()) sobreAte = System.currentTimeMillis() + 3000; } }
-                                else { miniOferta = temCartao(String.join(" | ", read)); if (miniOferta) ofertaAt = System.currentTimeMillis(); fromImage(s, read, boxes); }
+                                if (tras) { miniOferta = porCima(s, read, boxes); if (!miniOferta) mesmas = 0; if (!miniOferta && pista(read)) { miniOferta = true; if (!sobre()) sobreAte = System.currentTimeMillis() + 3000; } }
+                                else { miniOferta = temCartao(String.join(" | ", read)); if (miniOferta) ofertaAt = System.currentTimeMillis(); else mesmas = 0; fromImage(s, read, boxes); }
                             } catch (Throwable ignored) { } finally { img.recycle(); solta(id); }
                         }).addOnFailureListener(worker, err -> { miniLida = null; img.recycle(); solta(id); });
                     } catch (Throwable t) { if (bmp != null) bmp.recycle(); solta(id); }
@@ -396,7 +408,7 @@ public final class UberReader {
         String key = f[0] + "|" + f[1] + "|" + f[2] + "|" + buttonKind(joined); // 5.166: o "Tenho interesse" (radar) e o "Aceitar" (chamada) da mesma viagem são duas ofertas
         if (!sobre() && !uberVisible(s)) { synchronized (UberReader.class) { if (!key.equals(notUberKey)) { notUberKey = key; Trail.log(s.getFilesDir(), "uber", "cartão parecido com Uber numa tela que não é do Uber (vídeo, print...): ignorado • janelas: " + windowsDesc(s)); } } return; } // 5.159 (09/12: leu um vídeo do Instagram e tocou no "X")
         synchronized (UberReader.class) {
-            if (key.equals(lastKey)) { // 5.159: a mesma oferta continua na tela depois do X: toca de novo
+            if (key.equals(lastKey)) { mesmas++; // 5.159: a mesma oferta continua na tela depois do X: toca de novo
                 rever(s, joined.replace(" | ", "\n")); // 5.234
                 lembra(s); lembraRisco(s); // 5.238 / 5.245
                 long now = System.currentTimeMillis();
@@ -404,7 +416,7 @@ public final class UberReader {
                 if (key.equals(xKey) && xTries == 1 && now - xAt > 1200) { xTries++; Trail.log(s.getFilesDir(), "uber", "o X não pegou: o cartão continuou na tela (não repito)"); }
                 return;
             }
-            lastKey = key; String d = describe(f); offers.add(d); while (offers.size() > 40) offers.remove(0); Trail.log(s.getFilesDir(), "uber", "oferta vista (imagem): " + d); }
+            lastKey = key; mesmas = 0; String d = describe(f); offers.add(d); while (offers.size() > 40) offers.remove(0); Trail.log(s.getFilesDir(), "uber", "oferta vista (imagem): " + d); }
         android.graphics.Rect acc = null; // 5.154: onde fica o Aceitar / Tenho interesse
         for (int i = 0; i < read.size() && acc == null; i++) { android.graphics.Rect b = boxes.get(i); String t = Receipt99.normalized(read.get(i)).trim(); if (b != null && (t.equals("aceitar") || t.startsWith("aceitar ") || t.startsWith("tenho interesse"))) acc = b; }
         handle(s, f, joined.replace(" | ", "\n"), acc, xSpot);
@@ -762,7 +774,7 @@ public final class UberReader {
     }
     public static synchronized JSONObject diagnostic() {
         JSONObject o = new JSONObject();
-        try { o.put("ofertas", new JSONArray(offers)).put("amostras_tela", new JSONArray(samples)).put("leituras_imagem", new JSONArray(ocrSamples)).put("voz_do_android", Voz.estado); } catch (Throwable ignored) { }
+        try { o.put("ofertas", new JSONArray(offers)).put("amostras_tela", new JSONArray(samples)).put("leituras_imagem", new JSONArray(ocrSamples)).put("voz_do_android", Voz.estado).put("leitura", estadoLeitura(System.currentTimeMillis())); } catch (Throwable ignored) { }
         return o;
     }
 }
