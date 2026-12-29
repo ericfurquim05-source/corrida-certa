@@ -56,7 +56,7 @@ public final class Busy {
     public static void acceptedReal99(long now, long cents) { real99At = now; ask99At = now; askOffer = cents; askAsked = cents; }
     public static void asked99(long now) { ask99At = now; }
     /** 5.158: a corrida da 99 foi cancelada / acabou sem recibo: solta o aceite recente e o pedido (a internet volta). */
-    public static void cancelled99() { real99At = 0; ask99At = 0; }
+    public static void cancelled99() { nav99At = 0; real99At = 0; ask99At = 0; }
     /** 5.133 (Eric, 07/12 19:08: pediu R$11,11 na 99, o passageiro aceitou, e às 19:15 o Rota aceitou outra por cima):
      *  depois de um pedido, o Rota fica travado até a 99 mostrar outra oferta (o pedido não pegou), a corrida da 99 aparecer
      *  (aí vale a corrida em andamento) ou 25 min. Antes eram só 90 s, e a tela da viagem da 99 pode não aparecer (navegação por cima). */
@@ -74,8 +74,26 @@ public final class Busy {
     public static volatile boolean list99; public static final long LIST_LOCK_MS = 20_000L;
     /** Pura: o texto aceito era da lista de solicitações (negocia)? */
     public static boolean isList99(String t) { String n = t == null ? "" : Receipt99.normalized(t); return n.contains("escolha uma") || n.contains("solicitacoes"); }
-    public static boolean justAccepted99(long now) { return real99At > 0 && now - real99At < (list99 ? LIST_LOCK_MS : 180_000L) && real99At > releasedAt; }
+    public static boolean justAccepted99(long now) { return real99At > 0 && now - real99At < travaAceite(list99, nav99At > 0 && nav99At >= real99At - 1000) && real99At > releasedAt; }
     public static boolean pendingAsk99(long now) { return ask99At > 0 && now - ask99At < ASK_MAX_MS && ask99At > releasedAt && askFreeAt < ask99At; } // 5.94: 90 s (03/12 16:54: pediu na 99 e o Rota aceitou 15 s depois)
+
+    /** 5.264: hora do último aceite na 99 (do app ou na mão). */
+    public static long aceite99At() { return real99At; }
+    private static volatile long home99Em; private static volatile int home99N;
+    /** 5.264: a 99 voltou pra "Buscando" sem corrida aberta: o aceite não pegou (ou o pedido não foi aceito). Antes os outros apps ficavam 3 min sem internet, e o Rota até 25 min travado. */
+    static String home99(long now) {
+        if (ride99Since > 0) { home99N = 0; return null; } if (now - home99Em > 60_000L) home99N = 0; if (home99N == 0 || now - home99Em >= 1500L) { home99N++; home99Em = now; }
+        boolean ac = justAccepted99(now); if (!naoPegou(ac, real99At, pendingAsk99(now) ? ask99At : 0, home99N, now)) return null;
+        cancelled99(); home99N = 0; return ac ? "o aceite da 99 não virou corrida (voltou pra Buscando): solta os outros apps" : "o pedido na 99 não foi aceito (voltou pra Buscando): solta o Rota"; }
+    /** 5.264: o aviso fixo de navegação da 99 aparece quando a corrida começa (29/12: 13:16, 14:03, 14:19), antes de o app ver a tela da viagem (1 a 3 min depois). */
+    private static volatile long nav99At, fim99At;
+    static boolean nav99(long now) { if (ride99Since > 0 || now - fim99At < 60_000L || nav99At > 0 && now - nav99At < ACEITE_NAV_MS && real99At > releasedAt) return false; nav99At = now; if (!justAccepted99(now)) real99At = now; home99N = 0; return true; }
+    /** Pura: por quanto tempo o aceite na 99 segura os outros apps sem ver a tela da viagem: lance na lista 20 s; aceite 6 min (era 3: em 29/12 13:18 a internet voltou no meio da busca); com o aviso de navegação 12 min. */
+    public static final long ACEITE_MS = 6 * 60_000L, ACEITE_NAV_MS = 12 * 60_000L;
+    public static long travaAceite(boolean lista, boolean navegando) { return navegando ? ACEITE_NAV_MS : lista ? LIST_LOCK_MS : ACEITE_MS; }
+    static void saiuHome99() { home99N = 0; }
+    /** Pura: 4 leituras seguidas da tela inicial, 25 s depois do aceite ou 45 s depois do pedido. */
+    public static boolean naoPegou(boolean aceitou, long aceiteAt, long pedidoAt, int leituras, long now) { if (leituras < 4) return false; if (aceitou) return aceiteAt > 0 && now - aceiteAt >= 25_000L; return pedidoAt > 0 && now - pedidoAt >= 45_000L; }
 
     static void note99(JSONObject active) {
         init99 = true;
@@ -88,6 +106,7 @@ public final class Busy {
         }
         if (since > 0 && since != ride99Since && active != null) { try { Ultima.started(CopilotService.instance, "99", active.optLong("price_cents"), -1, -1, ride99Text); } catch (Throwable ignored) { } } // 5.170: aceite na mão também vai pro Dados da corrida
         if (since > 0 && since != ride99Since) { try { CopilotService s = CopilotService.instance; if (s != null && enabled(s) && inRota(s, System.currentTimeMillis())) conflict(System.currentTimeMillis()); } catch (Throwable ignored) { } } // 5.135
+        if (ride99Since > 0 && since == 0) { fim99At = System.currentTimeMillis(); if (real99At <= ride99Since + 60_000L) { real99At = 0; nav99At = 0; } } // 5.264: acabou: o aceite dela não segura mais nada
         ride99Since = since;
         if (since > 0 && ask99At > 0 && since >= ask99At - 5000) askFreeAt = Math.max(askFreeAt, since); // 5.133: o pedido virou a corrida em andamento: daqui em diante vale o in99
         ride99Seen = active == null ? 0 : Math.max(ride99Since, active.optLong("trip_seen_at"));

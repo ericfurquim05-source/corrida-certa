@@ -76,7 +76,7 @@ public final class Rota77Acceptor implements Runnable {
         if(Build.VERSION.SDK_INT<30)return;
         try{List<android.app.ApplicationExitInfo> l=((android.app.ActivityManager)c.getSystemService(Context.ACTIVITY_SERVICE)).getHistoricalProcessExitReasons(null,0,1);if(l==null||l.isEmpty())return;android.app.ApplicationExitInfo x=l.get(0);
             SharedPreferences p=Store.prefs(c);if(p.getLong("saida_vista",0)==x.getTimestamp())return;p.edit().putLong("saida_vista",x.getTimestamp()).apply();
-            Trail.log(c.getFilesDir(),"app fechado",new java.text.SimpleDateFormat("dd/MM HH:mm:ss",java.util.Locale.ROOT).format(new java.util.Date(x.getTimestamp()))+" motivo "+x.getReason()+" importância "+x.getImportance()+" memória "+x.getRss()/1024+" MB: "+x.getDescription());}catch(Throwable ignored){}
+            Trail.log(c.getFilesDir(),"app fechado",new java.text.SimpleDateFormat("dd/MM HH:mm:ss",java.util.Locale.ROOT).format(new java.util.Date(x.getTimestamp()))+" motivo "+x.getReason()+" importância "+x.getImportance()+" memória "+x.getRss()/1024+" MB: "+x.getDescription());if(x.getReason()==6){final android.app.ApplicationExitInfo xf=x;final java.io.File df=c.getFilesDir();new Thread(()->{String tr=Vigia.anr(xf);if(!tr.isEmpty())Trail.log(df,"app fechado","estava parado em: "+tr);}).start();}/* 5.264 */}catch(Throwable ignored){}
     }
     public static void start(CopilotService s) {
         SharedPreferences p = Store.prefs(s);

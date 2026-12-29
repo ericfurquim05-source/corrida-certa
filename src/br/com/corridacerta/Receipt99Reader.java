@@ -112,11 +112,12 @@ public final class Receipt99Reader {
             if (!rota && !n99 && !uber) return;
             StringBuilder b = new StringBuilder(); for (CharSequence c : event.getText()) if (c != null) b.append(c).append(' ');
             String t = b.toString().trim(); if (t.length() > 160) t = t.substring(0, 160);
-            String key = pkg + "|" + t; if (key.equals(lastNote)) return; lastNote = key;
+            String cn = canal(event); try { if (n99 && cn.contains("navigation") && Busy.nav99(System.currentTimeMillis())) { Trail.log(service.getFilesDir(), "99", "a 99 abriu a navegação: corrida começou, cortando os outros apps"); Bloqueio.jaConfere(service); } } catch (Throwable ignored) { } // 5.264
+            String key = pkg + "|" + t + "|" + cn; if (key.equals(lastNote)) return; lastNote = key;
             if (rota) try { Rota77Acceptor.scan(service); } catch (Throwable ignored) { }
             try { Jornada.notification(service, rota ? Conecta.ROTA : n99 ? Conecta.N99 : Conecta.UBER, t); } catch (Throwable ignored) { } // 5.170: reconectar
             if (!rota && !n99) try { UberReader.notified(service); } catch (Throwable ignored) { } // 5.184: a oferta do Uber chega com notificação: lê a tela várias vezes
-            Trail.log(service.getFilesDir(), "notificação", (rota ? "Rota" : n99 ? "99" : "Uber") + " " + new java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(new java.util.Date()) + ": " + (t.isEmpty() ? "(sem texto)" : t) + canal(event));
+            Trail.log(service.getFilesDir(), "notificação", (rota ? "Rota" : n99 ? "99" : "Uber") + " " + new java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.ROOT).format(new java.util.Date()) + ": " + (t.isEmpty() ? "(sem texto)" : t) + cn);
         } catch (Throwable ignored) { }
     }
 

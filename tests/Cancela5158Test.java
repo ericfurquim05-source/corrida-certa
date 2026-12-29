@@ -15,7 +15,7 @@ public class Cancela5158Test {
         if (!Receipt99.homeText(home) || !Receipt99.homeText(banner)) throw new AssertionError("tela inicial da 99");
         if (Receipt99.homeText(nav) || Receipt99.homeText(conf) || Receipt99.homeText(trip)) throw new AssertionError("navegação, espera do passageiro e viagem não são tela inicial");
         String r = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Receipt99.java")), "UTF-8");
-        if (!r.contains("if(active!=null&&!trip&&home99)") || !r.contains("now-ns>75000")) throw new AssertionError("1 min na tela inicial encerra a corrida");
+        if (!r.contains("if(active!=null&&!trip&&home99)") || !r.contains("ms>75000&&leituras>=3")) throw new AssertionError("1 min na tela inicial encerra a corrida");
         if (!r.contains("text.contains(\"voce cancelou\")")) throw new AssertionError("cancelamento pelo motorista");
         // Rota: oferta nova mais de 1 min depois da última tela da viagem = a corrida acabou
         long t = 1_800_000_000_000L, m = 60_000L;

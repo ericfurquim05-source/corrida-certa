@@ -33,7 +33,7 @@ public final class Negocia99 {
         try {
             Geo.keepAlive(c); // 5.44
             android.content.SharedPreferences p = Store.prefs(c);
-            barsOn = p.getBoolean(PREF_BARS, true); terceiraOn = p.getBoolean(PREF_TERCEIRA, true); /* 5.263 */ // 5.161
+            barsOn = p.getBoolean(PREF_BARS, true); terceiraOn = p.getBoolean(PREF_TERCEIRA, true); terceiraAte = p.getInt(PREF_TERCEIRA_ATE, TERCEIRA_ATE_DEFAULT); /* 5.263 */ // 5.161
             // 5.82 (Eric, 01/12 21:31): NEGOCIAR TUDO. Pede R$2,00/km fora do pico, R$2,50/km com passageiro perto (até 1,5 km) e no pico, até o dobro da oferta;
             // X só abaixo de R$1,10/km (quando a 99 nem mostra o R$/km). Parado 15 min sem corrida: aceita uma a partir de R$1,65/km (R$15+).
             if (!p.getBoolean("n99_v582", false)) p.edit().putInt("n99_rate_big", 200).putInt("n99_rate_small", 200).putInt("n99_rate_near", 250).putInt("n99_small_below", 1500).putFloat("n99_near_km", 1.5f)
@@ -51,6 +51,7 @@ public final class Negocia99 {
                 try { java.util.List<CarPlan> cl = CarPlan.all(c); int ci = CarPlan.activeIndex(c); if (ci >= 0) { cl.get(ci).goalCents = GOAL_5126; CarPlan.saveAll(c, cl, ci); } else p.edit().putLong("car_goal", GOAL_5126).apply(); } catch (Throwable ignored) { }
                 p.edit().putBoolean("n99_v5126", true).apply();
             }
+            if (!p.getBoolean("n99_v5264", false)) { p.edit().putBoolean("n99_v5264", true).apply(); final java.io.File df = c.getFilesDir(); new Thread(() -> { try { if (new Receipt99(df).arruma29()) Trail.log(df, "ganhos", "acertei as 3 corridas da 99 de 29/12 pelo saldo: R$8,26, R$21,32 e R$12,89"); } catch (Throwable ignored) { } }).start(); } // 5.264
             if (!p.getBoolean("n99_v5125", false)) { try { Rota77App.ledger(c).repairShort20261207(System.currentTimeMillis()); } catch (Throwable ignored) { } p.edit().putBoolean("n99_v5125", true).apply(); } // 5.125
             if (!p.getBoolean("n99_v5124", false)) p.edit().putString(VoltaCentro.PREF_LONGE, VoltaCentro.withNames(p.getString(VoltaCentro.PREF_LONGE, VoltaCentro.DEFAULT_LONGE), "Santo Antônio", "Jardim do Cedro", "Nações"))
                     .putString(VoltaCentro.PREF_CENTRO, VoltaCentro.withNames(p.getString(VoltaCentro.PREF_CENTRO, VoltaCentro.DEFAULT_CENTRO), "Hidráulica")).putBoolean("n99_v5124", true).apply(); // 5.124
@@ -698,13 +699,17 @@ public final class Negocia99 {
     /** 5.263 (Eric, 29/12 14:21: "abaixo de 1 km pode fazer a terceira oferta... se ficou dentro do 1,50 a gente tenta; se perder muita corrida, volta atrás"): na 99 com Negocia, oferta que JÁ paga a régua e
      *  passageiro a até 1 km: toca no 3º valor em vez do Aceitar. Não mexe no lápis das outras. Se a mesma oferta voltar pra tela, aceita pelo valor original (não pede duas vezes). */
     public static final String PREF_TERCEIRA = "n99_terceira_perto", TERCEIRA_WHY = "3ª oferta "; public static volatile boolean terceiraOn = true;
+    /** 5.264 (Eric, 29/12 14:36: "a partir do R$2 pra cima a gente aceita direto, pra não perder corrida boa"; antes tocava a R$2,50, R$3 e perdia na 3ª oferta): só pede quando a oferta paga menos que isto por km rodado. */
+    public static final String PREF_TERCEIRA_ATE = "n99_terceira_ate"; public static final int TERCEIRA_ATE_DEFAULT = 200; public static volatile long terceiraAte = TERCEIRA_ATE_DEFAULT;
+    /** Pura: a oferta já é boa: aceita direto. Sem km lido também aceita direto. */
+    public static boolean jaEBoa(long offer, double km) { return !(km > 0) || offer >= km * terceiraAte - 0.5; }
     public static final long TERCEIRA_VOLTA_MS = 8000L;
     private static final java.util.HashMap<String, Long> TERCEIRA = new java.util.HashMap<>();
     /** Pura: troca o aceite pelo 3º valor, ou devolve o mesmo plano. */
     public static Plan terceira(Plan p, boolean negocia) {
-        if (!terceiraOn || !negocia || p == null || p.kind != 3 || !(p.pickupKm >= 0 && p.pickupKm <= PERTO_KM + 1e-9)) return p;
+        if (!terceiraOn || !negocia || p == null || p.kind != 3 || !(p.pickupKm >= 0 && p.pickupKm < PERTO_KM - 1e-9)) return p; // 5.264 (Eric, 29/12 14:37: "tem que ser bem certinho, abaixo de 1 km")
         long[][] b; synchronized (BARS) { b = p.key == null ? null : BARS.get(p.key); } if (b == null) return p; // sem Negocia, ou os 3 valores não foram lidos: aceita direto
-        long of = p.offerCents > 0 ? p.offerCents : p.cents; if (!terceiraOk(of, b[0][2], b[1][2], b[2][2])) return p;
+        long of = p.offerCents > 0 ? p.offerCents : p.cents; if (jaEBoa(of, p.km)) return p; /* 5.264 */ if (!terceiraOk(of, b[0][2], b[1][2], b[2][2])) return p;
         return meta(bar(b[2], TERCEIRA_WHY + money(b[2][2]) + " (passageiro a " + String.format(new Locale("pt", "BR"), "%.1f", p.pickupKm) + " km; " + money(of) + " já pagava)"), p);
     }
     /** Pura: os três valores fazem sentido (crescentes, acima da oferta e no máximo 35% a mais)? Leitura torta não vira pedido. */

@@ -57,15 +57,13 @@ public final class Bloqueio extends VpnService {
     /** Pura (testada): a corrida desta hora começou antes do botão de religar? (sem hora da corrida: vale por 30 min depois do botão) */
     public static boolean netOffFor(long rideSince, long releasedAt, long now) { return releasedAt > 0 && (rideSince > 0 ? rideSince <= releasedAt : now - releasedAt < 30 * 60_000L); }
     public static void releaseInternet(Context c) {
-        netRelAt = System.currentTimeMillis();
-        try { c.startService(new Intent(c, Bloqueio.class).putExtra("mask", 0)); } catch (Throwable ignored) { }
-        applied = 0; lastTick = System.currentTimeMillis(); log(c, "internet religada na mão (só a internet: a corrida continua travada e as ofertas levam X)");
+        netRelAt = System.currentTimeMillis(); solta(c);
+        lastTick = System.currentTimeMillis(); log(c, "internet religada na mão (só a internet: a corrida continua travada e as ofertas levam X)");
     }
     public static void releaseNow(Context c) {
         try { Busy.release(c); } catch (Throwable ignored) { }
         try { Uber.release(); } catch (Throwable ignored) { }
-        try { c.startService(new Intent(c, Bloqueio.class).putExtra("mask", 0)); } catch (Throwable ignored) { }
-        applied = 0; lastTick = System.currentTimeMillis(); log(c, "internet religada na mão (botão)");
+        solta(c); lastTick = System.currentTimeMillis(); log(c, "internet religada na mão (botão)");
     }
     /** 5.171 (Eric, 09/12 22:39: "caso não venha funcionar, forçar os aplicativos voltar a funcionar"): libera tudo, derruba a VPN
      *  de vez, não corta de novo por 15 min e deixa 99, Uber e Rota online. */
@@ -86,9 +84,24 @@ public final class Bloqueio extends VpnService {
     public static String state() { return lastState; }
     public static void failed(Context c, Throwable t) { lastState = "erro: " + t; if (!failedLogged) { failedLogged = true; log(c, "erro ao conferir: " + t); } }
 
+    // ---------- 5.264 (Eric, 29/12 14:38: "acaba a corrida e não volta a internet dos outros; às vezes começa e não corta") ----------
+    /** O corte só era conferido quando a tela mudava ou o carro andava 10 m. Agora tem relógio próprio: 3 s com corrida ou corte, 8 s sem. */
+    private static volatile android.os.Handler relogio; private static volatile Context ctx; private static final Runnable confere = new Runnable() { @Override public void run() { Context c = ctx; try { if (c != null) tick(c); } catch (Throwable ignored) { } android.os.Handler h = relogio; if (h != null) h.postDelayed(this, passo(applied, lastRide)); } };
+    private static volatile boolean lastRide;
+    /** Pura. */
+    public static long passo(int aplicado, boolean corrida) { return aplicado != 0 || corrida ? TICK_MS + 100 : 8000L; }
+    static void liga(Context c) { if (relogio != null || c == null) return; synchronized (Bloqueio.class) { if (relogio != null) return; Vigia.liga(c); ctx = c.getApplicationContext(); relogio = new android.os.Handler(android.os.Looper.getMainLooper()); relogio.postDelayed(confere, TICK_MS); } }
+    /** A VPN está aberta de verdade (não só anotada)? */
+    private static boolean aberta() { Bloqueio b = inst; return b != null && b.tun != null; }
+    /** Fecha a VPN direto, sem depender de o Android entregar o pedido ao serviço (com o celular travando ele demorava ou se perdia). */
+    private static void solta(Context c) { try { Bloqueio b = inst; if (b != null) { b.close(); b.stopSelf(); } } catch (Throwable ignored) { } try { c.stopService(new Intent(c, Bloqueio.class)); } catch (Throwable ignored) { } applied = 0; }
+    /** Pura: o "Forçar" (15 min) vale para a corrida que estava presa; corrida que começou depois do botão corta normal. */
+    public static boolean forcadoPara(long rideSince, long forceUntil, long now) { return now < forceUntil && !(rideSince > 0 && rideSince > forceUntil - FORCE_MS); }
+
+    static void jaConfere(Context c) { lastTick = 0; tick(c); }
     /** Chamado a cada evento de tela e de GPS (no máximo a cada 3 s): liga, troca ou desliga o corte. */
     public static void tick(Context c) {
-        long now = System.currentTimeMillis();
+        liga(c); long now = System.currentTimeMillis();
         if (now - lastTick < TICK_MS) return; lastTick = now;
         try {
             boolean on = enabled(c) && Busy.enabled(c);
@@ -98,10 +111,10 @@ public final class Bloqueio extends VpnService {
             boolean rota = rs > 0 || (tap > 0 && now - tap < TAP_MS);
             boolean r99 = Busy.in99(c.getFilesDir(), now) || Busy.justAccepted99(now);
             boolean ru = Uber.inRide(now);
-            long rideSince = rota ? (rs > 0 ? rs : tap) : r99 ? Busy.ride99Since() : ru ? Uber.rideSince() : 0;
+            long rideSince = rota ? (rs > 0 ? rs : tap) : r99 ? (Busy.ride99Since() > 0 ? Busy.ride99Since() : Busy.aceite99At()) : ru ? Uber.rideSince() : 0;
             boolean arriving = false; // 5.152 (Eric, 08/12 21:25: "só volta a funcionar os outros aplicativos quando eu efetivamente terminar a corrida"): não libera mais chegando no destino
             int m = want(on, rota, r99, ru, arriving, rideSince, now);
-            if (m != 0 && forced(now)) m = 0; // 5.171: forçar = 15 min sem corte
+            lastRide = rota || r99 || ru; if (m != 0 && forcadoPara(rideSince, forceUntil, now)) m = 0; // 5.171: forçar = 15 min sem corte; 5.264: só a corrida presa
             if (m != 0 && netOffFor(rideSince, netRelAt, now)) m = 0; // 5.164: "Religar internet" vale para a corrida em andamento (a trava continua)
             lastState = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date(now)) + " ligado=" + on + " rota=" + rota + " 99=" + r99 + " uber=" + ru + " corta=" + names(m) + " aplicado=" + names(Math.max(0, applied)) + (applied < 0 ? " (sem permissão)" : "");
             apply(c, m, arriving ? "chegando no destino" : null);
@@ -120,9 +133,11 @@ public final class Bloqueio extends VpnService {
     private static String pref(Context c, String k) { try { String v = Store.prefs(c).getString(k, null); return v == null || v.trim().isEmpty() ? null : v.trim(); } catch (Throwable t) { return null; } }
 
     static void apply(Context c, int mask, String why) {
-        if (mask == applied) return;
+        if (mask == 0 && applied <= 0 && aberta()) { solta(c); log(c, "a VPN tinha ficado aberta sem corrida: internet de volta"); return; } // 5.264
+        if (mask == applied) { if (mask > 0 && !aberta() && System.currentTimeMillis() - since > (abrindo ? 45_000L : 7000L)) { since = System.currentTimeMillis(); try { c.startService(new Intent(c, Bloqueio.class).putExtra("mask", mask)); log(c, "o corte não tinha pegado: cortou de novo " + names(mask)); } catch (Throwable t) { log(c, "não conseguiu ligar o corte: " + t); } } return; } // 5.264
         if (mask != 0 && !permitted(c)) { if (applied != -1) log(c, "não cortou a internet (" + names(mask) + "): falta a permissão de VPN (Início → Permitir)"); applied = -1; return; }
         if (mask == 0 && applied <= 0) { applied = 0; return; }
+        if (mask == 0) { solta(c); log(c, "internet de volta" + (why != null ? " (" + why + ")" : "")); since = System.currentTimeMillis(); return; } // 5.264: fecha na hora
         try {
             Intent i = new Intent(c, Bloqueio.class).putExtra("mask", mask);
             c.startService(i);
@@ -135,6 +150,13 @@ public final class Bloqueio extends VpnService {
         inst = this;
         int mask = intent == null ? 0 : intent.getIntExtra("mask", 0);
         if (mask == 0) { close(); stopSelf(); return START_NOT_STICKY; }
+        // 5.264: abrir a VPN esperava o Android na linha principal do app; em 29/12 14:22 ela ficou mais de 30 s parada e o Android fechou o app. Agora abre em separado.
+        final int ger = ++geracao; abrindo = true; OBRA.execute(() -> { try { if (ger == geracao) abre(mask, ger); } finally { if (ger == geracao) abrindo = false; } });
+        return START_NOT_STICKY;
+    }
+    private static final java.util.concurrent.ExecutorService OBRA = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static volatile int geracao; private static volatile boolean abrindo;
+    private void abre(int mask, int ger) {
         try {
             Builder b = new Builder();
             b.setSession("Corrida Certa • uma corrida por vez");
@@ -142,25 +164,25 @@ public final class Bloqueio extends VpnService {
             try { b.addAddress("fd77::1", 128); b.addRoute("::", 0); } catch (Throwable ignored) { }
             int n = 0;
             for (String p : packages(this, mask)) { try { b.addAllowedApplication(p); n++; } catch (Throwable ignored) { } } // só esses apps passam pela VPN
-            if (n == 0) { close(); stopSelf(); return START_NOT_STICKY; }
+            if (n == 0) { close(); stopSelf(); return; }
             ParcelFileDescriptor nt = b.establish();
-            if (nt == null) { log(this, "a VPN não abriu (permissão retirada?)"); applied = -1; stopSelf(); return START_NOT_STICKY; }
+            if (nt == null) { log(this, "a VPN não abriu (permissão retirada?)"); applied = -1; stopSelf(); return; }
+            if (ger != geracao) { try { nt.close(); } catch (Throwable ignored) { } return; } // a corrida acabou enquanto abria
             ParcelFileDescriptor old = tun; tun = nt; startDrain(nt);
             if (old != null) try { old.close(); } catch (Throwable ignored) { }
         } catch (Throwable t) { log(this, "erro na VPN: " + t); applied = -1; close(); stopSelf(); }
-        return START_NOT_STICKY;
     }
     /** Lê e descarta tudo o que os apps cortados tentam mandar (sem resposta = "falha de conexão"). */
     private void startDrain(final ParcelFileDescriptor fd) {
         Thread t = new Thread(() -> {
             byte[] buf = new byte[32767];
             try (java.io.FileInputStream in = new java.io.FileInputStream(fd.getFileDescriptor())) {
-                while (tun == fd && !Thread.currentThread().isInterrupted()) { int n = in.read(buf); if (n < 0) break; if (n == 0) Thread.sleep(50); }
+                while (tun == fd && !Thread.currentThread().isInterrupted()) { int n = in.read(buf); if (n < 0) break; if (n == 0) Thread.sleep(250); /* 5.264: era 50 ms o tempo todo da corrida */ }
             } catch (Throwable ignored) { }
         }, "bloqueio-drain");
         t.setDaemon(true); drain = t; t.start();
     }
-    private void close() { ParcelFileDescriptor t = tun; tun = null; Thread d = drain; drain = null; if (d != null) d.interrupt(); if (t != null) try { t.close(); } catch (Throwable ignored) { } }
+    private void close() { geracao++; abrindo = false; ParcelFileDescriptor t = tun; tun = null; Thread d = drain; drain = null; if (d != null) d.interrupt(); if (t != null) { Thread f = new Thread(() -> { try { t.close(); } catch (Throwable ignored) { } }, "bloqueio-fecha"); f.start(); } }
     @Override public void onRevoke() { log(this, "permissão de VPN retirada (outra VPN ligou ou você desligou)"); applied = -1; close(); stopSelf(); }
     @Override public void onDestroy() { close(); if (inst == this) inst = null; if (applied > 0) applied = 0; super.onDestroy(); }
     private static void log(Context c, String m) { try { Trail.log(c.getFilesDir(), "corte de internet", m); } catch (Throwable ignored) { } }

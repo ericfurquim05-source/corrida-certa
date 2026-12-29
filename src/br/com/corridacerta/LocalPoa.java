@@ -99,7 +99,7 @@ public final class LocalPoa {
     public static int ruas() { return RUAS.size(); }
     public static void ensure(Context c) { if (tentou || c == null) return; synchronized (RUAS) { if (tentou) return; try (InputStream in = c.getAssets().open(ASSET)) { load(in); } catch (Throwable t) { try { Trail.log(c.getFilesDir(), "mapa", "ruas de Porto Alegre não abriram: " + t); } catch (Throwable ignored) { } } tentou = true; } }
     /** Abre o mapa sem segurar a tela. */
-    static void aquece(final Context c) { if (Achador.app == null && c != null) Achador.app = c.getApplicationContext(); if (tentou || aquecendo) return; aquecendo = true; new Thread(() -> ensure(c)).start(); } private static volatile boolean aquecendo;
+    static void aquece(final Context c) { if (Achador.app == null && c != null) Achador.app = c.getApplicationContext(); if (tentou || aquecendo) return; if (!Double.isNaN(Geo.lat) && !RiscoMetro.emMetro("", true, Geo.lat, Geo.lon)) return; /* 5.264: longe de Porto Alegre não carrega as 10 mil ruas na memória */ aquecendo = true; new Thread(() -> ensure(c)).start(); } private static volatile boolean aquecendo;
     public static void load(InputStream in) throws java.io.IOException {
         synchronized (RUAS) { RUAS.clear(); BAIRROS.clear(); LUGARES.clear(); CENTRO.clear(); PARTES.clear(); BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8")); String l;
             while ((l = r.readLine()) != null) { String[] f = l.split("\t"); if (f.length < 3) continue;

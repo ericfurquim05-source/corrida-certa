@@ -17,7 +17,7 @@ public class Bolinha5171Test {
         ok(bm.contains("\"Liberar apps\"") && bm.contains("Forçar apps a voltar") && bm.contains("Bloqueio.forcar(c)"), "liberar e forçar sempre na bolinha (5.174: um botão só)");
         ok(!bm.contains("if (busy != null) {\n                final String why = busy;"), "liberar não depende mais de estar em corrida");
         String bl = read("src/br/com/corridacerta/Bloqueio.java");
-        ok(bl.contains("if (m != 0 && forced(now)) m = 0;") && Bloqueio.FORCE_MS == 15 * 60_000L, "forçar: 15 min sem corte");
+        ok(bl.contains("if (m != 0 && forcadoPara(rideSince, forceUntil, now)) m = 0;") && Bloqueio.FORCE_MS == 15 * 60_000L, "forçar: 15 min sem corte");
         ok(bl.contains("c.stopService(new Intent(c, Bloqueio.class))") && bl.contains("Conecta.run(c, true, new String[]{Conecta.N99, Conecta.UBER, Conecta.ROTA}"), "forçar derruba a VPN e deixa os apps online");
         ok(!Bloqueio.forced(System.currentTimeMillis()), "sem forçar, o corte segue normal");
         ok(read("src/br/com/corridacerta/Painel.java").contains("BubbleFace.setLevel(Painel.this"), "regulador em Ajustes");

@@ -280,7 +280,7 @@ public final class UberReader {
         NH.post(new Runnable() { public void run() {
             long now = System.currentTimeMillis();
             try { if (uberVisible(s)) { pollSeen = now; visivelAt = now; ocr(s, now); }
-                else if ((sobre() || now - cegoAt >= CEGO_MS) && vigia(s)) ocr(s, now, true); } catch (Throwable ignored) { } // 5.255 (Eric, 28/12 20:40: "as ofertas do Uber aparecem por cima das outras coisas"): com o mapa na frente a tela tem texto e a procura não rodava; agora roda sempre
+                else if ((sobre() || now - cegoAt >= cegoGap(naCapital(), Bloqueio.applied())) && vigia(s)) ocr(s, now, true); } catch (Throwable ignored) { } // 5.255 (Eric, 28/12 20:40: "as ofertas do Uber aparecem por cima das outras coisas"): com o mapa na frente a tela tem texto e a procura não rodava; agora roda sempre
             if (now - pollSeen > 5000 && !vigia(s)) { polling = false; return; }
             NH.postDelayed(this, POLL_MS);
         } });
@@ -308,6 +308,9 @@ public final class UberReader {
     public static boolean poupa(int[] nova, int[] lida, boolean tinhaOferta, long desde) { return !tinhaOferta && desde >= 0 && desde < IGUAL_MAX_MS && mesmaTela(nova, lida); }
     /** 5.250 (diagnóstico 28/12 15:52: às 15:35 a oferta Black de R$14,39 abriu por cima do inDrive e o Android não mostrou a janela do Uber; quem viu o cartão foi só a foto do inDrive, e o Uber não foi lido):
      *  o app da frente ficou sem texto nenhum = tem algo por cima. Olha a imagem a cada 2,5 s e só aceita se for mesmo um cartão do Uber. */
+    /** 5.264 (Eric, 29/12 14:38: "o aplicativo tá travando"). Pura: de quanto em quanto tempo procura o cartão do Uber por cima dos outros apps. Uber sem internet (corrida do Rota ou da 99) não toca: não procura. Fora de Porto Alegre, 6 s (a notificação do Uber chama a leitura na hora). */
+    public static long cegoGap(boolean capital, int cortado) { return cortado > 0 && (cortado & Bloqueio.BUBER) != 0 ? 60_000L : capital ? CEGO_MS : 6000L; }
+    private static boolean naCapital() { return Double.isNaN(Geo.lat) || RiscoMetro.emMetro("", true, Geo.lat, Geo.lon); }
     public static final long CEGO_MS = 2700; private static volatile long cegoAt, sobreAte;
     static boolean sobre() { return System.currentTimeMillis() < sobreAte; }
     private static int letras(AccessibilityNodeInfo n, int prof, int soma) {

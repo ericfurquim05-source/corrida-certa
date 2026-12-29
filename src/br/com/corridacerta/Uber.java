@@ -35,16 +35,23 @@ public final class Uber {
     }
     /** Corrida do Uber aceita pelo app: trava o Rota e a 99 pelo tempo da corrida (busca + viagem) + 8 min, no máximo 75 min. */
     public static boolean inRide(long now) { return uberUntil > now && uberSince > Busy.releasedAt(); }
-    public static long rideSince() { return uberSince; }
-    public static void accepted(long now, double minutes, String text) { if (lastSeen != null) { chosen = lastSeen; chosenAt = now; } uberSince = now; uberUntil = now + Math.min(75, Math.max(15, Math.round(minutes) + 8)) * 60_000L; uberText = text == null ? "" : text; }
+    /** 5.264: quando esta corrida começou de verdade (o "Liberar/Forçar" vale até ela acabar; a próxima corta de novo). */
+    private static volatile long comecou; public static long rideSince() { return comecou > 0 ? comecou : uberSince; }
+    public static void accepted(long now, double minutes, String text) { if (lastSeen != null) { chosen = lastSeen; chosenAt = now; } uberSince = now; comecou = now; uberUntil = now + Math.min(75, Math.max(15, Math.round(minutes) + 8)) * 60_000L; uberText = text == null ? "" : text; }
     public static void release() { uberUntil = 0; }
     // 5.156: corrida do Uber feita (pelo app ou na mão) entra sozinha nos ganhos quando a tela "Como foi a viagem?" aparece
     private static volatile Offer lastSeen, chosen; private static volatile long lastSeenAt, chosenAt, tripAt, savedAt;
     /** Toda oferta lida do Uber (a última antes da viagem começar é a que ele pegou, se foi na mão). */
     public static void seen(Offer o, long now) { lastSeen = o; lastSeenAt = now; try { Zonas.offer("Uber", o.cents + "|" + Math.round(o.km() * 10), now); } catch (Throwable ignored) { } }
-    private static final Pattern TRIP = Pattern.compile("aguardando usuario|iniciar uber|finalizar viagem|concluir viagem|viagem em dinheiro|encontro com|deslize para|chegou ao local|buscar o usuario");
+    private static final Pattern TRIP = Pattern.compile("aguardando usuario|(?:iniciar|finalizar|concluir|encerrar) (?:uber|comfort|black|electric|viagem|corrida)|viagem em dinheiro|encontro com|deslize para|chegou ao local|buscar o usuario");
+    /** 5.264: o botão de terminar apareceu nesta corrida (passageiro a bordo). */
+    private static final Pattern FIM = Pattern.compile("(?:finalizar|concluir|encerrar) (?:uber|comfort|black|electric|viagem|corrida)|deslize para (?:finalizar|concluir|encerrar)");
+    private static volatile long fimAt, homeAt; private static volatile int homeN;
+    /** 5.264 (antes eram 4 min parado na tela inicial até a internet dos outros voltar). Pura: já viu o botão de terminar nesta corrida e a tela inicial continua por 20 s, em 3 leituras: acabou. */
+    public static boolean acabou(long fimAt, long since, long tripAt, long homeAt, int homeN, long now) { return fimAt > 0 && fimAt >= since && homeAt >= tripAt && homeN >= 3 && now - homeAt >= 20_000L; }
     /** Telas da viagem do Uber (leitura de tela): trava os outros apps enquanto aparecem (aceite na mão também). */
     public static void screen(CopilotService s, String joinedNorm, long now) {
+        if (FIM.matcher(joinedNorm).find()) fimAt = now; if (TRIP.matcher(joinedNorm).find() || !joinedNorm.contains("voce esta online")) homeN = 0; else { if (homeN == 0) homeAt = now; homeN++; if (!inRide(now) && homeN >= 3 && now - homeAt >= 20_000L) comecou = 0; } // 5.264
         if (TRIP.matcher(joinedNorm).find()) {
             if (now - tripAt > 30 * 60_000L || tripAt < savedAt) { if (chosen == null && lastSeen != null && now - lastSeenAt < 5 * 60_000L) { chosen = lastSeen; chosenAt = lastSeenAt; }
                 Offer ch = chosen; if (ch != null && now - chosenAt < 5 * 60_000L) try { Ultima.started(s, "Uber", ch.cents, ch.km(), ch.minutes(), ch.text); } catch (Throwable ignored) { } } // 5.170: corrida do Uber no Dados da corrida
@@ -52,11 +59,12 @@ public final class Uber {
                 try { Online.rideStarted(s.getFilesDir(), now); } catch (Throwable ignored) { } // 5.222: corrida do Uber liga o turno
             }
             try { Jornada.work(s, now); } catch (Throwable ignored) { } // 5.222: viagem do Uber é trabalho (tira da pausa)
+            if (comecou <= 0 || now - tripAt > 30 * 60_000L && now - comecou > 30 * 60_000L || comecou < savedAt) comecou = now;
             tripAt = now; if (uberUntil < now + 10 * 60_000L) { if (!inRide(now)) uberSince = now; uberUntil = now + 10 * 60_000L; }
         }
         if (joinedNorm.contains("como foi a viagem") || joinedNorm.contains("avaliar usuario")) finished(s, now);
-        else if (inRide(now) && (joinedNorm.contains("viagem cancelada") || joinedNorm.contains("cancelou a viagem") || (joinedNorm.contains("voce esta online") && !TRIP.matcher(joinedNorm).find() && homeEnds(tripAt, uberSince, now)))) {
-            release(); chosen = null; log(s, "corrida do Uber encerrada (cancelada ou voltou pra tela inicial): internet de volta"); } // 5.158
+        else if (inRide(now) && (joinedNorm.contains("viagem cancelada") || joinedNorm.contains("cancelou a viagem") || (joinedNorm.contains("voce esta online") && !TRIP.matcher(joinedNorm).find() && (homeEnds(tripAt, uberSince, now) || acabou(fimAt, uberSince, tripAt, homeAt, homeN, now))))) {
+            release(); comecou = 0; chosen = null; log(s, "corrida do Uber encerrada (cancelada ou voltou pra tela inicial): internet de volta"); } // 5.158
     }
     /** 5.208 (Eric, 16/12 06:10: "o VPN não está funcionando"; 15/12 21:56 aceitou no Uber e 73 s depois a internet voltou): a tela inicial do Uber
      *  ("você está online") só encerra a corrida depois de 4 min sem nenhuma tela da viagem. Cancelamento continua soltando na hora. Pura. */

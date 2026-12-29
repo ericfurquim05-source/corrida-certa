@@ -48,6 +48,25 @@ public final class Ganhos {
         return home ? found : -1;
     }
 
+    private static final Pattern PILULA = Pattern.compile("^[^a-z0-9]{0,3}r[$s5]\\s*(\\d{1,3}(?:\\.\\d{3})*|\\d+)[,.](\\d{2})\\s*[^a-z0-9]{0,3}[v7y]?$");
+    /** 5.264 (Eric, 29/12 14:41, print: R$118,68 em cima; "nunca vai ser diferente do saldo que tá lá em cima"): a 99 desenha esse saldo como imagem, por isso o app
+     *  nunca lia. Pura: saldo lido da foto da tela inicial da 99 (Buscando), ou -1. tops = altura de cada linha (ou null). */
+    public static long pilula(List<String> lines, int[] tops, int altura) {
+        if (lines == null) return -1; boolean home = false; long found = -1;
+        for (int i = 0; i < lines.size(); i++) { String n = Conecta.norm(lines.get(i));
+            if (n.contains("aceitar") || n.contains("recusar") || n.contains("negocia") || n.contains("sua oferta") || n.contains("confirmando") || n.contains("como foi sua corrida") || n.contains("embarque") || n.contains("finalizar") || n.contains("iniciar corrida") || n.contains("seus ganhos") || n.contains("solicitacoes")) return -1;
+            if (n.contains("buscando") || n.contains("recarregar") || n.contains("sem recomendacoes")) home = true;
+            if (tops != null && altura > 0 && i < tops.length && tops[i] > altura / 5) continue;
+            Matcher m = PILULA.matcher(n); if (!m.matches()) continue; long v; try { v = Long.parseLong(m.group(1).replace(".", "")) * 100 + Long.parseLong(m.group(2)); } catch (Exception e) { continue; }
+            if (found >= 0 && found != v) return -1; found = v; }
+        return home ? found : -1;
+    }
+    static void n99Foto(Context c, List<String> lines, List<android.graphics.Rect> boxes, int altura, long now) {
+        int[] tops = null; if (boxes != null && boxes.size() == lines.size()) { tops = new int[boxes.size()]; for (int i = 0; i < tops.length; i++) tops[i] = boxes.get(i) == null ? 0 : boxes.get(i).top; }
+        take(c, Conecta.N99, pilula(lines, tops, altura), now);
+    }
+    private static volatile long saldoVisto = -1, saldoEm;
+
     /** 5.228 (diagnóstico 20/12 19:49: "Uber hoje R$ 996,10" às 11:45 e R$ 1.152,51 às 18:41, mas o dia tinha uns R$340): a pílula do Uber estava
      *  mostrando a SEMANA, e o app gravava como o dia. Pura: parece total da semana? Mais de R$800 num dia, pulo de mais de R$400 de uma leitura
      *  pra outra, ou a primeira leitura do dia já acima de R$250 antes das 10h. */
@@ -70,7 +89,10 @@ public final class Ganhos {
             String day = Rota77Ledger.day(now);
             SharedPreferences p = Store.prefs(c); String key = "ganho_" + app + "_" + day;
             int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+            if (Conecta.N99.equals(app) && prev != null && prev == v && hour >= 5 && !pareceSemana(v, p.getLong(key, -1), hour) && (v != saldoVisto || now - saldoEm > 60_000L)) { // 5.264: acerta o valor da corrida pelo saldo
+                saldoVisto = v; saldoEm = now; String r = new Receipt99(c.getFilesDir()).saldo(day, v, now); if (r != null) Trail.log(c.getFilesDir(), "ganhos", r); }
             if (!commit(v, prev, p.getLong(key, -1), hour)) return;
+            if (Conecta.N99.equals(app) && pareceSemana(v, p.getLong(key, -1), hour)) return; // 5.264
             if (Conecta.UBER.equals(app) && pareceSemana(v, p.getLong(key, -1), hour)) { // 5.228
                 if (p.getLong("ganho_uber_semana_avisado", 0) / 3600_000L != now / 3600_000L) { p.edit().putLong("ganho_uber_semana_avisado", now).apply();
                     Trail.log(c.getFilesDir(), "ganhos", "Uber mostrando " + Ultima.money(v) + ": parece o total da SEMANA, não gravei como o dia (toca no valor do Uber e deixa em \"Hoje\")"); }
