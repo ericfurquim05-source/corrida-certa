@@ -167,6 +167,10 @@ public final class Negocia99 {
             RotaNegociaPolicy.carRateCents = picoOn ? (peakNow ? picoRateCents : foraRateCents) : carModeOn ? (carPaid ? tardeRateCents : payRateCents) : 0; // 5.39: Rota 77 na mesma régua
             reguaOn = p.getBoolean(PREF_REGUA, true);
             if (!p.getBoolean("n99_v5243", false)) p.edit().putBoolean(PREF_NEG99, true).putInt(PREF_99, 220).putInt(PREF_MIN99, MIN99_DEFAULT).putBoolean("n99_v5243", true).apply();
+            // 5.262 (Eric, 29/12 09:11, voltando pra Lajeado: "Rota, 99, tudo que tocar 1,50 ali, nós vamos ter que rodar... já deixa tudo configurado"): uma vez só, depois ele ajusta nos botões do painel
+            if (!p.getBoolean("n99_v5262", false)) { p.edit().putBoolean(PREF_REGUA, true).putBoolean(PREF_NEG99, true).putInt(PREF_ROTA, V5262_RATE).putInt(PREF_99, V5262_RATE).putInt(PREF_MIN99, 900).putInt(PREF_DE99, 120).putInt(PREF_CURTA, V5262_CURTA)
+                    .putLong("rota77RateMinCents", V5262_RATE).putLong("rota77MinFareCents", 900).putLong("fareGreenCents", 200).putLong("fareYellowCents", V5262_RATE).putBoolean("n99_v5262", true).apply(); reguaOn = true; FareColors.load(c); RotaNegociaPolicy.acceptRateCents = V5262_RATE;
+                try { Conecta.log(c, "régua nova: Rota e 99 a partir de R$1,50/km rodado; Rota abaixo de R$10 a R$2,00/km; 99 mínimo R$9 e negocia a partir de R$1,20/km"); } catch (Throwable ignored) { } }
             neg99 = p.getBoolean(PREF_NEG99, true); min99 = p.getInt(PREF_MIN99, MIN99_DEFAULT); de99 = p.getInt(PREF_DE99, DE99_DEFAULT); // 5.243
             n99Cents = p.getInt(PREF_99, N99_DEFAULT); reguaCents = p.getInt(PREF_ROTA, (int) REGUA_RATE_CENTS); curtaCents = p.getInt(PREF_CURTA, (int) REGUA_CURTA_RATE); // 5.236
             if (!p.getBoolean("n99_v5235", false)) { p.edit().putLong("fareGreenCents", REGUA_RATE_CENTS).putLong("fareYellowCents", 220).putBoolean("n99_v5235", true).apply(); FareColors.load(c); } // 5.235: cor do cartão da 99 e do Rota pela régua nova
@@ -184,6 +188,7 @@ public final class Negocia99 {
      *  Régua única na 99: aceita a partir de R$10 e R$2,20/km rodado, a qualquer hora; abaixo negocia até lá ou recusa. Sem pico, encaixe, volta pro centro,
      *  corrida longa a R$1,50, corridinha abaixo da mínima nem regra por tempo. Rota: só corridão (R$20+ e R$2,20/km), o resto recusa, sem negociar. */
     public static final String PREF_REGUA = "n99_regua_5200";
+    public static final int V5262_RATE = 150, V5262_CURTA = 200;
     /** 5.212 (Eric, 16/12 14:42: "a gente tá muito exigente pra uma cidade do interior... R$2 o km, e no pico uns 20% pra cima, 2,40"): régua R$2,00/km rodado
      *  (pico R$2,40) na 99 e no Rota; sem as faixas de corrida grande; negocia no lápis tudo que der (99 e Rota). */
     /** 5.235 (Eric, 23/12 18:59, depois do dia de Black em Porto Alegre: "não importa a plataforma, tem que ser acima de 2,50; abaixo de 10 reais tem que ser
