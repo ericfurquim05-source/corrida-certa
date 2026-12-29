@@ -30,7 +30,7 @@ final class Watch77 {
         // 4.42: a leitura do total sai 1,5 s depois do evento, para nunca disputar a linha principal com o aceite
         // (quando a oferta abre, chega uma rajada de eventos e o aceite precisa ler e tocar primeiro).
         queued = true;
-        if (main == null) main = new android.os.Handler(android.os.Looper.getMainLooper());
+        if (main == null) main = Olhos.rota(); // 5.266
         main.postDelayed(() -> { queued = false; read(service); }, 1500);
     }
     private static android.os.Handler main;
@@ -39,7 +39,7 @@ final class Watch77 {
         long now = System.currentTimeMillis();
         AccessibilityNodeInfo root = null;
         try {
-            root = service.getRootInActiveWindow();
+            root = Olhos.raizAtiva(service);
             if (root == null || !"rota77".equals(Store.platformFor(service, root.getPackageName()))) return;
             ArrayList<String> lines = new ArrayList<>();
             collect(root, lines, new int[]{0}, 0);

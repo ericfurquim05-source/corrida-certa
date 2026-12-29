@@ -118,8 +118,8 @@ public final class UberReader {
         try {
             android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
             for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) {
-                AccessibilityNodeInfo r = w.getRoot(); CharSequence title = android.os.Build.VERSION.SDK_INT >= 24 ? w.getTitle() : null;
-                boolean uber = r != null ? isUber(r.getPackageName()) : desconhecida(w.getType(), title == null ? null : title.toString()); if (r != null) r.recycle(); if (!uber) continue;
+                String dn = Olhos.dono(w); CharSequence title = android.os.Build.VERSION.SDK_INT >= 24 ? w.getTitle() : null;
+                boolean uber = dn != null ? isUber(dn) : desconhecida(w.getType(), title == null ? null : title.toString()); if (!uber) continue; // 5.266
                 android.graphics.Rect b = new android.graphics.Rect(); w.getBoundsInScreen(b);
                 if (b.width() > dm.widthPixels * 0.6f && b.height() > dm.heightPixels * 0.15f) return true; // 5.166: o cartão por cima da tela inicial às vezes vem como janela ativa e grande
             }
@@ -140,8 +140,10 @@ public final class UberReader {
             if (now - lastAt < 700) return; lastAt = now;
             // 5.57: a oferta da Uber pode vir numa janela que não é a "ativa": lê todas as janelas da Uber (e a ativa, se for da Uber)
             ArrayList<String> labels = new ArrayList<>();
-            try { for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) { AccessibilityNodeInfo r = w.getRoot(); if (r == null) continue; if (isUber(r.getPackageName())) collect(r, labels, 0); r.recycle(); } } catch (Throwable ignored) { }
-            if (labels.isEmpty()) { AccessibilityNodeInfo root = s.getRootInActiveWindow(); if (root != null && isUber(root.getPackageName())) collect(root, labels, 0); if (root != null) root.recycle(); }
+            long li = android.os.SystemClock.uptimeMillis(); prazo = li + LEITURA_MAX_MS;
+            try { for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) { if (!isUber(Olhos.dono(w))) continue; AccessibilityNodeInfo r = w.getRoot(); if (r == null) continue; collect(r, labels, 0); r.recycle(); } } catch (Throwable ignored) { }
+            lastAt = System.currentTimeMillis() + Math.min(4000, 2 * (android.os.SystemClock.uptimeMillis() - li)); // 5.266: Uber lento = descansa antes de ler de novo
+            if (labels.isEmpty() && isUber(Olhos.ativo(s))) { AccessibilityNodeInfo root = s.getRootInActiveWindow(); if (root != null && isUber(root.getPackageName())) collect(root, labels, 0); if (root != null) root.recycle(); }
             try { if (!labels.isEmpty()) { Jornada.saw(s, Conecta.UBER, labels, now); Ganhos.uberSaw(s, labels, now); } } catch (Throwable ignored) { } // 5.170: online/offline e ganhos de hoje
             if (labels.isEmpty()) { if (uberVisible(s)) ocr(s, now); return; } // 5.159: o Uber manda evento mesmo atrás de outro app; só lê a imagem com o Uber na tela
             String joined = String.join(" | ", labels);
@@ -275,7 +277,7 @@ public final class UberReader {
     }
     static void poll(final CopilotService s) {
         if (polling || s == null) return;
-        if (NH == null) NH = new android.os.Handler(android.os.Looper.getMainLooper());
+        if (NH == null) NH = Olhos.uber(); // 5.266
         polling = true; pollSeen = System.currentTimeMillis();
         NH.post(new Runnable() { public void run() {
             long now = System.currentTimeMillis();
@@ -286,7 +288,7 @@ public final class UberReader {
         } });
     }
     static void notified(final CopilotService s) {
-        if (NH == null) NH = new android.os.Handler(android.os.Looper.getMainLooper());
+        if (NH == null) NH = Olhos.uber(); // 5.266
         pressaAte = System.currentTimeMillis() + 8000; poll(s);
         Trail.log(s.getFilesDir(), "uber", "notificação do Uber: lendo a tela");
         for (long d : new long[]{350, 1100, 1900, 2700, 3700, 5000}) NH.postDelayed(() -> { try { ocr(s, System.currentTimeMillis(), !uberVisible(s)); } catch (Throwable ignored) { } }, d);
@@ -344,7 +346,7 @@ public final class UberReader {
         for (int i = 0; i < read.size() && i < boxes.size(); i++) { int[] b = boxes.get(i); if (b == null || b[3] < topo) continue; out.add(i); String t = Receipt99.normalized(read.get(i)); if (t.contains("est. de") || t.contains("exclusivo") || t.contains("verificad") || t.contains("tenho interesse") || t.contains("incluid")) marca = true; if (t.matches("(?s).*\\d\\s*k?m\\b.*")) km = true; if (t.matches("(?s).*r\\s?[$s]\\s?\\d.*")) rs = true; }
         return km && (marca || !exigeMarca && rs) ? out : null;
     }
-    private static boolean frenteCorrida(CopilotService s) { AccessibilityNodeInfo r = null; try { r = s.getRootInActiveWindow(); if (r == null || r.getPackageName() == null) return false; String p = r.getPackageName().toString(); return p.contains("app99") || p.contains("inDriver") || p.contains("rota"); } catch (Throwable t) { return false; } finally { if (r != null) try { r.recycle(); } catch (Throwable ignored) { } } }
+    private static boolean frenteCorrida(CopilotService s) { String p = Olhos.ativo(s); return p != null && (p.contains("app99") || p.contains("inDriver") || p.contains("rota")); } // 5.266
     /** Foto tirada com outro app na frente: se tem um cartão do Uber por cima, lê só ele. true = era do Uber. */
     static boolean porCima(CopilotService s, List<String> read, List<android.graphics.Rect> boxes) {
         ArrayList<int[]> bx = new ArrayList<>(); for (android.graphics.Rect r : boxes) bx.add(r == null ? null : new int[]{r.left, r.top, r.right, r.bottom});
@@ -356,7 +358,7 @@ public final class UberReader {
     static void ocr(CopilotService s, long now) { ocr(s, now, false); }
     static void ocr(CopilotService s, long now, boolean as_cegas) {
         if (destrava(ocrBusy, lendo, now - ocrAt)) { ocrBusy = false; lendo = false; miniLida = null; try { Trail.log(s.getFilesDir(), "uber", "leitura da tela travada: destravei"); } catch (Throwable ignored) { } } // 5.185: depois das 15:14 de 10/12 não leu mais nada
-        if (android.os.Build.VERSION.SDK_INT < 30 || ocrBusy || as_cegas && Shot99.comPressa(now) /* 5.257 */ || now - ocrAt < espera(ritmo(now - ofertaAt, now < pressaAte), mesmas)) return; // 5.154: no máximo a cada 1,5 s; 5.159: 0,9 s
+        if (android.os.Build.VERSION.SDK_INT < 30 || ocrBusy || as_cegas && (Shot99.comPressa(now) || Negocia99.dialogActive()) /* 5.257, 5.266 */ || now - ocrAt < espera(ritmo(now - ofertaAt, now < pressaAte), mesmas)) return; // 5.154: no máximo a cada 1,5 s; 5.159: 0,9 s
         if (!ShotGate.take(android.os.SystemClock.uptimeMillis())) return;
         ocrAt = now; ocrBusy = true; lendo = false; final long id = ++ocrId; if (as_cegas) cegoAt = now;
         try {
@@ -430,7 +432,7 @@ public final class UberReader {
             if (v == 2) { speak(s, "aceita"); return; }
             if (v == 1) return;
             if (!Store.prefs(s).getBoolean("uber_auto_x", true)) return;
-            main().postDelayed(() -> {
+            Olhos.uber().postDelayed(() -> {
                 AccessibilityNodeInfo root = null;
                 try {
                     root = s.getRootInActiveWindow();
@@ -445,10 +447,7 @@ public final class UberReader {
     public static final long X_DELAY_MS = 120; // 5.159 (Eric, 09/12: "demorando demais pra recusar"): era 600 ms
     private static String xKey = "", notUberKey = ""; private static int xTries; private static long xAt;
     /** 5.159: o Uber está mesmo na tela (app na frente ou o cartão por cima de outro app)? */
-    static boolean uberVisible(CopilotService s) {
-        AccessibilityNodeInfo r = null;
-        try { r = s.getRootInActiveWindow(); if (r != null && isUber(r.getPackageName())) return true; } catch (Throwable ignored) { } finally { if (r != null) try { r.recycle(); } catch (Throwable ignored) { } }
-        return uberCard(s);
+    static boolean uberVisible(CopilotService s) { return isUber(Olhos.ativo(s)) || uberCard(s); // 5.266: sem esperar o app da frente
     }
     static boolean isX(String t) { t = t == null ? "" : t.trim(); return t.equals("X") || t.equals("x") || t.equals("×") || t.equals("✕") || t.equals("⨯"); }
     static boolean isAccept(String t) { String n = Receipt99.normalized(t == null ? "" : t).trim(); return n.equals("aceitar") || n.startsWith("aceitar ") || n.startsWith("tenho interesse"); }
@@ -533,7 +532,7 @@ public final class UberReader {
     /** 5.166: para o diagnóstico, as janelas na tela quando a leitura não achou o Uber. */
     static String windowsDesc(CopilotService s) {
         StringBuilder b = new StringBuilder();
-        try { for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) { android.graphics.Rect r = new android.graphics.Rect(); w.getBoundsInScreen(r); AccessibilityNodeInfo root = w.getRoot(); String pkg = root == null ? "?" : String.valueOf(root.getPackageName()); if (root != null) root.recycle();
+        try { for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) { android.graphics.Rect r = new android.graphics.Rect(); w.getBoundsInScreen(r); String pkg = Olhos.dono(w); if (pkg == null) pkg = "?";
             CharSequence t = android.os.Build.VERSION.SDK_INT >= 24 ? w.getTitle() : null; b.append(pkg).append('/').append(t == null ? "" : t).append(" t").append(w.getType()).append(w.isActive() ? " ativa" : "").append(' ').append(r.width()).append('x').append(r.height()).append("; "); } } catch (Throwable ignored) { }
         return b.length() > 400 ? b.substring(0, 400) : b.toString();
     }
@@ -776,8 +775,9 @@ public final class UberReader {
         } catch (Throwable ignored) { }
     }
     static void hide() { gen++; if (view != null && wm != null) try { wm.removeView(view); } catch (Throwable ignored) { } view = null; }
+    private static volatile long prazo; public static final long LEITURA_MAX_MS = 2500; // 5.266
     private static void collect(AccessibilityNodeInfo n, List<String> out, int depth) {
-        if (n == null || depth > 30 || out.size() > 300) return;
+        if (n == null || depth > 30 || out.size() > 300 || android.os.SystemClock.uptimeMillis() > prazo) return;
         CharSequence t = n.getText(), c = n.getContentDescription();
         if (t != null && t.toString().trim().length() > 0) out.add(t.toString().trim());
         else if (c != null && c.toString().trim().length() > 0) out.add(c.toString().trim());

@@ -29,6 +29,45 @@ public final class Negocia99 {
     public static long rateCents = 190, smallRateCents = 210, nearRateCents = 230, smallBelowCents = 2000, minCents = 1000; // 4.95: padrão do dia
     public static double nearKm = 1.5;
     /** 4.67: regras ajustáveis em Ajustes → Regras da 99. */
+    /** Pura: a configuração combinada (29/12): Rota e 99 a partir de R$1,50/km; 99 mínimo R$9, negocia a partir de R$1,20/km; Rota abaixo de R$10 a R$2,00/km; 3ª oferta só abaixo de R$2,00/km. */
+    public static java.util.Map<String, Integer> padrao() { java.util.Map<String, Integer> m = new java.util.LinkedHashMap<>(); m.put(PREF_99, (int) V5262_RATE); m.put(PREF_MIN99, 900); m.put(PREF_DE99, 120); m.put(PREF_ROTA, (int) V5262_RATE); m.put(PREF_CURTA, (int) V5262_CURTA); m.put(PREF_TERCEIRA_ATE, TERCEIRA_ATE_DEFAULT); return m; }
+    private static final String ANTES = "regua_antes_5266", ANTES_EM = "regua_antes_em_5266";
+    /** 5.266 (Eric, 29/12 20:23: "preciso de um botão de restaurar"). Guarda o que estava, para poder desfazer. */
+    static void restaura(android.content.Context c) {
+        android.content.SharedPreferences p = Store.prefs(c); org.json.JSONObject a = new org.json.JSONObject(); android.content.SharedPreferences.Editor e = p.edit();
+        try { for (java.util.Map.Entry<String, Integer> x : padrao().entrySet()) { if (p.contains(x.getKey())) a.put(x.getKey(), p.getInt(x.getKey(), x.getValue())); e.putInt(x.getKey(), x.getValue()); } for (String b : new String[]{PREF_REGUA, PREF_NEG99, PREF_TERCEIRA}) { a.put(b, p.getBoolean(b, true)); e.putBoolean(b, true); } } catch (Exception ignored) { }
+        e.putString(ANTES, a.toString()).putLong(ANTES_EM, System.currentTimeMillis()).apply(); load(c);
+    }
+    static boolean podeDesfazer(android.content.Context c) { return System.currentTimeMillis() - Store.prefs(c).getLong(ANTES_EM, 0) < 30 * 60_000L; }
+    static void desfaz(android.content.Context c) {
+        android.content.SharedPreferences p = Store.prefs(c); android.content.SharedPreferences.Editor e = p.edit();
+        try { org.json.JSONObject a = new org.json.JSONObject(p.getString(ANTES, "{}")); java.util.Iterator<String> it = a.keys(); while (it.hasNext()) { String k = it.next(); Object v = a.get(k); if (v instanceof Boolean) e.putBoolean(k, (Boolean) v); else e.putInt(k, ((Number) v).intValue()); } } catch (Exception ignored) { }
+        e.remove(ANTES_EM).apply(); load(c);
+    }
+    private static void contas(android.content.Context c, android.content.SharedPreferences p, long now) {
+        try {
+                java.util.Calendar k = java.util.Calendar.getInstance(); k.setTimeInMillis(now);
+                k.set(java.util.Calendar.HOUR_OF_DAY, 0); k.set(java.util.Calendar.MINUTE, 0); k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0);
+                DayTimeline.Day d = DayTimeline.build(Receipt99.merge(c.getFilesDir(), Rota77App.ledger(c).snapshotRecent(k.getTimeInMillis() - 36 * 3600_000L)), k.getTimeInMillis()); // 5.116: só o recente
+                lastRideEnd = d.lastEnd;
+                carIncomeCents = d.incomeCents; uberTodayCents = 0;
+                // 5.78 (Eric, 01/12 14:01): quando o total do Rota foi conferido por ele (valor oficial), vale o oficial + o que veio depois, não só as corridas que o app viu
+                try { org.json.JSONObject rp = Rota77App.ledger(c).production(now, null); long rc = rp.optLong("counted_cents"); if (rp.has("official_cents")) { long off = rp.optLong("official_cents") + rp.optLong("after_official_cents"); if (off > rc) carIncomeCents += off - rc; } } catch (Throwable ignored) { }
+                // 5.78: o mesmo para a 99: total do dia digitado no Painel + corridas depois dele
+                try { org.json.JSONObject jn = Receipt99.completedSnapshot(c.getFilesDir()); String today = Rota77Ledger.day(now); org.json.JSONObject tt = jn.optJSONObject("daily_totals"), man = tt == null ? null : tt.optJSONObject(today);
+                    if (man != null) { long cut = man.optLong("saved_at"), seen = 0, after = 0; org.json.JSONArray oa = jn.getJSONArray("offers"); for (int q = 0; q < oa.length(); q++) { org.json.JSONObject o = oa.getJSONObject(q); long at = o.optLong("finished_at"); if (!today.equals(Rota77Ledger.day(at))) continue; seen += o.optLong("paid_cents"); if (at > cut) after += o.optLong("paid_cents"); }
+                        long off = man.optLong("cents") + after; if (off > seen) carIncomeCents += off - seen; }
+                    // 5.188 (Eric, 10/12 20:13: bolinha em -273 com R$287 de Uber no dia): o ganho do Uber de hoje (lido da tela do Uber) entra no dia — antes só os km dele entravam
+                    org.json.JSONObject ut = jn.optJSONObject("uber_totals"), ud = ut == null ? null : ut.optJSONObject(today); if (ud != null) { uberTodayCents = ud.optLong("cents"); carIncomeCents += uberTodayCents; } else uberTodayCents = 0;
+                    carIncomeCents += InDrive.dayCents(c.getFilesDir(), today); // 5.216
+                    carIncomeCents += BlaBla.dayCents(c.getFilesDir(), today) - BlaBla.dayCostCents(c.getFilesDir(), today); // 5.198: BlaBlaCar também paga o carro; 5.199: menos o pedágio
+                } catch (Throwable ignored) { }
+                carRefresh(c, p, now);
+                org.json.JSONObject rs = new Receipt99(c.getFilesDir()).snapshot();
+                inTrip = rs.optJSONObject("active") != null;
+                act99At = activity99(rs);
+        } catch (Throwable ignored) { }
+    }
     public static void load(android.content.Context c) {
         try {
             Geo.keepAlive(c); // 5.44
@@ -117,28 +156,9 @@ public final class Negocia99 {
             // 5.32 (pedido do Eric, 26/11): 250 km por dia e R$0,15 de margem do km vazio; troca uma vez
             if (!p.getBoolean("n99_carro_v532", false)) p.edit().putInt("n99_km_dia", 250).putInt("n99_margem_vazio", 15).putBoolean("n99_carro_v532", true).apply();
             long now = System.currentTimeMillis();
-            if (now - encaixeCheckedAt > 15000) {
-                encaixeCheckedAt = now;
-                java.util.Calendar k = java.util.Calendar.getInstance(); k.setTimeInMillis(now);
-                k.set(java.util.Calendar.HOUR_OF_DAY, 0); k.set(java.util.Calendar.MINUTE, 0); k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0);
-                DayTimeline.Day d = DayTimeline.build(Receipt99.merge(c.getFilesDir(), Rota77App.ledger(c).snapshotRecent(k.getTimeInMillis() - 36 * 3600_000L)), k.getTimeInMillis()); // 5.116: só o recente
-                lastRideEnd = d.lastEnd;
-                carIncomeCents = d.incomeCents; uberTodayCents = 0;
-                // 5.78 (Eric, 01/12 14:01): quando o total do Rota foi conferido por ele (valor oficial), vale o oficial + o que veio depois, não só as corridas que o app viu
-                try { org.json.JSONObject rp = Rota77App.ledger(c).production(now, null); long rc = rp.optLong("counted_cents"); if (rp.has("official_cents")) { long off = rp.optLong("official_cents") + rp.optLong("after_official_cents"); if (off > rc) carIncomeCents += off - rc; } } catch (Throwable ignored) { }
-                // 5.78: o mesmo para a 99: total do dia digitado no Painel + corridas depois dele
-                try { org.json.JSONObject jn = Receipt99.completedSnapshot(c.getFilesDir()); String today = Rota77Ledger.day(now); org.json.JSONObject tt = jn.optJSONObject("daily_totals"), man = tt == null ? null : tt.optJSONObject(today);
-                    if (man != null) { long cut = man.optLong("saved_at"), seen = 0, after = 0; org.json.JSONArray oa = jn.getJSONArray("offers"); for (int q = 0; q < oa.length(); q++) { org.json.JSONObject o = oa.getJSONObject(q); long at = o.optLong("finished_at"); if (!today.equals(Rota77Ledger.day(at))) continue; seen += o.optLong("paid_cents"); if (at > cut) after += o.optLong("paid_cents"); }
-                        long off = man.optLong("cents") + after; if (off > seen) carIncomeCents += off - seen; }
-                    // 5.188 (Eric, 10/12 20:13: bolinha em -273 com R$287 de Uber no dia): o ganho do Uber de hoje (lido da tela do Uber) entra no dia — antes só os km dele entravam
-                    org.json.JSONObject ut = jn.optJSONObject("uber_totals"), ud = ut == null ? null : ut.optJSONObject(today); if (ud != null) { uberTodayCents = ud.optLong("cents"); carIncomeCents += uberTodayCents; } else uberTodayCents = 0;
-                    carIncomeCents += InDrive.dayCents(c.getFilesDir(), today); // 5.216
-                    carIncomeCents += BlaBla.dayCents(c.getFilesDir(), today) - BlaBla.dayCostCents(c.getFilesDir(), today); // 5.198: BlaBlaCar também paga o carro; 5.199: menos o pedágio
-                } catch (Throwable ignored) { }
-                carRefresh(c, p, now);
-                org.json.JSONObject rs = new Receipt99(c.getFilesDir()).snapshot();
-                inTrip = rs.optJSONObject("active") != null;
-                act99At = activity99(rs);
+            if (now - encaixeCheckedAt > 15000) { // 5.266: a conta pesada do dia (relê todas as corridas) segurava a oferta na tela; agora só a primeira espera, as outras saem por trás
+                boolean primeira = encaixeCheckedAt == 0; encaixeCheckedAt = now;
+                if (primeira) contas(c, p, now); else try { Olhos.linha("contas").post(() -> contas(c, p, now)); } catch (Throwable semLinha) { contas(c, p, now); }
             }
             // 5.34: no modo pagar o carro o "parado 10+ min a partir de R$1,50" não vale (26/11 22:13 e 22:19: aceitou R$1,51/km com o carro já pago)
             if (idleBaseDay != dayKey(now)) { idleBaseDay = dayKey(now); idleBaseAt = now; }
@@ -494,7 +514,7 @@ public final class Negocia99 {
         return r;
     }
     private static Handler main;
-    private static Handler main() { if (main == null) main = new Handler(Looper.getMainLooper()); return main; }
+    private static Handler main() { if (main == null) main = Olhos.maos(); return main; } // 5.266
     private static final Pattern ACCEPT = Pattern.compile("aceitar por\\s*r[$s]\\s?([0-9]{1,4},[0-9]{2})");
     private static final Pattern ACCEPT_ANY = Pattern.compile("aceitar [pn]or");
     private static final Pattern LEG = Pattern.compile("\\(\\s*(?:[0-9]{1,3}\\s*min\\s*)?([0-9]+(?:[.,][0-9]+)?)\\s*(km|m)\\s*\\)");
@@ -1267,7 +1287,7 @@ public final class Negocia99 {
             // e só toca na oferta com leitura recente (tela velha = toque no lugar errado).
             if (dialogTarget > 0 && now < dialogUntil && !confirmed) {
                 // 4.88: tela "Sua oferta" fechada (ou nunca abriu) há mais de 4 s: encerra para não travar as próximas ofertas.
-                if (now - Math.max(dialogSeenAt, dialogOpenedAt) > 4000) giveUp(s, "a tela Sua oferta fechou"); else return;
+                if (now - Math.max(dialogSeenAt, dialogOpenedAt) > 2500) giveUp(s, "a tela Sua oferta fechou"); else return;
             }
             // 5.19: leitura velha não desiste da oferta: pede outra leitura logo (antes ficava esperando a tela mudar, e a oferta expirava).
             if (now - shotAt > STALE_MS) { if (!why.containsKey("velha|" + p.key)) { why.put("velha|" + p.key, now); log(s, "leitura velha (" + (now - shotAt) + " ms); lendo de novo"); } reread(s); return; }
@@ -1299,22 +1319,23 @@ public final class Negocia99 {
             acceptBox = acceptBox(lines, boxes); dialogText = p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text;
             unreadConfirm = 0; dialogOffer = p.offerCents; dialogKm = p.km; dialogPickup = p.pickupKm; dialogGoneAt = 0; dialogOpenedAt = now; dialogSeenAt = 0; abortLogged = false; dialogTarget = p.cents; dialogStart = p.offerCents > 0 ? Math.round(p.offerCents / 10.0) * 10 : -1; dialogCap = maxAsk(p.offerCents); plusNet = 0; dialogUntil = now + 45000; plusTaps = 0; confirmed = false; incompleteSince = 0; dialogLogged = false; fieldLogged = false; settleUntil = 0; lastValue = -1; stuck = 0; trustRead = false; unreadAfterKeypad = 0;
             Busy.asked99(now); Busy.askValues(p.offerCents, p.cents); // 5.94 (03/12 16:54): abriu o pedido de valor na 99 = o passageiro pode aceitar; trava o Rota já
-            askTapAt = now; log(s, "tocou no lápis: " + p.why);
-            main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 700);
-            main().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 1600);
+            lapis2 = false; lapisBox = new Rect(p.box[0], p.box[1], p.box[2], p.box[3]); askTapAt = now; log(s, "tocou no lápis: " + p.why);
+            Olhos.noventaENove().postDelayed(() -> { try { nodeDialog(s); } catch (Throwable ignored) { } }, 700);
             // Leituras extras da tela enquanto o diálogo está aberto (a 99 quase não avisa mudanças).
-            for (int k = 1; k <= 56; k++) main().postDelayed(() -> { if (dialogActive()) Receipt99Reader.poke(s); }, 800L * k);
+            for (int k = 1; k <= 100; k++) main().postDelayed(() -> { if (dialogActive()) Receipt99Reader.poke(s); }, k == 1 ? 350L : 420L * k); // 5.266: era a cada 800 ms
             final long mineTarget = p.cents, mineUntil = dialogUntil;
             main().postDelayed(() -> { synchronized (Negocia99.class) { if (dialogTarget == mineTarget && dialogUntil == mineUntil && !confirmed) giveUp(s, "a negociação passou de 45 s"); } }, 45500);
         } catch (Throwable t) { log(s, "erro: " + t); }
     }
 
     /** Diálogo com campo acessível: escreve o valor e confirma. */
-    private static synchronized void nodeDialog(CopilotService s) {
-        if (dialogTarget <= 0 || confirmed || System.currentTimeMillis() > dialogUntil) return;
+    private static void nodeDialog(CopilotService s) {
+        if (!dialogActive() || !Receipt99Reader.is99(Olhos.ativo(s))) return;
         AccessibilityNodeInfo root = s.getRootInActiveWindow();
         if (root == null || !Receipt99Reader.is99(root.getPackageName())) return;
-        AccessibilityNodeInfo field = find(root, true, null);
+        AccessibilityNodeInfo field = find(root, true, null); // 5.266: procura sem segurar a negociação
+        synchronized (Negocia99.class) {
+        if (dialogTarget <= 0 || confirmed) return;
         if (field == null) { if (!fieldLogged) { fieldLogged = true; log(s, "tela Sua oferta sem campo acessível; usando o +0,5"); } return; }
         Bundle b = new Bundle();
         b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, Negocia99Policy.input(dialogTarget));
@@ -1328,8 +1349,15 @@ public final class Negocia99 {
                 if (ok != null && ok.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { confirmed = true; dialogTarget = -1; Busy.askValues(dialogOffer, want); log(s, "pediu " + money(want) + " (campo)"); }
             }
         }, 400);
+        }
     }
 
+    public static final long TOQUE_ESPERA_MS = 220, LAPIS_DE_NOVO_MS = 1100;
+    /** 5.266. Pura: a proposta já foi (o motorista confirmou na mão): "sua oferta foi enviada", "passageiro confirmando". Antes o app ficava até 13 s esperando e perdia a próxima. */
+    public static boolean jaEnviada(String t) { return (t.contains("oferta foi enviada") || t.contains("passageiro confirmando")) && !t.contains("confirmar oferta"); }
+    /** Pura: o lápis não abriu e a mesma oferta continua na tela: toca de novo, uma vez. */
+    public static boolean lapisDeNovo(boolean jaVi, boolean jaTentei, long desde, String t) { return !jaVi && !jaTentei && desde >= LAPIS_DE_NOVO_MS && t.contains("aceitar por") && !t.contains("sua oferta") && !t.contains("escolha uma"); }
+    private static boolean lapis2; private static Rect lapisBox;
     /** Diálogo só pela imagem: usa o botão "+" até chegar ao valor e confirma. */
     /** 4.76: lê o valor do campo mesmo quando a leitura troca o "1" por "|" ou ")" (ex.: "rs)o,2" = R$10,2). */
     public static long fieldValue(String t) {
@@ -1353,7 +1381,10 @@ public final class Negocia99 {
      */
     private static void dialog(CopilotService s, List<String> lines, List<Rect> boxes, long now) {
         if (confirmed) return;
-        { String all = Receipt99.normalized(String.join(" ", lines)); if (all.contains("sua oferta") || all.contains("confirmar oferta") || all.contains("pedir mais pode")) dialogSeenAt = Math.max(dialogSeenAt, now); else { dialogGoneAt = Math.max(dialogGoneAt, now); if (dialogGoneAt - Math.max(dialogSeenAt, dialogOpenedAt) > 4000) giveUp(s, "a tela Sua oferta fechou"); return; } }
+        { String all = Receipt99.normalized(String.join(" ", lines));
+          if (jaEnviada(all)) { confirmed = true; dialogTarget = -1; Busy.asked99(now); log(s, "a oferta já foi enviada (na mão): livre para a próxima"); return; }
+          if (lapisDeNovo(dialogSeenAt > 0, lapis2, now - dialogOpenedAt, all) && lapisBox != null) { lapis2 = true; boolean perto = false; for (int i = 0; i < lines.size() && i < boxes.size(); i++) { Rect r = boxes.get(i); if (r != null && ACCEPT_ANY.matcher(Receipt99.normalized(lines.get(i))).find() && Math.abs(r.centerY() - lapisBox.centerY()) < Math.max(80, r.height() * 2)) perto = true; } if (!perto) { tap(s, lapisBox); dialogOpenedAt = now; log(s, "o lápis não abriu; tocou de novo"); return; } }
+          if (all.contains("sua oferta") || all.contains("confirmar oferta") || all.contains("pedir mais pode")) dialogSeenAt = Math.max(dialogSeenAt, now); else { dialogGoneAt = Math.max(dialogGoneAt, now); if (dialogGoneAt - Math.max(dialogSeenAt, dialogOpenedAt) > 2500) giveUp(s, "a tela Sua oferta fechou"); return; } }
         int plus = -1, minus = -1, ok = -1, keyOk = -1; List<Integer> values = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
             String t = Receipt99.normalized(lines.get(i)).trim();
@@ -1421,7 +1452,7 @@ public final class Negocia99 {
                 tap(s, p); plusTaps++; plusNet += step;
             }
         }, 400L * k);
-        settleUntil = now + 400L * n + (danger ? 300 : 900);
+        settleUntil = System.currentTimeMillis() + TOQUE_ESPERA_MS; // 5.266: a próxima foto que vale é a tirada depois do toque aparecer
     }
     /** 5.132 (Eric, 07/12 17:45: "negociou e não falou nada; tem que falar o valor e o destino"). */
     private static String dialogText = "";

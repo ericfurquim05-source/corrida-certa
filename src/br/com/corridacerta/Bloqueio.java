@@ -90,7 +90,7 @@ public final class Bloqueio extends VpnService {
     private static volatile boolean lastRide;
     /** Pura. */
     public static long passo(int aplicado, boolean corrida) { return aplicado != 0 || corrida ? TICK_MS + 100 : 8000L; }
-    static void liga(Context c) { if (relogio != null || c == null) return; synchronized (Bloqueio.class) { if (relogio != null) return; Vigia.liga(c); ctx = c.getApplicationContext(); relogio = new android.os.Handler(android.os.Looper.getMainLooper()); relogio.postDelayed(confere, TICK_MS); } }
+    static void liga(Context c) { if (relogio != null || c == null) return; synchronized (Bloqueio.class) { if (relogio != null) return; Vigia.liga(c); ctx = c.getApplicationContext(); relogio = Olhos.maos(); /* 5.266 */ relogio.postDelayed(confere, TICK_MS); } }
     /** A VPN está aberta de verdade (não só anotada)? */
     private static boolean aberta() { Bloqueio b = inst; return b != null && b.tun != null; }
     /** Fecha a VPN direto, sem depender de o Android entregar o pedido ao serviço (com o celular travando ele demorava ou se perdia). */
@@ -102,7 +102,7 @@ public final class Bloqueio extends VpnService {
     /** Chamado a cada evento de tela e de GPS (no máximo a cada 3 s): liga, troca ou desliga o corte. */
     public static void tick(Context c) {
         liga(c); long now = System.currentTimeMillis();
-        if (now - lastTick < TICK_MS) return; lastTick = now;
+        if (now - lastTick < TICK_MS || !VEZ.compareAndSet(false, true)) return; lastTick = now;
         try {
             boolean on = enabled(c) && Busy.enabled(c);
             Rota77Ledger l = Rota77App.ledger(c);
@@ -118,8 +118,9 @@ public final class Bloqueio extends VpnService {
             if (m != 0 && netOffFor(rideSince, netRelAt, now)) m = 0; // 5.164: "Religar internet" vale para a corrida em andamento (a trava continua)
             lastState = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date(now)) + " ligado=" + on + " rota=" + rota + " 99=" + r99 + " uber=" + ru + " corta=" + names(m) + " aplicado=" + names(Math.max(0, applied)) + (applied < 0 ? " (sem permissão)" : "");
             apply(c, m, arriving ? "chegando no destino" : null);
-        } catch (Throwable t) { log(c, "erro: " + t); }
+        } catch (Throwable t) { log(c, "erro: " + t); } finally { VEZ.set(false); }
     }
+    private static final java.util.concurrent.atomic.AtomicBoolean VEZ = new java.util.concurrent.atomic.AtomicBoolean(); // 5.266: um de cada vez
     private static double[] dest99(Context c) { String rt = Busy.ride99Text(); double[] pos = Busy.ride99Pos(); double[] lg = Tempo.legs(rt); return Geo.dest99(c, rt, pos[0], pos[1], lg == null ? -1 : lg[2]); }
 
     static java.util.List<String> packages(Context c, int mask) {

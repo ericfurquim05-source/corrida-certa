@@ -24,7 +24,7 @@ public final class Receipt99Reader {
     private static volatile int lastNodes;
     private static volatile String sample = "";
     private static volatile long lastReadAt, lastEventAt, polls, reads, misses;
-    private static final Handler handler = new Handler(Looper.getMainLooper());
+    private static final Handler handler = Olhos.noventaENove(); // 5.266
     private static boolean polling, panelMigrated;
     private static int emptyTicks;
     private static final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<Runnable>(8), new ThreadPoolExecutor.DiscardOldestPolicy());
@@ -49,7 +49,7 @@ public final class Receipt99Reader {
             boolean found = false;
             try {
                 polls++;
-                found = read(service, System.currentTimeMillis(), true);
+                found = pressa() && rapida(service, System.currentTimeMillis()) || read(service, System.currentTimeMillis(), true);
             } catch (Throwable t) {
                 status = "99: " + t.getMessage();
             }
@@ -59,11 +59,16 @@ public final class Receipt99Reader {
         }
     };
 
+    /** 5.266: na linha principal só passa o recado; quem lê a tela são as linhas dos leitores. */
     public static void event(CopilotService service, AccessibilityEvent event) {
         if (event == null) return;
+        Olhos.aprende(event);
+        Olhos.passa("99", Olhos.noventaENove(), event, e -> evento(service, e));
+        if (event.getEventType() != AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) Olhos.passa("uber", Olhos.uber(), event, e -> UberReader.event(service, e)); // 5.54: Uber só leitura
+    }
+    private static void evento(CopilotService service, AccessibilityEvent event) {
         if (event.getEventType() == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) { notification(service, event); return; } // 5.159
         if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) { try { StringBuilder cb = new StringBuilder(); for (CharSequence ct : event.getText()) if (ct != null) cb.append(ct); if (cb.length() == 0 && event.getContentDescription() != null) cb.append(event.getContentDescription()); Jornada.clicked(service, Conecta.appOf(service, event.getPackageName()), cb.toString()); } catch (Throwable ignored) { } } // 5.170
-        UberReader.event(service, event); // 5.54: Uber só leitura
         AlertaApps.event(service, event); // 5.249: alerta de perigo no inDrive
         LocalPoa.aquece(service); // 5.252
         if (!panelMigrated) {
@@ -113,6 +118,7 @@ public final class Receipt99Reader {
             StringBuilder b = new StringBuilder(); for (CharSequence c : event.getText()) if (c != null) b.append(c).append(' ');
             String t = b.toString().trim(); if (t.length() > 160) t = t.substring(0, 160);
             String cn = canal(event); try { if (n99 && cn.contains("navigation") && Busy.nav99(System.currentTimeMillis())) { Trail.log(service.getFilesDir(), "99", "a 99 abriu a navegação: corrida começou, cortando os outros apps"); Bloqueio.jaConfere(service); } } catch (Throwable ignored) { } // 5.264
+            try { if (n99 && cn.contains("NEW_RIDE")) { Shot99.pressa(System.currentTimeMillis()); for (long d : new long[]{0, 400, 900, 1500}) Olhos.maos().postDelayed(() -> poke(service), d); } } catch (Throwable ignored) { } // 5.266: a 99 tocou: olha na hora
             String key = pkg + "|" + t + "|" + cn; if (key.equals(lastNote)) return; lastNote = key;
             if (rota) try { Rota77Acceptor.scan(service); } catch (Throwable ignored) { }
             try { Jornada.notification(service, rota ? Conecta.ROTA : n99 ? Conecta.N99 : Conecta.UBER, t); } catch (Throwable ignored) { } // 5.170: reconectar
@@ -121,33 +127,33 @@ public final class Receipt99Reader {
         } catch (Throwable ignored) { }
     }
 
-    /** Janela da 99: a ativa ou, se outra janela estiver por cima, qualquer janela visível do pacote da 99. */
-    private static AccessibilityNodeInfo root99(CopilotService service) {
-        AccessibilityNodeInfo root = null;
-        try {
-            root = service.getRootInActiveWindow();
-            if (root != null && is99(root.getPackageName())) return root;
-        } catch (Exception ignored) { }
-        if (root != null) root.recycle();
-        try {
-            List<AccessibilityWindowInfo> windows = service.getWindows();
-            if (windows != null) for (AccessibilityWindowInfo w : windows) {
-                AccessibilityNodeInfo r = w.getRoot();
-                if (r == null) continue;
-                if (is99(r.getPackageName())) return r;
-                r.recycle();
-            }
-        } catch (Exception ignored) { }
-        return null;
-    }
-
     /** 4.63: leitura extra pedida pela negociação enquanto a tela "Sua oferta" está aberta. */
-    static void poke(CopilotService service) { try { read(service, System.currentTimeMillis(), false); } catch (Throwable ignored) { } }
+    static void poke(CopilotService service) {
+        try { if (pressa() && rapida(service, System.currentTimeMillis())) return; } catch (Throwable ignored) { }
+        handler.post(() -> { try { read(service, System.currentTimeMillis(), false); } catch (Throwable ignored) { } });
+    }
+    /** 5.266: negociando ou oferta boa na tela. */
+    private static boolean pressa() { return Negocia99.dialogActive() || Shot99.comPressa(System.currentTimeMillis()); }
+    /** 5.266: só a foto da janela da 99, sem perguntar nada para a 99 (a oferta dela é desenhada como imagem mesmo). */
+    static boolean rapida(CopilotService service, long now) {
+        AccessibilityWindowInfo w = janela99(service); if (w == null) return false;
+        Shot99.fromEvent = true; Shot99.request(service, w.getId(), "unknown", new ArrayList<String>(), now); return true;
+    }
+    static AccessibilityWindowInfo janela99(CopilotService service) {
+        AccessibilityWindowInfo achou = null;
+        try { List<AccessibilityWindowInfo> ws = service.getWindows(); if (ws != null) for (AccessibilityWindowInfo w : ws) if (is99(Olhos.dono(w))) { if (w.isActive()) return w; if (achou == null) achou = w; } } catch (Throwable ignored) { }
+        return achou;
+    }
+    private static volatile List<String> antes; private static volatile int antesJanela = -1; private static long prazo;
+    /** 5.266: a leitura dos textos da 99 para depois deste tempo (o que não veio não faz falta: o que importa é a foto). */
+    public static final long LEITURA_MAX_MS = 700;
     private static boolean read(CopilotService service, long now, boolean poll) {
         last = now;
         AccessibilityNodeInfo root = null;
         try {
-            root = root99(service);
+            AccessibilityWindowInfo jw = janela99(service);
+            if (jw != null && antes != null && antesJanela == jw.getId()) { Shot99.fromEvent = !poll; Shot99.request(service, jw.getId(), "unknown", antes, now); } // 5.266: a foto não espera a leitura dos textos
+            root = jw == null ? null : jw.getRoot();
             if (root == null) {
                 misses++;
                 if (!poll) status = "99: janela não disponível";
@@ -156,7 +162,8 @@ public final class Receipt99Reader {
             ArrayList<String> lines = new ArrayList<>();
             String[] period = {"unknown"};
             int[] nodes = {0};
-            collect(root, lines, nodes, 0, period);
+            prazo = android.os.SystemClock.uptimeMillis() + LEITURA_MAX_MS; collect(root, lines, nodes, 0, period); now = System.currentTimeMillis();
+            antes = lines; antesJanela = root.getWindowId();
             lastNodes = nodes[0];
             try { Jornada.saw(service, Conecta.N99, lines, now); Ganhos.n99Saw(service, lines, now); } catch (Throwable ignored) { } // 5.170
             lastReadAt = now;
@@ -229,11 +236,11 @@ public final class Receipt99Reader {
     }
 
     private static void collect(AccessibilityNodeInfo n, List<String> out, int[] count, int depth, String[] period) {
-        if (n == null || depth > 35 || ++count[0] > 500) return;
+        if (n == null || depth > 35 || ++count[0] > 500 || android.os.SystemClock.uptimeMillis() > prazo) return;
         if (n.isVisibleToUser()) {
             CharSequence t = n.getText(), d = n.getContentDescription();
-            String label = Receipt99.normalized(t != null ? t.toString() : d == null ? "" : d.toString());
             if (n.isSelected() || n.isChecked()) {
+                String label = Receipt99.normalized(t != null ? t.toString() : d == null ? "" : d.toString());
                 if (label.trim().equals("diarios")) period[0] = "day";
                 else if (label.trim().equals("semanais")) period[0] = "week";
                 else if (label.trim().equals("mensais")) period[0] = "month";

@@ -48,7 +48,7 @@ public final class Rota77Acceptor implements Runnable {
     private static Rota77Acceptor instance;
     private final CopilotService service;
     private final Rota77Ledger ledger;
-    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Handler handler = Olhos.rota(); // 5.266: fora da linha principal
     private final Rota77Policy.Gate gate = new Rota77Policy.Gate();
     private boolean stopped, scanning;
     private volatile boolean ocrBusy;
@@ -100,9 +100,11 @@ public final class Rota77Acceptor implements Runnable {
         }
     }
     public static void scan(CopilotService s) {
-        if (instance != null && instance.service == s) instance.tick();
+        final Rota77Acceptor a = instance; if (a == null || a.service != s || a.pediu) return; a.pediu = true; a.handler.post(() -> { a.pediu = false; if (!a.stopped) a.tick(); });
     }
-    public static void event(CopilotService s,android.view.accessibility.AccessibilityEvent e){
+    private volatile boolean pediu;
+    public static void event(CopilotService s,android.view.accessibility.AccessibilityEvent e){if(instance==null||e==null||!"rota77".equals(Store.platformFor(s,e.getPackageName())))return;Olhos.passa("rota",Olhos.rota(),e,x->evento(s,x));} // 5.266
+    private static void evento(CopilotService s,android.view.accessibility.AccessibilityEvent e){
         if(instance==null || e==null || !"rota77".equals(Store.platformFor(s,e.getPackageName())))return;
         int type=e.getEventType();
         if(type==android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED || type==android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type==android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED){if(!instance.pulseQueued){instance.pulseQueued=true;long since=SystemClock.uptimeMillis()-instance.lastTickAt;instance.handler.postDelayed(instance.pulse,Math.max(0,30-since));}}
@@ -114,7 +116,7 @@ public final class Rota77Acceptor implements Runnable {
     @Override public void run() {
         if (stopped) return;
         tick();
-        if (!stopped) handler.postDelayed(this, 100);
+        if (!stopped) handler.postDelayed(this, rotaVista ? 100 : 250); // 5.266: sem o Rota na tela, olha menos (o aviso do Rota acorda na hora)
     }
     private boolean enabled() {
         SharedPreferences p = Store.prefs(service);
@@ -126,7 +128,7 @@ public final class Rota77Acceptor implements Runnable {
     /** 5.159 (Eric, 09/12: "o aceite foi mais devagar que o dedo"): olhar as janelas da 99 custa várias chamadas ao Android; era feito 2 vezes antes de cada toque. Guarda por 1,5 s. */
     private long w99At;private boolean w99;
     private boolean window99Trip(){long t=SystemClock.uptimeMillis();if(t-w99At<1500)return w99;w99=window99TripNow();w99At=SystemClock.uptimeMillis();return w99;}
-    private boolean window99TripNow(){try{List<android.view.accessibility.AccessibilityWindowInfo> ws=service.getWindows();if(ws==null)return false;for(android.view.accessibility.AccessibilityWindowInfo w:ws){AccessibilityNodeInfo r=w.getRoot();if(r==null)continue;if(!Receipt99Reader.is99(r.getPackageName()))continue;List<String> t=new ArrayList<>();collect(r,t,new ArrayList<AccessibilityNodeInfo>(),new int[]{0});if(Receipt99.tripText(Receipt99.normalized(String.join(" ",t)))){Busy.acceptedReal99(System.currentTimeMillis());trail("a 99 está numa corrida na tela: não aceita o Rota");return true;}}}catch(Throwable ignored){}return false;}
+    private boolean window99TripNow(){try{List<android.view.accessibility.AccessibilityWindowInfo> ws=service.getWindows();if(ws==null)return false;for(android.view.accessibility.AccessibilityWindowInfo w:ws){if(!Receipt99Reader.is99(Olhos.dono(w)))continue;AccessibilityNodeInfo r=w.getRoot();if(r==null)continue;List<String> t=new ArrayList<>();collect(r,t,new ArrayList<AccessibilityNodeInfo>(),new int[]{0});if(Receipt99.tripText(Receipt99.normalized(String.join(" ",t)))){Busy.acceptedReal99(System.currentTimeMillis());trail("a 99 está numa corrida na tela: não aceita o Rota");return true;}}}catch(Throwable ignored){}return false;}
     /** 5.136: oferta baixa demais para negociar? Regra por tempo: abaixo de R$0,65/min ou nem o dobro chega; senão o R$/km de antes. */
     private boolean lowForNeg(long fare,double rate){boolean kmLow=rate*100<RotaNegociaPolicy.negotiateFromNow();if(timeNeed>0&&timeMin>0){boolean tLow=fare<timeNeed&&(!Tempo.worthAsking(fare,timeMin)||timeNeed>Negocia99.maxAsk(fare));return longe>0?(kmLow||tLow):(kmLow&&tLow);}return kmLow;} /* 5.145: bairro longe: recusa se qualquer um não vale negociar */ // 5.143: recusa só se nem tempo nem km valem negociar
     private String lowTxt(double rate){if(timeNeed>0&&timeMin>0)return "tempo abaixo de "+Tempo.negTxt()+" (não vale negociar)";return "abaixo de "+money(RotaNegociaPolicy.negotiateFromNow())+"/km (não vale negociar)";}
@@ -146,8 +148,8 @@ public final class Rota77Acceptor implements Runnable {
         ledger.manual(offerId,why);lastMessage="Manual • "+why;return false; // 5.86: sem encaixe entre apps, uma corrida por vez
     }
     public static boolean isForegroundPlatform(CopilotService service,String expected) {
-        AccessibilityNodeInfo active=visibleRoot(service);
-        return active!=null && Rota77Policy.livePlatform(Store.platformFor(service,active.getPackageName()),expected);
+        String p=visiblePkg(service);
+        return p!=null && Rota77Policy.livePlatform(Store.platformFor(service,p),expected);
     }
     public static String currentPlatform(CopilotService service,CharSequence candidate) {
         String platform=Store.platformFor(service,candidate);
@@ -156,8 +158,8 @@ public final class Rota77Acceptor implements Runnable {
         return isForegroundPlatform(service,platform)?platform:null;
     }
     public static boolean rideForeground(CopilotService service) {
-        AccessibilityNodeInfo active=visibleRoot(service);
-        String platform=active==null?null:Store.platformFor(service,active.getPackageName());
+        String p=visiblePkg(service);
+        String platform=p==null?null:Store.platformFor(service,p);
         return platform!=null && Store.platformEnabled(service,platform);
     }
     public static boolean ocrAllowed(CopilotService service,String platform) {
@@ -169,16 +171,19 @@ public final class Rota77Acceptor implements Runnable {
         double screen=(double)m.widthPixels*m.heightPixels;
         return screen>0 && (double)r.width()*r.height()<screen*0.12;
     }
-    private static AccessibilityNodeInfo visibleRoot(CopilotService s){
-        AccessibilityNodeInfo active=s.getRootInActiveWindow();
+    /** 5.266: o app da janela de cima, sem perguntar para ele. */
+    public static String visiblePkg(CopilotService s){AccessibilityWindowInfo w=visibleWindow(s);return w==null?Olhos.ativo(s):Olhos.dono(w);}
+    /** Só a tela do Rota (é a única que este leitor usa). */
+    private static AccessibilityNodeInfo visibleRoot(CopilotService s){AccessibilityWindowInfo w=visibleWindow(s);if(w==null)return Olhos.raizAtiva(s);return Olhos.raiz(w,s);}
+    private static AccessibilityWindowInfo visibleWindow(CopilotService s){
         List<AccessibilityWindowInfo> windows=s.getWindows();
         AccessibilityWindowInfo top=null;
         if(windows!=null)for(AccessibilityWindowInfo w:windows){
-            AccessibilityNodeInfo root=w.getRoot();if(root==null)continue;
+            String dn=Olhos.dono(w);if(dn==null)continue;
             // Our indicator must not hide the real top window. Other app windows
             // and system dialogs remain authoritative, including a Rota floating offer.
-            if(w.getType()==AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY && String.valueOf(root.getPackageName()).equals(s.getPackageName()))continue;
-            boolean rota="rota77".equals(Store.platformFor(s,root.getPackageName()));
+            if(w.getType()==AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY && dn.equals(s.getPackageName()))continue;
+            boolean rota="rota77".equals(Store.platformFor(s,dn));
             if(w.getType()!=AccessibilityWindowInfo.TYPE_APPLICATION && !rota && !w.isActive() && !w.isFocused())continue;
             Rect bounds=new Rect();w.getBoundsInScreen(bounds);if(bounds.isEmpty())continue;
             // 4.56: a bolinha flutuante do Rota 77 (janela pequena por cima de outro app, ex.: a 99) não é a tela do Rota.
@@ -187,7 +192,7 @@ public final class Rota77Acceptor implements Runnable {
             if(rota && w.getType()!=AccessibilityWindowInfo.TYPE_APPLICATION && smallWindow(s,bounds))continue;
             if(top==null || w.getLayer()>top.getLayer())top=w;
         }
-        return top==null?active:top.getRoot();
+        return top;
     }
 
     private void readingSample(List<String> labels,String source){long now=System.currentTimeMillis();boolean nativeSource="accessibility".equals(source);if(now-(nativeSource?lastReadingNative:lastReadingImage)<1000)return;if(!Rota77Policy.offerEvidence(labels))return;org.json.JSONArray hints=new org.json.JSONArray();for(String label:labels){String n=Rota77Policy.normalize(label);if(n.contains("r$") || Rota77Policy.isAccept(n) || n.matches("recusar(?: corrida)?") || Rota77Policy.manualArea(n) || n.matches(".*\\b(?:embarque|destino|negocia|km)\\b.*")){hints.put(label.length()>180?label.substring(0,180):label);if(hints.length()>=20)break;}}if(hints.length()==0)return;if(nativeSource)lastReadingNative=now;else lastReadingImage=now;if(readingSamples.length()>=10)readingSamples.remove(0);readingSamples.put(new org.json.JSONObject().put("at",now).put("source",source).put("hints",hints));}
@@ -204,7 +209,7 @@ public final class Rota77Acceptor implements Runnable {
         long gone=SystemClock.uptimeMillis()-offerSeenAt;
         if(gone<(imageOffer?1500:400))return;
         cardUp=false;
-        try{service.rotaHide();}catch(Throwable ignored){}
+        Olhos.tela().post(()->{try{service.rotaHide();}catch(Throwable ignored){}});
     }
     private long tickT0; /* 5.159: início da leitura da tela (para medir leitura → toque) */
     private void tick() {
@@ -226,7 +231,7 @@ public final class Rota77Acceptor implements Runnable {
             roots.add(active); ids.add(active.getWindowId());
             List<AccessibilityWindowInfo> windows = service.getWindows();
             if (windows != null) for (AccessibilityWindowInfo w : windows) {
-                AccessibilityNodeInfo r = w.getRoot();
+                AccessibilityNodeInfo r = Olhos.raiz(w, service);
                 if (target(r) && ids.add(r.getWindowId())) roots.add(r);
             }
             boolean hasButton = false, urgent = false;
@@ -560,7 +565,7 @@ public final class Rota77Acceptor implements Runnable {
     }
     private List<Rect> overlayMasks(){
         List<Rect> masks=new ArrayList<>();
-        try{for(AccessibilityWindowInfo window:service.getWindows())if(window.getType()==AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY && window.getRoot()!=null && String.valueOf(window.getRoot().getPackageName()).equals(service.getPackageName())){Rect bounds=new Rect();window.getBoundsInScreen(bounds);if(!bounds.isEmpty())masks.add(bounds);}}catch(Exception ignored){}
+        try{for(AccessibilityWindowInfo window:service.getWindows())if(window.getType()==AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY && service.getPackageName().equals(Olhos.dono(window))){Rect bounds=new Rect();window.getBoundsInScreen(bounds);if(!bounds.isEmpty())masks.add(bounds);}}catch(Exception ignored){}
         return masks;
     }
     private boolean overlayLine(Rect line,float sx,float sy,List<Rect> masks){
@@ -603,7 +608,7 @@ public final class Rota77Acceptor implements Runnable {
         ocrBusy = true; lastOcr = now;
         final long captureAt = lastOcr;
         final List<Rect> masks=overlayMasks();
-        final java.util.concurrent.Executor main=service.getMainExecutor();
+        final java.util.concurrent.Executor main=r->handler.post(r); // 5.266
         try {
             service.takeScreenshot(0, SHOT, new AccessibilityService.TakeScreenshotCallback() {
                 @Override public void onFailure(final int code) { handler.post(new Runnable(){public void run(){captureFailures++;lastCaptureError=code;captureFailed(code,SystemClock.uptimeMillis());lastMessage=code==3?"Leitura visual aguardando intervalo do Android; leitura direta ativa":"Captura visual indisponível ("+code+"); leitura direta ativa";ocrDone();}}); }

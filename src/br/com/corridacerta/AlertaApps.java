@@ -241,12 +241,12 @@ public final class AlertaApps {
     static void event(final CopilotService s, AccessibilityEvent e) {
         try { if (!eIndrive(e.getPackageName()) || e.getEventType() == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) return;
             if (marcada) return; long falta = Math.max(150, 900 - (System.currentTimeMillis() - lidoAt)); marcada = true;
-            main().postDelayed(() -> { marcada = false; leIndrive(s); }, falta); } catch (Throwable ignored) { }
+            Olhos.linha("indrive").postDelayed(() -> { marcada = false; leIndrive(s); }, falta); } catch (Throwable ignored) { }
     }
     private static void leIndrive(CopilotService s) {
         lidoAt = System.currentTimeMillis(); List<String> l = new ArrayList<>(); boolean achou = false;
-        try { List<AccessibilityWindowInfo> ws = s.getWindows(); if (ws != null) for (AccessibilityWindowInfo w : ws) { AccessibilityNodeInfo r = w.getRoot(); if (r == null) continue; if (eIndrive(r.getPackageName())) { achou = true; junta(r, l, 0); } r.recycle(); } } catch (Throwable ignored) { }
-        if (!achou) { if (!aberta.isEmpty()) { aberta = ""; some(); } return; }
+        try { List<AccessibilityWindowInfo> ws = s.getWindows(); if (ws != null) for (AccessibilityWindowInfo w : ws) { if (!eIndrive(Olhos.dono(w))) continue; AccessibilityNodeInfo r = w.getRoot(); if (r == null) continue; achou = true; junta(r, l, 0); r.recycle(); } } catch (Throwable ignored) { }
+        if (!achou) { if (!aberta.isEmpty()) { aberta = ""; main().post(() -> some()); } return; }
         if (String.join("", l).replaceAll("[^A-Za-z0-9]", "").length() >= 60) telaIndrive(s, l, lidoAt, false); else if (metro(s, "")) foto(s);
     }
     private static void junta(AccessibilityNodeInfo n, List<String> out, int prof) {
@@ -272,7 +272,7 @@ public final class AlertaApps {
             final String txt = c.texto(), chave = txt + pulou; final int cor = c.cor;
             if (pulou) { aberta = ""; main().post(() -> some()); } // tela livre
             else if (!chave.equals(aberta)) { aberta = chave; Trail.log(s.getFilesDir(), "inDrive", "cartão: " + txt.replace("\n", " • ")); main().post(() -> cartao(s, txt, cor, 6000L)); } else main().post(() -> dura(6000L));
-            if (!imagem && !relendo) { relendo = true; main().postDelayed(() -> { relendo = false; try { leIndrive(s); } catch (Throwable ignored) { } }, 2000); } // enquanto a oferta está aberta o cartão fica
+            if (!imagem && !relendo) { relendo = true; Olhos.linha("indrive").postDelayed(() -> { relendo = false; try { leIndrive(s); } catch (Throwable ignored) { } }, 2000); } // enquanto a oferta está aberta o cartão fica
         } catch (Throwable x) { try { Trail.log(s.getFilesDir(), "indrive", "alerta de perigo: erro " + x); } catch (Throwable ignored) { } }
     }
     private static volatile String aberta = ""; private static boolean relendo;
@@ -299,7 +299,7 @@ public final class AlertaApps {
         String k = a.chave(); long[] v = pulos.get(k); if (v != null && now - v[0] < 1500) return true; if (v != null && v[1] >= 2 && now - v[0] < 60_000L) return false;
         AccessibilityNodeInfo b = null;
         try {
-            List<AccessibilityWindowInfo> ws = s.getWindows(); if (ws != null) for (AccessibilityWindowInfo w : ws) { AccessibilityNodeInfo r = w.getRoot(); if (r == null) continue; if (b == null && eIndrive(r.getPackageName())) b = acha(r, 0); r.recycle(); }
+            List<AccessibilityWindowInfo> ws = s.getWindows(); if (ws != null) for (AccessibilityWindowInfo w : ws) { if (b != null || !eIndrive(Olhos.dono(w))) continue; AccessibilityNodeInfo r = w.getRoot(); if (r == null) continue; b = acha(r, 0); r.recycle(); }
             if (b == null) return false; boolean ok = false; AccessibilityNodeInfo n = b; for (int i = 0; i < 4 && n != null && !ok; i++) { if (n.isClickable()) ok = n.performAction(AccessibilityNodeInfo.ACTION_CLICK); if (!ok) n = n.getParent(); else break; if (n != null && n.isClickable() && temAceitar(n, 0)) break; }
             if (pulos.size() > 100) pulos.clear(); pulos.put(k, new long[]{now, v == null || now - v[0] >= 60_000L ? 1 : v[1] + 1});
             Trail.log(s.getFilesDir(), "inDrive", (ok ? "apertou Pular: " : "o botão Pular não respondeu: ") + a.frase); return ok;

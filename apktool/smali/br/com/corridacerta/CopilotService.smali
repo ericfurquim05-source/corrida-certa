@@ -1571,7 +1571,7 @@
     check-cast v3, Landroid/view/accessibility/AccessibilityWindowInfo;
 
     .line 181
-    invoke-virtual {v3}, Landroid/view/accessibility/AccessibilityWindowInfo;->getRoot()Landroid/view/accessibility/AccessibilityNodeInfo;
+    invoke-static {v3, v0}, Lbr/com/corridacerta/Olhos;->raiz(Landroid/view/accessibility/AccessibilityWindowInfo;Lbr/com/corridacerta/CopilotService;)Landroid/view/accessibility/AccessibilityNodeInfo;
 
     move-result-object v3
 
@@ -1636,7 +1636,7 @@
     if-eqz v2, :cond_5
 
     .line 190
-    invoke-virtual/range {p0 .. p0}, Lbr/com/corridacerta/CopilotService;->getRootInActiveWindow()Landroid/view/accessibility/AccessibilityNodeInfo;
+    invoke-static/range {p0 .. p0}, Lbr/com/corridacerta/Olhos;->raizAtiva(Lbr/com/corridacerta/CopilotService;)Landroid/view/accessibility/AccessibilityNodeInfo;
 
     move-result-object v2
 

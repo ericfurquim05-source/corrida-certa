@@ -95,8 +95,7 @@ public final class BubbleFace {
     public static void outsideRide(CopilotService s, Overlay o) {
         if (o == null) return;
         try {
-            android.view.accessibility.AccessibilityNodeInfo r = Rota77Acceptor.negotiationRoot(s);
-            boolean on99 = r != null && Receipt99Reader.is99(r.getPackageName()) && Store.prefs(s).getBoolean("bubble", true);
+            boolean on99 = Receipt99Reader.is99(Rota77Acceptor.visiblePkg(s)) && Store.prefs(s).getBoolean("bubble", true);
             if (on99) o.showBubble(); else o.hideBubble();
         } catch (Throwable t) { try { o.hideBubble(); } catch (Throwable ignored) { } }
     }
