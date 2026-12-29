@@ -33,7 +33,7 @@ public final class Achador {
         LocalPoa.Local best = null; String[] p = pergunta.split(","); String lida = LocalPoa.semTipo(p[0]); if (lida.isEmpty()) return null; Matcher q = Pattern.compile("[ ,](\\d{1,5})(?=\\s*(?:,|$))").matcher(pergunta); String num = q.find() ? q.group(1) : "";
         String fim = p.length < 2 ? "" : p[p.length - 1].replaceAll("[^a-z ]", "").trim(); List<Lugar> bons = new ArrayList<>(), doBairro = new ArrayList<>();
         for (Lugar l : ls) { if (!LocalPoa.mesmaRua(lida, LocalPoa.semTipo(l.rua))) continue; bons.add(l); if (fim.length() >= 5 && LocalPoa.parecido(fim, l.bairro)) doBairro.add(l); }
-        for (Lugar l : doBairro.isEmpty() ? bons : doBairro) { if (l.cidade.isEmpty()) continue; LocalPoa.Local x = LocalPoa.calcula(l.rua + (num.isEmpty() ? "" : ", " + num) + (l.bairro.isEmpty() ? "" : " - " + l.bairro) + ", " + l.cidade + " - RS", null); if (x.nivel == LocalPoa.NAO_SEI) continue; if (best == null || x.nivel > best.nivel) best = x; }
+        for (Lugar l : doBairro.isEmpty() ? bons : doBairro) { if (l.cidade.isEmpty()) continue; LocalPoa.Local x = LocalPoa.calcula(l.rua + (num.isEmpty() ? "" : ", " + num) + (l.bairro.isEmpty() ? "" : " - " + l.bairro) + ", " + l.cidade + " - RS", null); if (x.nivel == LocalPoa.NAO_SEI) continue; LocalPoa.marca(x, pergunta); if (best == null || x.nivel > best.nivel) best = x; }
         return best;
     }
     /** O bairro achado, ou null (ainda procurando, ou não achou). Fora da linha principal espera um pouco pela resposta. */

@@ -28,7 +28,9 @@ public final class LocalPoa {
     public static final class Local { public int nivel; public String nome = "", cidade = "porto alegre", perto; /** 5.259: o nome que o Uber/99 escreveu e que engana ("Chácara das Pedras" no Morro Santana). */ public String escrito, talvez; public boolean rua;
         Local(int n, String s) { nivel = n; nome = s; }
         /** Com a hora: o que é só de dia vira perigo das 20h às 6h. */
-        public int agora(int hora) { return nivel == DIA && !medio() && RiscoMetro.noite(hora) ? PERIGO : nivel; }
+        public int agora(int hora) { return menosAgora(hora) ? DIA : nivel == DIA && !medio() && RiscoMetro.noite(hora) ? PERIGO : nivel; }
+        /** 5.261: bairro ruim, mas das 6h às 20h dá pra levar (avenida; ou rua, nos que não estão entre os mais violentos). */
+        public boolean menos; public boolean menosAgora(int hora) { return menos && nivel == PERIGO && escrito == null && talvez == null && !RiscoMetro.noite(hora); }
         /** Bairro médio, ou bairro bom na divisa com um perigoso (rua com o lugar certo): de noite avisa, mas não é "não vai". */
         public boolean medio() { return nivel == DIA && talvez == null && escrito == null && cidade.equals("porto alegre") && (divisa || perto == null && MEDIO.contains(";" + nome + ";")); } public boolean divisa;
         public boolean alerta(int hora) { return agora(hora) >= NAO_SEI; }
@@ -42,6 +44,19 @@ public final class LocalPoa {
             + "Navegantes;Nonoai;Parque Santa Fé;Partenon;Passo das Pedras;Pitinga;Ponta Grossa;Restinga;Rubem Berta;Santa Rosa de Lima;Santa Tereza;Santo Antônio;Sarandi;Serraria;São Caetano;Sétimo Céu;Teresópolis;Vila Jardim;Vila João Pessoa;Vila Nova;Vila São José";
     /** 5.260 (Eric, 28/12 23:21: "vários erros como esse"): de noite não é "perigo", é "médio: deixa e sai". Centro, Floresta, São Geraldo, Azenha, Cidade Baixa, Santana etc. continuam alertando de noite. */
     static final String MEDIO = ";" + "Passo d'Areia;Cristo Redentor;São João;Jardim Botânico;Jardim São Pedro;Santa Maria Goretti;Vila Ipiranga;Jardim Itu;Jardim Sabará;Jardim do Salso;Jardim Floresta;São Sebastião;Espírito Santo" + ";";
+    /** 5.261 (Eric, 29/12 05:56: "entre os piores escolher os melhores"; 05:58: "dá pra botar menos pior"): de dia, deixa e sai. Partenon, Sarandi e Cristal estão entre os 10 com mais homicídio (SSP/RS): só em avenida.
+     *  Beco, acesso, passagem, travessa e endereço sem rua reconhecida continuam "não vai"; os outros de SEMPRE também, a qualquer hora. */
+    static final String MENOS_AV = ";Partenon;Sarandi;Cristal;", MENOS_RUA = ";Teresópolis;Nonoai;Medianeira;Santo Antônio;Glória;Navegantes;Humaitá;Vila Nova;";
+    private static final Pattern AVENIDA = Pattern.compile("^(?:avenida|av|ave|estrada|estr|rodovia)\\b.*"), RUA_AV = Pattern.compile("^(?:avenida|av|ave|estrada|estr|rodovia|rua|r|alameda|al|praca|pca|largo|lg)\\b.*"), DENTRO = Pattern.compile("(?<![a-z])(?:beco|bc|acesso|ac|passagem|psg|servidao|escadaria|vila|vl|viela|travessa|trav|tv|condominio|cohab|casa \\d+|quadra|qd|lote)(?![a-z])");
+    static Local marca(Local l, String endereco) {
+        if (l.nivel != PERIGO || !l.rua || !l.cidade.equals("porto alegre") || l.escrito != null) return l; boolean av = MENOS_AV.contains(";" + l.nome + ";"), ru = MENOS_RUA.contains(";" + l.nome + ";"); if (!av && !ru) return l;
+        String t = limpo(endereco); List<String> r = ruasDe(t); if (r.isEmpty()) return l; Matcher t0 = TIPO.matcher(t); if (t0.find()) r.add(t.substring(t0.start())); /* a primeira rua escrita também conta: "R. A, Av. Assis Brasil" é rua de dentro */ for (String x : r) if (!(av ? AVENIDA : RUA_AV).matcher(x).matches()) return l;
+        String semBairro = t.replaceAll("(?<![a-z])vila nova(?![a-z])", " "); if (DENTRO.matcher(semBairro).find()) return l; l.menos = true; return l;
+    }
+    /** Pura: tira da lista de risco o bairro que agora é "menos pior". Só quando as duas pontas foram reconhecidas (senão o nome pode ser da outra). */
+    public static List<RiscoMetro.Item> semMenos(List<RiscoMetro.Item> itens, int hora, Local... ls) {
+        Set<String> tira = new HashSet<>(); for (Local l : ls) { if (l == null || l.nivel == NAO_SEI) return itens; if (l.menosAgora(hora)) tira.add(l.nome); } for (Local l : ls) if (l.nivel == PERIGO && !l.menosAgora(hora)) tira.remove(l.nome); if (tira.isEmpty()) return itens;
+        List<RiscoMetro.Item> out = new ArrayList<>(); for (RiscoMetro.Item i : itens) if (!((i.cidade == null || i.cidade.equals("porto alegre")) && tira.contains(oficial(i.nome.replaceAll("\\s*@.*", ""))))) out.add(i); return out; }
     /** Nomes que os apps e o povo usam e não são bairro oficial. */
     private static final String APELIDOS = "centro=Centro Histórico;sao jose=Vila São José;montserrat=Mont'Serrat;mont serrat=Mont'Serrat;passo da areia=Passo d'Areia;passo dareia=Passo d'Areia;chac pedras=Chácara das Pedras;jardim itu sabara=Jardim Itu;itu sabara=Jardim Itu;iapi=Passo d'Areia;"
             + "vila farrapos=Farrapos;vila cruzeiro=Santa Tereza;cruzeiro do sul=Santa Tereza;morro da cruz=Vila São José;timbauva=Mário Quintana;parque dos maias=Rubem Berta;jardim planalto=Passo das Pedras;restinga nova=Restinga;restinga velha=Restinga;leopoldina=Jardim Leopoldina;"
@@ -68,11 +83,11 @@ public final class LocalPoa {
      *  não fecha com o bairro escrito? Devolve o bairro perigoso onde ela fecha, ou null (nada a corrigir). */
     public static Local confere(String destino, String busca, double viagemKm) {
         if (!(viagemKm > 0) || destino == null || busca == null || temNumero(destino)) return null; synchronized (RUAS) { Map<Integer, double[]> m = PARTES.get(ruaDe(destino)); if (m == null) return null;
-            Local dito = calcula(destino, null); if (!dito.cidade.equals("porto alegre") || dito.nivel == PERIGO || dito.nivel == NAO_SEI) return null; double[] de = ponto(busca); if (de == null) return null;
+            Local dito = marca(calcula(destino, null), destino); if (!dito.cidade.equals("porto alegre") || dito.nivel == PERIGO && !dito.menos || dito.nivel == NAO_SEI) return null; double[] de = ponto(busca); if (de == null) return null;
             double min = viagemKm * 0.5 - 0.7, max = viagemKm + 0.8; double[] w = m.get(id(dito.nome)); if (w != null) { double d = Geo.distKm(de[0], de[1], w[0], w[1]); if (d >= min && d <= max) { // o bairro escrito fecha: mas em avenida comprida, sem número, um trecho perigoso pode fechar também
-                if (m.size() < 4 || dito.nivel == DIA && !dito.medio()) return null; String pode = null; double f0 = 1e9; for (Map.Entry<Integer, double[]> e : m.entrySet()) { double x = Geo.distKm(de[0], de[1], e.getValue()[0], e.getValue()[1]); if (x < 0.5 || viagemKm < x * 1.05 || viagemKm > x * 1.9 + 0.3) continue; String n = nome(BAIRROS.get(e.getKey())); if (NIVEL.get(solto(n)) == PERIGO && Math.abs(viagemKm / x - 1.35) < f0) { f0 = Math.abs(viagemKm / x - 1.35); pode = n; } }
+                if (dito.menos || m.size() < 4 || dito.nivel == DIA && !dito.medio()) return null; String pode = null; double f0 = 1e9; for (Map.Entry<Integer, double[]> e : m.entrySet()) { double x = Geo.distKm(de[0], de[1], e.getValue()[0], e.getValue()[1]); if (x < 0.5 || viagemKm < x * 1.05 || viagemKm > x * 1.9 + 0.3) continue; String n = nome(BAIRROS.get(e.getKey())); if (NIVEL.get(solto(n)) == PERIGO && Math.abs(viagemKm / x - 1.35) < f0) { f0 = Math.abs(viagemKm / x - 1.35); pode = n; } }
                 if (pode == null) return null; Local l = new Local(DIA, dito.nome); l.rua = true; l.talvez = pode; return l; } }
-            Local best = null; double falta = 1e9; for (Map.Entry<Integer, double[]> e : m.entrySet()) { double d = Geo.distKm(de[0], de[1], e.getValue()[0], e.getValue()[1]); if (d < min || d > max) continue; String n = nome(BAIRROS.get(e.getKey())); if (NIVEL.get(solto(n)) != PERIGO) continue; double f = Math.abs(d - viagemKm * 0.72); if (f < falta) { falta = f; best = new Local(PERIGO, n); } }
+            Local best = null; double falta = 1e9; for (Map.Entry<Integer, double[]> e : m.entrySet()) { double d = Geo.distKm(de[0], de[1], e.getValue()[0], e.getValue()[1]); if (d < min || d > max) continue; String n = nome(BAIRROS.get(e.getKey())); if (NIVEL.get(solto(n)) != PERIGO || dito.menos && (MENOS_AV + MENOS_RUA).contains(";" + n + ";")) continue; double f = Math.abs(d - viagemKm * 0.72); if (f < falta) { falta = f; best = new Local(PERIGO, n); } }
             if (best != null) { best.rua = true; best.escrito = dito.nome; } return best; }
     }
     private static final Pattern PERNA = Pattern.compile("(\\d+(?:[.,]\\d+)?) ?km\\b(?! ?/)");
@@ -154,7 +169,7 @@ public final class LocalPoa {
 
     /** Pura: que lugar é este endereço? aqui = cidade do GPS quando o app não escreve a cidade (null = Porto Alegre; "" = fora da região). */
     public static Local local(String endereco, String aqui) { // 5.253: a mesma oferta é relida a cada 2 s: guarda a resposta pra não pesar no celular
-        Local pend; String k = RUAS.size() + "|" + aqui + "|" + endereco; synchronized (PRONTOS) { Local l = PRONTOS.get(k); if (l == null) { if (PRONTOS.size() > 200) PRONTOS.clear(); PRONTOS.put(k, l = calcula(endereco, aqui)); } if (l.nivel != NAO_SEI) return l; pend = l; }
+        Local pend; String k = RUAS.size() + "|" + aqui + "|" + endereco; synchronized (PRONTOS) { Local l = PRONTOS.get(k); if (l == null) { if (PRONTOS.size() > 200) PRONTOS.clear(); PRONTOS.put(k, l = marca(calcula(endereco, aqui), endereco)); } if (l.nivel != NAO_SEI) return l; pend = l; }
         Local g = Achador.ver(endereco); return g != null ? g : pend; // 5.258: não está no mapa da prefeitura: pergunta ao mapa do Android
     }
     private static final Map<String, Local> PRONTOS = new HashMap<>();
@@ -162,7 +177,7 @@ public final class LocalPoa {
     static String limpo(String endereco) { return " " + Receipt99.normalized(endereco == null ? "" : endereco).replaceAll("(?:\\bpor )?\\br ?[$s] ?\\d+(?:[.,]\\d{1,2})?(?: ?/ ?km)?", " , ").replaceAll("\\(?\\s*(?:\\d+ ?min\\w*\\.?)?\\s*[•,(]?\\s*\\d+(?:[.,]\\d+)? ?k?m\\b\\s*\\)?", " , ").replaceAll("\\b(?:tentando encontrar|a solicitacao de corrida expirou|nao afeta a ta|agendadas|ir agora|escolher|aceitar|verificad[oa]|esperando passageiro|bairro|exclusivo|tenho interesse)\\b", " , ").replaceAll("[|•·]", " ").replaceAll(" [-–—] ", " , ").replaceAll("[()]", " , ").replaceAll("(?:\\s*,)+\\s*", ", ").replaceAll("\\s+", " ") + " "; }
     /** 5.260 (print do Eric, 28/12 23:20: "Aeroporto Internacional de Porto Alegre, Dropoff, São João" deu PERIGO: DESTINO ANCHIETA): o terminal não é o bairro. Só quando o endereço COMEÇA pelo aeroporto e não tem rua
      *  ("Av. Senador Salgado Filho" é em Viamão e "aeroporto" solto é nome do mapa). Shopping é "de dia pode", qualquer que seja o bairro em volta. */
-    private static final Pattern AERO = Pattern.compile("^[ ,]*(?:aeroporto|terminal \\d,? aeroporto) +(?:internacional|salgado|de porto|poa|\\(?poa)"), SHOP = Pattern.compile("^[ ,]*(?:shopping (?:iguatemi|total|praia de belas)|barra ?shopping(?: ?sul)?|bourbon|praia de belas shopping|moinhos shopping|iguatemi)(?![a-z])");
+    private static final Pattern AERO = Pattern.compile("^[ ,]*(?:aeroporto|terminal \\d,? aeroporto) +(?:internacional|salgado|de porto|poa|\\(?poa)"), SHOP = Pattern.compile("^[ ,]*(?:shopping (?:iguatemi|total|praia de belas)|barra ?shopping(?: ?sul)?|bourbon|praia de belas shopping|moinhos shopping|iguatemi|pucrs|puc rs|hospital sao lucas)(?![a-z])");
     private static Local ponto24(String t) { if (TIPO.matcher(t).find() || Pattern.compile("viamao|canoas|alvorada|gravatai|cachoeirinha|novo hamburgo|sao leopoldo|caxias").matcher(t).find()) return null;
         if (AERO.matcher(t).find()) { Local l = new Local(BOM, "Aeroporto"); l.rua = true; return l; } Matcher m = SHOP.matcher(t); if (m.find()) { Local l = new Local(DIA, titulo(m.group().replaceAll("^[ ,]+", ""))); l.rua = true; return l; } return null; }
     static Local calcula(String endereco, String aqui) {

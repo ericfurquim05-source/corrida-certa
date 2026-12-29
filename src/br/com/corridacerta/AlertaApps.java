@@ -89,7 +89,7 @@ public final class AlertaApps {
     /** Pura: o que avisar numa oferta da 99, ou null. */
     public static Aviso avalia(Oferta o, List<RiscoMetro.Item> mapa, boolean metro, int hora, boolean checaPassageiro) { return avalia(o, mapa, metro, null, hora, checaPassageiro); }
     public static Aviso avalia(Oferta o, List<RiscoMetro.Item> mapa, boolean metro, String aqui, int hora, boolean checaPassageiro) {
-        if (!metro) return null; Aviso a = new Aviso(); a.cents = o.cents; a.km = o.km;
+        if (!metro) return null; Aviso a = new Aviso(); a.cents = o.cents; a.km = o.km; if (!o.destino.isEmpty() && !o.busca.isEmpty()) mapa = LocalPoa.semMenos(mapa, hora, LocalPoa.local(o.busca, aqui), LocalPoa.local(o.destino, aqui)); // 5.261
         Set<String> todos = perigos(o.soltos ? o.busca + " ; " + o.destino : o.texto, false, mapa, true, hora), d = o.destino.isEmpty() ? new LinkedHashSet<>() : perigos(o.destino, false, mapa, true, hora), b = o.busca.isEmpty() ? new LinkedHashSet<>() : perigos(o.busca, false, mapa, true, hora);
         if (!o.destino.isEmpty() && !o.busca.isEmpty()) { Set<String> antes = new LinkedHashSet<>(d); antes.addAll(b); outraCidade(d, LocalPoa.local(o.destino, aqui), mapa); outraCidade(b, LocalPoa.local(o.busca, aqui), mapa); for (String z : antes) if (!d.contains(z) && !b.contains(z)) todos.remove(z); }
         LocalPoa.Local cf = LocalPoa.confere(o.destino, o.busca, o.viagem); if (cf != null && cf.alerta(hora)) d.add(cf.dito()); /* 5.259 */ if (!o.destino.isEmpty()) ruas(d, o.destino, aqui, hora); if (!o.busca.isEmpty()) ruas(b, o.busca, aqui, hora); else if (o.destino.isEmpty() && todos.isEmpty()) todos.add("endereço " + LocalPoa.NAO); // 5.252
@@ -103,7 +103,7 @@ public final class AlertaApps {
     /** Pura: o aviso é só "não reconheci"? */
     public static boolean soDuvida(Aviso a) { if (!a.lugar || a.lugares.isEmpty()) return false; for (String n : a.lugares) if (!n.contains(LocalPoa.NAO)) return false; return true; }
     /** 5.257. Pura: "Destino bom na 99" quando as duas pontas foram reconhecidas e o destino é bom, ou null. */
-    public static String bom99(Oferta o, List<RiscoMetro.Item> mapa, String aqui, int hora, boolean pas) { if (!o.soltos || avalia(o, mapa, true, aqui, hora, pas) != null) return null; LocalPoa.Local l = LocalPoa.local(o.destino, aqui); return l.nivel == LocalPoa.BOM ? "99, destino bom: " + l.nome : null; }
+    public static String bom99(Oferta o, List<RiscoMetro.Item> mapa, String aqui, int hora, boolean pas) { if (!o.soltos || avalia(o, mapa, true, aqui, hora, pas) != null) return null; LocalPoa.Local l = LocalPoa.local(o.destino, aqui), u = LocalPoa.local(o.busca, aqui); if (l.menosAgora(hora) || u.menosAgora(hora)) return "99, menos pior: " + (l.menosAgora(hora) ? "destino " + l.nome : "busca " + u.nome) + ". Deixa e sai"; return l.nivel == LocalPoa.BOM ? "99, destino bom: " + l.nome : null; }
     /** Pura: a frase falada (com mais de uma oferta na tela, diz de qual é). */
     public static String voz(String app, List<Aviso> as, int naTela) {
         StringBuilder b = new StringBuilder("Alerta " + app + ": "); int n = 0;
@@ -116,12 +116,12 @@ public final class AlertaApps {
     public static Aviso indrive(List<String> linhas, List<RiscoMetro.Item> mapa, boolean metro, String aqui, int hora, boolean imagem, boolean checaPassageiro) {
         String t = Receipt99.normalized(String.join(" \n ", linhas)); if (!metro || !t.contains("aceitar") || !MONEY_SOLTO.matcher(t).find() || ANDANDO.matcher(t).find()) return null;
         Aviso a = valores(t); Matcher m;
-        Set<String> todos = perigos(t, !imagem, mapa, true, hora); List<String> par = enderecos(t); // "rua x 337 (bairro)"
+        List<String> par = enderecos(t); if (par.size() >= 2) { LocalPoa.Local[] ls = new LocalPoa.Local[par.size()]; for (int i = 0; i < ls.length; i++) ls[i] = LocalPoa.local(par.get(i), aqui); mapa = LocalPoa.semMenos(mapa, hora, ls); } /* 5.261 */ Set<String> todos = perigos(t, !imagem, mapa, true, hora); // "rua x 337 (bairro)"
         Set<String> b = new LinkedHashSet<>(), d = new LinkedHashSet<>(), antes = new LinkedHashSet<>();
         for (int i = 0; i < par.size(); i++) { Set<String> q = perigos(par.get(i), false, mapa, true, hora); antes.addAll(q); outraCidade(q, LocalPoa.local(par.get(i), aqui), mapa); (i == 0 ? b : d).addAll(q); } // com parada no meio: 1º é a busca, o resto é destino
         for (String z : antes) if (!b.contains(z) && !d.contains(z)) todos.remove(z); a.lugares.addAll(todos);
         a.pular = !todos.isEmpty() && conhecido(todos); // 5.252: rua por rua
-        for (int i = 0; i < par.size(); i++) { LocalPoa.Local l = ruas(i == 0 ? b : d, par.get(i), aqui, hora); if (conhecido(new LinkedHashSet<>(), l)) a.pular = true; }
+        for (int i = 0; i < par.size(); i++) { LocalPoa.Local l = ruas(i == 0 ? b : d, par.get(i), aqui, hora); if (!l.menosAgora(hora) && conhecido(new LinkedHashSet<>(), l)) a.pular = true; }
         Set<String> dois = new LinkedHashSet<>(b); dois.addAll(d); a.lugares.addAll(dois); boolean certo = !dois.isEmpty() && dois.containsAll(todos);
         a.frase = certo ? (d.isEmpty() ? "" : "destino " + nomes(d)) + (d.isEmpty() || b.isEmpty() ? "" : " e ") + (b.isEmpty() ? "" : "busca " + nomes(b)) : nomes(a.lugares);
         if (t.contains("tenha cuidado ness")) { if (a.lugares.isEmpty()) { a.lugares.add("aviso do inDrive"); a.frase = "o próprio inDrive pede cuidado nesse percurso"; } }
@@ -165,7 +165,7 @@ public final class AlertaApps {
     static void achei(LocalPoa.Local l, long now) {
         try { CopilotService s = CopilotService.instance; if (s == null) return; String f = fraseAchei(l, hora(now)); Trail.log(s.getFilesDir(), "mapa", "voz: " + f); if (calado(s, now)) return; if (l.alerta(hora(now))) Voz.perigo(s, f); else Voz.say(s, f, true); } catch (Throwable ignored) { } }
     /** Pura. */
-    public static String fraseAchei(LocalPoa.Local l, int hora) { return "Achei o bairro: " + l.dito() + (l.alerta(hora) ? ", perigo" : l.nivel == LocalPoa.BOM ? ", bairro bom" : ", só de dia"); }
+    public static String fraseAchei(LocalPoa.Local l, int hora) { return "Achei o bairro: " + l.dito() + (l.alerta(hora) ? ", perigo" : l.nivel == LocalPoa.BOM ? ", bairro bom" : l.menosAgora(hora) ? ", menos pior, deixa e sai" : ", só de dia"); }
     /** Com passageiro do Uber ou do Rota no carro não fala (mostra só o cartão). */
     private static boolean calado(CopilotService s, long now) { try { return Uber.inRide(now) || Busy.inRota(s, now); } catch (Throwable t) { return false; } }
     private static void avisa(CopilotService s, String onde, String app, List<Aviso> as, int naTela, long now, boolean desenha) {
@@ -180,7 +180,7 @@ public final class AlertaApps {
     /** 5.257. Pura: por que o automático não pode mexer nesta oferta (vazio = as duas ruas foram reconhecidas e nenhuma é de risco). Nome solto do mapa não conta. */
     public static Set<String> motivos99(String texto, List<RiscoMetro.Item> mapa, String aqui, int hora) {
         String t = Receipt99.normalized(texto); List<Oferta> os = ofertas(java.util.Arrays.asList(BOTAO99.matcher(t).find() ? texto : texto + " aceitar")); Set<String> p = new LinkedHashSet<>();
-        for (Oferta o : os) { if (o.destino.isEmpty() || o.busca.isEmpty()) { p.addAll(perigos(o.texto, false, mapa, true, hora)); p.add("endereço " + LocalPoa.NAO); continue; } Aviso a = avalia(o, mapa, true, aqui, hora, false); if (a != null) p.addAll(a.lugares); }
+        for (Oferta o : os) { if (o.destino.isEmpty() || o.busca.isEmpty()) { p.addAll(perigos(o.texto, false, mapa, true, hora)); p.add("endereço " + LocalPoa.NAO); continue; } Aviso a = avalia(o, mapa, true, aqui, hora, false); if (a != null) p.addAll(a.lugares); for (String e : new String[]{o.busca, o.destino}) { LocalPoa.Local l = LocalPoa.local(e, aqui); if (l.menosAgora(hora)) p.add(l.nome + " (menos pior: decide você)"); } /* 5.261: o automático não escolhe por ele */ }
         if (os.isEmpty()) p.add("endereço " + LocalPoa.NAO); return p;
     }
     /** O automático da 99 nunca aceita nem negocia corrida que passa por lugar perigoso (e lembra por 3 min, se a próxima leitura perder o bairro). */
@@ -220,8 +220,9 @@ public final class AlertaApps {
         if (a != null && a.lugar) { c.cor = ROXO; c.cabeca = "⚠ PERIGO: " + a.frase.toUpperCase(new Locale("pt", "BR")); return c; }
         List<String> par = enderecos(t); if (par.size() < 2) { c.cor = AMARELO; c.cabeca = "NÃO LI OS 2 ENDEREÇOS: CONFIRA VOCÊ"; return c; }
         String pas = a != null ? "  ⚠ " + a.frase.toUpperCase(new Locale("pt", "BR")) : ""; Set<String> dia = new LinkedHashSet<>(); LocalPoa.Local dest = null; // 5.252: verde só quando a rua e o bairro são bons nas duas pontas
-        for (String p : par) { dest = LocalPoa.local(p, aqui); if (dest.nivel == LocalPoa.DIA) dia.add(dest.dito()); }
+        LocalPoa.Local pior = null; for (String p : par) { dest = LocalPoa.local(p, aqui); if (dest.nivel == LocalPoa.DIA) dia.add(dest.dito()); if (dest.menosAgora(hora)) pior = dest; }
         if (dest.nivel == LocalPoa.FORA) { c.cor = CINZA; c.cabeca = "FORA DO MAPA, CONFIRA" + (dest.nome.isEmpty() ? "" : ": " + dest.nome.toUpperCase(new Locale("pt", "BR"))) + pas; }
+        else if (pior != null) { c.cor = AMARELO; c.cabeca = "MENOS PIOR, DEIXA E SAI: " + (pior == dest ? "" : "BUSCA ") + pior.dito().toUpperCase(new Locale("pt", "BR")) + pas; } // 5.261
         else if (dest.nivel == LocalPoa.DIA) { c.cor = AMARELO; c.cabeca = (dest.medio() && RiscoMetro.noite(hora) ? "MÉDIO, DEIXA E SAI: " : "SÓ DE DIA: ") + dest.dito().toUpperCase(new Locale("pt", "BR")) + pas; }
         else { c.cor = pas.isEmpty() ? VERDE : AMARELO; c.cabeca = "✓ DESTINO BOM: " + dest.nome.toUpperCase(new Locale("pt", "BR")) + (dia.isEmpty() ? "" : " (BUSCA SÓ DE DIA)") + pas; }
         return c;

@@ -73,13 +73,13 @@ public final class PoaGuia {
     public static Hub agora(long now) { Calendar k = Calendar.getInstance(); k.setTimeInMillis(now); int h = k.get(Calendar.HOUR_OF_DAY); Hub u = sugestao(k.get(Calendar.DAY_OF_WEEK), h); return seguro(u, h) ? u : MOINHOS; }
     // ---------- 5.254 (Eric, 28/12 20:11: "agora eu tô parado, por que não me deu nenhuma dica?... às vezes eu tô rodando e ele me dá dica") ----------
     /** O GPS só manda posição quando o carro anda 10 m, e a dica só era conferida ali: parado, nunca rodava. Agora um relógio de 30 s confere (GeoService), e a dica só sai com o carro parado de verdade. */
-    public static final long PARADO_MS = 5 * 60_000L, PARADO_RUIM_MS = 2 * 60_000L, PARADO_MUITO_MS = 20 * 60_000L, RUIM_GAP_MS = 10 * 60_000L; public static final double PARADO_KM = 0.12, MUITO_KM = 6.0;
+    public static final long PARADO_MS = 5 * 60_000L, PARADO_RUIM_MS = 2 * 60_000L, PARADO_MUITO_MS = 10 * 60_000L /* 5.261: eram 20 min, a mesma hora em que a jornada pausa sozinha */, SECO_PARADO_MS = 10 * 60_000L, MESMO_MS = 30 * 60_000L, RUIM_GAP_MS = 10 * 60_000L; public static final double PARADO_KM = 0.12, MUITO_KM = 6.0;
     public static final int NADA = 0, SAIA = 1, SUGERE = 2, FIQUE = 3;
     /** Pura: o que dizer. ruim = o bairro onde está parado alerta nesta hora. */
     public static int decide(boolean on, boolean poa, boolean busy, long paradoMs, boolean ruim, double distKm, long secoMs, long desdeFalaMs, long desdeRuimMs, boolean mesmo) {
         if (!on || !poa || busy) return NADA;
         if (ruim) return paradoMs >= PARADO_RUIM_MS && desdeRuimMs >= RUIM_GAP_MS ? SAIA : NADA; // segurança: não espera ficar seco e não tem limite de distância
-        if (paradoMs < PARADO_MS || secoMs < SECO_MS || desdeFalaMs < (mesmo ? SAY_GAP_MS : SAY_MIN_MS)) return NADA;
+        if (paradoMs < PARADO_MS || secoMs < SECO_PARADO_MS || desdeFalaMs < (mesmo ? MESMO_MS : SAY_MIN_MS)) return NADA;
         if (distKm <= NEAR_HUB_KM) return paradoMs >= PARADO_MUITO_MS ? FIQUE : NADA;
         return distKm <= (paradoMs >= PARADO_MUITO_MS ? MUITO_KM : MAX_HUB_KM) ? SUGERE : NADA;
     }
@@ -89,6 +89,18 @@ public final class PoaGuia {
     public static Hub pertoSeguro(int dow, int hour, double lat, double lon) {
         Hub best = null; double bd = Double.MAX_VALUE; for (Hub[] g : new Hub[][] { opcoes(dow, hour), { MOINHOS, PETROPOLIS, IGUATEMI, PRAIA_DE_BELAS } }) { for (Hub h : g) { if (!seguro(h, hour)) continue; double d = Geo.distKm(lat, lon, h.lat, h.lon); if (d < bd) { bd = d; best = h; } } if (best != null) return best; } return MOINHOS;
     }
+    /** 5.261 (Eric, 29/12 06:01: "tô 20 minutos parado e ele não deu dica nenhuma"): a jornada pausa SOZINHA com 20 min sem oferta, e a dica só saía com ela rodando. Pausa automática das 5h às 23h não cala a dica; pausa ou parada que ele apertou, cala. Pura. */
+    public static boolean trabalhando(int estado, boolean pausaAuto, int hora) { return estado == Jornada.ANDAMENTO || estado == Jornada.PAUSADA && pausaAuto && hora >= 5 && hora < 23; }
+    /** Pura: dentro do aeroporto (terminal e fila): o bairro é o Anchieta, "só de dia", mas ali não é lugar ruim. */
+    public static boolean noAeroporto(double lat, double lon) { return Geo.distKm(lat, lon, AERO.lat, AERO.lon) < 1.5; }
+    /** Por que a última conferida não falou (vai no diagnóstico). */
+    public static volatile String motivo = "ainda não conferiu";
+    private static boolean lido; private static final String PARADO = "poa_parado";
+    /** O app reabriu com o carro no mesmo lugar: continua contando de onde estava (até 3 h). */
+    private static void retoma(Context c, double lat, double lon, long now) { if (lido) return; lido = true; try { String[] v = Store.prefs(c).getString(PARADO, "").split(","); if (v.length != 4) return; double a = Double.parseDouble(v[0]), o = Double.parseDouble(v[1]); long d = Long.parseLong(v[2]), u = Long.parseLong(v[3]); if (continua(a, o, d, u, lat, lon, now)) synchronized (PoaGuia.class) { pLat = a; pLon = o; paradoDesde = d; } } catch (Throwable ignored) { } }
+    /** Pura. */
+    public static boolean continua(double a, double o, long desde, long visto, double lat, double lon, long now) { return desde > 0 && desde <= now && now - visto >= 0 && now - visto < 60 * 60_000L && Geo.distKm(a, o, lat, lon) <= PARADO_KM; }
+    private static long gravou;
     private static double pLat = Double.NaN, pLon = Double.NaN; private static long paradoDesde;
     /** Pura no uso: anda mais de 120 m = não está parado. Devolve há quanto tempo está parado. */
     public static synchronized long parado(double lat, double lon, long now) { if (Double.isNaN(pLat) || Geo.distKm(pLat, pLon, lat, lon) > PARADO_KM) { pLat = lat; pLon = lon; paradoDesde = now; } return now - paradoDesde; }
@@ -96,14 +108,16 @@ public final class PoaGuia {
     /** Cada leitura do GPS (Geo.onFix) e o relógio de 30 s com o carro parado (GeoService). */
     public static synchronized void tick(Context c, double lat, double lon, long now) {
         try {
-            if (c == null || Double.isNaN(lat)) return; long parado = parado(lat, lon, now); if (parado < PARADO_RUIM_MS || !inPoa(lat, lon) || !on(c)) return;
-            if (!Jornada.ativa(c)) return; // só com a jornada rodando
+            if (c == null) return; if (Double.isNaN(lat)) { motivo = "sem posição do GPS"; return; } retoma(c, lat, lon, now); long parado = parado(lat, lon, now);
+            if (now - gravou > 60_000L) { gravou = now; Store.prefs(c).edit().putString(PARADO, pLat + "," + pLon + "," + paradoDesde + "," + now).apply(); }
+            if (!inPoa(lat, lon)) { motivo = "fora de Porto Alegre"; return; } if (!on(c)) { motivo = "dica desligada no Painel"; return; } if (parado < PARADO_RUIM_MS) { motivo = "não está parado"; return; }
+            Calendar k0 = Calendar.getInstance(); k0.setTimeInMillis(now); int est = Jornada.state(c); if (!trabalhando(est, Store.prefs(c).getBoolean(Jornada.AUTO, false), k0.get(Calendar.HOUR_OF_DAY))) { motivo = "jornada " + Jornada.label(c); return; } // 5.261
             boolean busy = Uber.inRide(now) || AlertaApps.emCorridaIndrive(now); CopilotService s = CopilotService.instance; if (!busy && s != null) try { busy = Uber.busy(s, now); } catch (Throwable ignored) { }
             Calendar k = Calendar.getInstance(); k.setTimeInMillis(now); int hora = k.get(Calendar.HOUR_OF_DAY); Hub h = pertoSeguro(k.get(Calendar.DAY_OF_WEEK), hora, lat, lon); double d = Geo.distKm(lat, lon, h.lat, h.lon);
-            LocalPoa.ensure(c); String onde = Geo.hereText == null ? "" : Geo.hereText; LocalPoa.Local l = onde.isEmpty() ? null : LocalPoa.local(LocalPoa.doGps(onde), null); boolean ruim = l != null && l.agora(hora) == LocalPoa.PERIGO && d > 0.7;
+            LocalPoa.ensure(c); String onde = Geo.hereText == null ? "" : Geo.hereText; LocalPoa.Local l = onde.isEmpty() ? null : LocalPoa.local(LocalPoa.doGps(onde), null); boolean ruim = l != null && l.agora(hora) == LocalPoa.PERIGO && d > 0.7 && !noAeroporto(lat, lon);
             long lw = Math.max(Jornada.lastWork, Store.prefs(c).getLong(Jornada.LAST_WORK, 0)); long seco = lw > 0 ? now - lw : Long.MAX_VALUE;
-            int q = decide(true, true, busy, parado, ruim, d, seco, now - lastAt, now - ruimAt, h.name.equals(lastHub)); if (q == NADA) return;
-            String f = q == SAIA ? "Atenção: você está parado em " + l.nome + ". Melhor sair daí. Vá para " + h.name : q == FIQUE ? "Aqui perto já é ponto bom: " + h.name + ". Pode esperar" : frase(h);
+            int q = decide(true, true, busy, parado, ruim, d, seco, now - lastAt, now - ruimAt, h.name.equals(lastHub)); if (q == NADA) { motivo = busy ? "em corrida" : "esperando: parado há " + parado / 60_000L + " min, última oferta há " + (seco == Long.MAX_VALUE ? "muito tempo" : seco / 60_000L + " min") + ", " + h.name + " a " + String.format(Locale.ROOT, "%.1f", d) + " km" + (lastAt > 0 ? ", última dica há " + (now - lastAt) / 60_000L + " min" : ""); return; } motivo = "falou";
+            String f = q == SAIA ? "Atenção: você está parado em " + l.nome + ". Melhor sair daí. Vá para " + h.name : q == FIQUE ? "Aqui perto já é ponto bom: " + h.name + ". Pode esperar" : frase(h) + ", uns " + Math.max(1, Math.round(d * 1.35)) + " quilômetros"; // 5.261: distância de rua, aproximada
             if (q == SAIA) ruimAt = now; lastHub = h.name; lastAt = now; Voz.say(c, f, true); if (q != FIQUE) notificar(c, h, d);
             Trail.log(c.getFilesDir(), "poa", "voz: " + f + " (" + String.format(Locale.ROOT, "%.1f", d) + " km, parado há " + parado / 60_000L + " min)");
         } catch (Throwable ignored) { }

@@ -50,6 +50,7 @@ public final class GeoService extends Service implements LocationListener {
                 if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5_000L, 10f, this, Looper.getMainLooper());
                 if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 30_000L, 50f, this, Looper.getMainLooper());
             }
+            try { if (Double.isNaN(Geo.lat) && lm != null && permitted(this)) { Location best = null; for (String pr : lm.getProviders(true)) { Location x = lm.getLastKnownLocation(pr); if (x != null && System.currentTimeMillis() - x.getTime() < 2 * 3600_000L && (best == null || x.getTime() > best.getTime())) best = x; } if (best != null) { Geo.lon = best.getLongitude(); Geo.lat = best.getLatitude(); } } } catch (Throwable ignored) { } // 5.261: reabriu parado: usa a última posição conhecida
             relogio.removeCallbacks(confere); relogio.postDelayed(confere, 30_000L); // 5.254
         } catch (Throwable t) { stopSelf(); }
         return START_STICKY;

@@ -165,16 +165,18 @@ public final class RiscoMetro {
     }
 
     /** 5.260 */ public static final String MEDIO = " (médio: deixa e sai)";
+    /** 5.261 */ public static final String MENOS = " (menos pior: deixa e sai)";
     public static final long DUVIDA_MS = 2200; private static volatile long duvidaDesde, duvidaAte;
     static boolean ja(java.util.Set<String> nomes, LocalPoa.Local l) { String n = LocalPoa.solto(l.nome); for (String x : nomes) { if (LocalPoa.oficial(x).equals(l.nome)) return true; String y = LocalPoa.solto(x); if (y.length() > 3 && (n.contains(y) || y.contains(n) || !l.cidade.equals("porto alegre") && y.contains(LocalPoa.solto(l.cidade)))) return true; } return false; }
     /** 5.252. Pura: junta o mapa completo (rua, bairro e cidade) ao alerta da lista. Sempre vale o pior dos dois. firme = a dúvida já conta como alerta. */
     public static Alerta comRuas(Alerta a, LocalPoa.Local busca, LocalPoa.Local destino, int hora, boolean firme) {
-        StringBuilder f = new StringBuilder(), d = new StringBuilder(), n = new StringBuilder(); java.util.Set<String> nomes = new java.util.LinkedHashSet<>(); boolean lugarForte = a != null && a.forte && a.lugar; if (lugarForte) nomes.addAll(a.nomes);
+        StringBuilder f = new StringBuilder(), d = new StringBuilder(), n = new StringBuilder(); java.util.Set<String> nomes = new java.util.LinkedHashSet<>(); boolean menos = false, lugarForte = a != null && a.forte && a.lugar; if (lugarForte) nomes.addAll(a.nomes);
         for (int i = 0; i < 2; i++) { LocalPoa.Local l = i == 0 ? destino : busca; if (l == null) continue; String q = i == 0 ? "destino " : "busca "; int v = l.agora(hora); if (v == LocalPoa.PERIGO && lugarForte && ja(a.nomes, l)) continue;
-            if (v == LocalPoa.PERIGO || v == LocalPoa.NAO_SEI && firme) { f.append(f.length() > 0 ? " e " : "").append(q).append(l.dito()); nomes.add(l.nome); } else if (v == LocalPoa.NAO_SEI) n.append(n.length() > 0 ? " e " : "").append(q).append(l.nome); else if (v == LocalPoa.DIA) d.append(d.length() > 0 ? " e " : "").append(q).append(l.dito()); }
+            if (v == LocalPoa.PERIGO || v == LocalPoa.NAO_SEI && firme) { f.append(f.length() > 0 ? " e " : "").append(q).append(l.dito()); nomes.add(l.nome); } else if (v == LocalPoa.NAO_SEI) n.append(n.length() > 0 ? " e " : "").append(q).append(l.nome); else if (v == LocalPoa.DIA) d.append(d.length() > 0 ? " e " : "").append(q).append(l.dito()); if (l.menosAgora(hora)) menos = true; }
         if (f.length() > 0) { Alerta r = new Alerta((lugarForte ? a.motivo + " e " + f : a != null && a.forte ? f + " e " + a.motivo : f.toString()), true, true); r.nomes.clear(); r.nomes.addAll(nomes); return r; }
         if (lugarForte) return a;
         if (n.length() > 0) { if (a != null && a.forte) return a; Alerta r = new Alerta(n + ": confira", false, true); r.duvida = true; return r; }
+        if (menos) { Alerta r = new Alerta((a != null && a.forte ? a.motivo + " e " : "") + d + MENOS, a != null && a.forte, a == null || !a.forte); return r; } // 5.261
         if (a != null) return a; return d.length() > 0 ? new Alerta(d + (noite(hora) /* de noite só sobra aqui o médio */ ? MEDIO : " (só de dia)"), false, true) : null;
     }
     public static String lista(Context c) { try { android.content.SharedPreferences p = Store.prefs(c);
@@ -186,7 +188,8 @@ public final class RiscoMetro {
         try { if (c == null) return null; android.content.SharedPreferences p = Store.prefs(c);
             boolean metro = p.getBoolean(PREF_ON, true) && emMetro(text, !Double.isNaN(Geo.lat) /* 5.254: parado o GPS fica velho, mas o lugar é o mesmo */, Geo.lat, Geo.lon);
             Calendar k = Calendar.getInstance(); k.setTimeInMillis(now);
-            int h = k.get(Calendar.HOUR_OF_DAY); Alerta a = alerta(text, parse(lista(c)), metro, h, p.getBoolean(PREF_PASSAGEIRO, true), NOTA_MIN); if (!metro) return a;
+            int h = k.get(Calendar.HOUR_OF_DAY); List<Item> its = parse(lista(c)); if (metro) { LocalPoa.ensure(c); String[] q = LocalPoa.pontas(text); if (!q[0].isEmpty() && !q[1].isEmpty()) its = LocalPoa.semMenos(its, h, LocalPoa.local(q[0], null), LocalPoa.destinoDe(text)); } /* 5.261 */
+            Alerta a = alerta(text, its, metro, h, p.getBoolean(PREF_PASSAGEIRO, true), NOTA_MIN); if (!metro) return a;
             LocalPoa.ensure(c); String[] pt = LocalPoa.pontas(text); LocalPoa.Local dst = LocalPoa.destinoDe(text); Alerta r = comRuas(a, pt[0].isEmpty() ? null : LocalPoa.local(pt[0], null), dst, h, false);
             if (r == null || !r.duvida) { if (r != null || now - duvidaAte > 30_000L) duvidaDesde = 0; return r; } // 5.252: a 1ª foto às vezes vem sem o endereço: só vira alerta falado se continuar sem reconhecer
             if (duvidaDesde == 0 || now - duvidaAte > 30_000L) duvidaDesde = now; duvidaAte = now; return now - duvidaDesde < DUVIDA_MS ? r : comRuas(a, pt[0].isEmpty() ? null : LocalPoa.local(pt[0], null), dst, h, true);
