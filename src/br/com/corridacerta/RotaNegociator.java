@@ -47,7 +47,7 @@ private static android.accessibilityservice.AccessibilityService owner;
   long fare=-1;int accepts=0;Pattern action=Pattern.compile("(?i)^aceitar por r\\$\\s*(\\d+(?:[.,]\\d{1,2})?)(?:\\s*\\(\\d+\\))?$");
   for(AccessibilityNodeInfo n:nodes){Matcher m=action.matcher(label(n).trim());if(m.matches()){fare=RotaNegociaPolicy.amount(m.group(1));accepts++;}}
   BigDecimal km=RotaNegociaPolicy.distance(raw);if(accepts!=1 || fare<0 || km==null){blocked=RotaNegociaPolicy.trava(accepts,Rota77Policy.hasRate(Arrays.asList(raw.split("\n"))));status="Rota: busca, viagem ou valor incompletos; manual";return;}
-  boolean special=Rota77Policy.manualArea(raw);
+  boolean special=Rota77Policy.manualArea(raw);long volta=-1;if(Grande.rota(raw,fare)!=null){double[] gl=Tempo.legs(raw);volta=fare>=km.doubleValue()*100?Grande.pedeRota(fare,gl[2],gl[3],Negocia99.reguaCents):-1;if(volta<0){status="Rota: corrida grande (você decide)";return;}} // 5.269: grande só pedindo o que paga a volta
   if(!Negocia99.reguaOn&&!Tempo.on&&!(Negocia99.picoOn&&Negocia99.peakNow&&!Negocia99.idleNow)&&VoltaCentro.applies(s,normal)!=null&&fare>=km.doubleValue()*VoltaCentro.voltaRateCents){status="Rota: "+VoltaCentro.applies(s,normal)+" (aceita sem negociar)";blocked=false;return;} // 5.88
   if(!Busy.rotaAllowed(s)){status="Rota: uma corrida por vez (corrida em andamento ou pedido na 99 aguardando)";return;} // 5.86
   {long lg=Negocia99.peakNow&&!Negocia99.idleNow?0:VoltaCentro.longeFloor(s,normal);RotaNegociaPolicy.longeCents=lg;if(lg>0&&!(Negocia99.peakNow&&!Negocia99.idleNow))RotaNegociaPolicy.negTargetCents=Math.max(RotaNegociaPolicy.negTargetCents,lg);} // 5.100: destino longe
@@ -61,9 +61,9 @@ private static android.accessibilityservice.AccessibilityService owner;
   if(!farB&&tNeed>0&&fare>=tNeed){status="Rota: paga o tempo (aceita sem negociar)";blocked=false;return;}
   if(!farB&&tNeed>0&&kmNeed&&tWorth&&kmWant<tNeed){tNeed=-1;} /* 5.143: o km está mais perto: negocia pelo km */
   boolean need=farB?farWant>0:(tNeed>0?(tWorth||kmNeed):kmNeed);if(!farB&&tNeed>0&&!tWorth&&kmNeed)tNeed=-1;if(tNeed>0)try{String k3="t|"+fare+"|"+km;if(!k3.equals(lastSeen)){lastSeen=k3;Trail.log(s.getFilesDir(),"rota negocia","Negocia visto (tempo): R$"+RotaNegociaPolicy.input(fare)+" em "+Tempo.brief(fare,tMin)+" • "+(need?"vai propor R$"+RotaNegociaPolicy.input((tNeed+9)/10*10):fare>=tNeed?"não precisa (já paga o tempo)":"não vale negociar"));}}catch(Throwable ignored){}try{String k2=fare+"|"+km;if(tNeed<=0&&!k2.equals(lastSeen)){lastSeen=k2;Trail.log(s.getFilesDir(),"rota negocia","Negocia visto: R$"+RotaNegociaPolicy.input(fare)+" em "+km+" km • "+(need?"vai propor R$"+RotaNegociaPolicy.input(RotaNegociaPolicy.target(km,special,Rota77App.minimum(s),Rota77App.rateMinimum(s),fare)):"não precisa (já paga a regra)"));}}catch(Throwable ignored){} // 5.80
-  if(!need)return;
+  if(!need&&volta<0)return;
   blocked=true;
-  long wanted=farB?farWant:tNeed>0?(tNeed+9)/10*10:RotaNegociaPolicy.target(km,special,Rota77App.minimum(s),Rota77App.rateMinimum(s)); // 5.136: pede o valor do tempo; 5.145: bairro longe, o que fecha os dois
+  long wanted=volta>0?volta:farB?farWant:tNeed>0?(tNeed+9)/10*10:RotaNegociaPolicy.target(km,special,Rota77App.minimum(s),Rota77App.rateMinimum(s)); // 5.136: pede o valor do tempo; 5.145: bairro longe, o que fecha os dois
   String current=Rota77Policy.fingerprint(raw);if(current.equals(sent) && now-sentAt<120000){status="Rota: proposta já enviada; aguardando passageiro";return;}
   AccessibilityNodeInfo custom=null;int matches=0;
   for(AccessibilityNodeInfo n:nodes){String l=norm(label(n));if(l.equals("oferta customizada") || l.equals("fazer oferta") || l.equals("editar oferta")){custom=n;matches++;}}

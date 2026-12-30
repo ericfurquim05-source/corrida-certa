@@ -30,12 +30,12 @@ public final class Negocia99 {
     public static double nearKm = 1.5;
     /** 4.67: regras ajustáveis em Ajustes → Regras da 99. */
     /** Pura: a configuração combinada (29/12): Rota e 99 a partir de R$1,50/km; 99 mínimo R$9, negocia a partir de R$1,20/km; Rota abaixo de R$10 a R$2,00/km; 3ª oferta só abaixo de R$2,00/km. */
-    public static java.util.Map<String, Integer> padrao() { java.util.Map<String, Integer> m = new java.util.LinkedHashMap<>(); m.put(PREF_99, (int) V5262_RATE); m.put(PREF_MIN99, 900); m.put(PREF_DE99, 120); m.put(PREF_ROTA, (int) V5262_RATE); m.put(PREF_CURTA, (int) V5262_CURTA); m.put(PREF_TERCEIRA_ATE, TERCEIRA_ATE_DEFAULT); return m; }
+    public static java.util.Map<String, Integer> padrao() { java.util.Map<String, Integer> m = new java.util.LinkedHashMap<>(); m.put(PREF_99, (int) V5262_RATE); m.put(PREF_MIN99, 900); m.put(PREF_DE99, 120); m.put(PREF_ROTA, (int) V5262_RATE); m.put(PREF_CURTA, (int) V5262_CURTA); m.put(PREF_TERCEIRA_ATE, TERCEIRA_ATE_DEFAULT); m.put(Grande.PREF_VALOR, Grande.VALOR); m.put(Grande.PREF_KM, Grande.KM10); return m; }
     private static final String ANTES = "regua_antes_5266", ANTES_EM = "regua_antes_em_5266";
     /** 5.266 (Eric, 29/12 20:23: "preciso de um botão de restaurar"). Guarda o que estava, para poder desfazer. */
     static void restaura(android.content.Context c) {
         android.content.SharedPreferences p = Store.prefs(c); org.json.JSONObject a = new org.json.JSONObject(); android.content.SharedPreferences.Editor e = p.edit();
-        try { for (java.util.Map.Entry<String, Integer> x : padrao().entrySet()) { if (p.contains(x.getKey())) a.put(x.getKey(), p.getInt(x.getKey(), x.getValue())); e.putInt(x.getKey(), x.getValue()); } for (String b : new String[]{PREF_REGUA, PREF_NEG99, PREF_TERCEIRA}) { a.put(b, p.getBoolean(b, true)); e.putBoolean(b, true); } } catch (Exception ignored) { }
+        try { for (java.util.Map.Entry<String, Integer> x : padrao().entrySet()) { if (p.contains(x.getKey())) a.put(x.getKey(), p.getInt(x.getKey(), x.getValue())); e.putInt(x.getKey(), x.getValue()); } for (String b : new String[]{PREF_REGUA, PREF_NEG99, PREF_TERCEIRA, Grande.PREF_ON}) { a.put(b, p.getBoolean(b, true)); e.putBoolean(b, true); } } catch (Exception ignored) { }
         e.putString(ANTES, a.toString()).putLong(ANTES_EM, System.currentTimeMillis()).apply(); load(c);
     }
     static boolean podeDesfazer(android.content.Context c) { return System.currentTimeMillis() - Store.prefs(c).getLong(ANTES_EM, 0) < 30 * 60_000L; }
@@ -72,7 +72,7 @@ public final class Negocia99 {
         try {
             Geo.keepAlive(c); // 5.44
             android.content.SharedPreferences p = Store.prefs(c);
-            barsOn = p.getBoolean(PREF_BARS, true); terceiraOn = p.getBoolean(PREF_TERCEIRA, true); terceiraAte = p.getInt(PREF_TERCEIRA_ATE, TERCEIRA_ATE_DEFAULT); /* 5.263 */ // 5.161
+            Grande.load(p); /* 5.269 */ barsOn = p.getBoolean(PREF_BARS, true); terceiraOn = p.getBoolean(PREF_TERCEIRA, true); terceiraAte = p.getInt(PREF_TERCEIRA_ATE, TERCEIRA_ATE_DEFAULT); /* 5.263 */ // 5.161
             // 5.82 (Eric, 01/12 21:31): NEGOCIAR TUDO. Pede R$2,00/km fora do pico, R$2,50/km com passageiro perto (até 1,5 km) e no pico, até o dobro da oferta;
             // X só abaixo de R$1,10/km (quando a 99 nem mostra o R$/km). Parado 15 min sem corrida: aceita uma a partir de R$1,65/km (R$15+).
             if (!p.getBoolean("n99_v582", false)) p.edit().putInt("n99_rate_big", 200).putInt("n99_rate_small", 200).putInt("n99_rate_near", 250).putInt("n99_small_below", 1500).putFloat("n99_near_km", 1.5f)
@@ -738,6 +738,15 @@ public final class Negocia99 {
     public static boolean terceiraVolta(Long pediuAt, long now) { return pediuAt != null && now - pediuAt >= TERCEIRA_VOLTA_MS; }
     /** Pura: {deram certo, já resolvidas} dos pedidos da 3ª oferta (os de menos de 15 min ainda esperam). */
     public static int[] terceiraConta(org.json.JSONArray negs, long now) { int ok = 0, n = 0; if (negs != null) for (int i = 0; i < negs.length(); i++) { org.json.JSONObject o = negs.optJSONObject(i); if (o == null || !"3ª oferta".equals(o.optString("how"))) continue; boolean ac = "aceita".equals(o.optString("result")); if (!ac && now - o.optLong("at") < 900_000L) continue; n++; if (ac) ok++; } return new int[]{ok, n}; }
+    /** 5.269. Pura: corrida grande não é aceita nem negociada pelo valor normal; se o 3º valor já paga a volta vazia, pede ele; senão fica na tela para você. */
+    public static Plan grande(Plan p) {
+        if (p == null || !(p.km > 0) || p.kind == 0 && !(p.why != null && p.why.startsWith(SEM_BOTAO))) return p;
+        long of = p.offerCents > 0 ? p.offerCents : p.cents; double bu = Math.max(0, p.pickupKm), vi = p.km - bu; long pede = p.kind == 3 || p.kind == 0 ? of : p.cents;
+        String b = Grande.barra(of, pede, bu, vi, null, n99Cents); if (b == null) return p;
+        long[][] v; synchronized (BARS) { v = p.key == null ? null : BARS.get(p.key); }
+        if (v != null && p.kind != 0 && terceiraOk(of, v[0][2], v[1][2], v[2][2]) && Grande.barra(of, v[2][2], bu, vi, null, n99Cents) == null) return meta(bar(v[2], "corrida grande: pede " + money(v[2][2]) + ", que paga a volta"), p);
+        return meta(new Plan(0, -1, -1, null, b), p);
+    }
     private static Plan bar(long[] t, String why) { return new Plan(1, (int) t[3], t[2], new int[]{(int) t[0] - 10, (int) t[1] - 10, (int) t[0] + 10, (int) t[1] + 10}, why); }
     private static Plan meta(Plan x, Plan p) { x.key = p.key; x.text = p.text; x.km = p.km; x.pickupKm = p.pickupKm; x.offerCents = p.offerCents; x.byTime = p.byTime; x.minutes = p.minutes; return x; }
     public static Plan planBoxes(List<String> lines, List<int[]> boxes) {
@@ -1203,6 +1212,7 @@ public final class Negocia99 {
                 Plan x = new Plan(0, -1, -1, null, "não vale negociar: " + fb); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); }
             for (int i = 0; i < plans.size(); i++) { Plan c = plans.get(i); if (c.kind == 0) continue; String pv = AlertaApps.veta(s, c.text, c.key, now); if (pv == null) continue; // 5.249: lugar do mapa de risco nunca é aceito nem negociado sozinho
                 Plan x = new Plan(0, -1, -1, null, pv + ": você decide"); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); }
+            if (Grande.vale()) for (int i = 0; i < plans.size(); i++) { Plan c = plans.get(i), g = grande(c); if (g == c) continue; plans.set(i, g); if (g.kind == 0) Grande.avisa(s, "na noventa e nove", c.key, c.offerCents > 0 ? c.offerCents : c.cents, c.km - Math.max(0, c.pickupKm)); } // 5.269
             // 5.08: corrida do Rota 77 em andamento: não aceita nem negocia na 99 (o X das ruins continua); volta sozinho quando ela termina
             boolean rotaBusy = Busy.enabled(s) && (Busy.inRota(s, now) || Busy.justAccepted99(now) || Uber.inRide(now) || Busy.in99(s.getFilesDir(), now)); /* 5.164 (Eric, 09/12 12:49): em corrida da 99 também, oferta nova leva X */ /* 5.153: corrida do Uber também trava */ // 5.86: acabou de aceitar uma da 99 também trava
             // 5.13: encaixe entre apps: oferta da 99 que embarca perto do destino da corrida do Rota passa

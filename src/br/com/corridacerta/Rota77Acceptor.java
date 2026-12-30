@@ -314,6 +314,7 @@ public final class Rota77Acceptor implements Runnable {
             if(fare<0)fare=cardFareCents(texts,rate); // 5.51: botão só "Aceitar (10)"
             if(fare>0){cardFare=fare;cardRate=rate;}
             if(!eligible(fare,rate) || (listed && !Alertas.passes(fare,rate,Alertas.minCents(),Alertas.rateCents()))) {
+                if(grandeWhy!=null&&!listed){ficaGrande(fare);continue;} // 5.269: não aceita nem recusa: você decide
                 missingFare |= fare<0 || Double.isNaN(rate);
                 if(listed && eligible(fare,rate)){ledger.manual(offerId,listedReason(alert));lastMessage="Manual • "+listedReason(alert);continue;}
                 // 5.64 (Eric, 01/12): abaixo de R$1,50/km rodado nem propõe: aperta Recusar
@@ -425,7 +426,10 @@ public final class Rota77Acceptor implements Runnable {
     /** 5.136: regra por tempo da oferta atual (calculada no eligible): quanto tem que pagar e os minutos (busca + viagem); -1 sem a regra. */
     private long timeNeed=-1; private double timeMin=-1;
     private boolean hardRefuse; // 5.179: Só perto / corrida com parada = aperta Recusar (não deixa pra você nem negocia)
-    private boolean eligible(long fare,double rate){hardRefuse=false;
+    private String grandeWhy; // 5.269
+    private boolean eligible(long fare,double rate){grandeWhy=null;boolean ok=eligible0(fare,rate);if(ok){grandeWhy=Grande.rota(lastRaw,fare);if(grandeWhy!=null){lastMessage="Manual • "+grandeWhy;return false;}}return ok;}
+    private void ficaGrande(long fare){ledger.manual(offerId,grandeWhy);double[] l=Tempo.legs(lastRaw);Grande.avisa(service,"no Rota",offerId,fare,l==null?0:l[3]);}
+    private boolean eligible0(long fare,double rate){hardRefuse=false;
         try{double[] fl=Tempo.legs(lastRaw);String fb=fl==null?null:Filtros.block(Filtros.buscaNoRota?fl[2]:-1,fl[2]+fl[3],fare);if(fb==null)fb=Paradas.block(lastRaw,fare,fl==null?-1:fl[2]+fl[3]);if(fb!=null){lastMessage="Recusa • "+fb;hardRefuse=true;return false;}if(Negocia99.reguaOn){boolean ok=Negocia99.rotaCorridaoOk(fare,rate);lastMessage=(ok?"Aceita • ":"Recusa • ")+"Rota: "+Negocia99.reguaTxt()+(ok?"":(!Double.isNaN(rate)&&rate>=1.5?" (negocia)":""));hardRefuse=!ok&&(Double.isNaN(rate)||rate<1.5);return ok;} /* 5.200; 5.209: depois do filtro de busca e das paradas */if(fl!=null&&Longa.ok(fl[2]+fl[3],fare)&&Longa.placeOk(lastRaw)){lastMessage="Aceita • corrida longa: "+String.format(java.util.Locale.ROOT,"%.1f",fl[2]+fl[3])+" km a "+money(Math.round(fare/(fl[2]+fl[3])))+"/km (a partir de R$18 e R$1,50/km rodado, no pico também)";return true;} /* 5.183 */}catch(Throwable ignored){} /* 5.170: filtros "Só perto"; 5.179: com parada só com R$3,00/km rodado */
         if(Negocia99.reguaOn){if(Paradas.count(lastRaw)>0){lastMessage="Recusa • corrida com parada";hardRefuse=true;return false;}boolean ok=Negocia99.rotaCorridaoOk(fare,rate);lastMessage=(ok?"Aceita • ":"Recusa • ")+"Rota: "+Negocia99.reguaTxt()+(ok?"":(!Double.isNaN(rate)&&rate>=1.5?" (negocia)":""));hardRefuse=!ok&&(Double.isNaN(rate)||rate<1.5);return ok;} // 5.209: km não lido
         timeNeed=-1;timeMin=-1;
@@ -738,6 +742,7 @@ public final class Rota77Acceptor implements Runnable {
         ledger.rate(offerId,rate);
         if(fare>0){cardFare=fare;cardRate=rate;}
         if(!eligible(fare,rate)) {
+            if(grandeWhy!=null){ficaGrande(fare);return;} // 5.269
             // 5.80: pela imagem também aperta Recusar (abaixo de R$1,50/km, ou sem Negocia para propor)
             String allTxt=Rota77Policy.normalize(imageRaw+"\n"+currentRaw);boolean canNeg=allTxt.contains("negocia")||allTxt.contains("oferta customizada");
             if(fare>0&&!Double.isNaN(rate)&&!listed&&((timeNeed>0?lowForNeg(fare,rate):rate*100<RotaNegociaPolicy.NEGOTIATE_FROM_CENTS)||!canNeg)&&!offerId.equals(refusedId)){
