@@ -48,6 +48,7 @@ public final class Busy {
     public static void accepted99(String text, long now) { if (text != null && !text.isEmpty()) { accepted99Text = text; accepted99At = now; last99Lat = Geo.live() ? Geo.lat : Double.NaN; last99Lon = Geo.lon; } }
     /** Texto da oferta da corrida da 99 em andamento (para o destino), ou "". */
     public static String ride99Text() { return ride99Text; }
+    /** 5.271: a oferta que acabou de ser aceita, enquanto a tela da viagem ainda não foi reconhecida. */ static String aceita99Text(long now) { return accepted99At > 0 && now - accepted99At < 15 * 60_000L ? accepted99Text : ""; }
     /** 5.86 (Eric, 02/12 19:07): UMA corrida por vez, sem exceção. Aceitou na 99 = 3 min sem aceitar nada (nem Rota nem outra 99) até a tela da viagem aparecer;
      *  pediu valor na 99 = 60 s sem aceitar o Rota (o passageiro pode aceitar o pedido e cair duas corridas juntas). */
     private static volatile long real99At, ask99At;

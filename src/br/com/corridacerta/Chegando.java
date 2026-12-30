@@ -35,22 +35,42 @@ public final class Chegando {
         else if (antes != since) { boolean viu = now - since < 90_000L; p.edit().putBoolean("chega_prov", prov).putString("chega_app", app).apply(); p.edit().putLong("chega_since", since).putFloat("chega_km", viu ? (float) km : -1f).apply(); return viu ? 0 : -1; }
         float b = p.getFloat("chega_km", -1f); return b < 0 || km < b - 0.01 ? -1 : km - b;
     }
+    private static volatile long acompanha, avisado; private static volatile boolean acompanhaProv; private static volatile String acompanhaApp = "", situacao = "sem corrida";
+    /** Desde quando é a corrida que está sendo acompanhada (0 = nenhuma). */
+    static long acompanhando() { return acompanha; }
+    static String situacao() { return situacao; }
+    private static boolean nao(Context c, long since, String porque) { situacao = porque; return false; }
     /** Chamado pelo corte a cada conferida, com a corrida que está valendo. */
     static boolean confere(Context c, long since, boolean rota, boolean r99, boolean uber, boolean prov, long now) {
-        if (since <= 0) { soltou = 0; return false; }
-        double r = rodado(c, since, rota ? "rota" : r99 ? "99" : "uber", prov, now); if (!ligado(c)) return false;
+        if (since <= 0) { if (acompanha > 0) fim(c); acompanha = 0; return nao(c, 0, "sem corrida"); }
+        String app = rota ? "rota" : r99 ? "99" : "uber"; boolean outra = (rota ? 1 : 0) + (r99 ? 1 : 0) + (uber ? 1 : 0) > 1; // aceitou esta no fim da outra, que ainda não acabou
+        if (acompanha != since) { // corrida nova, a não ser que seja o mesmo aceite que agora apareceu na tela
+            if (!(acompanha > 0 && mesma(acompanhaProv, prov, acompanhaApp, app, acompanha, since))) { Falta.nova(outra); soltou = 0; } else if (soltou == acompanha) soltou = since;
+            acompanha = since; acompanhaProv = prov; acompanhaApp = app;
+        }
+        if (Falta.estado.encaixe && !outra) Falta.nova(false); // a outra acabou: a tela agora é desta
+        double r = rodado(c, since, app, prov, now); if (!ligado(c)) return nao(c, since, "desligado nos ajustes");
         if (soltou == since) { vistoEm = now; return true; } // já soltou nesta corrida: não corta de novo
-        if (prov) return false;
-        double busca = -1, viagem = -1; double[] dest = null;
+        double busca = -1, viagem = -1; double[] dest = null; boolean certa = !prov;
         try {
-            if (rota) { String t = Rota77App.ledger(c).activeRideText(now); double[] l = Tempo.legs(t); if (l == null) return false; busca = l[2]; viagem = l[3]; if (embarcado(r, busca, viagem)) dest = Geo.destRota(c, t); }
-            else if (r99) { if (!Busy.ride99Firme()) return false; String t = Busy.ride99Text(); double[] l = Tempo.legs(t); if (l == null) return false; busca = l[2]; viagem = l[3]; if (embarcado(r, busca, viagem)) { double[] pos = Busy.ride99Pos(); dest = Geo.dest99(c, t, pos[0], pos[1], busca); } }
-            else if (uber) { double[] k = Uber.kmAtual(); if (k == null) return false; busca = k[0]; viagem = k[1]; }
-        } catch (Throwable t) { return false; }
-        double d = dest != null && dest.length >= 2 && Geo.live() && !Double.isNaN(Geo.lat) ? Geo.distKm(Geo.lat, Geo.lon, dest[0], dest[1]) : -1;
-        if (!perto(d, r, busca, viagem, now - since)) return false;
-        soltou = since; vistoEm = now; como = d >= 0 && d <= FALTA_KM ? "a " + Geo.km1(d) + " km do destino" : "rodou " + Geo.km1(r) + " de " + Geo.km1(busca + viagem) + " km"; return true;
+            if (rota) { String t = Rota77App.ledger(c).activeRideText(now); double[] l = Tempo.legs(t); if (l != null) { busca = l[2]; viagem = l[3]; if (certa && embarcado(r, busca, viagem)) dest = Geo.destRota(c, t); } }
+            else if (r99) { certa &= Busy.ride99Firme(); String t = Busy.ride99Since() > 0 ? Busy.ride99Text() : Busy.aceita99Text(now); double[] l = certa || prov ? Tempo.legs(t) : null; if (l != null) { busca = l[2]; viagem = l[3]; if (certa && embarcado(r, busca, viagem)) { double[] pos = Busy.ride99Pos(); dest = Geo.dest99(c, t, pos[0], pos[1], busca); } } }
+            else if (uber) { double[] k = Uber.kmAtual(); if (k != null) { busca = k[0]; viagem = k[1]; } }
+        } catch (Throwable t) { situacao = "erro: " + t; }
+        // 5.271: primeiro o que a tela da navegação mostra
+        if (!(rota && prov)) Falta.olha(CopilotService.instance, busca, viagem, r, now);
+        Falta.Estado e = Falta.estado;
+        if (Falta.chegou()) { como = "a tela mostra " + Geo.km1(e.ultima) + " km para o destino"; return solta(since, now); }
+        if (e.fresca(now)) return nao(c, since, "a tela mostra " + Geo.km1(e.ultima) + " km" + (e.bordo ? "" : ", mas ainda não sei se o passageiro embarcou"));
+        // sem o número na tela: pela conta, como na 5.270
+        if (!certa || viagem <= 0) return nao(c, since, "sem o km na tela e sem certeza da oferta desta corrida");
+        double b = busca + (e.encaixe ? 1 : 0), d = dest != null && dest.length >= 2 && Geo.live() && !Double.isNaN(Geo.lat) ? Geo.distKm(Geo.lat, Geo.lon, dest[0], dest[1]) : -1;
+        if (!perto(d, r, b, viagem, now - since)) return nao(c, since, "sem o km na tela; rodado " + Geo.km1(r) + " de " + Geo.km1(b + viagem) + " km, no mapa " + Geo.km1(d));
+        como = d >= 0 && d <= FALTA_KM ? "a " + Geo.km1(d) + " km do destino" : "rodou " + Geo.km1(r) + " de " + Geo.km1(b + viagem) + " km"; return solta(since, now);
     }
+    private static boolean solta(long since, long now) { soltou = since; vistoEm = now; situacao = "soltou: " + como; return true; }
+    /** Acabou a corrida sem ter soltado antes: deixa escrito o porquê. */
+    private static void fim(Context c) { try { if (soltou == 0 && ligado(c)) Trail.log(c.getFilesDir(), "corte de internet", "não soltou faltando 1 km: " + situacao); } catch (Throwable ignored) { } soltou = 0; }
     static String como() { return "chegando: " + como; }
     /** Está nos últimos 1 km de uma corrida agora? */
     static boolean agora(long now) { return soltou > 0 && now - vistoEm < 15_000L; }
