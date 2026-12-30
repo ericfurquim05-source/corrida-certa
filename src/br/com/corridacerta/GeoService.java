@@ -47,8 +47,8 @@ public final class GeoService extends Service implements LocationListener {
             LocationManager lm = (LocationManager) getSystemService(LOCATION_SERVICE);
             if (lm != null && permitted(this)) {
                 lm.removeUpdates(this);
-                if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5_000L, 10f, this, Looper.getMainLooper());
-                if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 30_000L, 50f, this, Looper.getMainLooper());
+                if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5_000L, 10f, this, Olhos.linha("gps").getLooper());
+                if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 30_000L, 50f, this, Olhos.linha("gps").getLooper());
             }
             try { if (Double.isNaN(Geo.lat) && lm != null && permitted(this)) { Location best = null; for (String pr : lm.getProviders(true)) { Location x = lm.getLastKnownLocation(pr); if (x != null && System.currentTimeMillis() - x.getTime() < 2 * 3600_000L && (best == null || x.getTime() > best.getTime())) best = x; } if (best != null) { Geo.lon = best.getLongitude(); Geo.lat = best.getLatitude(); } } } catch (Throwable ignored) { } // 5.261: reabriu parado: usa a última posição conhecida
             relogio.removeCallbacks(confere); relogio.postDelayed(confere, 30_000L); // 5.254
@@ -56,7 +56,7 @@ public final class GeoService extends Service implements LocationListener {
         return START_STICKY;
     }
     /** 5.254: parado, o GPS não manda posição nova (só a cada 10 m): confere a dica pelo relógio. */
-    private final android.os.Handler relogio = new android.os.Handler(Looper.getMainLooper()); private final Runnable confere = new Runnable() { public void run() { try { PoaGuia.tick(GeoService.this, Geo.lat, Geo.lon, System.currentTimeMillis()); } catch (Throwable ignored) { } relogio.postDelayed(this, 30_000L); } };
+    private final android.os.Handler relogio = Olhos.linha("gps"); /* 5.268: o GPS não espera mais a tela; com o app travado as leituras atrasavam e o km saía menor */ private final Runnable confere = new Runnable() { public void run() { try { PoaGuia.tick(GeoService.this, Geo.lat, Geo.lon, System.currentTimeMillis()); } catch (Throwable ignored) { } relogio.postDelayed(this, 30_000L); } };
     @Override public void onDestroy() { relogio.removeCallbacks(confere); try { ((LocationManager) getSystemService(LOCATION_SERVICE)).removeUpdates(this); } catch (Throwable ignored) { } super.onDestroy(); }
     @Override public IBinder onBind(Intent intent) { return null; }
     @Override public void onLocationChanged(Location l) { Geo.onFix(this, l); try { Bloqueio.tick(this); } catch (Throwable ignored) { } } // 5.150
