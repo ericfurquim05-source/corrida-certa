@@ -444,25 +444,31 @@ public final class Painel extends Activity {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(10)); p.setMargins(0, dp(12), 0, dp(10)); bar.setLayoutParams(p);
         return bar;
     }
-    /** Cartão curto da meta da semana no Início (toque abre a aba Metas). */
-    private void homeGoalStrip() {
-        try {
-            String[] w = EarningsSummary.window("week", today(), today());
-            Semana.R r = weekGoal(summary(w[0], w[1]));
-            LinearLayout c = card();
-            LinearLayout top = row();
-            top.addView(text("Meta da semana", 14, MUTED, true), new LinearLayout.LayoutParams(0, -2, 1));
-            top.addView(text(money(r.doneCents) + " de " + money(r.goalCents), 14, INK, true));
-            c.addView(top);
-            c.addView(progress(r.pct));
-            c.addView(text(r.hit() ? "Meta batida ✓ daqui pra frente é extra" : "Faltam " + money(r.leftCents) + " • " + money(r.perDayCents) + " de lucro por dia (" + r.daysLeft + (r.daysLeft == 1 ? " dia" : " dias") + ")", 13, r.hit() ? GOOD : Tema.GOLD_LIGHT, true));
-            c.setOnClickListener(v -> { tab = 1; render(); });
-            content.addView(c);
-        } catch (Throwable ignored) { }
+    /** 5.267: a meta de faturamento de hoje, refeita com o que faltou ou sobrou nos dias anteriores. */
+    private MetaDia.R metaDia() throws Exception {
+        android.content.SharedPreferences p = Store.prefs(this); String hoje = today(); String[] w = MetaDia.periodo(MetaDia.ini(p), MetaDia.fim(p), hoje);
+        java.util.Map<String, Long> g = new java.util.LinkedHashMap<>(); JSONArray rows = summary(w[0], hoje).optJSONArray("rows");
+        if (rows != null) for (int k = 0; k < rows.length(); k++) { JSONObject x = rows.optJSONObject(k); if (x != null && x.optString("label").length() == 10) g.put(x.optString("label"), x.optLong("income_cents")); }
+        return MetaDia.conta(MetaDia.base(p), MetaDia.ini(p), MetaDia.fim(p), hoje, g);
     }
+    private LinearLayout metaDiaCard(boolean completo) throws Exception {
+        MetaDia.R r = metaDia(); LinearLayout c = card(); LinearLayout top = row();
+        top.addView(text("Meta de hoje", 14, MUTED, true), new LinearLayout.LayoutParams(0, -2, 1)); top.addView(text(money(r.hoje) + " de " + money(r.alvo), 14, INK, true)); c.addView(top);
+        c.addView(progress(r.alvo <= 0 ? 1 : Math.min(1, r.hoje / (double) r.alvo)));
+        c.addView(text(r.batida ? "Meta de hoje batida ✓" + (r.hoje > r.alvo ? " " + money(r.hoje - r.alvo) + " a mais" : "") : "Faltam " + money(r.faltaHoje) + " hoje", 18, r.batida ? GOOD : Tema.GOLD_LIGHT, true));
+        if (r.amanha >= 0) c.addView(text(r.periodo ? "Período garantido ✓" : "Se parar agora, amanhã fica " + money(r.amanha), 13, MUTED, false));
+        if (completo) { c.addView(text("De " + shortDay(r.ini) + " a " + shortDay(r.fim) + ": " + money(r.feito) + " de " + money(r.total) + " (" + money(r.base) + " por dia). O que falta ou sobra em um dia é dividido sozinho nos outros.", 13, MUTED, false));
+            android.content.SharedPreferences p = Store.prefs(this); c.addView(stepper("Meta por dia (faturar)", true, money(r.base), "meta_dia_on", MetaDia.PREF_DIA, MetaDia.DIA, 500, 10000, 100000, false));
+            c.addView(action("Até o dia " + shortDay(r.fim), "Toque para mudar a data final", () -> { final java.util.Calendar k = java.util.Calendar.getInstance(); k.setTimeInMillis(dayStart(r.fim));
+                new android.app.DatePickerDialog(this, (v, y, m, dd) -> { String f = String.format(Locale.ROOT, "%04d-%02d-%02d", y, m + 1, dd); if (f.compareTo(today()) >= 0) { p.edit().putString(MetaDia.PREF_FIM, f).putString(MetaDia.PREF_INI, r.ini).apply(); render(); } }, k.get(java.util.Calendar.YEAR), k.get(java.util.Calendar.MONTH), k.get(java.util.Calendar.DAY_OF_MONTH)).show(); })); }
+        return c;
+    }
+    /** Cartão curto no Início (toque abre a aba Metas). */
+    private void homeGoalStrip() { try { LinearLayout c = metaDiaCard(false); c.setOnClickListener(v -> { tab = 1; render(); }); content.addView(c); } catch (Throwable ignored) { } }
     private void metas() throws Exception {
         String[] w = EarningsSummary.window("week", today(), today());
         header("Metas", "semana de " + shortDay(w[0]) + " a " + shortDay(w[1]));
+        content.addView(metaDiaCard(true)); // 5.267
         JSONObject week = summary(w[0], w[1]);
         Semana.R r = weekGoal(week);
         LinearLayout c = card();
@@ -478,24 +484,11 @@ public final class Painel extends Activity {
         if (week.optInt("missing_km") > 0) { TextView wk = text("Falta o km de " + week.optInt("missing_km") + " dia(s): sem ele o lucro fica incompleto. Toque para informar ›", 13, WARN, false); wk.setPadding(0, dp(8), 0, 0); wk.setOnClickListener(v -> odometer()); c.addView(wk); }
         content.addView(c);
 
-        // meta de hoje: o lucro que falta na semana dividido pelos dias que sobram, contando a partir do começo de hoje
-        String day = today(); JSONObject s0 = summary(day, day);
-        long todayProfit = s0.optLong("balance_cents"), before = r.doneCents - todayProfit;
-        Semana.R t = Semana.of(r.goalCents, before, r.daysLeft);
-        CarPlan plan = CarPlan.load(this);
-        long dayCost = plan != null && plan.daysPerMonth() > 0 ? Math.round(plan.costsMonthly() * 100 / plan.daysPerMonth()) : 0;
-        LinearLayout d = card();
-        d.addView(text("Meta de hoje", 13, MUTED, true));
-        long faturar = t.perDayCents + dayCost;
-        d.addView(text(t.perDayCents == 0 ? "Semana garantida ✓" : money(faturar), 30, t.perDayCents == 0 ? GOOD : ACCENT, true));
-        if (t.perDayCents > 0) d.addView(text("para faturar hoje: " + money(t.perDayCents) + " de lucro" + (dayCost > 0 ? " + " + money(dayCost) + " de custos do dia" : ""), 13, MUTED, false));
-        LinearLayout m = row(); m.setPadding(0, dp(12), 0, 0);
+        String day = today(); JSONObject s0 = summary(day, day); long todayProfit = s0.optLong("balance_cents");
+        LinearLayout d = card(); LinearLayout m = row();
         m.addView(metric("faturado hoje", money(s0.optLong("income_cents")), INK));
         m.addView(metric("lucro hoje", s0.optInt("missing_km") > 0 ? "—" : money(todayProfit), todayProfit >= 0 ? GOOD : BAD));
-        long faltaHoje = Math.max(0, faturar - s0.optLong("income_cents"));
-        m.addView(metric("falta hoje", t.perDayCents == 0 ? "—" : faltaHoje == 0 ? "✓" : money(faltaHoje), faltaHoje == 0 ? GOOD : WARN));
-        d.addView(m);
-        content.addView(d);
+        d.addView(m); content.addView(d);
 
         String old = mode; mode = "week";
         try { dayChart(week); } finally { mode = old; }
@@ -740,7 +733,7 @@ public final class Painel extends Activity {
     public static int passo(int atual, int soma, int min, int max) { return Math.max(min, Math.min(max, atual + soma)); }
     /** Pura: o texto do valor no mesmo formato do anterior ("R$ 1,50/km", "3,0 km", "R$ 9,00"). */
     public static String valorTxt(String modelo, int v) { return modelo.endsWith("/km") ? money(v) + "/km" : modelo.endsWith(" km") ? Filtros.km(v / 10.0) + " km" : money(v); }
-    private long mexeuEm; private final Runnable aplica = () -> { final android.content.Context c = getApplicationContext(); Olhos.linha("contas").post(() -> { try { Negocia99.load(c); } catch (Throwable ignored) { } }); };
+    private long mexeuEm; private final Runnable aplica = () -> { final android.content.Context c = getApplicationContext(); Olhos.linha("contas").post(() -> { try { Negocia99.load(c); } catch (Throwable ignored) { } }); if (tab == 1 && !isFinishing()) render(); /* 5.267: a meta mudou */ };
     /** Meio segundo depois do último clique a regra nova já vale. */
     private void mexeu() { mexeuEm = System.currentTimeMillis(); tick.removeCallbacks(aplica); tick.postDelayed(aplica, 500); }
     private View stepper(String label, final boolean on, String value, final String onKey, final String valKey, final int def, final int step, final int min, final int max) { return stepper(label, on, value, onKey, valKey, def, step, min, max, true); }
