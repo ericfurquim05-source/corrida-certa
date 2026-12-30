@@ -90,7 +90,7 @@ public final class Bloqueio extends VpnService {
     private static volatile boolean lastRide;
     /** Pura. */
     public static long passo(int aplicado, boolean corrida) { return aplicado != 0 || corrida ? TICK_MS + 100 : 8000L; }
-    static void liga(Context c) { if (relogio != null || c == null) return; synchronized (Bloqueio.class) { if (relogio != null) return; Vigia.liga(c); ctx = c.getApplicationContext(); relogio = Olhos.maos(); /* 5.266 */ relogio.postDelayed(confere, TICK_MS); } }
+    static void liga(Context c) { if (relogio != null || c == null) return; synchronized (Bloqueio.class) { if (relogio != null) return; Vigia.liga(c); Voz.confere(c); ctx = c.getApplicationContext(); relogio = Olhos.maos(); /* 5.266 */ relogio.postDelayed(confere, TICK_MS); } }
     /** A VPN está aberta de verdade (não só anotada)? */
     private static boolean aberta() { Bloqueio b = inst; return b != null && b.tun != null; }
     /** Fecha a VPN direto, sem depender de o Android entregar o pedido ao serviço (com o celular travando ele demorava ou se perdia). */
@@ -112,12 +112,12 @@ public final class Bloqueio extends VpnService {
             boolean r99 = Busy.in99(c.getFilesDir(), now) || Busy.justAccepted99(now);
             boolean ru = Uber.inRide(now);
             long rideSince = rota ? (rs > 0 ? rs : tap) : r99 ? (Busy.ride99Since() > 0 ? Busy.ride99Since() : Busy.aceite99At()) : ru ? Uber.rideSince() : 0;
-            boolean arriving = false; // 5.152 (Eric, 08/12 21:25: "só volta a funcionar os outros aplicativos quando eu efetivamente terminar a corrida"): não libera mais chegando no destino
+            boolean arriving = Chegando.confere(c, rideSince, rota, r99, ru, rota ? rs <= 0 : r99 && Busy.ride99Since() <= 0, now); // 5.270 (30/12): volta a soltar faltando 1 km (de 08/12 a 29/12 só no fim: 5.152)
             int m = want(on, rota, r99, ru, arriving, rideSince, now);
             lastRide = rota || r99 || ru; if (m != 0 && forcadoPara(rideSince, forceUntil, now)) m = 0; // 5.171: forçar = 15 min sem corte; 5.264: só a corrida presa
             if (m != 0 && netOffFor(rideSince, netRelAt, now)) m = 0; // 5.164: "Religar internet" vale para a corrida em andamento (a trava continua)
             lastState = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date(now)) + " ligado=" + on + " rota=" + rota + " 99=" + r99 + " uber=" + ru + " corta=" + names(m) + " aplicado=" + names(Math.max(0, applied)) + (applied < 0 ? " (sem permissão)" : "");
-            apply(c, m, arriving ? "chegando no destino" : null);
+            apply(c, m, arriving ? Chegando.como() : null);
         } catch (Throwable t) { log(c, "erro: " + t); } finally { VEZ.set(false); }
     }
     private static final java.util.concurrent.atomic.AtomicBoolean VEZ = new java.util.concurrent.atomic.AtomicBoolean(); // 5.266: um de cada vez

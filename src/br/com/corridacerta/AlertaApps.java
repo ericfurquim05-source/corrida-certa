@@ -163,7 +163,7 @@ public final class AlertaApps {
     }
     /** 5.258: o mapa respondeu depois do "não reconheci": diz qual é o bairro. */
     static void achei(LocalPoa.Local l, long now) {
-        try { CopilotService s = CopilotService.instance; if (s == null) return; String f = fraseAchei(l, hora(now)); Trail.log(s.getFilesDir(), "mapa", "voz: " + f); if (calado(s, now)) return; if (l.alerta(hora(now))) Voz.perigo(s, f); else Voz.say(s, f, true); } catch (Throwable ignored) { } }
+        try { CopilotService s = CopilotService.instance; if (s == null || !metro(s, "")) return; /* 5.270: em Lajeado falava "Achei o bairro: Lajeado, só de dia" */ String f = fraseAchei(l, hora(now)); Trail.log(s.getFilesDir(), "mapa", "voz: " + f); if (calado(s, now)) return; if (l.alerta(hora(now))) Voz.perigo(s, f); else Voz.say(s, f, true); } catch (Throwable ignored) { } }
     /** Pura. */
     public static String fraseAchei(LocalPoa.Local l, int hora) { return "Achei o bairro: " + l.dito() + (l.alerta(hora) ? ", perigo" : l.nivel == LocalPoa.BOM ? ", bairro bom" : l.menosAgora(hora) ? ", menos pior, deixa e sai" : ", só de dia"); }
     /** Com passageiro do Uber ou do Rota no carro não fala (mostra só o cartão). */

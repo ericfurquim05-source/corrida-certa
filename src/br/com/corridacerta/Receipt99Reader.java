@@ -220,7 +220,7 @@ public final class Receipt99Reader {
 
     /** 5.111: em vez da caixa "Você fez a corrida?", só fala que salvou (sem tocar na tela). */
     private static void announce(final long cents, final boolean estimated) {
-        handler.post(() -> { try { Voz.say(CopilotService.instance, "Corrida da 99 salva, " + Voz.reais(cents)); } catch (Throwable ignored) { } });
+        // 5.270: salvar a corrida não fala mais
     }
 
     private static java.util.Set<String> finished(org.json.JSONObject snap) {

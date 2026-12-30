@@ -48,6 +48,6 @@ public final class Grande {
     /** Fala uma vez por oferta, para você decidir enquanto ela está na tela. */
     static void avisa(android.content.Context c, String app, String chave, long cents, double viagem) {
         try { long now = System.currentTimeMillis(); synchronized (FALADAS) { Long a = FALADAS.get(chave); if (a != null && now - a < 180_000L) return; if (FALADAS.size() > 40) FALADAS.clear(); FALADAS.put(chave, now); }
-            Trail.log(c.getFilesDir(), "corrida grande", app + ": " + Ultima.money(cents) + ", " + Math.round(viagem) + " km de viagem: não aceitou sozinho"); Voz.say(c, "Corrida grande " + app + ", " + Voz.reais(cents) + ", " + Math.round(viagem) + " quilômetros. Tu decide", true); } catch (Throwable ignored) { }
+            Trail.log(c.getFilesDir(), "corrida grande", app + ": " + Ultima.money(cents) + ", " + Math.round(viagem) + " km de viagem: não aceitou sozinho"); Voz.say(c, "Corrida grande " + app + ". Tu decide", true); } catch (Throwable ignored) { }
     }
 }

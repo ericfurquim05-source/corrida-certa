@@ -58,16 +58,22 @@ public final class Voz {
     /** 5.190: volume que estava antes da fala (-1 = não mexeu) e o que o app pôs. */
     private static volatile int restoreTo = -1, setTo = -1; private static volatile long restoreGen;
     private static android.os.Handler h;
-    private static android.os.Handler handler() { if (h == null) h = new android.os.Handler(android.os.Looper.getMainLooper()); return h; }
+    private static android.os.Handler handler() { if (h == null) h = Olhos.maos(); return h; }
+    /** 5.270 (Eric, 30/12 07:16: "sempre que tu falar, volta pro volume 0... esse barulho do 99 o dia todo, eu odeio"): depois de qualquer fala o volume de mídia vai para 0, não importa quanto estava. */
+    public static final String PREF_ZERO = "voz_zera_5270", SUBIU = "voz_subiu"; public static boolean zera(Context c) { try { return Store.prefs(c).getBoolean(PREF_ZERO, true); } catch (Throwable t) { return true; } }
+    /** O app foi fechado no meio de uma fala e o volume ficou alto: ao voltar, põe em 0. */
+    static void confere(Context c) { try { if (Store.prefs(c).getBoolean(SUBIU, false)) { setTo = -1; restoreTo = 0; restore(c); } } catch (Throwable ignored) { } }
+    /** Pura: para quanto volta depois de falar. */
+    public static int volta(boolean zera, int antes) { return zera ? 0 : antes; }
     /** Volume de mídia no mínimo em 20% enquanto fala. */
     static void volume(Context c, double parte) {
         try {
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE); if (am == null) return;
             int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), want = parte > 0.2 ? (int) Math.ceil(max * parte) : target(max), cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
-            restoreGen++;
+            restoreGen++; final boolean z = zera(c); if (z) { if (restoreTo < 0) restoreTo = 0; setTo = Math.max(cur, want); Store.prefs(c).edit().putBoolean(SUBIU, true).apply(); }
             if (cur < want) { if (restoreTo < 0) restoreTo = cur; setTo = want; am.setStreamVolume(AudioManager.STREAM_MUSIC, want, 0); }
             final Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c; final long g = restoreGen;
-            handler().postDelayed(() -> { if (g == restoreGen) restore(app); }, 20_000L); // se o fim da fala não avisar
+            handler().postDelayed(() -> { if (g == restoreGen) restore(app); }, 12_000L); // se o fim da fala não avisar
         } catch (Throwable ignored) { }
     }
     /** Volta o volume de antes (se o motorista não mexeu no meio). */
@@ -75,8 +81,8 @@ public final class Voz {
         try {
             int back = restoreTo; if (back < 0) return; restoreTo = -1;
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE); if (am == null) return;
-            if (keep(am.getStreamVolume(AudioManager.STREAM_MUSIC), setTo)) return;
-            am.setStreamVolume(AudioManager.STREAM_MUSIC, back, 0);
+            final boolean z = zera(c); if (!z && keep(am.getStreamVolume(AudioManager.STREAM_MUSIC), setTo)) return;
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, volta(z, back), 0); if (z) Store.prefs(c).edit().putBoolean(SUBIU, false).apply();
         } catch (Throwable ignored) { }
     }
     /** Pura (testável): o motorista mudou o volume durante a fala? Então não mexe. */
@@ -97,6 +103,8 @@ public final class Voz {
     /** "R$11,42" falado como "onze reais e quarenta e dois" fica a cargo do TTS; aqui só "11 reais e 42". */
     /** 5.135 (Eric, 07/12 21:01: "só falar: corrida R$17 a 1,80 pra tal lugar"): o mesmo formato para aceite e pedido, no Rota e na 99.
      *  Ex.: "Corrida do Rota, 15 reais e 61, a 2 e 12 o km, pra Olarias". Pura (testável). */
+    /** 5.270 (Eric, 30/12 07:16: "só precisa falar: aceitei uma corrida no 99, não precisa ser tão detalhado"). Pura. */
+    public static String aceitei(String app) { return "Aceitei uma corrida " + ("99".equals(app) ? "no noventa e nove" : "Uber".equals(app) ? "no Uber" : "no Rota"); }
     public static String corrida(String app, long cents, long rateCents, String dest) {
         StringBuilder b = new StringBuilder("Corrida"); if (app != null && !app.isEmpty()) b.append(' ').append(app);
         b.append(", ").append(reais(cents));

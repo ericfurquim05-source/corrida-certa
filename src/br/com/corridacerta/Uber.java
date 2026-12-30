@@ -40,6 +40,8 @@ public final class Uber {
     public static void accepted(long now, double minutes, String text) { if (lastSeen != null) { chosen = lastSeen; chosenAt = now; } uberSince = now; comecou = now; uberUntil = now + Math.min(75, Math.max(15, Math.round(minutes) + 8)) * 60_000L; uberText = text == null ? "" : text; }
     public static void release() { uberUntil = 0; }
     // 5.156: corrida do Uber feita (pelo app ou na mão) entra sozinha nos ganhos quando a tela "Como foi a viagem?" aparece
+    /** 5.270: {busca, viagem} em km da corrida em andamento, ou null se o app não leu a oferta. */
+    static double[] kmAtual() { Offer o = chosen; return o == null || !(o.tripKm > 0) || o.pickupKm < 0 || comecou <= 0 || Math.abs(chosenAt - comecou) > 5 * 60_000L ? null : new double[]{o.pickupKm, o.tripKm}; }
     private static volatile Offer lastSeen, chosen; private static volatile long lastSeenAt, chosenAt, tripAt, savedAt;
     /** Toda oferta lida do Uber (a última antes da viagem começar é a que ele pegou, se foi na mão). */
     public static void seen(Offer o, long now) { lastSeen = o; lastSeenAt = now; try { Zonas.offer("Uber", o.cents + "|" + Math.round(o.km() * 10), now); } catch (Throwable ignored) { } }

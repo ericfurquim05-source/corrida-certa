@@ -329,7 +329,7 @@ public final class Negocia99 {
         if (t == null || now - t > 60_000L) {
             analisaDito.put(key, now); if (analisaDito.size() > 50) analisaDito.clear();
             log(s, "deixou para você analisar: " + money(offer) + " em " + String.format(new Locale("pt", "BR"), "%.1f", km) + " km (" + money(Math.round(offer / km)) + "/km)");
-            Voz.say(s, "Analise a corrida da 99: " + Voz.reais(offer) + ", " + Voz.reais(Math.round(offer / km)) + " o quilômetro");
+            Voz.say(s, "Olha o noventa e nove"); // 5.270: curto
         }
         return true;
     }
@@ -1212,7 +1212,7 @@ public final class Negocia99 {
                 Plan x = new Plan(0, -1, -1, null, "não vale negociar: " + fb); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); }
             for (int i = 0; i < plans.size(); i++) { Plan c = plans.get(i); if (c.kind == 0) continue; String pv = AlertaApps.veta(s, c.text, c.key, now); if (pv == null) continue; // 5.249: lugar do mapa de risco nunca é aceito nem negociado sozinho
                 Plan x = new Plan(0, -1, -1, null, pv + ": você decide"); x.key = c.key; x.text = c.text; x.km = c.km; x.pickupKm = c.pickupKm; x.offerCents = c.offerCents; plans.set(i, x); }
-            if (Grande.vale()) for (int i = 0; i < plans.size(); i++) { Plan c = plans.get(i), g = grande(c); if (g == c) continue; plans.set(i, g); if (g.kind == 0) Grande.avisa(s, "na noventa e nove", c.key, c.offerCents > 0 ? c.offerCents : c.cents, c.km - Math.max(0, c.pickupKm)); } // 5.269
+            if (Grande.vale()) for (int i = 0; i < plans.size(); i++) { Plan c = plans.get(i), g = grande(c); if (g == c) continue; plans.set(i, g); if (g.kind == 0) Grande.avisa(s, "no noventa e nove", c.key, c.offerCents > 0 ? c.offerCents : c.cents, c.km - Math.max(0, c.pickupKm)); } // 5.269
             // 5.08: corrida do Rota 77 em andamento: não aceita nem negocia na 99 (o X das ruins continua); volta sozinho quando ela termina
             boolean rotaBusy = Busy.enabled(s) && (Busy.inRota(s, now) || Busy.justAccepted99(now) || Uber.inRide(now) || Busy.in99(s.getFilesDir(), now)); /* 5.164 (Eric, 09/12 12:49): em corrida da 99 também, oferta nova leva X */ /* 5.153: corrida do Uber também trava */ // 5.86: acabou de aceitar uma da 99 também trava
             // 5.13: encaixe entre apps: oferta da 99 que embarca perto do destino da corrida do Rota passa
@@ -1231,6 +1231,7 @@ public final class Negocia99 {
                         r = Geo.encaixeRule(true, rs > 0 ? Geo.destRota(s, cur) : new double[0], Geo.live(), Geo.lat, Geo.lon, rs, now, c.pickupKm, w);
                         if (r == Geo.ALLOW) Busy.encaixe(now);
                     }
+                    if (r != Geo.ALLOW && Chegando.pode(s, false, c.pickupKm, now)) { r = Geo.ALLOW; w[0] = "faltando 1 km para o destino e busca de " + Geo.km1(c.pickupKm) + " km"; Busy.encaixe(now); } // 5.270
                     if (r == Geo.BLOCK && !Busy.justAccepted99(now) && Busy.onlyAsk(s, now)) w[0] = Busy.ASK_WHY; // 5.190: não é corrida, é a proposta esperando
                     if (r == Geo.WAIT) { Long w0 = why.get("w0|" + c.key); if (w0 == null) why.put("w0|" + c.key, now); else if (now - w0 > 4000) { r = Geo.BLOCK; w[0] = "mapa não respondeu a tempo"; } }
                     if (r == Geo.BLOCK) { // 5.21: não entra na corrida do Rota: X na hora, para a próxima oferta vir logo
@@ -1258,7 +1259,7 @@ public final class Negocia99 {
             if (p == null && plans.size() == 1 && plans.get(0).why != null && plans.get(0).why.startsWith(SEM_BOTAO) && !rotaBusy) { // 5.257: paga a regra e o botão não saiu na foto: lê de novo já, e na 3ª avisa você
                 Plan c = plans.get(0); int n = semBotao.getOrDefault(c.key, 0) + 1; if (semBotao.size() > 60) semBotao.clear(); semBotao.put(c.key, n);
                 if (n <= 4) { Shot99.pressa(now); reread(s); }
-                if (n == 2 && AlertaApps.veta(s, c.text, c.key, now) == null) { log(s, "não achei o botão: avisou você"); Voz.say(s, "Boa na noventa e nove, " + Voz.reais(c.offerCents) + ". Aceita você", true); }
+                if (n == 2 && AlertaApps.veta(s, c.text, c.key, now) == null) { log(s, "não achei o botão: avisou você"); Voz.say(s, "Boa no noventa e nove. Aceita tu", true); }
                 return;
             }
             if (p == null) {

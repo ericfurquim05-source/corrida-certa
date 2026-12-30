@@ -517,10 +517,11 @@ public final class Painel extends Activity {
         { // 5.196: botão do corte de internet (VPN)
             LinearLayout vb = row(); vb.setPadding(dp(12), dp(10), dp(12), dp(10)); vb.setBackground(round(SOFT, 14));
             LinearLayout vt = column(); vt.addView(text("Cortar internet dos outros apps em corrida (VPN)", 14, INK, true));
-            vt.addView(text(Bloqueio.enabled(this) ? "Ligado: em corrida, os outros apps ficam sem internet." : "Desligado: os outros apps continuam tocando em corrida. O app não aceita duas corridas juntas.", 12, MUTED, false));
+            vt.addView(text(Bloqueio.enabled(this) ? "Ligado: em corrida, os outros apps ficam sem internet" + (Chegando.ligado(this) ? " e voltam faltando 1 km para o destino." : " até a corrida acabar.") : "Desligado: os outros apps continuam tocando em corrida. O app não aceita duas corridas juntas.", 12, MUTED, false));
             vb.addView(vt, new LinearLayout.LayoutParams(0, -2, 1));
             Switch vsw = new Switch(this); vsw.setChecked(Bloqueio.enabled(this)); vsw.setOnCheckedChangeListener((v, x) -> { Bloqueio.setEnabled(this, x); render(); }); vb.addView(vsw);
             LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(-1, -2); vlp.setMargins(0, dp(12), 0, 0); c.addView(vb, vlp);
+            if (Bloqueio.enabled(this)) { final boolean um = Chegando.ligado(this); c.addView(action("Soltar os outros apps faltando 1 km: " + (um ? "ligado" : "desligado"), um ? "Pega a próxima antes de largar o passageiro (busca de até 2 km). Toque para soltar só no fim." : "Toque para soltar faltando 1 km.", () -> { Store.prefs(this).edit().putBoolean(Chegando.PREF_ON, !um).apply(); render(); })); } // 5.270
         }
         { // 5.200: régua única
             Negocia99.load(this); // 5.236: o que mudou nos botões vale na hora
@@ -1596,7 +1597,8 @@ public final class Painel extends Activity {
         }
         n99.addView(divider());
         final boolean vz = Ultima.voiceOn(this);
-        n99.addView(action(vz ? "Falar a corrida aceita: ligado" : "Falar a corrida aceita: desligado", vz ? "Fala valor e destino quando aceita. Toque para desligar." : "Calada. Toque na bolinha → Dados da corrida para ver valor, destino e por que aceitou. Toque para ligar a voz.", () -> { Store.prefs(this).edit().putBoolean(Ultima.PREF_VOZ, !vz).apply(); render(); }));
+        final boolean vzr = Voz.zera(this); n99.addView(action("Volume 0 depois de falar: " + (vzr ? "ligado" : "desligado"), vzr ? "Sobe só para o app falar e volta para 0. Zera também música e a voz do GPS. Toque para desligar." : "Volta para o volume que estava. Toque para ligar.", () -> { Store.prefs(this).edit().putBoolean(Voz.PREF_ZERO, !vzr).apply(); render(); })); // 5.270
+        n99.addView(action(vz ? "Falar a corrida aceita: ligado" : "Falar a corrida aceita: desligado", vz ? "Fala só \"Aceitei uma corrida no 99\" (ou no Rota). Toque para desligar." : "Calada. Toque na bolinha → Dados da corrida para ver valor, destino e por que aceitou. Toque para ligar a voz.", () -> { Store.prefs(this).edit().putBoolean(Ultima.PREF_VOZ, !vz).apply(); render(); }));
         // 5.36: GPS (km do dia) separado do encaixe entre apps (antes o mesmo botão desligava os dois)
         n99.addView(divider());
         final boolean geo = Geo.enabled(this) && GeoService.permitted(this);

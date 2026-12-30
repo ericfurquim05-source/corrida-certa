@@ -91,6 +91,7 @@ public final class Busy {
     /** Pura: por quanto tempo o aceite na 99 segura os outros apps sem ver a tela da viagem: lance na lista 20 s; aceite 6 min (era 3: em 29/12 13:18 a internet voltou no meio da busca); com o aviso de navegação 12 min. */
     public static final long ACEITE_MS = 6 * 60_000L, ACEITE_NAV_MS = 12 * 60_000L;
     public static long travaAceite(boolean lista, boolean navegando) { return navegando ? ACEITE_NAV_MS : lista ? LIST_LOCK_MS : ACEITE_MS; }
+    private static volatile boolean ride99Firme; static boolean ride99Firme() { return ride99Firme; }
     static void saiuHome99() { home99N = 0; }
     /** Pura: 4 leituras seguidas da tela inicial, 25 s depois do aceite ou 45 s depois do pedido. */
     public static boolean naoPegou(boolean aceitou, long aceiteAt, long pedidoAt, int leituras, long now) { if (leituras < 4) return false; if (aceitou) return aceiteAt > 0 && now - aceiteAt >= 25_000L; return pedidoAt > 0 && now - pedidoAt >= 45_000L; }
@@ -101,6 +102,7 @@ public final class Busy {
         if (since != ride99Since) {
             long now = System.currentTimeMillis();
             ride99Text = since == 0 ? "" : now - accepted99At < 5 * 60_000L ? accepted99Text : now - last99At < 3 * 60_000L ? last99Text : "";
+            ride99Firme = since > 0 && !ride99Text.isEmpty() && (now - accepted99At < 5 * 60_000L || now - last99At < 75_000L); // 5.270: a oferta é mesmo a desta corrida (na lista podia ser outra)
             ride99Lat = ride99Text.isEmpty() ? Double.NaN : last99Lat; ride99Lon = last99Lon;
             if (!ride99Text.isEmpty()) Geo.prefetch(ride99Text);
         }

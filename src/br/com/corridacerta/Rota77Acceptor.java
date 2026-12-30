@@ -140,6 +140,7 @@ public final class Rota77Acceptor implements Runnable {
         try{long now0=System.currentTimeMillis();if(Busy.enabled(service)&&Busy.inRota(service,now0)&&Rota77Ledger.tripLive(ledger.activeRideLastSeen(now0),now0)){ /* 5.95 (03/12 18:23): a corrida tinha acabado às 18:22 sem a tela de avaliação; só trava se a tela da viagem apareceu no último 1,5 min */String cur=Rota77App.order(raw),act=Rota77App.order(ledger.activeRideText(now0));if(cur.isEmpty()||!cur.equals(act)){String why="corrida do Rota 77 em andamento";ledger.manual(offerId,why);lastMessage="Manual • "+why;return false;}}}catch(Throwable ignored){}
         if(!busy99())return true;
         long now=System.currentTimeMillis();
+        double bk=Geo.parse(raw).pickupKm;if(Chegando.pode(service,true,bk,now)){Busy.encaixe(now);trailOnce("encaixe "+offerId+": faltando 1 km para o destino e busca de "+Geo.km1(bk)+" km");return true;} // 5.270
         String enc=null;if(Geo.crossOn(service)&&Busy.in99(service.getFilesDir(),now)&&!Busy.justAccepted99(now)){ /* 5.146 (Eric, 08/12 17:20): encaixe entre apps: só chegando no destino da corrida da 99 */
           String[] w={""};String rt=Busy.ride99Text();double[] pos=Busy.ride99Pos();double[] lg=Tempo.legs(rt);
           int r=Geo.encaixeRule(true,Geo.dest99(service,rt,pos[0],pos[1],lg==null?-1:lg[2]),Geo.live(),Geo.lat,Geo.lon,Busy.ride99Since(),now,Geo.parse(raw).pickupKm,w);

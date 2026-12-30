@@ -21,7 +21,7 @@ import java.util.Locale;
  */
 public final class Ultima {
     private Ultima() {}
-    public static final String PREF_VOZ = "voz_corrida";
+    public static final String PREF_VOZ = "aceitei_voz_5270";
     public static final long SHOW_MS = 3 * 3600_000L;
 
     public static final class R {
@@ -68,12 +68,9 @@ public final class Ultima {
         try { if (c != null) Store.prefs(c).edit().putString(PREF_LAST, r.json().toString()).apply(); } catch (Throwable ignored) { }
         try { Trail.log(c.getFilesDir(), "corrida aceita", app + " " + money(cents) + (r.km > 0 ? " • " + km1(r.km) + " km" : "") + (r.minutes > 0 ? " • " + Math.round(r.minutes) + " min" : "") + " • " + r.why); } catch (Throwable ignored) { }
         try { BubbleFace.refresh(); } catch (Throwable ignored) { }
-        if (voiceOn(c) && cents > 0) {
-            String who = app.equals("99") ? "da 99" : app.equals("Uber") ? "do Uber" : "do Rota";
-            try { Voz.say(c, r.minutes > 0 ? Voz.corridaTempo(who, cents, r.minutes, r.dest.isEmpty() ? null : VoltaCentro.destName(r.raw)) : Voz.corrida(who, cents, r.km > 0 ? Math.round(cents / r.km) : 0, VoltaCentro.destName(r.raw))); } catch (Throwable ignored) { }
-        }
+        if (auto && voiceOn(c)) try { Voz.say(c, Voz.aceitei(app), true); } catch (Throwable ignored) { } // 5.270: só o que o app aceitou, frase curta
     }
-    public static boolean voiceOn(Context c) { try { return Store.prefs(c).getBoolean(PREF_VOZ, false); } catch (Throwable t) { return false; } }
+    public static boolean voiceOn(Context c) { try { return Store.prefs(c).getBoolean(PREF_VOZ, true); } catch (Throwable t) { return false; } }
 
     static String money(long c) { return String.format(new Locale("pt", "BR"), "R$ %.2f", c / 100.0); }
     static String km1(double v) { return String.format(new Locale("pt", "BR"), "%.1f", v); }

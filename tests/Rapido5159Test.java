@@ -34,7 +34,7 @@ public class Rapido5159Test {
         ok(m.contains("\"Liberar apps\"") && !m.contains("if (cut > 0) box.addView(row("), "liberar sempre na bolinha (5.174: um botão só, em vez de religar/liberar/forçar)");
         // 4) voz da corrida desligada; todos os aceites vão para o cartão
         String u1 = src("src/br/com/corridacerta/Ultima.java");
-        ok(u1.contains("getBoolean(PREF_VOZ, false)"), "voz desligada por padrão");
+        ok(u1.contains("getBoolean(PREF_VOZ, true)") && u1.contains("auto && voiceOn(c)"), "5.270: fala só o que o app aceitou");
         for (String f : new String[]{"Rota77Acceptor", "UberReader", "Uber", "Negocia99"}) {
             String s = src("src/br/com/corridacerta/" + f + ".java");
             ok(!s.contains("Voz.corrida(") && !s.contains("Voz.corridaTempo("), f + " não fala a corrida direto");
