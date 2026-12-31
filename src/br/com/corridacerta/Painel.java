@@ -819,10 +819,11 @@ public final class Painel extends Activity {
         LinearLayout sr = row();
         TextView dot = text("●", 14, reading ? GOOD : BAD, true); dot.setPadding(0, 0, dp(8), 0);
         sr.addView(dot);
-        sr.addView(text(reading ? "Leitura de tela ligada" : "Leitura de tela desligada", 16, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
+        sr.addView(text(reading ? "Leitura de tela ligada" : Banco.ativo(this) ? "Modo banco: app desligado" : "Leitura de tela desligada", 16, INK, true), new LinearLayout.LayoutParams(0, -2, 1));
         if (!reading) { TextView on = text("Ativar", 14, ON, true); on.setBackground(round(ACCENT, 16)); on.setPadding(dp(14), dp(7), dp(14), dp(7)); on.setOnClickListener(v -> openAccessibility()); sr.addView(on); }
         status.addView(sr);
-        if (!reading) status.addView(text("Sem isso o app não vê as corridas do Rota 77.", 13, MUTED, false));
+        if (!reading) status.addView(text(Banco.ativo(this) ? "Terminou no banco? Toque em Ativar e ligue o Corrida Certa. Enquanto isso nenhuma corrida é aceita." : "Sem isso o app não vê as corridas do Rota 77.", 13, MUTED, false));
+        else { status.addView(divider()); status.addView(action("🏦 Modo banco", "Vai abrir o banco e ele bloqueia? Toque aqui antes: desliga a leitura de tela. Depois é só religar. Se ainda bloquear, desligue também as notificações do WhatsApp em Comando de voz.", () -> { Banco.liga(this, "painel"); Toast.makeText(this, "Pode abrir o banco agora", Toast.LENGTH_LONG).show(); content.postDelayed(this::render, 1500); })); } // 5.274
         content.addView(status);
 
         content.addView(autoCard());
@@ -1589,7 +1590,7 @@ public final class Painel extends Activity {
         cv.addView(divider()); final boolean ct = Zap.contatosOk(this), av = Avisos.ligado(this);
         cv.addView(action("WhatsApp: contatos " + (ct ? "liberados" : "falta liberar"), "Para \"mandar mensagem para\" alguém da agenda.", () -> { if (!ct) startActivity(new Intent(this, ComandoTela.class).putExtra("contatos", true)); }));
         cv.addView(action("WhatsApp: notificações " + (av ? "liberadas" : "falta liberar"), "Para ler e responder. O app só usa as do WhatsApp e não guarda as mensagens. Na lista, ligue Corrida Certa.", () -> { try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); } catch (Throwable t) { fail(t); } }));
-        cv.addView(text("• Cortar internet  • Religar internet\n• Fase 1, fase 2 ou fase 3\n• Abrir WhatsApp, 99, Uber, Rota, Waze ou mapa\n• Ler mensagem\n• Responder tô chegando\n• Mandar mensagem para Fulano dizendo...", 15, INK, true)); content.addView(cv);
+        cv.addView(text("• Cortar internet  • Religar internet\n• Fase 1, fase 2 ou fase 3\n• Abrir WhatsApp, 99, Uber, Rota, Waze ou mapa\n• Ler mensagem\n• Responder tô chegando\n• Fala para Fulano que...\n• Mandar mensagem para Fulano dizendo...", 15, INK, true)); content.addView(cv);
         section("99");
         LinearLayout n99 = card();
         final boolean on99 = Store.prefs(this).getBoolean("on_99", true);

@@ -135,10 +135,11 @@ public final class Bloqueio extends VpnService {
     /** Pura: o "Forçar" (15 min) vale para a corrida que estava presa; corrida que começou depois do botão corta normal. */
     public static boolean forcadoPara(long rideSince, long forceUntil, long now) { return now < forceUntil && !(rideSince > 0 && rideSince > forceUntil - FORCE_MS); }
 
+    /** 5.274: Modo banco: sem VPN e sem corte à mão. */ static void fecha(Context c) { releaseNow(c); solta(c); }
     static void jaConfere(Context c) { lastTick = 0; tick(c); }
     /** Chamado a cada evento de tela e de GPS (no máximo a cada 3 s): liga, troca ou desliga o corte. */
     public static void tick(Context c) {
-        liga(c); long now = System.currentTimeMillis();
+        liga(c); long now = System.currentTimeMillis(); if (Banco.ativo(c)) return; /* 5.274 */ Banco.confere(c);
         if (now - lastTick < TICK_MS || !VEZ.compareAndSet(false, true)) return; lastTick = now;
         try {
             boolean on = enabled(c) && Busy.enabled(c);

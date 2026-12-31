@@ -60,6 +60,7 @@ public final class BubbleMenu {
                 else { Bloqueio.releaseNow(c); liberouAt = System.currentTimeMillis(); toast(c, "Liberado. Se não voltar, toque de novo em Liberar para forçar"); } }));
             if (cut <= 0) box.addView(row(c, d, right, "Cortar internet dos outros apps", "🔒", 0xFFF87171, () -> toast(c, Bloqueio.cortaVoz(c)))); // 5.272
             if (Updater.available(c)) box.addView(row(c, d, right, "Atualizar para " + Updater.name(c), "⬆", 0xFF93C5FD, () -> openPainel(c, "atualizar"))); // 5.99
+            box.addView(row(c, d, right, "Modo banco", "🏦", 0xFF93C5FD, () -> { Banco.liga(c, "bolinha"); toast(c, "Modo banco: pode abrir o banco. Para religar, toque no aviso da barra"); })); // 5.274
             box.addView(sizeRow(c, d, right));
             box.addView(row(c, d, right, "Abrir Corrida Certa", "↗", 0xFFFACC15, () -> open(c)));
 

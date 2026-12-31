@@ -55,7 +55,7 @@ public final class Zap {
         confirma(c, n, texto);
     }
     private static void confirma(final Context c, final Nota n, final String t) {
-        Comando.pergunta(c, (n.grupo ? "No grupo " : "Para ") + n.de + ": " + t + ". Enviar?", r -> {
+        log(c, "pedi para confirmar"); Comando.confirma(c, (n.grupo ? "No grupo " : "Para ") + n.de + ": " + t + ". Mando?", r -> {
             if (Comando.sim(r) <= 0) { Voz.say(c, "Não enviei", true); return; }
             try { Intent i = new Intent(); Bundle b = new Bundle(); for (RemoteInput x : n.campos) b.putCharSequence(x.getResultKey(), maiuscula(t)); RemoteInput.addResultsToIntent(n.campos, i, b); n.responde.send(c, 0, i); log(c, "resposta enviada"); Voz.say(c, "Enviado", true); }
             catch (Throwable e) { log(c, "a resposta não foi: " + e.getClass().getSimpleName()); Voz.say(c, "Não consegui enviar", true); } });
@@ -69,14 +69,22 @@ public final class Zap {
     static final class Separado { final List<Contato> quem = new ArrayList<>(); String texto = "", falado = ""; }
     private static String chave(String s) { return Receipt99.normalized(s == null ? "" : s).replaceAll("[^a-z0-9 ]", " ").replaceAll(" +", " ").trim(); }
     /** Pura: separa "Karina dizendo que tô chegando" em quem (pelos contatos do celular) e o texto. Vale o nome mais comprido que existe na agenda. */
-    static Separado separa(String resto, List<Contato> agenda) {
+    static Separado separa(String resto, List<Contato> agenda) { return separa(resto, agenda, java.util.Collections.<String, String>emptyMap()); }
+    private static final String[] FAMILIA = {"esposa mulher amor", "marido esposo amor", "mae mamae", "pai papai", "irma mana", "irmao mano", "sogra", "sogro"};
+    private static String semMeu(String n) { return n.replaceFirst("^(?:meu|minha) ", ""); }
+    private static final Pattern CORTE = Pattern.compile("(?iu)^(.{1,40}?)\\s+(?:que|dizendo|falando|avisando|perguntando|assim)\\s+(.*)$");
+    /** apelidos: o que ele já ensinou ("esposa" = nome da agenda). */
+    static Separado separa(String resto, List<Contato> agenda, java.util.Map<String, String> apelidos) {
+        { String r0 = resto.replaceFirst("(?iu)^(?:a minha|o meu|minha|meu)\\s+", "").trim(); String[] q = r0.split("\\s+"); String w = q.length == 0 ? "" : chave(q[0]), nm = apelidos.get(w); if (nm != null) for (Contato c : agenda) if (c.nome.equals(nm)) { Separado a = new Separado(); a.quem.add(c); a.falado = q[0]; a.texto = LIGACAO.matcher(r0.substring(q[0].length()).trim()).replaceFirst("").trim(); return a; } }
         Separado s = new Separado(); String r = resto.replaceFirst("(?iu)^(?:a minha|o meu|minha|meu)\\s+", "").trim(); String[] p = r.split("\\s+");
         for (int k = Math.min(4, p.length); k >= 1; k--) {
             StringBuilder nb = new StringBuilder(); for (int i = 0; i < k; i++) nb.append(i == 0 ? "" : " ").append(p[i]); String alvo = chave(nb.toString()); if (alvo.isEmpty()) continue; int melhor = 0; List<Contato> l = new ArrayList<>();
             for (Contato c : agenda) { String n = chave(c.nome); int v = n.equals(alvo) ? 3 : n.startsWith(alvo + " ") ? 2 : (" " + n + " ").contains(" " + alvo + " ") ? 1 : 0; if (v == 0 || v < melhor) continue; if (v > melhor) { melhor = v; l.clear(); } boolean tem = false; for (Contato o : l) if (fim8(o.fone).equals(fim8(c.fone))) tem = true; if (!tem) l.add(c); }
             if (!l.isEmpty()) { s.quem.addAll(l); s.falado = nb.toString(); StringBuilder t = new StringBuilder(); for (int i = k; i < p.length; i++) t.append(i == k ? "" : " ").append(p[i]); s.texto = LIGACAO.matcher(t.toString()).replaceFirst("").trim(); return s; }
         }
-        s.falado = p.length > 0 ? p[0] : ""; return s;
+        s.falado = p.length > 0 ? p[0] : ""; Matcher m = CORTE.matcher(r); if (m.find()) { s.falado = m.group(1).trim(); s.texto = m.group(2).trim(); }
+        String w = chave(s.falado); for (String g : FAMILIA) if (s.quem.isEmpty() && (" " + g + " ").contains(" " + w + " ")) for (String x : g.split(" ")) if (s.quem.isEmpty()) for (Contato c : agenda) if (semMeu(chave(c.nome)).equals(x)) { boolean tem = false; for (Contato o : s.quem) if (fim8(o.fone).equals(fim8(c.fone))) tem = true; if (!tem) s.quem.add(c); }
+        return s;
     }
     /** Pura (testada): "nome|texto" quando achou um só; "?N" quando achou vários; "" quando não achou. */
     public static String separaTxt(String resto, List<Contato> agenda) { Separado s = separa(resto, agenda); return s.quem.isEmpty() ? "" : s.quem.size() > 1 ? "?" + s.quem.size() : s.quem.get(0).nome + "|" + s.texto; }
@@ -88,13 +96,21 @@ public final class Zap {
     static void manda(final Context c, final String resto) {
         if (!contatosOk(c)) { Voz.say(c, "Falta liberar os contatos nos ajustes", true); return; }
         Olhos.linha("zap").post(() -> { try {
-            final Separado s = separa(resto, agenda(c)); if (s.quem.isEmpty()) { Voz.say(c, "Não achei " + s.falado + " nos contatos", true); return; }
-            if (s.quem.size() > 1) { Voz.say(c, "Tem " + s.quem.size() + " contatos com " + s.falado + ". Fala o nome completo", true); return; }
-            final Contato q = s.quem.get(0); if (!s.texto.isEmpty()) { confirmaNovo(c, q, s.texto); return; }
-            Comando.pergunta(c, "O que eu escrevo para " + q.nome + "?", r -> { String t = Comando.primeira(r); if (t.isEmpty() || Comando.sim(r) < 0 && t.split(" ").length < 3) Voz.say(c, "Não enviei", true); else confirmaNovo(c, q, t); });
+            final List<Contato> ag = agenda(c); final Separado s = separa(resto, ag, Apelidos.todos(c)); if (s.quem.size() == 1) segue(c, s.quem.get(0), s.texto, null); else qual(c, s, ag);
         } catch (Throwable t) { Voz.say(c, "Não consegui", true); } });
     }
-    private static void confirmaNovo(final Context c, final Contato q, final String t) { Comando.pergunta(c, "Para " + q.nome + ": " + t + ". Enviar?", r -> { if (Comando.sim(r) <= 0) Voz.say(c, "Não enviei", true); else envia(c, q, maiuscula(t)); }); }
+    /** Não achou, ou achou vários: pergunta em vez de desistir. */
+    private static void qual(final Context c, final Separado s, final List<Contato> ag) {
+        final boolean nenhum = s.quem.isEmpty(); log(c, nenhum ? "não achei na agenda: perguntei o nome" : "vários com esse nome: perguntei qual");
+        Comando.pergunta(c, nenhum ? "Não achei " + s.falado + ". Como está na agenda?" : "Tem " + s.quem.size() + " " + s.falado + ". Qual?", r -> Olhos.linha("zap").post(() -> {
+            if (r != null) for (int volta = nenhum ? 1 : 0; volta < 2; volta++) for (String v : r) { Separado x = separa(v, volta == 0 ? s.quem : ag); if (x.quem.size() == 1) { segue(c, x.quem.get(0), s.texto, nenhum ? chave(s.falado) : null); return; } }
+            log(c, "não descobri para quem"); Voz.say(c, "Não achei. Não enviei", true); }));
+    }
+    private static void segue(final Context c, final Contato q, String texto, final String apelido) {
+        if (!texto.isEmpty()) { confirmaNovo(c, q, texto, apelido); return; } log(c, "perguntei o texto");
+        Comando.pergunta(c, "O que eu escrevo para " + q.nome + "?", r -> { String t = Comando.primeira(r); if (t.isEmpty() || Comando.sim(r) < 0 && t.split(" ").length < 3) Voz.say(c, "Não enviei", true); else confirmaNovo(c, q, t, apelido); });
+    }
+    private static void confirmaNovo(final Context c, final Contato q, final String t, final String apelido) { log(c, "pedi para confirmar"); Comando.confirma(c, "Para " + q.nome + ": " + t + ". Mando?", r -> { if (Comando.sim(r) <= 0) { log(c, r == null ? "sem resposta: não enviei" : "ele disse não"); Voz.say(c, "Não enviei", true); } else { Apelidos.guarda(c, apelido, q.nome); envia(c, q, maiuscula(t)); } }); }
     static String maiuscula(String t) { return t.isEmpty() ? t : t.substring(0, 1).toUpperCase(new Locale("pt", "BR")) + t.substring(1); }
     private static void envia(final Context c, final Contato q, final String t) {
         final CopilotService s = CopilotService.instance; if (s == null) { Voz.say(c, "O serviço do aplicativo está desligado", true); return; }

@@ -26,7 +26,7 @@ public final class Escuta {
     /** Pura: quanto esperar para escutar de novo depois do erro e. */
     public static long espera(int e) { return e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? 150 : e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT || e == SpeechRecognizer.ERROR_SERVER ? 5000 : e == SpeechRecognizer.ERROR_TOO_MANY_REQUESTS ? 30_000 : 1500; }
 
-    private static SpeechRecognizer sr; private static int vez, falhas; private static long inicio, proxima; private static boolean google, baixou; static volatile String estado = "desligada"; private static volatile int voltas, chamadas; private static volatile float somMax;
+    private static SpeechRecognizer sr; private static int vez, falhas; private static long inicio, proxima; private static boolean google, baixou; static volatile String estado = "desligada"; /** O reconhecimento de dentro do celular já entendeu alguma coisa aqui. */ static volatile boolean provado; private static volatile int voltas, chamadas; private static volatile float somMax;
     /** Chamado pelo relógio do app (3 a 8 s) e quando algo muda. */
     static void confere(final Context c) { if (!ligada(c) && sr == null) { estado = "desligada"; return; } Olhos.tela().post(() -> { try { confereJa(c); } catch (Throwable t) { estado = "erro: " + t; } }); }
     private static String parado(Context c) {
@@ -59,7 +59,7 @@ public final class Escuta {
                 }
                 @Override public void onReadyForSpeech(Bundle p) { if (eu == vez) { estado = "escutando " + (aqui ? "(dentro do celular)" : "(pelo Google)"); inicio = System.currentTimeMillis(); } }
                 @Override public void onPartialResults(Bundle b) { ouviu(b, false); }
-                @Override public void onResults(Bundle b) { ouviu(b, true); }
+                @Override public void onResults(Bundle b) { if (aqui) provado = true; ouviu(b, true); }
                 @Override public void onError(int e) { if (feito || eu != vez) return; feito = true; fecha();
                     if (e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { estado = "o Android não deixou usar o microfone"; proxima = System.currentTimeMillis() + 60_000L; return; }
                     boolean normal = e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT; if (normal) falhas = 0; else falhas++;
