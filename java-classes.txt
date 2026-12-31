@@ -92,3 +92,7 @@ Apelidos
 Grava
 Ouvindo
 Apps
+Socorro
+Gravador
+AudioZap
+Filme

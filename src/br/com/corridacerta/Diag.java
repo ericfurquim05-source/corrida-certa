@@ -34,7 +34,7 @@ import org.json.JSONObject;
  * Cada seção é montada separadamente: falha em uma não impede as outras. Nada é enviado sozinho.
  */
 public final class Diag {
-    static final String VERSION = "5.276";
+    static final String VERSION = "5.277";
     private static final String AUTHORITY = "br.com.corridacerta.rota77.financefiles";
 
     private Diag() {}
@@ -176,6 +176,7 @@ public final class Diag {
         put(out, "rota77", () -> new JSONObject().put("status", Rota77Acceptor.status()).put("captura", Rota77Acceptor.captureDiagnostic()).put("automatico", Rota77App.automatic(c)).put("minimo_centavos", Rota77App.minimum(c)).put("taxa_minima_centavos_km", Rota77App.rateMinimum(c)).put("total_automatico_da_tela", Store.prefs(c).getBoolean("rota77AutoOfficialTotal", false)).put("tela_inicial_valor_centavos", Watch77.lastCents).put("tela_inicial_lida_em", Watch77.lastSeenAt).put("tela_inicial_amostra", Watch77.sample));
         put(out, "regra_tempo", () -> new JSONObject().put("ligada", Tempo.on).put("aceita_centavos_min_pico", Tempo.rateCents).put("aceita_centavos_min_fora", Tempo.rateOffCents).put("negocia_centavos_min", Tempo.negCents)); // 5.136
         put(out, "fase", () -> new JSONObject().put("atual", Fases.atual(c)).put("f1", Fases.resumo(c, 1)).put("f2", Fases.resumo(c, 2)).put("f3", Fases.resumo(c, 3)).put("microfone", Comando.permitido(c)).put("tem_reconhecimento", android.speech.SpeechRecognizer.isRecognitionAvailable(c))); // 5.272
+        put(out, "socorro", () -> Socorro.diag(c)); put(out, "gravacao", () -> Gravador.diag(c)); // 5.277
         put(out, "escuta", () -> Escuta.diag(c).put("contatos", Zap.contatosOk(c)).put("notificacoes_whatsapp", Avisos.ligado(c)).put("mensagens_na_memoria", Zap.guardadas()).put("bonus_uber", Uber.bonus)); // 5.273: nunca o conteúdo
         put(out, "falta_1km", () -> Falta.diag()); // 5.271
         put(out, "corte_internet", () -> new JSONObject().put("ligado", Bloqueio.enabled(c)).put("permissao_vpn", Bloqueio.permitted(c)).put("cortado_agora", Bloqueio.names(Math.max(0, Bloqueio.applied()))).put("sem_permissao", Bloqueio.applied() < 0).put("ultima_conferida", Bloqueio.state()).put("travadas", Vigia.travadas).put("pior_travada_ms", Vigia.pior)); // 5.150

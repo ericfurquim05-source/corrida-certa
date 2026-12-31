@@ -22,7 +22,7 @@ public final class Banco {
         final Context c = ctx.getApplicationContext() == null ? ctx : ctx.getApplicationContext(); final CopilotService s = CopilotService.instance;
         Store.prefs(c).edit().putLong(PREF, System.currentTimeMillis()).apply();
         try { Trail.log(c.getFilesDir(), "banco", "modo banco ligado (" + de + "): leitura de tela, VPN e escuta desligadas"); } catch (Throwable ignored) { }
-        try { Bloqueio.fecha(c); } catch (Throwable ignored) { } try { Escuta.pausa(); } catch (Throwable ignored) { } try { BubbleMenu.hide(); } catch (Throwable ignored) { }
+        try { Bloqueio.fecha(c); } catch (Throwable ignored) { } try { Gravador.termina(c, "modo banco"); /* solta microfone e câmera */ } catch (Throwable ignored) { } try { Escuta.pausa(); } catch (Throwable ignored) { } try { BubbleMenu.hide(); } catch (Throwable ignored) { }
         nota(c); if (s != null) Olhos.tela().postDelayed(() -> { try { s.disableSelf(); } catch (Throwable t) { try { Trail.log(c.getFilesDir(), "banco", "não desligou: " + t); } catch (Throwable ignored) { } } }, 400);
     }
     /** O relógio do app chama: ele religou a acessibilidade, acabou o modo banco. */

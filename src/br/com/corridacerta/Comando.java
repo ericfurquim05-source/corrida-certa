@@ -24,9 +24,9 @@ import java.util.Locale;
  */
 public final class Comando {
     private Comando() {}
-    public static final int NADA = 0, FASE1 = 1, FASE2 = 2, FASE3 = 3, RELIGAR = 10, CORTAR = 11, ABRIR = 20, LER = 30, RESPONDER = 31, MANDAR = 32; // 5.273
+    public static final int NADA = 0, FASE1 = 1, FASE2 = 2, FASE3 = 3, RELIGAR = 10, CORTAR = 11, ABRIR = 20, LER = 30, RESPONDER = 31, MANDAR = 32, AUDIO = 33, GRAVAR = 40, PARAR = 41, SOCORRO = 50; // 5.273/5.277
     public static boolean temTextoTeste(int k) { return temTexto(k); }
-    /** Comandos com texto livre: só agem com a frase inteira. */ static boolean temTexto(int k) { return k == RESPONDER || k == MANDAR; }
+    /** Comandos com texto livre: só agem com a frase inteira. */ static boolean temTexto(int k) { return k == RESPONDER || k == MANDAR || k == AUDIO; }
     private static final java.util.regex.Pattern RESP = java.util.regex.Pattern.compile("(?iu)^(?:responder|responde|responda|respondi)(?![\\p{L}])[\\s,.:]*(?:(?:a |essa |esta |à )?mensagem(?![\\p{L}])[\\s,.:]*)?(?:(?:no|pelo) (?:whats?\\s?app|whats|zap)(?![\\p{L}])[\\s,.:]*)?(?:(?:dizendo|falando|que)(?![\\p{L}])[\\s,.:]*)*(.*)$"),
             MAND = java.util.regex.Pattern.compile("(?iu)^(?:(?:mandar?|mande|enviar?|envie|escrever?|escreva)\\s+)?(?:uma?\\s+)?(?:mensagem|whats?\\s?app|whats|zap)\\s+(?:(?:no|pelo) (?:whats?\\s?app|whats|zap)\\s+)?(?:para|pra|pro|ao|à|a)\\s+(?:(?:o|a)\\s+)?(.+)$"),
             /* 5.274 (Eric, 31/12 07:18: "fala para minha esposa que eu vou demorar uns 15 minutos") */ FALA = java.util.regex.Pattern.compile("(?iu)^(?:(?:fala|falar|fale|avisa|avisar|avise|diz|diga|dizer|conta|contar|pergunta|perguntar|pergunte|manda|mandar|mande|escreve|escrever|escreva)\\s+(?:para|pra|pro|ao|à|a)|(?:responde|responder|responda)\\s+(?:para|pra|pro))\\s+(?:(?:o|a)\\s+)?(.+?\\s(?:que|dizendo|falando|se|assim)\\s.+)$"),
@@ -43,6 +43,10 @@ public final class Comando {
     /** Pura: 1 = enviar, -1 = não, 0 = não entendi (não envia). O "não" ganha. */
     public static int sim(List<String> versoes) { int r = 0; if (versoes != null) for (String v : versoes) { String t = limpa(v); if (t.matches(".*\\b(nao|cancelar?|cancele|errado|apaga|deixa)\\b.*|para(?: tudo| ai)?")) return -1; if (t.matches("(?:.*\\b)?(enviar?|envie|enviou|enviado|envio|sim|mandar?|mande|mandou|pode|isso|confirmar?|confirmo|confirmado|ok|certo|vai|claro|beleza|positivo)\\b.*") && t.split(" ").length <= 4) r = 1; } return r; }
     /** Já dá para agir com a frase pela metade? */ static boolean jaPode(int k, List<String> l) { return k != NADA && !temTexto(k) && (k != ABRIR || Apps.certo(primeira(l), Apps.rotulos())); }
+    private static final java.util.regex.Pattern AUD = java.util.regex.Pattern.compile("(?iu)^(?:(?:mandar?|mande|enviar?|envie|gravar?|grave|fazer?|abrir?)\\s+)?(?:uma?\\s+|o\\s+)?(?:[aá]udios?|mensagem de (?:[aá]udio|voz))(?:\\s+(?:no|pelo) (?:whats?\\s?app|whats|zap))?(?:\\s+(?:para|pra|pro|ao|à|a)\\s+(?:(?:o|a)\\s+)?(.+))?$"), AUDR = java.util.regex.Pattern.compile("(?iu)^(?:responder?|responde|responda)\\s+(?:com|por|em|no)\\s+(?:um\\s+)?[aá]udio$"),
+            GRAVA = java.util.regex.Pattern.compile("^(?:comecar? a |comeca a |iniciar? )?(?:gravar?|grave|gravacao)(?: (?:a |o |essa |esta |um )?(?:corrida|viagem|conversa|video(?: da (?:corrida|viagem))?))?$"), PARA = java.util.regex.Pattern.compile("^(?:parar?|pare|para|terminar?|encerrar?|desligar?) (?:de |a )?(?:gravar|gravacao)$"), SOS = java.util.regex.Pattern.compile("^(?:socorro|pedir socorro|me ajuda|preciso de ajuda|emergencia|alerta vermelho)$");
+    /** Pura: para quem é o áudio: nome, "" = não disse, "*" = quem mandou a última mensagem, null = não é áudio. */
+    public static String audio(String f) { String x = f == null ? "" : f.trim().replaceAll("[.!?]+$", ""); if (AUDR.matcher(x).find()) return "*"; java.util.regex.Matcher m = AUD.matcher(x); return m.find() ? m.group(1) == null ? "" : m.group(1).trim() : null; }
     static String primeira(List<String> l) { return l == null || l.isEmpty() || l.get(0) == null ? "" : l.get(0).trim(); }
     private static final String ALVO = "(?: \\w+){0,4} (?:internet|net|apps?|aplicativos?)\\b";
     private static final java.util.regex.Pattern LIGA = java.util.regex.Pattern.compile("\\b(?:re ?lig(?:ar|a|ue)|lig(?:ar|a|ue)|relegar|restaur(?:ar|a|e)|volt(?:ar|a|e)|liber(?:ar|a|e)|solt(?:ar|a|e)|devolv(?:er|e))" + ALVO),
@@ -50,7 +54,7 @@ public final class Comando {
             FASE = java.util.regex.Pattern.compile("\\b(?:fase|face|faze|frase|fazer?|fases) ?(?:numero )?(1|2|3|um|uma|dois|duas|tres)\\b"), ORDEM = java.util.regex.Pattern.compile("\\b(primeira|segunda|terceira) fase\\b");
     /** Pura: o que ele mandou fazer. Na dúvida (duas ordens na mesma frase, ou "não"), nada. */
     public static int entende(String frase) {
-        if (destino(frase) != null) return MANDAR; if (resposta(frase) != null) return RESPONDER; String t = limpa(frase); if (LE.matcher(t).find()) return LER; if (Apps.nome(t) != null) return ABRIR; // 5.276: qualquer aplicativo
+        if (audio(frase) != null) return AUDIO; { String s = limpa(frase); if (SOS.matcher(s).find()) return SOCORRO; if (PARA.matcher(s).find()) return PARAR; if (GRAVA.matcher(s).find()) return GRAVAR; } if (destino(frase) != null) return MANDAR; if (resposta(frase) != null) return RESPONDER; String t = limpa(frase); if (LE.matcher(t).find()) return LER; if (Apps.nome(t) != null) return ABRIR; // 5.276: qualquer aplicativo
         switch (t) { case "cortar": case "corta": return CORTAR; case "religar": case "religa": case "liberar": case "libera": return RELIGAR; case "1": case "um": return FASE1; case "2": case "dois": return FASE2; case "3": case "tres": return FASE3; default: } // uma palavra só já vale
         if (t.isEmpty() || t.matches(".*\\bnao\\b.*")) return NADA;
         int r = NADA, n = 0; if (LIGA.matcher(t).find()) { r = RELIGAR; n++; } if (CORTA.matcher(t).find()) { r = CORTAR; n++; }
@@ -64,6 +68,8 @@ public final class Comando {
     static void executa(Context c, int k, List<String> l) {
         String o = primeira(l); if (l != null) for (String v : l) if (entende(v) == k) { o = v; break; }
         if (k == RESPONDER) { log(c, "responder"); Zap.responde(c, resposta(o)); return; } if (k == MANDAR) { log(c, "mandar mensagem"); Zap.manda(c, destino(o)); return; } if (k == LER) { log(c, "ler mensagens"); Ouvindo.mostra(c, Ouvindo.FEITO, "Lendo"); Voz.responde(c, Zap.le(System.currentTimeMillis())); return; }
+        if (k == SOCORRO) { Socorro.dispara(c, "voz"); Ouvindo.esconde(); return; } /* sem fala e sem etiqueta */ if (k == AUDIO) { log(c, "mandar áudio"); Zap.audio(c, audio(o)); return; }
+        if (k == GRAVAR || k == PARAR) { boolean vid = k == GRAVAR && limpa(o).contains("video"); boolean ok = vid ? Gravador.video(c) : k == GRAVAR ? Gravador.comeca(c, "comando") : Gravador.termina(c, "comando"); String f = k == GRAVAR ? ok ? vid ? "Feito, filmando" : "Feito, gravando" : vid && !Filme.permitido(c) ? "Falta permitir a câmera nos ajustes" : "Não consegui gravar" : ok ? "Feito, parei de gravar" : "Não estava gravando"; log(c, f); Ouvindo.mostra(c, ok ? Ouvindo.FEITO : Ouvindo.NAO, f); Voz.responde(c, f); return; }
         if (k == ABRIR) { long t = desde; desde = 0; Apps.abre(c, l, t); return; } // 5.276
         executa(c, k, o);
     }
@@ -85,7 +91,7 @@ public final class Comando {
 
     // ---------- ouvir ----------
     static boolean permitido(Context c) { return c.checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED; }
-    private static SpeechRecognizer sr; static boolean ocupado() { return sr != null || perguntando; } private static volatile boolean perguntando; private static long repetiu; private static int vez; private static View aviso; private static WindowManager wm;
+    private static SpeechRecognizer sr; static boolean ocupado() { return sr != null || perguntando || AudioZap.gravando(); } private static volatile boolean perguntando; private static long repetiu; private static int vez; private static View aviso; private static WindowManager wm;
     interface Ouviu { void com(List<String> versoes); }
     /** Fala a pergunta, espera terminar e ouve a resposta. */
     static void pergunta(Context c, String diz, Ouviu r) { pergunta(c, diz, false, 0, r); }
@@ -93,7 +99,7 @@ public final class Comando {
     static void confirma(Context c, String diz, Ouviu r) { pergunta(c, diz, true, 0, r); }
     private static void semResposta(Context c, Ouviu r, boolean sn, int tent) { if (tent >= 2) { log(c, "não ouvi a resposta: desisti"); r.com(null); return; } log(c, "não ouvi a resposta: perguntei de novo"); pergunta(c, sn ? tent == 0 ? "Mando?" : "Mando ou não?" : tent == 0 ? "Fala de novo" : "Pode falar", sn, tent + 1, r); }
     private static void pergunta(final Context c, final String diz, final boolean sn, final int tent, final Ouviu r) { perguntando = true; Escuta.pausa(); Ouvindo.esconde(); Voz.responde(c, diz); final long t0 = System.currentTimeMillis(); Olhos.tela().postDelayed(new Runnable() { @Override public void run() { long d = System.currentTimeMillis() - t0; if (d < 25_000L && (Voz.falando() || d < 700 || !Voz.pronta() && d < 4000)) { Olhos.tela().postDelayed(this, 80); return; } Olhos.tela().postDelayed(() -> { perguntando = false; fala(c, r, sn, tent); }, 200); /* o finzinho da própria voz não entra na resposta */ } }, 300); }
-    static void fala(final Context c) { fala(c, null, false, 0); }
+    static void fala(final Context c) { if (AudioZap.chega()) return; fala(c, null, false, 0); }
     private static void fala(final Context c, final Ouviu r, final boolean sn, final int tent) { if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { Olhos.tela().post(() -> fala(c, r, sn, tent)); return; }
         Escuta.pausa(); Ouvindo.esconde();
         if (sr != null) { fecha(); return; } // tocou de novo: desiste
@@ -105,7 +111,7 @@ public final class Comando {
             sr.setRecognitionListener(new RecognitionListener() {
                 private boolean feito; private List<String> parcial = new ArrayList<>();
                 private void vai(int k, List<String> l) { if (feito || eu != vez) return; feito = true; fecha(); if (r != null && (primeira(l).isEmpty() || sn && sim(l) == 0)) semResposta(c, r, sn, tent); else if (r != null) r.com(l); else executa(c, k, l); Escuta.volta(c, 200); }
-                private void resultado(Bundle b, boolean fim) { ArrayList<String> l = b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION); if (l != null && !l.isEmpty()) { ArrayList<String> x = new ArrayList<>(); for (String v : l) { String d = Escuta.depois(v); x.add(d == null || d.isEmpty() ? v : d); } l = x; if (!primeira(l).isEmpty()) parcial = l; } if (l != null && !primeira(l).isEmpty() && eu == vez && !feito) mostra(c, (r != null ? "🎤  Responde: " : "🎤  ") + primeira(l)); if (sn && !fim && l != null) { int q = sim(l); if (q < 0) { vai(NADA, l); return; } if (q > 0) Olhos.tela().postDelayed(() -> vai(NADA, parcial), 500); } int k = r != null ? NADA : entende(l); if (fim || jaPode(k, parcial)) vai(k, parcial); }
+                private void resultado(Bundle b, boolean fim) { ArrayList<String> l = b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION); if (l != null && !l.isEmpty()) { ArrayList<String> x = new ArrayList<>(); for (String v : l) { String d = Escuta.depois(v); x.add(d == null || d.isEmpty() ? v : d); } l = x; if (!primeira(l).isEmpty()) parcial = l; } if (l != null && !primeira(l).isEmpty() && eu == vez && !feito && entende(l) != SOCORRO) mostra(c, (r != null ? "🎤  Responde: " : "🎤  ") + primeira(l)); if (sn && !fim && l != null) { int q = sim(l); if (q < 0) { vai(NADA, l); return; } if (q > 0) Olhos.tela().postDelayed(() -> vai(NADA, parcial), 500); } int k = r != null ? NADA : entende(l); if (fim || jaPode(k, parcial)) vai(k, parcial); }
                 @Override public void onReadyForSpeech(Bundle p) { if (eu == vez) { mostra(c, r != null ? "🎤  Responde" : "🎤  Fala agora"); vibra(c); } }
                 @Override public void onPartialResults(Bundle b) { resultado(b, false); }
                 @Override public void onResults(Bundle b) { resultado(b, true); }
@@ -126,7 +132,7 @@ public final class Comando {
     private static void fecha() { vez++; SpeechRecognizer s = sr; sr = null; if (s != null) { try { s.cancel(); } catch (Throwable ignored) { } try { s.destroy(); } catch (Throwable ignored) { } } View v = aviso; aviso = null; if (v != null && wm != null) try { wm.removeViewImmediate(v); } catch (Throwable ignored) { } }
     static void tela(Context c, boolean google) { try { c.startActivity(new Intent().setClassName(c, "br.com.corridacerta.ComandoTela").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("google", google)); } catch (Throwable t) { try { Trail.log(c.getFilesDir(), "voz", "não abriu a tela de voz: " + t); } catch (Throwable ignored) { } } }
     static void vibra(Context c) { try { ((android.os.Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE)).vibrate(android.os.VibrationEffect.createOneShot(60, 160)); } catch (Throwable ignored) { } }
-    private static String ajuda(String s) { return s.contains("Responde") ? "\nenviar • cancelar" : "\ncortar internet • religar internet\nfase 1 • fase 2 • fase 3\nler mensagem • abrir (qualquer app)"; }
+    private static String ajuda(String s) { return s.contains("Responde") ? "\nenviar • cancelar" : "\ncortar internet • religar internet\nfase 1 • fase 2 • fase 3\nler mensagem • áudio para... • abrir (qualquer app)"; }
     private static void mostra(final Context c, String s) {
         try {
             if (aviso instanceof TextView) { ((TextView) aviso).setText(s + ajuda(s)); return; }

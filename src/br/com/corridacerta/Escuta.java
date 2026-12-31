@@ -36,7 +36,7 @@ public final class Escuta {
     private static String parado(Context c) {
         if (!ligada(c)) return "desligada"; if (!(c instanceof android.accessibilityservice.AccessibilityService)) return "serviço desligado"; if (!Comando.permitido(c)) return "falta a permissão do microfone";
         try { if (!((android.os.PowerManager) c.getSystemService(Context.POWER_SERVICE)).isInteractive()) return "tela apagada"; if (((android.media.AudioManager) c.getSystemService(Context.AUDIO_SERVICE)).getMode() != android.media.AudioManager.MODE_NORMAL) return "em ligação"; } catch (Throwable ignored) { }
-        if (Comando.ocupado()) return "ouvindo um comando"; if (Voz.falando()) return "o app está falando"; return null;
+        if (Gravador.calaEscuta()) return "gravando a corrida (use dois toques na bolinha)"; if (Comando.ocupado()) return "ouvindo um comando"; if (Voz.falando()) return "o app está falando"; return null;
     }
     private static void confereJa(Context c) {
         String p = parado(c); long now = System.currentTimeMillis(); if (p != null) { fecha(); parou = 0; estado = "parada: " + p; if (Voz.falando() || Comando.ocupado()) { if (!Comando.ocupado()) Ouvindo.mostra(c, Ouvindo.ABRINDO, null); deNovo(c, 200); } else Ouvindo.esconde(); return; }
@@ -61,7 +61,7 @@ public final class Escuta {
             private boolean fora() { return meu != sr || !ativa; }
             private void ouviu(Bundle b, boolean fim) {
                 if (fora()) return; ultimoSom = System.currentTimeMillis(); List<String> l = chamou(b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION));
-                if (!l.isEmpty()) { if (!tremeu) { tremeu = true; chamadas++; chamouEm = System.currentTimeMillis(); Comando.vibra(c); } Ouvindo.mostra(c, Ouvindo.FALA, Comando.primeira(l)); int k = Comando.entende(l); // cortar, religar, fase, abrir: age na hora
+                if (!l.isEmpty()) { if (!tremeu) { tremeu = true; chamadas++; chamouEm = System.currentTimeMillis(); Comando.vibra(c); } int k = Comando.entende(l); if (k != Comando.SOCORRO) Ouvindo.mostra(c, Ouvindo.FALA, Comando.primeira(l)); // cortar, religar, fase, abrir: age na hora
                     if (k != Comando.NADA && (fim || Comando.jaPode(k, l))) { fecha(); parou = 0; Comando.desde = chamouEm; Comando.executa(c, k, l); volta(c, 200); return; }
                     if (fim) { fecha(); parou = 0; boolean so = true; for (String x : l) if (!x.isEmpty()) so = false; if (so) Comando.fala(c); else { Comando.desde = chamouEm; Comando.executa(c, Comando.NADA, l); volta(c, 200); } return; } }
                 if (fim) { falhas = 0; ativa = false; parou = System.currentTimeMillis(); deNovo(c, 30); }

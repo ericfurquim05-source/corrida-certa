@@ -14,6 +14,12 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.READ_CONTACTS"/>
+    <uses-permission android:name="android.permission.SEND_SMS"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.front" android:required="false"/>
+    <uses-feature android:name="android.hardware.telephony" android:required="false"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
     <queries><!-- 5.172: o Android 11+ esconde os outros apps; sem isto o "Iniciar jornada" não acha a 99, o Uber e o Rota -->
         <package android:name="com.app99.driver"/><package android:name="com.taxis99"/><package android:name="com.ubercab.driver"/><package android:name="br.com.rota77.taxi.drivermachine"/>

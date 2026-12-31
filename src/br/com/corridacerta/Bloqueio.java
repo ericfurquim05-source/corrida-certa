@@ -123,7 +123,7 @@ public final class Bloqueio extends VpnService {
 
     // ---------- 5.264 (Eric, 29/12 14:38: "acaba a corrida e não volta a internet dos outros; às vezes começa e não corta") ----------
     /** O corte só era conferido quando a tela mudava ou o carro andava 10 m. Agora tem relógio próprio: 3 s com corrida ou corte, 8 s sem. */
-    private static volatile android.os.Handler relogio; private static volatile Context ctx; private static final Runnable confere = new Runnable() { @Override public void run() { Context c = ctx; try { if (c != null) tick(c); } catch (Throwable ignored) { } try { if (CopilotService.instance != null) Escuta.confere(CopilotService.instance); } catch (Throwable ignored) { } try { Receipt99Reader.acorda(); } catch (Throwable ignored) { } android.os.Handler h = relogio; if (h != null) h.postDelayed(this, passo(applied, lastRide)); } };
+    private static volatile android.os.Handler relogio; private static volatile Context ctx; private static final Runnable confere = new Runnable() { @Override public void run() { Context c = ctx; try { if (c != null) tick(c); } catch (Throwable ignored) { } try { if (CopilotService.instance != null) { Escuta.confere(CopilotService.instance); Socorro.confere(CopilotService.instance); } } catch (Throwable ignored) { } try { Receipt99Reader.acorda(); } catch (Throwable ignored) { } android.os.Handler h = relogio; if (h != null) h.postDelayed(this, passo(applied, lastRide)); } };
     private static volatile boolean lastRide;
     /** Pura. */
     public static long passo(int aplicado, boolean corrida) { return aplicado != 0 || corrida ? TICK_MS + 100 : 8000L; }
@@ -152,7 +152,7 @@ public final class Bloqueio extends VpnService {
             long rideSince = rota ? (rs > 0 ? rs : tap) : r99 ? (Busy.ride99Since() > 0 ? Busy.ride99Since() : Busy.aceite99At()) : ru ? Uber.rideSince() : 0;
             boolean arriving = Chegando.confere(c, rideSince, rota, r99, ru, rota ? rs <= 0 : r99 && Busy.ride99Since() <= 0, now); // 5.270 (30/12): volta a soltar faltando 1 km (de 08/12 a 29/12 só no fim: 5.152)
             int m = want(on, rota, r99, ru, arriving, rideSince, now);
-            lastRide = rota || r99 || ru; if (m != 0 && forcadoPara(rideSince, forceUntil, now)) m = 0; // 5.171: forçar = 15 min sem corte; 5.264: só a corrida presa
+            lastRide = rota || r99 || ru; try { Gravador.confere(c, lastRide, rideSince, rota ? "Rota" : r99 ? "99" : "Uber"); } catch (Throwable ignored) { } /* 5.277 */ if (m != 0 && forcadoPara(rideSince, forceUntil, now)) m = 0; // 5.171: forçar = 15 min sem corte; 5.264: só a corrida presa
             if (m != 0 && netOffFor(rideSince, netRelAt, now)) m = 0; // 5.164: "Religar internet" vale para a corrida em andamento (a trava continua)
             if (manual != 0) { if (Chegando.mesma(true, false, "", "", manualRide, rideSince)) manualRide = rideSince; /* o aceite que agora apareceu na tela */ if (manualVale(manual, manualRide, manualEm, rideSince, now)) m = manual; else { manual = 0; log(c, "acabou o corte na mão"); } } // 5.272
             lastState = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date(now)) + " ligado=" + on + " rota=" + rota + " 99=" + r99 + " uber=" + ru + " corta=" + names(m) + " aplicado=" + names(Math.max(0, applied)) + (applied < 0 ? " (sem permissão)" : "");

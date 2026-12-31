@@ -96,14 +96,23 @@ public final class Zap {
     static void manda(final Context c, final String resto) {
         if (!contatosOk(c)) { Voz.say(c, "Falta liberar os contatos nos ajustes", true); return; }
         Olhos.linha("zap").post(() -> { try {
-            final List<Contato> ag = agenda(c); final Separado s = separa(resto, ag, Apelidos.todos(c)); if (s.quem.size() == 1) segue(c, s.quem.get(0), s.texto, null); else qual(c, s, ag);
+            final List<Contato> ag = agenda(c); final Separado s = separa(resto, ag, Apelidos.todos(c)); if (s.quem.size() == 1) segue(c, s.quem.get(0), s.texto, null); else qual(c, s, ag, (q, ap) -> segue(c, q, s.texto, ap));
         } catch (Throwable t) { Voz.say(c, "Não consegui", true); } });
     }
+    /** Pura: "para a Karina" → "Karina". */ public static String semPara(String t) { return t == null ? "" : t.trim().replaceFirst("(?iu)^(?:é |e )?(?:para|pra|pro)\\s+(?:(?:o|a)\\s+)?", ""); }
+    interface Achou { void e(Contato q, String apelido); }
+    /** 5.277: áudio. para = nome, "" = pergunta, "*" = quem mandou a última. */
+    static void audio(final Context c, final String para) {
+        if (!contatosOk(c)) { Voz.say(c, "Falta liberar os contatos nos ajustes", true); return; } String p = para;
+        if ("*".equals(p)) { Nota u = null; for (Nota n : recentes(System.currentTimeMillis())) if (!n.grupo) u = n; if (u == null) { Voz.say(c, "Nenhuma mensagem para responder", true); return; } p = u.de; String f = p.startsWith("+") ? fone(p) : null; if (f != null) { AudioZap.grava(c, new Contato(p, f), null); return; } }
+        if (p.isEmpty()) { Comando.pergunta(c, "Áudio para quem?", r -> { String t = Comando.primeira(r); if (t.isEmpty() || Comando.sim(r) < 0) Voz.say(c, "Não enviei", true); else audio(c, semPara(t)); }); return; }
+        final String quem = p; Olhos.linha("zap").post(() -> { try { List<Contato> ag = agenda(c); Separado s = separa(quem, ag, Apelidos.todos(c)); if (s.quem.size() == 1) AudioZap.grava(c, s.quem.get(0), null); else qual(c, s, ag, (q, ap) -> AudioZap.grava(c, q, ap)); } catch (Throwable t) { Voz.say(c, "Não consegui", true); } });
+    }
     /** Não achou, ou achou vários: pergunta em vez de desistir. */
-    private static void qual(final Context c, final Separado s, final List<Contato> ag) {
+    private static void qual(final Context c, final Separado s, final List<Contato> ag, final Achou a) {
         final boolean nenhum = s.quem.isEmpty(); log(c, nenhum ? "não achei na agenda: perguntei o nome" : "vários com esse nome: perguntei qual");
         Comando.pergunta(c, nenhum ? "Não achei " + s.falado + ". Como está na agenda?" : "Tem " + s.quem.size() + " " + s.falado + ". Qual?", r -> Olhos.linha("zap").post(() -> {
-            if (r != null) for (int volta = nenhum ? 1 : 0; volta < 2; volta++) for (String v : r) { Separado x = separa(v, volta == 0 ? s.quem : ag); if (x.quem.size() == 1) { segue(c, x.quem.get(0), s.texto, nenhum ? chave(s.falado) : null); return; } }
+            if (r != null) for (int volta = nenhum ? 1 : 0; volta < 2; volta++) for (String v : r) { Separado x = separa(semPara(v), volta == 0 ? s.quem : ag); if (x.quem.size() == 1) { a.e(x.quem.get(0), nenhum ? chave(s.falado) : null); return; } }
             log(c, "não descobri para quem"); Voz.say(c, "Não achei. Não enviei", true); }));
     }
     private static void segue(final Context c, final Contato q, String texto, final String apelido) {
@@ -128,7 +137,7 @@ public final class Zap {
     }
     private static AccessibilityNodeInfo um(AccessibilityNodeInfo r, String id) { List<AccessibilityNodeInfo> l = r.findAccessibilityNodeInfosByViewId(id); return l == null || l.isEmpty() ? null : l.get(0); }
     /** Volta para o app que estava na frente (mapa, 99, Rota, Uber). */
-    private static void volta(Context c, String antes) { try { if (antes == null || !(Falta.navega(antes) || "rota77".equals(Store.platformFor(c, antes)))) return; Intent i = c.getPackageManager().getLaunchIntentForPackage(antes); if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Throwable ignored) { } }
+    static void volta(Context c, String antes) { try { if (antes == null || !(Falta.navega(antes) || "rota77".equals(Store.platformFor(c, antes)))) return; Intent i = c.getPackageManager().getLaunchIntentForPackage(antes); if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Throwable ignored) { } }
     /** Nunca o nome nem o texto. */
     private static void log(Context c, String m) { try { Trail.log(c.getFilesDir(), "whatsapp", m); } catch (Throwable ignored) { } }
 }
