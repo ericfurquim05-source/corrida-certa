@@ -38,7 +38,7 @@ public final class Escuta {
     /** O reconhecimento de dentro do celular morria calado (abriu 19 vezes, não ouviu nada) e isso não contava como falha: nunca passava para o do Google. Agora conta. */
     static final long GOOGLE_MS = 3600_000L; static final String PREF_G = "escuta_google_ate_5282";
     /** Pura: tantas falhas seguidas, sem ouvir nada no meio: troca de reconhecimento? */
-    public static boolean troca(boolean noGoogle, int falhas) { return falhas >= (noGoogle ? 5 : 3); }
+    public static boolean troca(boolean noGoogle, int falhas, int erro) { return falhas >= (noGoogle || erro == 11 ? 5 : 3); /* 5.279: o erro 11 solto é o Android reiniciando o reconhecimento e passa sozinho; 5 seguidos não é passageiro (31/12: foram 12 e ele ficou surdo) */ }
     /** Pura: ainda usa o do Google? Vale por 1 hora, mesmo se o app reiniciar; depois tenta o do celular de novo. */
     public static boolean usaGoogle(long ate, long now) { return ate > now && ate - now <= GOOGLE_MS; }
     private static void vaiGoogle(Context c, boolean sim, String porque) { google = sim; falhas = 0; fecha(); try { Store.prefs(c).edit().putLong(PREF_G, sim ? System.currentTimeMillis() + GOOGLE_MS : 0).apply(); } catch (Throwable ignored) { } if (sim) { provado = false; baixa(c); } Trail.log(c.getFilesDir(), "voz", "escuta: " + porque + "; usando o reconhecimento " + (sim ? "do Google" : "de dentro do celular")); }
@@ -67,7 +67,7 @@ public final class Escuta {
             if (ativa) { if (cano != null && (cano.fechada && now - cano.fechouEm > 5000 || now - inicio > 28_000)) { fimDoCano(c, SpeechRecognizer.ERROR_CLIENT); fecha(); } return; }
             Ouvido.liga(c); estado = "esperando a palavra (quieto)"; if (armadaAte > 0 && !armada(now)) { armadaAte = 0; Ouvindo.mostra(c, Ouvindo.NAO, "Não ouvi"); } Ouvindo.mostra(c, armada(now) ? Ouvindo.FALA : Ouvindo.ESCUTANDO, null); return;
         }
-        if (ativa) { if (morta(pronta, sons, now - inicio - (google ? 5000 : 0) /* o do Google demora mais para abrir */, now - ultimoSom)) { fecha(); proxima = 0; mortes++; falhas++; if (troca(google, falhas)) vaiGoogle(c, !google, "parou de responder sem avisar"); } else return; }
+        if (ativa) { if (morta(pronta, sons, now - inicio - (google ? 5000 : 0) /* o do Google demora mais para abrir */, now - ultimoSom)) { fecha(); proxima = 0; mortes++; falhas++; if (troca(google, falhas, 0)) vaiGoogle(c, !google, "parou de responder sem avisar"); } else return; }
         if (now < proxima) return; abre(c);
     }
     private static void deNovo(final Context c, long ms) { proxima = System.currentTimeMillis() + ms; Olhos.tela().postDelayed(() -> { try { confereJa(c); } catch (Throwable ignored) { } }, ms + 5); }
@@ -102,7 +102,7 @@ public final class Escuta {
                 if (armadaAte > 0 && !armada(parou) && !noCano(c)) { armadaAte = 0; Ouvindo.mostra(c, Ouvindo.NAO, "Não ouvi"); }
                 if (e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { fecha(); Ouvindo.esconde(); estado = "o Android não deixou usar o microfone"; proxima = System.currentTimeMillis() + 60_000L; return; }
                 boolean normal = e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT; if (normal) { falhas = 0; deNovo(c, 30); return; } falhas++; fecha();
-                if (aqui && (e == 12 || e == 13 || e == 14) || troca(google, falhas) && !(google && (e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT))) vaiGoogle(c, aqui, "não serve agora (erro " + e + ")");
+                if (aqui && (e == 12 || e == 13 || e == 14) || troca(google, falhas, e) && !(google && (e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT))) vaiGoogle(c, aqui, "não serve agora (erro " + e + ")");
                 estado = "erro " + e + ", tentando de novo"; if (!noCano(c)) Ouvindo.mostra(c, Ouvindo.ABRINDO, null); deNovo(c, falhas > 5 ? 20_000L : falhas <= 3 && (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == SpeechRecognizer.ERROR_CLIENT || e == 11) ? 250 * falhas : espera(e)); }
             @Override public void onRmsChanged(float v) { if (fora()) return; sons++; ultimoSom = System.currentTimeMillis(); if (v > somMax) somMax = v; } @Override public void onBeginningOfSpeech() { } @Override public void onBufferReceived(byte[] b) { } @Override public void onEndOfSpeech() { } @Override public void onEvent(int t, Bundle b) { }
         };

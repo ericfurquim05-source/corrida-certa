@@ -13,7 +13,7 @@ public class Feito5275Test {
         ok(!Comando.feito("Não entendi") && !Comando.feito("Não achei Waze") && !Comando.feito("Falta a permissão de VPN no aplicativo") && Comando.feito(""), "não diz feito quando não fez");
         ok(!Escuta.morta(true, 50, 60_000, 200) && Escuta.morta(true, 50, 60_000, 5000) && Escuta.morta(false, 0, 5000, 5000) && !Escuta.morta(true, 0, 10_000, 10_000), "só reabre a escuta que morreu");
         String e = rd("src/br/com/corridacerta/Escuta.java"), v = rd("src/br/com/corridacerta/Voz.java"), g = rd("src/br/com/corridacerta/Grava.java"), s = rd("apktool/smali/br/com/corridacerta/Store.smali"), o = rd("src/br/com/corridacerta/Ouvindo.java");
-        ok(e.contains("if (sr == null) { local =") && !e.contains("deNovo(c, 1500)") && !e.contains("volta(c, 1500)"), "não fecha o microfone entre uma frase e outra");
+        ok(e.contains("if (sr == null) { if (!Store") && e.contains("local = !google") && !e.contains("deNovo(c, 1500)") && !e.contains("volta(c, 1500)"), "não fecha o microfone entre uma frase e outra");
         ok(v.contains("static void aquece(") && rd("src/br/com/corridacerta/Bloqueio.java").contains("Voz.aquece(c)"), "voz pronta desde o começo"); ok(o.contains("FLAG_NOT_TOUCHABLE"), "a etiqueta não pega toque");
         int i = s.indexOf(".method public static save("); ok(i > 0 && s.substring(i, s.indexOf(".end method", i)).contains("Grava;->depois") && s.contains("saveNow(Landroid/content/Context;)V") && g.contains("Olhos.linha(\"grava\")"), "histórico gravado fora da tela");
         ok(!rd("src/br/com/corridacerta/Painel.java").contains("snapshot()), k.getTimeInMillis())"), "tela inicial não copia o histórico inteiro");
