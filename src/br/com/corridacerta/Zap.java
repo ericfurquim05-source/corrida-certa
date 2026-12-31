@@ -103,11 +103,23 @@ public final class Zap {
     /** {linha da agenda, endereço no WhatsApp} ou null. */ static String[] noZap(Contato q) { return NO_ZAP.get(fim8(q.fone)); }
     static void manda(final Context c, final String resto) {
         if (!contatosOk(c)) { Voz.say(c, "Falta liberar os contatos nos ajustes", true); return; }
-        if (resto.isEmpty()) { if (aqui(c, "")) return; log(c, "perguntei para quem"); Comando.pergunta(c, "Para quem?", r -> { String t = Comando.primeira(r); if (t.isEmpty() || Comando.sim(r) < 0) Voz.say(c, "Não enviei", true); else manda(c, semPara(t)); }); return; }
+        if (resto.isEmpty()) { pede(c); return; }
         Olhos.linha("zap").post(() -> { try {
             final List<Contato> ag = agenda(c); final Separado s = separa(resto, ag, Apelidos.todos(c)); if (s.quem.size() == 1) segue(c, s.quem.get(0), s.texto, null, s.certo); else qual(c, s, ag, (q, ap) -> segue(c, q, s.texto, ap, true));
         } catch (Throwable t) { Voz.say(c, "Não consegui", true); } });
     }
+    /** 5.284: "mandar mensagem" sem dizer para quem: uma pergunta só. Com a conversa aberta, só falta o texto. */
+    static void pede(final Context c) {
+        if (aqui(c, "")) return; if (!contatosOk(c)) { Voz.say(c, "Falta liberar os contatos nos ajustes", true); return; } log(c, "perguntei para quem e o quê");
+        Comando.pergunta(c, "Para quem e qual a mensagem?", r -> { final String t = Comando.primeira(r); if (t.isEmpty() || cancela(t)) { Voz.say(c, "Não enviei", true); return; } Olhos.linha("zap").post(() -> { try {
+            final List<Contato> ag = agenda(c); final String x = pedido(t); Separado s = separa(x, ag, Apelidos.todos(c)); if (!soTexto(s, x)) { manda(c, x); return; }
+            log(c, "ouvi só a mensagem: perguntei para quem"); Comando.pergunta(c, "Para quem?", q -> { String n = Comando.primeira(q); if (n.isEmpty() || cancela(n)) Voz.say(c, "Não enviei", true); else Olhos.linha("zap").post(() -> { try { Separado y = separa(pedido(n), agenda(c), Apelidos.todos(c)); if (y.quem.size() == 1) segue(c, y.quem.get(0), t, null, y.certo); else qual(c, y, agenda(c), (o, ap) -> segue(c, o, t, ap, true)); } catch (Throwable e) { Voz.say(c, "Não consegui", true); } }); });
+        } catch (Throwable e) { Voz.say(c, "Não consegui", true); } }); });
+    }
+    /** Pura: ele desistiu? "não vou conseguir ir hoje" é mensagem, não desistência. */ public static boolean cancela(String t) { return t.trim().split("\\s+").length < 3 && Comando.sim(java.util.Collections.singletonList(t)) < 0; }
+    /** Pura: tira a ordem repetida ("mandar mensagem para a Karina oi" → "Karina oi"). */ public static String pedido(String t) { String d = Comando.destino(t); return d != null && !d.isEmpty() ? d : semPara(t); }
+    /** Não tem ninguém da agenda no que ele falou, nem "Fulano dizendo...": é só a mensagem. */ private static boolean soTexto(Separado s, String x) { return s.quem.isEmpty() && s.texto.isEmpty() && x.trim().contains(" "); }
+    /** Pura (testada). */ public static boolean soTextoTxt(String t, List<Contato> ag) { String x = pedido(t); return soTexto(separa(x, ag), x); }
     /** Pura: "para a Karina" → "Karina". */ public static String semPara(String t) { return t == null ? "" : t.trim().replaceFirst("(?iu)^(?:é |e )?(?:para|pra|pro)\\s+(?:(?:o|a)\\s+)?", ""); }
     interface Achou { void e(Contato q, String apelido); }
     /** 5.277: áudio. para = nome, "" = pergunta, "*" = quem mandou a última. */
@@ -150,7 +162,7 @@ public final class Zap {
         String era = Conversa.titulo(Conversa.tela(s)); if (Conversa.mesmo(era, q.nome) && eh(antes)) { if (Conversa.manda(s, t)) { fim(c, true, t0, "já estava na conversa", null); return; } }
         String[] pz = ZAP.equals(p) ? noZap(q) : null; if (pz != null) try { // abre a conversa direto pela agenda: não passa pela internet como o link
             c.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(android.net.Uri.parse("content://com.android.contacts/data/" + pz[0]), PERFIL).setPackage(p).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)); boolean la = false; for (int i = 0; i < 35 && !la; i++) { Thread.sleep(100); String ti = Conversa.titulo(Conversa.tela(s)); la = ti != null && (Conversa.mesmo(ti, q.nome) || i > 8 && !ti.equals(era)); }
-            if (la) { Thread.sleep(120); if (Conversa.manda(s, t)) { fim(c, true, t0, "abriu a conversa", antes); return; } } log(c, la ? "a conversa abriu, mas não escreveu: tentei pelo link" : "a conversa não abriu pela agenda: tentei pelo link"); } catch (Throwable e) { log(c, "agenda: " + e.getClass().getSimpleName() + ", tentei pelo link"); }
+            if (la) { Thread.sleep(120); if (Conversa.manda(s, t)) { fim(c, true, t0, "abriu a conversa", antes); return; } } log(c, la ? "a conversa abriu, mas não escreveu: tentei pelo link" : "a conversa não abriu pela agenda (" + (eh(Olhos.ativo(s)) ? Conversa.tela(s) == null ? "WhatsApp aberto sem conversa" : Conversa.titulo(Conversa.tela(s)) == null ? "conversa sem nome" : "nome diferente do da agenda" : "WhatsApp não veio para a frente") + "): tentei pelo link"); } catch (Throwable e) { log(c, "agenda: " + e.getClass().getSimpleName() + ", tentei pelo link"); }
         try { c.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/" + q.fone + "?text=" + android.net.Uri.encode(t))).setPackage(p).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)); } catch (Throwable e) { Voz.say(c, "Não achei o WhatsApp", true); return; }
         procura(c, s, q, t, antes, System.currentTimeMillis());
     }

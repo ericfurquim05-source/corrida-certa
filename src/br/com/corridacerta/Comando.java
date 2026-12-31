@@ -97,6 +97,13 @@ public final class Comando {
 
     /** 5.282 (31/12 15:00:57: tocou, disse "comando", respirou e veio "Não entendi"). Pura: só disse a palavra? Então abre de novo e espera a ordem. */
     public static boolean soChamou(List<String> l) { String d = Escuta.depois(primeira(l)); return d != null && d.isEmpty(); }
+    /** 5.284: o detector já sabe do que se trata; pergunta só o que falta. */
+    static void continua(Context c, int k) {
+        if (k == MANDAR) { log(c, "mandar mensagem"); Olhos.linha("zap").post(() -> Zap.pede(c)); return; } if (k == AUDIO) { log(c, "mandar áudio"); Zap.audio(c, ""); return; } if (k == RESPONDER) { log(c, "responder"); Olhos.linha("zap").post(() -> Zap.responde(c, "")); return; }
+        if (k == ABRIR || k == IR) { pergunta(c, k == ABRIR ? "Abrir o quê?" : "Ir para onde?", r -> { if (r == null) return; List<String> l = completa(k, r); executa(c, entende(l), l); }); return; } fala(c);
+    }
+    /** Pura: "Waze" → "abrir Waze"; se ele repetiu a ordem inteira, fica como está. */
+    public static List<String> completa(int k, List<String> r) { ArrayList<String> l = new ArrayList<>(); for (String v : r) if (v != null && !v.trim().isEmpty()) l.add(entende(v) == k ? v.trim() : (k == ABRIR ? "abrir " : "ir para ") + v.trim()); return l; }
     // ---------- ouvir ----------
     static boolean permitido(Context c) { return c.checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED; }
     private static SpeechRecognizer sr; static boolean ocupado() { return sr != null || perguntando || AudioZap.gravando(); } private static volatile boolean perguntando; private static long repetiu; private static int vez; private static View aviso; private static WindowManager wm;
