@@ -29,6 +29,9 @@ public final class Escuta {
     private static SpeechRecognizer sr; private static int falhas, sons; private static long inicio, proxima, parou, chamouEm; private static boolean google, baixou, local, ativa, pronta, tremeu; private static volatile long ultimoSom;
     static volatile String estado = "desligada"; /** O reconhecimento de dentro do celular já entendeu alguma coisa aqui. */ static volatile boolean provado; private static volatile int voltas, chamadas; private static volatile float somMax;
     private static final int[] ERROS = new int[20]; private static volatile long surdoSoma, surdoPior; private static volatile int surdoVezes;
+    /** 5.279 (31/12 09:22: "comando", pausa, "ligar 99" dava erro 11 e demorava): depois do "comando" sozinho, o que vier nos próximos segundos é o comando, no mesmo microfone. */ static final long ARMA_MS = 8000; private static long armadaAte; private static boolean armada(long now) { return now < armadaAte; }
+    /** Pura: o que vale como comando nesta frase: o que vem depois de "comando", ou a frase toda se ele já chamou. */
+    public static List<String> vale(List<String> ouvido, boolean armada) { List<String> l = chamou(ouvido); if (!l.isEmpty() || !armada || ouvido == null) return l; ArrayList<String> r = new ArrayList<>(); for (String x : ouvido) if (x != null && !x.trim().isEmpty()) r.add(x.trim()); return r; }
     /** Pura: a escuta morreu calada? O microfone manda o volume o tempo todo; se parou de mandar, abre outra. */
     public static boolean morta(boolean pronta, int sons, long desdeInicio, long desdeSom) { return !pronta ? desdeInicio > 4000 : sons >= 5 ? desdeSom > 4000 : desdeSom > 15_000; }
     /** Chamado pelo relógio do app (3 a 8 s) e quando algo muda. */
@@ -49,7 +52,7 @@ public final class Escuta {
     private static void fecha() { ativa = false; SpeechRecognizer s = sr; sr = null; if (s != null) { try { s.cancel(); } catch (Throwable ignored) { } try { s.destroy(); } catch (Throwable ignored) { } } }
     /** 5.275: o mesmo microfone segue valendo; antes fechava e abria outro a cada frase, e nesse buraco ele falava e ninguém ouvia. */
     private static void abre(final Context c) {
-        Apps.prepara(c); inicio = ultimoSom = System.currentTimeMillis(); voltas++; sons = 0; pronta = tremeu = false; chamouEm = 0; final int eu = voltas;
+        Apps.prepara(c); inicio = ultimoSom = System.currentTimeMillis(); voltas++; sons = 0; pronta = tremeu = false; if (!armada(inicio)) { chamouEm = 0; if (armadaAte > 0) { armadaAte = 0; Ouvindo.mostra(c, Ouvindo.NAO, "Não ouvi"); } } final int eu = voltas;
         try {
             if (sr == null) { local = !google && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(c); if (!local) google = true; sr = local ? SpeechRecognizer.createOnDeviceSpeechRecognizer(c) : SpeechRecognizer.createSpeechRecognizer(c); sr.setRecognitionListener(ouvido(c, sr, local)); }
             ativa = true; sr.startListening(Comando.pedido().putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true).putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, c.getPackageName()));
@@ -60,21 +63,22 @@ public final class Escuta {
         return new RecognitionListener() {
             private boolean fora() { return meu != sr || !ativa; }
             private void ouviu(Bundle b, boolean fim) {
-                if (fora()) return; ultimoSom = System.currentTimeMillis(); List<String> l = chamou(b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION));
-                if (!l.isEmpty()) { if (!tremeu) { tremeu = true; chamadas++; chamouEm = System.currentTimeMillis(); Comando.vibra(c); } int k = Comando.entende(l); if (k != Comando.SOCORRO) Ouvindo.mostra(c, Ouvindo.FALA, Comando.primeira(l)); // cortar, religar, fase, abrir: age na hora
-                    if (k != Comando.NADA && (fim || Comando.jaPode(k, l))) { fecha(); parou = 0; Comando.desde = chamouEm; Comando.executa(c, k, l); volta(c, 200); return; }
-                    if (fim) { fecha(); parou = 0; boolean so = true; for (String x : l) if (!x.isEmpty()) so = false; if (so) Comando.fala(c); else { Comando.desde = chamouEm; Comando.executa(c, Comando.NADA, l); volta(c, 200); } return; } }
+                if (fora()) return; ultimoSom = System.currentTimeMillis(); final long ag = System.currentTimeMillis(); List<String> l = vale(b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION), armada(ag));
+                if (!l.isEmpty()) { if (!tremeu) { tremeu = true; if (!armada(ag)) { chamadas++; chamouEm = ag; Comando.vibra(c); } } int k = Comando.entende(l); if (k != Comando.SOCORRO) Ouvindo.mostra(c, Ouvindo.FALA, Comando.primeira(l)); // cortar, religar, fase, abrir: age na hora
+                    if (k != Comando.NADA && (fim || Comando.jaPode(k, l))) { fecha(); parou = 0; armadaAte = 0; Comando.desde = chamouEm; Comando.executa(c, k, l); volta(c, 200); return; }
+                    if (fim) { boolean so = true; for (String x : l) if (!x.isEmpty()) so = false; if (so) { armadaAte = ag + ARMA_MS; ativa = false; parou = ag; deNovo(c, 30); return; } fecha(); parou = 0; armadaAte = 0; { Comando.desde = chamouEm; Comando.executa(c, Comando.NADA, l); volta(c, 200); } return; } }
                 if (fim) { falhas = 0; ativa = false; parou = System.currentTimeMillis(); deNovo(c, 30); }
             }
-            @Override public void onReadyForSpeech(Bundle p) { if (fora()) return; pronta = true; long now = System.currentTimeMillis(); ultimoSom = now; estado = "escutando " + (aqui ? "(dentro do celular)" : "(pelo Google)"); if (parou > 0) { long s = now - parou; surdoSoma += s; surdoVezes++; surdoPior = Math.max(surdoPior, s); } Ouvindo.mostra(c, Ouvindo.ESCUTANDO, null); }
+            @Override public void onReadyForSpeech(Bundle p) { if (fora()) return; pronta = true; long now = System.currentTimeMillis(); ultimoSom = now; estado = "escutando " + (aqui ? "(dentro do celular)" : "(pelo Google)"); if (parou > 0) { long s = now - parou; surdoSoma += s; surdoVezes++; surdoPior = Math.max(surdoPior, s); } if (armada(now)) Ouvindo.mostra(c, Ouvindo.FALA, null); else Ouvindo.mostra(c, Ouvindo.ESCUTANDO, null); }
             @Override public void onPartialResults(Bundle b) { ouviu(b, false); }
             @Override public void onResults(Bundle b) { if (aqui) provado = true; ouviu(b, true); }
             @Override public void onError(int e) { if (fora()) return; if (e >= 0 && e < ERROS.length) ERROS[e]++; ativa = false; parou = System.currentTimeMillis();
-                if (tremeu && (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) { fecha(); parou = 0; Comando.fala(c); return; } // ouviu "comando" e o resto não: pede de novo
+                if (tremeu && (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) { if (armadaAte == 0) armadaAte = parou + ARMA_MS; } // ouviu "comando" e o resto não: segue ouvindo
+                if (armadaAte > 0 && !armada(parou)) { armadaAte = 0; Ouvindo.mostra(c, Ouvindo.NAO, "Não ouvi"); }
                 if (e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { fecha(); Ouvindo.esconde(); estado = "o Android não deixou usar o microfone"; proxima = System.currentTimeMillis() + 60_000L; return; }
                 boolean normal = e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT; if (normal) { falhas = 0; deNovo(c, 30); return; } falhas++; fecha();
-                if (aqui && (e == 12 || e == 13 || e == 14 || falhas >= 3)) { google = true; falhas = 0; baixa(c); Trail.log(c.getFilesDir(), "voz", "escuta: o reconhecimento de dentro do celular não serve (erro " + e + "); usando o do Google"); }
-                estado = "erro " + e + ", tentando de novo"; Ouvindo.mostra(c, Ouvindo.ABRINDO, null); deNovo(c, falhas > 5 ? 20_000L : falhas == 1 && (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == SpeechRecognizer.ERROR_CLIENT || e == 11) ? 250 : espera(e)); }
+                if (aqui && (e == 12 || e == 13 || e == 14 || falhas >= (e == 11 ? 12 : 3))) { google = true; /* 5.279 (08:10): o erro 11 é o Android reiniciando o reconhecimento, passa sozinho; trocar para o do Google deixava 3 a 5 s mais lento */ falhas = 0; baixa(c); Trail.log(c.getFilesDir(), "voz", "escuta: o reconhecimento de dentro do celular não serve (erro " + e + "); usando o do Google"); }
+                estado = "erro " + e + ", tentando de novo"; Ouvindo.mostra(c, Ouvindo.ABRINDO, null); deNovo(c, falhas > 5 ? 20_000L : falhas <= 3 && (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == SpeechRecognizer.ERROR_CLIENT || e == 11) ? 250 * falhas : espera(e)); }
             @Override public void onRmsChanged(float v) { if (fora()) return; sons++; ultimoSom = System.currentTimeMillis(); if (v > somMax) somMax = v; } @Override public void onBeginningOfSpeech() { } @Override public void onBufferReceived(byte[] b) { } @Override public void onEndOfSpeech() { } @Override public void onEvent(int t, Bundle b) { }
         };
     }

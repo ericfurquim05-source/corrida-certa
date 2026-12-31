@@ -75,6 +75,7 @@ public final class OfferLog99 {
         Map<String, Entry> last = new HashMap<>();
         for (String l : lines) {
             try {
+                { int f = l.indexOf(';', 2); if (f > 2) { long q = Long.parseLong(l.substring(2, f)); if (q < from - 1_000_000L || q > to + 1_000_000L) continue; } } // 5.279 (31/12 09:15, "[travou] 5 s"): só abre as linhas da hora pedida; antes desmontava o histórico todo a cada corrida
                 if (l.startsWith("s;")) {
                     String[] p = l.split(";", 7); if (p.length < 7) continue;
                     long at = Long.parseLong(p[1]);

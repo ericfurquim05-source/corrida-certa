@@ -84,6 +84,7 @@ public final class Zap {
         }
         s.falado = p.length > 0 ? p[0] : ""; Matcher m = CORTE.matcher(r); if (m.find()) { s.falado = m.group(1).trim(); s.texto = m.group(2).trim(); }
         String w = chave(s.falado); for (String g : FAMILIA) if (s.quem.isEmpty() && (" " + g + " ").contains(" " + w + " ")) for (String x : g.split(" ")) if (s.quem.isEmpty()) for (Contato c : agenda) if (semMeu(chave(c.nome)).equals(x)) { boolean tem = false; for (Contato o : s.quem) if (fim8(o.fone).equals(fim8(c.fone))) tem = true; if (!tem) s.quem.add(c); }
+        if (s.quem.isEmpty()) { String[] q = w.split(" "); String so = Apps.som(q[0]); if (so.length() >= 4) for (Contato c : agenda) { String pn = Apps.som(chave(c.nome).split(" ")[0]); if (!(pn.equals(so) || so.length() >= 5 && pn.length() >= 5 && Apps.distancia(pn, so) <= 1)) continue; boolean tem = false; for (Contato o : s.quem) if (fim8(o.fone).equals(fim8(c.fone))) tem = true; if (!tem) s.quem.add(c); } if (!s.quem.isEmpty() && s.texto.isEmpty() && p.length > 1) { StringBuilder t = new StringBuilder(); for (int i = 1; i < p.length; i++) t.append(i == 1 ? "" : " ").append(p[i]); s.texto = LIGACAO.matcher(t.toString()).replaceFirst("").trim(); } } // 5.279: "Carina" acha Karina; ele ouve o nome antes de confirmar
         return s;
     }
     /** Pura (testada): "nome|texto" quando achou um só; "?N" quando achou vários; "" quando não achou. */
@@ -95,6 +96,7 @@ public final class Zap {
     }
     static void manda(final Context c, final String resto) {
         if (!contatosOk(c)) { Voz.say(c, "Falta liberar os contatos nos ajustes", true); return; }
+        if (resto.isEmpty()) { log(c, "perguntei para quem"); Comando.pergunta(c, "Mensagem para quem?", r -> { String t = Comando.primeira(r); if (t.isEmpty() || Comando.sim(r) < 0) Voz.say(c, "Não enviei", true); else manda(c, semPara(t)); }); return; }
         Olhos.linha("zap").post(() -> { try {
             final List<Contato> ag = agenda(c); final Separado s = separa(resto, ag, Apelidos.todos(c)); if (s.quem.size() == 1) segue(c, s.quem.get(0), s.texto, null); else qual(c, s, ag, (q, ap) -> segue(c, q, s.texto, ap));
         } catch (Throwable t) { Voz.say(c, "Não consegui", true); } });

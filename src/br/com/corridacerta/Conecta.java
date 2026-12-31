@@ -86,6 +86,9 @@ public final class Conecta {
         return null; // Rota: às cegas, sem toque no escuro
     }
 
+    /** Pura: na foto, qual texto é o botão? conf = a confirmação ("Sim"). Só nome exato, como na tela. */
+    public static int acha(String app, List<String> l, boolean online, boolean conf, int st, List<String> tudo) { for (int k = l.size() - 1; k >= 0; k--) { String t = l.get(k).replaceAll("[^\\p{L}\\p{N}, -]", "").trim(); if (conf ? isConfirm(t) : isTarget(t, online) || st == (online ? OFF : ON) && isToggle(app, t)) return k; } return -1; }
+
     // ---------- pacotes ----------
     public static String[] pkgs(Context c, String app) {
         if (N99.equals(app)) return new String[]{"com.app99.driver", "com.taxis99"};
@@ -124,7 +127,7 @@ public final class Conecta {
     static void voz(Context c, final boolean online, final String[] apps, final Fim fim) {
         final CopilotService s = CopilotService.instance; final java.util.LinkedHashMap<String, Integer> r = new java.util.LinkedHashMap<>(); for (String a : apps) r.put(a, 0); if (s == null) { fim.com(r); return; }
         Olhos.tela().post(() -> { if (online && Jornada.busy(s, System.currentTimeMillis())) { for (String a : apps) r.put(a, -1); fim.com(r); return; } if (running()) { fim.com(r); return; }
-            running = true; runningSince = System.currentTimeMillis(); if (h == null) h = new Handler(Looper.getMainLooper()); String prev = Olhos.ativo(s); log(s, (online ? "ligar " : "desligar ") + String.join(", ", apps) + " (voz)"); Job j = new Job(s, online, apps, prev); j.rapido = true; j.r = r; j.fim = fim; j.next(); });
+            running = true; runningSince = System.currentTimeMillis(); if (h == null) h = new Handler(Looper.getMainLooper()); String prev = Olhos.ativo(s); log(s, (online ? "ligar " : "desligar ") + String.join(", ", apps) + " (voz)"); Job j = new Job(s, online, apps, prev); j.rapido = true; j.r = r; j.fim = fim; j.fila().post(j::next); });
     }
 
     /** App já na frente (reconectar): só procura e toca, sem abrir nada nem voltar. */
@@ -139,55 +142,71 @@ public final class Conecta {
     private static final class Job {
         final CopilotService s; final boolean online; final String[] apps; final String back;
         int i = -1, tries, clicks, checks; boolean fallbackDone, launched, swiped, toggled; String pkg; boolean rapido; java.util.Map<String, Integer> r; Fim fim; long passo() { return rapido ? 600 : 1200; }
+        /** 5.279 (31/12 09:24: a busca do botão travou o app 3 s): por voz roda fora da linha da tela. */ Handler fila() { return rapido ? Olhos.linha("conecta") : h; }
+        private List<String> fl; private List<int[]> fb; private volatile boolean fotografando; private int fotos; private String fotoErro = ""; private long clicouEm, comecouEm;
+        /** Pura fora daqui: o botão certo na foto. */ private int naFoto(boolean conf, int st, List<String> tudo) { return fl == null ? -1 : acha(apps[i], fl, online, conf, st, tudo); }
+        /** Por voz: a tela, a foto e o aviso do próprio app; toca, espera ficar e só então sai. */
+        private boolean ligeiro(String app, List<String> texts, int st) {
+            long now = System.currentTimeMillis(); if (comecouEm == 0) comecouEm = now; List<String> tudo = new ArrayList<>(texts); if (fl != null) tudo.addAll(fl); if (st == UNKNOWN && fl != null) st = state(app, fl);
+            int av = Jornada.statusDesde(app, clicouEm > 0 ? clicouEm : now + 1); if (st == UNKNOWN && av == (online ? ON : OFF)) st = av;
+            if (st == (online ? ON : OFF)) { log(s, app + (clicks > 0 ? ": ficou " : ": já estava ") + (online ? "online" : "offline") + " em " + (now - comecouEm) + " ms"); r.put(app, clicks > 0 ? 1 : 2); Jornada.status(app, st); next(); return true; }
+            if (now - comecouEm > 28_000L) { String t = String.join(" | ", tudo); log(s, app + ": não deu para " + (online ? "ligar" : "desligar") + " • toques " + clicks + " • fotos " + fotos + " " + fotoErro + " • tela: " + (t.length() > 600 ? t.substring(0, 600) : t)); next(); return true; }
+            boolean pode = clicks < 4 && (clicouEm == 0 || now - clicouEm > (clicks > 0 && naFoto(true, st, tudo) >= 0 ? 700 : 3500)); int k = pode && clicks > 0 && confirmOk(tudo, online) ? naFoto(true, st, tudo) : -1; if (pode && k < 0) k = naFoto(false, st, tudo);
+            if (k >= 0) { int[] q = fb.get(k); String n = fl.get(k); fl = null; fb = null; clicks++; clicouEm = now; UberReader.tapAt(s, (q[0] + q[2]) / 2, (q[1] + q[3]) / 2, 90); log(s, app + ": toquei em \"" + n + "\" pela foto"); posta(900); return true; }
+            fl = null; fb = null; if (!fotografando) { fotografando = true; Foto.le(s, app, (l, c, e) -> { fl = l; fb = c; fotoErro = e == null ? "" : e; if (e == null) fotos++; fotografando = false; }); } return false;
+        }
+        private void posta(long ms) { fila().postDelayed(this::check, ms); }
         Job(CopilotService s, boolean online, String[] apps, String back) { this.s = s; this.online = online; this.apps = apps; this.back = back; }
         void next() {
-            i++; tries = 0; clicks = 0; checks = 0; fallbackDone = false; launched = false; swiped = false; toggled = false;
+            i++; fl = null; fb = null; fotos = 0; clicouEm = comecouEm = 0; tries = 0; clicks = 0; checks = 0; fallbackDone = false; launched = false; swiped = false; toggled = false;
             if (i >= apps.length) { finish(); return; }
             String app = apps[i];
             Intent in = null; pkg = null;
             for (String p : pkgs(s, app)) { in = launch(s, p); if (in != null) { pkg = p; break; } }
             if (in == null) { log(s, app + ": app não encontrado no celular"); toast(s, app + ": não achei o app no celular"); next(); return; }
             try { in.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED); s.startActivity(in); launched = true; } catch (Throwable t) { log(s, app + ": não abriu (" + t.getClass().getSimpleName() + ")"); next(); return; }
-            h.postDelayed(this::check, rapido ? 900 : 2600);
+            fila().postDelayed(this::check, rapido ? 900 : 2600);
         }
         void check() {
             try {
                 if (online && Jornada.busy(s, System.currentTimeMillis())) { running = false; if (fim != null) { for (int k = Math.max(0, i); k < apps.length; k++) r.put(apps[k], -1); fim.com(r); fim = null; return; } log(s, (i >= 0 && i < apps.length ? apps[i] : "apps") + ": corrida em andamento, parei de mexer nos apps"); return; } // 5.208 (15/12 21:56: o reconectar puxou o painel do Uber 1 s depois do aceite)
                 String app = apps[i];
                 AccessibilityNodeInfo root = rootOf(s, app);
-                if (root == null) { if (++tries >= (rapido ? 26 : 12)) { log(s, app + ": a tela do app não apareceu"); next(); } else h.postDelayed(this::check, passo()); return; }
+                if (root == null) { if (++tries >= (rapido ? 26 : 12)) { log(s, app + ": a tela do app não apareceu"); next(); } else fila().postDelayed(this::check, passo()); return; }
                 List<String> texts = new ArrayList<>(); collect(root, texts, 0);
                 int st = state(app, texts);
                 if (st == (online ? ON : OFF)) { log(s, app + (clicks > 0 ? ": ficou " : ": já estava ") + (online ? "online" : "offline")); if (r != null) r.put(app, clicks > 0 ? 1 : 2); Jornada.status(app, st); next(); return; }
-                if (++checks > (rapido ? 40 : 25)) { log(s, app + ": demorou demais, desisti"); next(); return; }
+                if (++checks > (rapido ? 80 : 25)) { log(s, app + ": demorou demais, desisti"); next(); return; }
                 boolean loading = false; for (String t : texts) if (norm(t).startsWith("carregando")) loading = true;
-                if (loading) { h.postDelayed(this::check, passo()); return; } // 5.175: a 99 mostra "Carregando…" depois do Conectar: espera
+                if (loading) { fila().postDelayed(this::check, passo()); return; } // 5.175: a 99 mostra "Carregando…" depois do Conectar: espera
+                if (rapido && ligeiro(app, texts, st)) return; // 5.279
                 AccessibilityNodeInfo b = null;
+                if (rapido && clicouEm > 0 && System.currentTimeMillis() - clicouEm < 1500) { posta(500); return; }
                 if (clicks > 0 && clicks < 4) { b = confirm(root, 0); if (b != null && !confirmOk(texts, online)) { log(s, app + ": a pergunta da tela é para o outro lado; não confirmei"); b = null; } } // "Você quer ficar online? Sim"
                 if (b == null && clicks < 3) b = find(root, online, 0);
                 if (b == null && clicks == 0 && st != UNKNOWN) { AccessibilityNodeInfo tg = findToggle(root, app, 0); if (tg != null) { b = tg; toggled = true; } } // Rota: "Começar" (5.177: uma vez só; tocar de novo desfazia)
                 if (b == null && UBER.equals(app) && !swiped && front(s, app)) {
-                    if (rapido && tries < 2) { tries++; h.postDelayed(this::check, passo()); return; } /* 5.278: a tela do Uber ainda está montando */ swiped = true; swipeUp(s); log(s, "Uber: puxei o painel de baixo pra cima"); h.postDelayed(this::check, 1500); return; } // 5.175: o botão fica no painel de baixo
+                    if (rapido && tries < 2) { tries++; fila().postDelayed(this::check, passo()); return; } /* 5.278: a tela do Uber ainda está montando */ swiped = true; swipeUp(s); log(s, "Uber: puxei o painel de baixo pra cima"); fila().postDelayed(this::check, 1500); return; } // 5.175: o botão fica no painel de baixo
                 if (b != null) {
-                    String label = label(b); boolean ok = click(s, b); clicks++;
+                    String label = label(b); boolean ok = click(s, b); clicks++; clicouEm = System.currentTimeMillis();
                     log(s, app + ": toquei em \"" + label + "\"" + (ok ? "" : " (pela tela)"));
-                    h.postDelayed(this::check, toggled && clicks == 1 ? 2500 : rapido ? 900 : 1800); return;
+                    fila().postDelayed(this::check, toggled && clicks == 1 ? 2500 : rapido ? 900 : 1800); return;
                 }
                 float[] fb = fallback(app);
-                int stFb = st != UNKNOWN ? st : N99.equals(app) && tries >= (rapido ? 6 : 3) ? Jornada.status(app) : UNKNOWN; // 5.177: a 99 avisa "Desconectado" na notificação mesmo sem mostrar a tela
+                int stFb = st != UNKNOWN ? st : N99.equals(app) && tries >= (rapido ? 9 : 3) ? Jornada.status(app) : UNKNOWN; // 5.177: a 99 avisa "Desconectado" na notificação mesmo sem mostrar a tela
                 if (online && stFb == OFF && !fallbackDone && fb != null && front(s, app)) { // toque no escuro só com o app na frente
-                    fallbackDone = true; android.util.DisplayMetrics m = new android.util.DisplayMetrics();
+                    fallbackDone = true; clicks++; clicouEm = System.currentTimeMillis(); android.util.DisplayMetrics m = new android.util.DisplayMetrics();
                     try { ((android.view.WindowManager) s.getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(m); } catch (Throwable t) { m = s.getResources().getDisplayMetrics(); }
                     int x = Math.round(m.widthPixels * fb[0]), y = Math.round(m.heightPixels * fb[1]);
                     UberReader.tapAt(s, x, y, 90); log(s, app + ": offline e sem botão com nome; toque no botão de baixo (" + x + "," + y + ")");
-                    h.postDelayed(this::check, 1800); return;
+                    fila().postDelayed(this::check, 1800); return;
                 }
-                if (++tries >= (toggled ? 6 : 8) * (rapido ? 2 : 1)) { // 5.177: a 99 demora a mostrar o botão (só o mapa aparece no começo)
+                if (++tries >= (toggled ? 6 : 8) && !rapido) { // 5.177: a 99 demora a mostrar o botão (só o mapa aparece no começo)
                     String sample = String.join(" | ", texts.subList(0, Math.min(30, texts.size())));
                     log(s, app + ": não achei o botão de " + (online ? "ficar online" : "ficar offline") + (st == UNKNOWN ? " (estado não lido)" : "") + ". Tela: " + (sample.length() > 500 ? sample.substring(0, 500) : sample));
                     next(); return;
                 }
-                h.postDelayed(this::check, passo());
+                fila().postDelayed(this::check, passo());
             } catch (Throwable t) { log(s, "erro ao conectar: " + t); next(); }
         }
         void finish() {
