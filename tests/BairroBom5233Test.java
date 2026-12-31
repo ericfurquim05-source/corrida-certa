@@ -30,7 +30,7 @@ public class BairroBom5233Test {
         for (RiscoMetro.Item it : l) for (RiscoMetro.Item x : r) ok(!(it.bairro.equals(x.bairro) && (x.cidade == null || x.cidade.equals(it.cidade))), "bairro nas duas listas: " + it.nome);
         String u = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/UberReader.java")), "UTF-8");
         ok(u.contains("if (!emCorrida) falaBom("), "com passageiro no carro não fala");
-        ok(u.contains("if (risco == null) { if (bom != null) c.append(\" Bairro bom: \")"), "na verde, só sem risco");
+        ok(!u.contains("c.append(\" Bairro bom: \")") && u.contains("(bom != null ? \"  ★ \" + bom.toUpperCase("), "5.273: na verde a fala é curta; o bairro bom fica escrito no cartão");
         ok(PoaGuia.perto(4, 12, -30.0330, -51.1900) == PoaGuia.PETROPOLIS, "na Bela Vista ao meio-dia não manda pro Iguatemi");
         ok(new String(Files.readAllBytes(Paths.get("java-classes.txt")), "UTF-8").contains("BairroBom"), "classe registrada");
         System.out.println("ok 5.233");

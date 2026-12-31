@@ -72,7 +72,7 @@ public final class Negocia99 {
         try {
             Geo.keepAlive(c); // 5.44
             android.content.SharedPreferences p = Store.prefs(c);
-            Grande.load(p); /* 5.269 */ barsOn = p.getBoolean(PREF_BARS, true); terceiraOn = p.getBoolean(PREF_TERCEIRA, true); terceiraAte = p.getInt(PREF_TERCEIRA_ATE, TERCEIRA_ATE_DEFAULT); /* 5.263 */ // 5.161
+            Fases.migra(c, p); /* 5.273 */ Grande.load(p); /* 5.269 */ Uber.carregaBonus(p); /* 5.273 */ barsOn = p.getBoolean(PREF_BARS, true); terceiraOn = p.getBoolean(PREF_TERCEIRA, true); terceiraAte = p.getInt(PREF_TERCEIRA_ATE, TERCEIRA_ATE_DEFAULT); /* 5.263 */ // 5.161
             // 5.82 (Eric, 01/12 21:31): NEGOCIAR TUDO. Pede R$2,00/km fora do pico, R$2,50/km com passageiro perto (até 1,5 km) e no pico, até o dobro da oferta;
             // X só abaixo de R$1,10/km (quando a 99 nem mostra o R$/km). Parado 15 min sem corrida: aceita uma a partir de R$1,65/km (R$15+).
             if (!p.getBoolean("n99_v582", false)) p.edit().putInt("n99_rate_big", 200).putInt("n99_rate_small", 200).putInt("n99_rate_near", 250).putInt("n99_small_below", 1500).putFloat("n99_near_km", 1.5f)
@@ -1259,7 +1259,7 @@ public final class Negocia99 {
             if (p == null && plans.size() == 1 && plans.get(0).why != null && plans.get(0).why.startsWith(SEM_BOTAO) && !rotaBusy) { // 5.257: paga a regra e o botão não saiu na foto: lê de novo já, e na 3ª avisa você
                 Plan c = plans.get(0); int n = semBotao.getOrDefault(c.key, 0) + 1; if (semBotao.size() > 60) semBotao.clear(); semBotao.put(c.key, n);
                 if (n <= 4) { Shot99.pressa(now); reread(s); }
-                if (n == 2 && AlertaApps.veta(s, c.text, c.key, now) == null) { log(s, "não achei o botão: avisou você"); Voz.say(s, "Boa no noventa e nove. Aceita tu", true); }
+                if (n == 2 && AlertaApps.veta(s, c.text, c.key, now) == null) { log(s, "não achei o botão: avisou você"); Voz.say(s, "Noventa e nove boa, aceita", true); }
                 return;
             }
             if (p == null) {

@@ -124,7 +124,7 @@ public final class Falta {
                 @Override public void onFailure(int err) { fotografando = false; amostra(app, "foto recusada " + err, -1, 0, "", System.currentTimeMillis()); }
                 @Override public void onSuccess(AccessibilityService.ScreenshotResult r) { le(s, e, app, r); }
             });
-        } catch (Throwable t) { fotografando = false; }
+        } catch (Throwable t) { fotografando = false; amostra(app, "foto deu erro: " + t.getClass().getSimpleName(), -1, 0, "", System.currentTimeMillis()); }
     }
     /** Pura: a parte da tela onde fica o tempo e o km: de um terço para baixo. */
     public static int[] recorte(int w, int h) { return new int[]{0, h * 33 / 100, w, h - h * 33 / 100}; }

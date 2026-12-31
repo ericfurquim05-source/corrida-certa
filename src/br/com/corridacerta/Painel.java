@@ -671,10 +671,13 @@ public final class Painel extends Activity {
         LinearLayout c = card(); android.content.SharedPreferences p = Store.prefs(this);
         boolean on = p.getBoolean(UberReader.PREF_VOZ, true);
         c.addView(text("Corridão no Uber", 17, INK, true));
-        c.addView(text("Verde e voz \"Pode aceitar!\": a partir do valor e do R$/km rodado de baixo; abaixo de R$10, só a R$3,50/km. Amarelo: dá uma olhada. Vermelho: abaixo do amarelo. Só a verde fala; o resto fica em silêncio.", 12, MUTED, false));
+        c.addView(text("Verde e voz \"Uber boa, aceita\": a partir do valor e do R$/km rodado de baixo, que acompanha a fase; abaixo de R$10, o R$/km da corrida pequena da fase. Amarelo: dá uma olhada. Vermelho: abaixo do amarelo. Só a verde fala; o resto fica em silêncio.", 12, MUTED, false));
         c.addView(stepper("Avisar a partir de", on, money(p.getInt(UberReader.PREF_ALERTA_MIN, UberReader.ALERTA_MIN_DEFAULT)), UberReader.PREF_VOZ, UberReader.PREF_ALERTA_MIN, UberReader.ALERTA_MIN_DEFAULT, 500, 1000, 10000));
         c.addView(stepper("Pagando pelo menos (por km rodado)", on, money(p.getInt(UberReader.PREF_ALERTA_RATE, UberReader.ALERTA_RATE_DEFAULT)) + "/km", UberReader.PREF_VOZ, UberReader.PREF_ALERTA_RATE, UberReader.ALERTA_RATE_DEFAULT, 10, 120, 400, false));
         c.addView(stepper("Amarelo (dar uma olhada) a partir de", on, money(p.getInt(UberReader.PREF_AMARELO, UberReader.AMARELO_DEFAULT)) + "/km", UberReader.PREF_VOZ, UberReader.PREF_AMARELO, UberReader.AMARELO_DEFAULT, 10, 120, 400, false)); // 5.224
+        final boolean bon = Uber.bonusLigado(p); // 5.273
+        c.addView(stepper("Bônus do Uber por viagem (soma na conta)", bon, money(p.getInt(Uber.BONUS, 500)), Uber.BONUS_ON, Uber.BONUS, 500, 50, 100, 3000));
+        if (bon) c.addView(stepper("Com o bônus, vale a partir de", true, money(p.getInt(Uber.BONUS_ALVO, 200)) + "/km", Uber.BONUS_ON, Uber.BONUS_ALVO, 200, 10, 100, 400, false));
         content.addView(c);
     }
     // ---------- 5.227: eventos em Porto Alegre ----------
@@ -741,6 +744,13 @@ public final class Painel extends Activity {
     private long mexeuEm; private final Runnable aplica = () -> { final android.content.Context c = getApplicationContext(); Olhos.linha("contas").post(() -> { try { Negocia99.load(c); } catch (Throwable ignored) { } }); if (tab == 1 && !isFinishing()) render(); /* 5.267: a meta mudou */ };
     /** Meio segundo depois do último clique a regra nova já vale. */
     private void mexeu() { mexeuEm = System.currentTimeMillis(); tick.removeCallbacks(aplica); tick.postDelayed(aplica, 500); }
+    private int faseEdita; private java.util.Map<String, Integer> rascunho; // 5.273
+    /** 5.273: um valor da fase que está sendo montada; só vale depois de Salvar. */
+    private View faseCampo(String label, final String k, final int min) {
+        LinearLayout r = row(); r.setPadding(0, dp(12), 0, 0); final TextView val = text(money(rascunho.get(k)) + "/km", 20, ACCENT, true); LinearLayout l = column(); l.addView(text(label, 14, INK, true)); l.addView(val); r.addView(l, new LinearLayout.LayoutParams(0, -2, 1));
+        for (final int sign : new int[]{-1, 1}) { final TextView b = text(sign < 0 ? "−" : "+", 22, INK, true); b.setGravity(Gravity.CENTER); b.setBackground(round(SOFT, 14)); LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(52), dp(52)); bp.setMargins(dp(4), 0, dp(4), 0); r.addView(b, bp); b.setOnClickListener(v -> { int nv = passo(rascunho.get(k), sign * 10, min, 800); rascunho.put(k, nv); val.setText(money(nv) + "/km"); }); }
+        return r;
+    }
     /** 5.272: três botões; o que ele mexer nos valores fica guardado na fase ligada. */
     private View fasesRow() {
         LinearLayout r = row(); r.setPadding(0, dp(12), 0, 0); final int at = Fases.atual(this);
@@ -1563,11 +1573,23 @@ public final class Painel extends Activity {
         content.addView(up);
         section("Fases"); // 5.272
         LinearLayout fs = card(); fs.addView(text("Quanto o Rota e a 99 têm que pagar por km rodado para o app aceitar sozinho", 13, MUTED, false)); fs.addView(fasesRow());
-        fs.addView(text("Toque na fase e ela já vale. O que você mudar nos valores (Início, cartão da jornada) fica guardado na fase ligada. Uber e inDrive não mudam.", 12, MUTED, false)); content.addView(fs);
+        if (faseEdita == 0) fs.addView(action("Configurar as fases", "Escolhe a fase, monta os valores e salva.", () -> { faseEdita = Fases.atual(this); rascunho = Fases.valores(this, faseEdita); render(); }));
+        else { fs.addView(divider()); LinearLayout ab = row(); for (int f = 1; f <= 3; f++) { final int x = f; TextView t = text("Montar fase " + f, 13, f == faseEdita ? ON : INK, true); t.setGravity(Gravity.CENTER); t.setPadding(dp(4), dp(10), dp(4), dp(10)); t.setBackground(round(f == faseEdita ? GOOD : SOFT, 12)); t.setOnClickListener(v -> { faseEdita = x; rascunho = Fases.valores(this, x); render(); }); LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(0, -2, 1); ap.setMargins(dp(3), 0, dp(3), 0); ab.addView(t, ap); } fs.addView(ab);
+            fs.addView(faseCampo("Rota: aceitar a partir de", Negocia99.PREF_ROTA, 150)); fs.addView(faseCampo("99: aceitar a partir de", Negocia99.PREF_99, 150)); fs.addView(faseCampo("99: negociar oferta a partir de", Negocia99.PREF_DE99, 100)); fs.addView(faseCampo("Corrida abaixo de R$10", Negocia99.PREF_CURTA, 150)); fs.addView(faseCampo("Uber: falar \"boa, aceita\" a partir de", UberReader.PREF_ALERTA_RATE, 120));
+            LinearLayout sv = row(); sv.setPadding(0, dp(14), 0, 0); LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, -2, 1); sp.setMargins(dp(3), 0, dp(3), 0);
+            sv.addView(bigButton("Salvar fase " + faseEdita, ACCENT, ON, () -> { rascunho.put(UberReader.PREF_AMARELO, rascunho.get(UberReader.PREF_ALERTA_RATE) * 8 / 10); Fases.salva(this, faseEdita, rascunho); Toast.makeText(this, "Fase " + faseEdita + " salva", Toast.LENGTH_SHORT).show(); faseEdita = 0; render(); }), sp);
+            sv.addView(bigButton("Cancelar", SOFT, INK, () -> { faseEdita = 0; render(); }), new LinearLayout.LayoutParams(sp)); fs.addView(sv);
+            fs.addView(action("Voltar a fase " + faseEdita + " para o padrão", "Depois toque em Salvar.", () -> { rascunho = Fases.padrao(faseEdita); render(); })); }
+        fs.addView(text("Toque na fase e ela já vale. O que você mudar nos valores (Início, cartão da jornada) fica guardado na fase ligada. Vale para Rota, 99 e o aviso do Uber (no Uber quem aceita é você). inDrive não muda.", 12, MUTED, false)); content.addView(fs);
         section("Comando de voz");
         LinearLayout cv = card(); final boolean mic = Comando.permitido(this);
         cv.addView(action(mic ? "Testar um comando" : "Permitir o microfone", mic ? "Dirigindo: dois toques na bolinha e fala. Só ouve nessa hora." : "O Android pede uma vez. O app só ouve depois de dois toques na bolinha.", () -> { if (CopilotService.instance != null) Comando.fala(CopilotService.instance); else Comando.tela(this, mic); }));
-        cv.addView(text("• Cortar internet\n• Religar internet\n• Fase 1, fase 2 ou fase 3", 15, INK, true)); content.addView(cv);
+        final boolean esc = Escuta.ligada(this);
+        cv.addView(divider()); cv.addView(action("Escutar sem tocar: " + (esc ? "ligado" : "desligado"), esc ? "Fala \"comando\" antes: \"comando, fase 2\". Agora: " + Escuta.estado + ". Toque para desligar." : "Fica escutando com a tela acesa e só age depois da palavra \"comando\". Gasta mais bateria. Se o celular não tiver o português baixado, o som passa pelo Google. Toque para ligar.", () -> { if (!mic) { Comando.tela(this, false); return; } Store.prefs(this).edit().putBoolean(Escuta.PREF, !esc).apply(); if (CopilotService.instance != null) { if (esc) Escuta.pausa(); else Escuta.volta(CopilotService.instance, 300); } render(); }));
+        cv.addView(divider()); final boolean ct = Zap.contatosOk(this), av = Avisos.ligado(this);
+        cv.addView(action("WhatsApp: contatos " + (ct ? "liberados" : "falta liberar"), "Para \"mandar mensagem para\" alguém da agenda.", () -> { if (!ct) startActivity(new Intent(this, ComandoTela.class).putExtra("contatos", true)); }));
+        cv.addView(action("WhatsApp: notificações " + (av ? "liberadas" : "falta liberar"), "Para ler e responder. O app só usa as do WhatsApp e não guarda as mensagens. Na lista, ligue Corrida Certa.", () -> { try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); } catch (Throwable t) { fail(t); } }));
+        cv.addView(text("• Cortar internet  • Religar internet\n• Fase 1, fase 2 ou fase 3\n• Abrir WhatsApp, 99, Uber, Rota, Waze ou mapa\n• Ler mensagem\n• Responder tô chegando\n• Mandar mensagem para Fulano dizendo...", 15, INK, true)); content.addView(cv);
         section("99");
         LinearLayout n99 = card();
         final boolean on99 = Store.prefs(this).getBoolean("on_99", true);

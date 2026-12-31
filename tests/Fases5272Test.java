@@ -12,7 +12,7 @@ public class Fases5272Test {
         ok(Fases.padrao(1).get(Negocia99.PREF_DE99) == 120 && Fases.padrao(1).get(Negocia99.PREF_CURTA) == 200, "fase 1 = o que ele já usa hoje");
         ok(Fases.perto(150) == 1 && Fases.perto(200) == 2 && Fases.perto(250) == 3 && Fases.perto(300) == 3, "começa na fase mais perto do que ele usa");
         Map<String, Integer> g = Fases.junta(2, "{\"" + Negocia99.PREF_ROTA + "\":210,\"" + Negocia99.PREF_99 + "\":5}"); ok(g.get(Negocia99.PREF_ROTA) == 210 && g.get(Negocia99.PREF_99) == 200, "volta o que ele mexeu; valor estranho fica no padrão"); ok(Fases.junta(3, "lixo").equals(Fases.padrao(3)), "guardado estragado: padrão");
-        ok(Fases.fala(2, 200).equals("Fase 2, a partir de 2 reais") && Fases.fala(1, 150).equals("Fase 1, a partir de 1 e 50"), "fala curta: " + Fases.fala(1, 150));
+        ok(Fases.fala(2).equals("Fase 2"), "fala curta");
         // as réguas de cada fase nas contas de verdade
         Negocia99.neg99 = true; Negocia99.min99 = 900; Negocia99.reguaOn = true;
         for (int f = 1; f <= 3; f++) { Negocia99.reguaCents = Negocia99.n99Cents = r[f - 1]; Negocia99.curtaCents = r[f - 1] + 50; double q = r[f - 1] / 100.0;

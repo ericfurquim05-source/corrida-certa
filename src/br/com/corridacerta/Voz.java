@@ -41,7 +41,7 @@ public final class Voz {
                 tts = new TextToSpeech(app, st -> {
                     ready = st == TextToSpeech.SUCCESS;
                     estado = ready ? "pronta" : "falhou ao abrir (" + st + ")"; if (!ready) criadaAt = 0;
-                    if (ready) { try { tts.setLanguage(new Locale("pt", "BR")); } catch (Throwable ignored) { } listen(app); if (pending != null) { speak(pending); pending = null; } }
+                    if (ready) { try { tts.setLanguage(new Locale("pt", "BR")); tts.setSpeechRate(1.15f); /* 5.273: mais ligeiro */ } catch (Throwable ignored) { } listen(app); if (pending != null) { speak(pending); pending = null; } }
                 });
                 return;
             }
@@ -54,6 +54,8 @@ public final class Voz {
         Bundle b = new Bundle(); b.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
         return tts.speak(t, TextToSpeech.QUEUE_FLUSH, b, "cc" + System.nanoTime()) == TextToSpeech.SUCCESS;
     }
+
+    /** 5.273 */ static boolean falando() { try { return tts != null && ready && tts.isSpeaking(); } catch (Throwable t) { return false; } }
 
     /** 5.190: volume que estava antes da fala (-1 = não mexeu) e o que o app pôs. */
     private static volatile int restoreTo = -1, setTo = -1; private static volatile long restoreGen;

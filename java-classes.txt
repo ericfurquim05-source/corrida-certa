@@ -84,3 +84,6 @@ Falta
 Fases
 Comando
 ComandoTela
+Escuta
+Zap
+Avisos

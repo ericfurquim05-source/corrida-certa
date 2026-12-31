@@ -32,7 +32,7 @@ public class Risco5229Test {
         ok(RiscoMetro.alerta("uberx r$ 20,00 ★ 4,50 verificado rua x, centro, lajeado", l, false, 10, false, 480) == null, "alerta de passageiro desligado");
         ok(RiscoMetro.emMetro("rua x, olimpica, esteio", false, Double.NaN, Double.NaN) && !RiscoMetro.emMetro("rua x, centro, lajeado", true, -29.4669, -51.9614), "região metropolitana");
         String u = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/UberReader.java")), "UTF-8");
-        ok(u.contains("\"Alerta: \" + risco : \"Pode aceitar!\""), "a voz fala Alerta em vez de Pode aceitar");
+        ok(u.contains("\"Alerta: \" + risco : \"Uber boa, aceita\""), "a voz fala Alerta em vez de Pode aceitar");
         ok(u.contains("(al.forte ? \"ALERTA: \" : \"\") + al.motivo"), "cartão mostra ALERTA");
         ok(new String(Files.readAllBytes(Paths.get("java-classes.txt")), "UTF-8").contains("RiscoMetro"), "classe registrada");
         System.out.println("ok 5.229 mapa de risco + alerta de passageiro");

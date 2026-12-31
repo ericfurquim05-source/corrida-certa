@@ -85,14 +85,14 @@ public final class Bloqueio extends VpnService {
         if (!permitted(c)) return "Falta a permissão de VPN no aplicativo";
         long now = System.currentTimeMillis(); boolean[] r = new boolean[3]; long ride = corrida(c, now, r); int app = daCorrida(c, r[0], r[1], r[2], now);
         manualRide = ride; manualEm = now; manual = menos(app); netRelAt = 0; forceUntil = 0; apply(c, manual, null);
-        log(c, "cortou na mão: " + names(manual) + (app == 0 ? " (sem corrida vista: todos)" : " (corrida no " + names(app) + ")")); Olhos.maos().postDelayed(() -> jaConfere(c), 500); return "Internet cortada: " + nomes(manual);
+        log(c, "cortou na mão: " + names(manual) + (app == 0 ? " (sem corrida vista: todos)" : " (corrida no " + names(app) + ")")); Olhos.maos().postDelayed(() -> jaConfere(c), 500); return app == 0 ? "Cortei os três" : "Cortada";
     }
     /** "Religar a internet". Com a corrida ainda longe do fim (a tela mostra), só devolve a internet e não solta a trava, para não pegar duas corridas. */
     static String religaVoz(Context c) {
         long now = System.currentTimeMillis(); Falta.Estado e = Falta.estado; boolean longe = Chegando.acompanhando() > 0 && e.fresca(now) && (!e.bordo || e.ultima > Chegando.FALTA_KM);
-        if (longe) { releaseInternet(c); return "Internet religada"; }
-        if (forcarAgora(BubbleMenu.liberouAt, now)) { BubbleMenu.liberouAt = 0; forcar(c); return "Forçando a internet"; } // pediu de novo em até 3 min: não tinha voltado
-        releaseNow(c); BubbleMenu.liberouAt = now; return "Internet religada";
+        if (longe) { releaseInternet(c); return "Religada"; }
+        if (forcarAgora(BubbleMenu.liberouAt, now)) { BubbleMenu.liberouAt = 0; forcar(c); return "Forçando"; } // pediu de novo em até 3 min: não tinha voltado
+        releaseNow(c); BubbleMenu.liberouAt = now; return "Religada";
     }
     /** Pura: "Rota e Uber", do jeito que se fala. */
     public static String nomes(int m) { java.util.List<String> l = new java.util.ArrayList<>(); if ((m & B99) != 0) l.add("noventa e nove"); if ((m & BROTA) != 0) l.add("Rota"); if ((m & BUBER) != 0) l.add("Uber"); StringBuilder b = new StringBuilder(); for (int i = 0; i < l.size(); i++) b.append(i == 0 ? "" : i == l.size() - 1 ? " e " : ", ").append(l.get(i)); return b.toString(); }
@@ -123,7 +123,7 @@ public final class Bloqueio extends VpnService {
 
     // ---------- 5.264 (Eric, 29/12 14:38: "acaba a corrida e não volta a internet dos outros; às vezes começa e não corta") ----------
     /** O corte só era conferido quando a tela mudava ou o carro andava 10 m. Agora tem relógio próprio: 3 s com corrida ou corte, 8 s sem. */
-    private static volatile android.os.Handler relogio; private static volatile Context ctx; private static final Runnable confere = new Runnable() { @Override public void run() { Context c = ctx; try { if (c != null) tick(c); } catch (Throwable ignored) { } try { Receipt99Reader.acorda(); } catch (Throwable ignored) { } android.os.Handler h = relogio; if (h != null) h.postDelayed(this, passo(applied, lastRide)); } };
+    private static volatile android.os.Handler relogio; private static volatile Context ctx; private static final Runnable confere = new Runnable() { @Override public void run() { Context c = ctx; try { if (c != null) tick(c); } catch (Throwable ignored) { } try { if (CopilotService.instance != null) Escuta.confere(CopilotService.instance); } catch (Throwable ignored) { } try { Receipt99Reader.acorda(); } catch (Throwable ignored) { } android.os.Handler h = relogio; if (h != null) h.postDelayed(this, passo(applied, lastRide)); } };
     private static volatile boolean lastRide;
     /** Pura. */
     public static long passo(int aplicado, boolean corrida) { return aplicado != 0 || corrida ? TICK_MS + 100 : 8000L; }

@@ -13,6 +13,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
     <queries><!-- 5.172: o Android 11+ esconde os outros apps; sem isto o "Iniciar jornada" não acha a 99, o Uber e o Rota -->
         <package android:name="com.app99.driver"/><package android:name="com.taxis99"/><package android:name="com.ubercab.driver"/><package android:name="br.com.rota77.taxi.drivermachine"/>
@@ -34,6 +35,7 @@
             </intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/copilot_service"/>
         </service>
+        <service android:exported="true" android:name="br.com.corridacerta.Avisos" android:label="Corrida Certa" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"><intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter></service>
         <service android:exported="false" android:foregroundServiceType="location" android:name="br.com.corridacerta.GeoService"/>
         <service android:exported="false" android:name="br.com.corridacerta.Bloqueio" android:permission="android.permission.BIND_VPN_SERVICE"><intent-filter><action android:name="android.net.VpnService"/></intent-filter></service>
         <receiver android:exported="false" android:name="br.com.corridacerta.GeoBoot">

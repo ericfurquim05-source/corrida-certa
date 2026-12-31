@@ -651,6 +651,7 @@ public final class UberReader {
             if (key.equals(spokenKey) && now - spokenAt < 20_000L) return;
             boolean emCorrida = false; try { emCorrida = Uber.busyOther(s, now); } catch (Throwable ignored) { } // 5.192: a próxima corrida do próprio Uber (no fim da viagem) também fala
             int cr = cor(o.cents, o.km(), sp.getInt(PREF_ALERTA_MIN, ALERTA_MIN_DEFAULT), sp.getInt(PREF_ALERTA_RATE, ALERTA_RATE_DEFAULT), sp.getInt(PREF_AMARELO, AMARELO_DEFAULT));
+            final boolean cb = cr != VERDE && !emCorrida && Uber.boaComBonus(o); if (cb) cr = VERDE; // 5.273
             if (cr != VERDE) { // 5.224: só R$13+ e R$2,80/km (a corridinha mais barata não é mais "boa")
                 Trail.log(s.getFilesDir(), "uber", "sem aviso (não é corridão): " + reais(o.cents));
                 if (o.km() > 0) offerCard(s, o, false, emCorrida); // 5.189: o cartão de antes (que funcionava), em todas as ofertas
@@ -664,9 +665,9 @@ public final class UberReader {
             spokenKey = key; spokenAt = now;
             long rk0 = Math.round(o.cents / o.km());
             RiscoMetro.Alerta al = RiscoMetro.alerta(s, o.text, now); String risco = al != null && al.forte ? al.motivo : null; // 5.229 (Eric, 20/12 20:14: "em vez de falar aceita, falar alerta")
-            StringBuilder c = new StringBuilder(risco != null ? "Alerta: " + risco : "Pode aceitar!"); // 5.194 (Eric, 11/12 18:34: "não precisa nem falar muito, é só falar pode aceitar"): o valor fica no cartão
+            StringBuilder c = new StringBuilder(risco != null ? "Alerta: " + risco : "Uber boa, aceita"); // 5.273 (Eric, 31/12 06:49: "Uber boa, aceita. Coisas bem rápidas") • 5.194 (Eric, 11/12 18:34: "não precisa nem falar muito, é só falar pode aceitar"): o valor fica no cartão
             if (al != null && al.duvida && risco == null) c = new StringBuilder("Paga bem, mas confira o endereço"); /* 5.252 */ else
-            { String bom = BairroBom.nome(s, o.text); if (risco == null) { if (bom != null) c.append(" Bairro bom: ").append(bom); else if (al != null && al.motivo.endsWith(RiscoMetro.MEDIO)) c.append(" Lugar médio, deixa e sai: ").append(al.motivo.replace(RiscoMetro.MEDIO, "")); /* 5.260 */ else if (al != null && al.motivo.endsWith(RiscoMetro.MENOS)) c.append(" Menos pior, deixa e sai: ").append(al.motivo.replace(RiscoMetro.MENOS, "")); /* 5.261 */ } else c.append(BairroBom.junto(al, bom)); } // 5.233/5.234
+            { String bom = BairroBom.nome(s, o.text); if (risco == null) { if (bom != null) { /* 5.273: o bairro bom fica só no cartão */ } else if (al != null && al.motivo.endsWith(RiscoMetro.MEDIO)) c.append(". Lugar médio, deixa e sai: ").append(al.motivo.replace(RiscoMetro.MEDIO, "")); /* 5.260 */ else if (al != null && al.motivo.endsWith(RiscoMetro.MENOS)) c.append(". Menos pior, deixa e sai: ").append(al.motivo.replace(RiscoMetro.MENOS, "")); /* 5.261 */ } else c.append(BairroBom.junto(al, bom)); } // 5.233/5.234
             offerCard(s, o, true, false); notifyGood(s, o, rk0, risco); // 5.189
             Trail.log(s.getFilesDir(), "uber", "aviso de corridão: " + reais(o.cents) + " • " + reais(rk0) + "/km" + (risco != null ? " • ALERTA: " + risco : ""));
             verdeAt = now; verdeLembrou = risco != null; // 5.238: com alerta de risco não insiste

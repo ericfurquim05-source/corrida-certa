@@ -112,7 +112,7 @@ public final class Receipt99Reader {
     static void notification(CopilotService service, AccessibilityEvent event) {
         try {
             CharSequence p = event.getPackageName(); if (p == null) return;
-            String pkg = p.toString(), app = Store.platformFor(service, pkg); Falta.aviso(service, pkg, event); /* 5.271 */
+            String pkg = p.toString(), app = Store.platformFor(service, pkg); Falta.aviso(service, pkg, event); /* 5.271 */ if (Zap.eh(pkg)) { android.os.Parcelable zd = event.getParcelableData(); if (zd instanceof android.app.Notification) Zap.chegou(pkg, (android.app.Notification) zd, System.currentTimeMillis()); return; } /* 5.273 */
             boolean rota = "rota77".equals(app), n99 = is99(pkg), uber = UberReader.isUber(pkg);
             if (!rota && !n99 && !uber) return;
             StringBuilder b = new StringBuilder(); for (CharSequence c : event.getText()) if (c != null) b.append(c).append(' ');
