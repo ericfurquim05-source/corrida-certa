@@ -20,7 +20,7 @@ public class Conecta5175Test {
         ok(c.contains("st != UNKNOWN) { AccessibilityNodeInfo tg = findToggle("), "Começar só com o estado lido (senão ligaria em vez de desligar)");
         ok(c.contains("swipeUp(s);") && c.contains("UBER.equals(app) && !swiped && front(s, app)"), "Uber: puxa o painel de baixo, uma vez, com o Uber na frente");
         ok(c.contains("norm(t).startsWith(\"carregando\")"), "99: espera o Carregando");
-        ok(c.contains("if (++tries >= 12)"), "Uber demora para abrir: espera mais");
+        ok(c.contains("if (++tries >= (rapido ? 26 : 12))"), "Uber demora para abrir: espera mais");
         // zonas que o app aprende
         ok(Zonas.cell(-29.4678, -51.9626).equals(Zonas.cell(-29.4670, -51.9620)) && !Zonas.cell(-29.4678, -51.9626).equals(Zonas.cell(-29.4800, -51.9626)), "quadrados de ~500 m");
         double[] bb = Zonas.bounds(Zonas.cell(-29.4678, -51.9626)); ok(bb[0] <= -29.4678 && -29.4678 <= bb[2] && bb[1] <= -51.9626 && -51.9626 <= bb[3], "quadrado contém o ponto");

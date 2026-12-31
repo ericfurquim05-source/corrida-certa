@@ -168,6 +168,7 @@ public final class Jornada {
     // ---------- situação de cada app e reconectar ----------
     private static final ConcurrentHashMap<String, long[]> status = new ConcurrentHashMap<>(); // app -> {estado, hora}
     private static final ConcurrentHashMap<String, Long> lastTry = new ConcurrentHashMap<>(), manualOff = new ConcurrentHashMap<>(), lastLook = new ConcurrentHashMap<>();
+    /** 5.278: desligou por voz: não reconecta. */ static void naMao(String app) { manualOff.put(app, System.currentTimeMillis()); }
     public static void status(String app, int st) { if (st != Conecta.UNKNOWN) status.put(app, new long[]{st, System.currentTimeMillis()}); }
     /** 1 online, 0 offline, -1 não sabe (visto há mais de 2 h conta como não sabe). */
     public static int status(String app) { long[] v = status.get(app); return v == null || System.currentTimeMillis() - v[1] > 2 * 3600_000L ? Conecta.UNKNOWN : (int) v[0]; }
