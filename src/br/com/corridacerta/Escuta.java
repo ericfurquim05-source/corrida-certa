@@ -37,8 +37,10 @@ public final class Escuta {
     /** O detector ouviu "comando". Frase pronta: faz na hora. Senão, abre o microfone completo e espera a ordem. */
     static void ouviu(Context c, String o) {
         if (parado(c) != null) return; if (Ouvido.NAO.equals(o)) { Ouvindo.mostra(c, Ouvindo.NAO, null); chamou = false; volta(c, 300); return; } Comando.vibra(c); chamou = Ouvido.ARMOU.equals(o); if (chamou) { Ouvindo.mostra(c, Ouvindo.FALA, null); return; } // amarelo "Escutando": agora é a ordem
-        List<String> l = Collections.singletonList(o); int k = Ouvido.CHAMA.equals(o) ? Comando.NADA : Comando.entende(l);
-        if (k == Comando.NADA) { Comando.fala(c); return; } if (k != Comando.SOCORRO) Ouvindo.mostra(c, Ouvindo.FALA, o); Comando.desde = System.currentTimeMillis(); Comando.executa(c, k, l); volta(c, 300);
+        List<String> l = Collections.singletonList(o); int k = o.startsWith(Ouvido.CHAMA) ? Comando.NADA : Comando.entende(l);
+        if (k == Comando.NADA) { Comando.continua(c, intencao(o)); return; } if (k != Comando.SOCORRO) Ouvindo.mostra(c, Ouvindo.FALA, o); Comando.desde = System.currentTimeMillis(); Comando.executa(c, k, l); volta(c, 300);
     }
+    /** 5.284 (31/12 16:54:17: "comando, mandar mensagem", ele ditou "te amo" e veio "Não entendi"). Pura: do que se trata a ordem livre? */
+    public static int intencao(String o) { String s = " " + (o == null ? "" : o.replace("?", "")) + " "; return s.contains(" áudio ") ? Comando.AUDIO : s.contains(" responder ") ? Comando.RESPONDER : s.matches(".* (?:mandar?|mensage(?:m|ns)|escrever) .*") ? Comando.MANDAR : s.contains(" abrir ") ? Comando.ABRIR : s.startsWith(" ir ") ? Comando.IR : Comando.NADA; }
     static org.json.JSONObject diag(Context c) throws org.json.JSONException { return new org.json.JSONObject().put("ligada", ligada(c)).put("estado", estado).put("detector", Ouvido.diag()).put("aplicativos_que_abre", Apps.quantos()).put("contatos_na_memoria", Zap.naAgenda()).put("altura_da_voz", Voz.parte(c)).put("voz_comecou_em_ms", Voz.atraso).put("gravar_historico_ms", Grava.demorou()); }
 }

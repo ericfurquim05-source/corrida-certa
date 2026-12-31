@@ -31,7 +31,7 @@ public final class Ouvido {
     public static final String[] FRASES = {"fase um", "fase dois", "fase três", "cortar internet", "cortar a internet", "desligar a internet", "religar internet", "religar a internet", "ligar a internet", "quanto fiz hoje", "ler mensagens", "ler mensagem", "gravar", "parar de gravar",
             "ligar noventa e nove", "desligar noventa e nove", "ligar rota", "desligar rota", "ligar a rota", "desligar a rota"};
     /** Só chamam: "socorro" sozinho disparava com conversa parecida no teste. */ static final String[] CHAMAM = {"socorro", "mandar mensagem", "mandar áudio", "abrir", "ir para", "responder", "escrever"};
-    /** CHAMA: ordem livre, abre o reconhecimento completo. ARMOU: só "comando", espera a ordem. NAO: "comando" e uma conversa qualquer. */ public static final String CHAMA = "?", ARMOU = "!", NAO = "x";
+    /** CHAMA: ordem livre, abre o reconhecimento completo; vem com o que ouviu ("?mandar mensagem"), para não esquecer do que se trata. ARMOU: só "comando", espera a ordem. NAO: "comando" e uma conversa qualquer. */ public static final String CHAMA = "?", ARMOU = "!", NAO = "x";
     private static final java.util.regex.Pattern LIVRE = java.util.regex.Pattern.compile("\\b(?:socorro|manda|mandar|mensagem|mensagens|abrir|ir|para|pra|parar|rua|responder|escrever|gravar|ligar|desligar|cortar|religar|fase|internet)\\b");
     /** Pura: a lista de palavras para o modelo. As outras palavras da língua entram para "comendo" e "recomendo" não virarem "comando". */
     public static String gramatica(String outras) { JSONArray a = new JSONArray(); for (int i = 0; i < 3; i++) { a.put("comando"); for (String f : FRASES) a.put("comando " + f); for (String f : CHAMAM) a.put("comando " + f); } for (String f : FRASES) a.put(f); for (String p : outras.trim().split("\\s+")) a.put(p); a.put("[unk]"); return a.toString(); }
@@ -39,7 +39,7 @@ public final class Ouvido {
     public static String decide(List<String> p, List<Double> c, boolean armado) {
         int de = 0; if (!p.isEmpty() && "comando".equals(p.get(0)) && c.get(0) >= 0.55) de = 1; else if (!armado) return null; else while (de < p.size() && "[unk]".equals(p.get(de))) de++;
         double chamou = de == 1 && "comando".equals(p.get(0)) ? c.get(0) : 1; if (de >= p.size()) return de == 1 && "comando".equals(p.get(0)) && chamou >= 0.55 ? ARMOU : null;
-        String r = String.join(" ", p.subList(de, p.size())); boolean tem = false; for (String f : FRASES) if (f.replace(" a ", " ").equals(r.replace(" a ", " "))) tem = true; if (!tem) return chamou < 0.9 ? null : LIVRE.matcher(r).find() ? CHAMA : NAO;
+        String r = String.join(" ", p.subList(de, p.size())); boolean tem = false; for (String f : FRASES) if (f.replace(" a ", " ").equals(r.replace(" a ", " "))) tem = true; if (!tem) return chamou < 0.9 ? null : LIVRE.matcher(r).find() ? CHAMA + r : NAO;
         double pede = r.contains("ligar") && !r.contains("internet") ? 0.92 : 0.7; for (int i = de; i < p.size(); i++) if (!"a".equals(p.get(i)) && !"e".equals(p.get(i)) && c.get(i) < pede) return CHAMA; return r;
     }
 
@@ -55,7 +55,7 @@ public final class Ouvido {
             if (!falando) { antes.addLast(q); while (antes.size() > (arma > 0 ? 6 : ANTES)) antes.removeFirst(); if (!v) { if (arma > 0 && --arma == 0) return NAO; return null; } falando = true; frases++; calado = total = 0; p.clear(); c.clear(); r.reset(); for (short[] x : antes) poe(x); antes.clear(); return null; }
             total++; calado = v ? 0 : calado + 1; poe(q); if (calado != SO && calado < CALA && total < TETO) return null;
             junta(r.getFinalResult()); boolean fim = calado >= CALA || total >= TETO; String d = decide(p, c, arma > 0);
-            if (d == null) { if (fim || arma == 0) acaba(); return null; } if (!fim && (CHAMA.equals(d) || NAO.equals(d))) return null; // pode ter mais
+            if (d == null) { if (fim || arma == 0) acaba(); return null; } if (!fim && (d.startsWith(CHAMA) || NAO.equals(d))) return null; // pode ter mais
             acaba(); arma = ARMOU.equals(d) ? ARMA : 0; return d;
         }
         private void poe(short[] x) throws Exception { if (r.acceptWaveForm(x, x.length)) junta(r.getResult()); }
