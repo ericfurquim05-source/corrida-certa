@@ -34,7 +34,7 @@ import org.json.JSONObject;
  * Cada seção é montada separadamente: falha em uma não impede as outras. Nada é enviado sozinho.
  */
 public final class Diag {
-    static final String VERSION = "5.271";
+    static final String VERSION = "5.272";
     private static final String AUTHORITY = "br.com.corridacerta.rota77.financefiles";
 
     private Diag() {}
@@ -175,6 +175,7 @@ public final class Diag {
         put(out, "acessibilidade", () -> new JSONObject().put("ligada_nas_configuracoes", accessibilityOn(c)).put("servico_conectado", CopilotService.instance != null).put("app_na_frente", foreground()));
         put(out, "rota77", () -> new JSONObject().put("status", Rota77Acceptor.status()).put("captura", Rota77Acceptor.captureDiagnostic()).put("automatico", Rota77App.automatic(c)).put("minimo_centavos", Rota77App.minimum(c)).put("taxa_minima_centavos_km", Rota77App.rateMinimum(c)).put("total_automatico_da_tela", Store.prefs(c).getBoolean("rota77AutoOfficialTotal", false)).put("tela_inicial_valor_centavos", Watch77.lastCents).put("tela_inicial_lida_em", Watch77.lastSeenAt).put("tela_inicial_amostra", Watch77.sample));
         put(out, "regra_tempo", () -> new JSONObject().put("ligada", Tempo.on).put("aceita_centavos_min_pico", Tempo.rateCents).put("aceita_centavos_min_fora", Tempo.rateOffCents).put("negocia_centavos_min", Tempo.negCents)); // 5.136
+        put(out, "fase", () -> new JSONObject().put("atual", Fases.atual(c)).put("f1", Fases.resumo(c, 1)).put("f2", Fases.resumo(c, 2)).put("f3", Fases.resumo(c, 3)).put("microfone", Comando.permitido(c)).put("tem_reconhecimento", android.speech.SpeechRecognizer.isRecognitionAvailable(c))); // 5.272
         put(out, "falta_1km", () -> Falta.diag()); // 5.271
         put(out, "corte_internet", () -> new JSONObject().put("ligado", Bloqueio.enabled(c)).put("permissao_vpn", Bloqueio.permitted(c)).put("cortado_agora", Bloqueio.names(Math.max(0, Bloqueio.applied()))).put("sem_permissao", Bloqueio.applied() < 0).put("ultima_conferida", Bloqueio.state()).put("travadas", Vigia.travadas).put("pior_travada_ms", Vigia.pior)); // 5.150
         put(out, "uma_corrida_por_vez", () -> new JSONObject().put("ligado", Busy.enabled(c)).put("agora", String.valueOf(Busy.status(c))).put("rota_em_corrida_desde", Rota77App.ledger(c).activeRideSince(now)).put("corrida_99", Busy.in99(dir, now)));

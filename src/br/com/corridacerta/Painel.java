@@ -534,6 +534,7 @@ public final class Painel extends Activity {
             Switch rsw = new Switch(this); rsw.setChecked(Negocia99.reguaEnabled(this)); rsw.setOnCheckedChangeListener((v, x) -> { Negocia99.setRegua(this, x); render(); }); rb.addView(rsw);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2); rlp.setMargins(0, dp(12), 0, 0); c.addView(rb, rlp);
             if (Negocia99.reguaEnabled(this)) { // 5.236: ajustáveis sem atualização
+                c.addView(fasesRow()); // 5.272
                 { final boolean t3 = Store.prefs(this).getBoolean(Negocia99.PREF_TERCEIRA, true); int[] tc = Negocia99.terceiraConta(Receipt99.negs(getFilesDir()), System.currentTimeMillis()); // 5.263
                     c.addView(action("99: 3ª oferta com passageiro abaixo de 1 km: " + (t3 ? "ligado" : "desligado"), (tc[1] == 0 ? "Ainda sem resultado." : "Deu certo " + tc[0] + " de " + tc[1] + ".") + " Toque para " + (t3 ? "desligar e aceitar direto." : "ligar."), () -> { Store.prefs(this).edit().putBoolean(Negocia99.PREF_TERCEIRA, !t3).apply(); Negocia99.load(this); render(); }));
                     if (t3) c.addView(stepper("3ª oferta só abaixo de (daí pra cima aceita direto)", true, money(Negocia99.terceiraAte) + "/km", Negocia99.PREF_REGUA, Negocia99.PREF_TERCEIRA_ATE, Negocia99.TERCEIRA_ATE_DEFAULT, 10, 150, 400, false)); }
@@ -544,7 +545,8 @@ public final class Painel extends Activity {
                 c.addView(stepper(Negocia99.neg99 ? "Rota: corrida abaixo de R$10" : "Corrida abaixo de R$10 (todas)", true, money(Negocia99.curtaCents) + "/km", Negocia99.PREF_REGUA, Negocia99.PREF_CURTA, (int) Negocia99.REGUA_CURTA_RATE, 10, 150, 800, false));
                 c.addView(stepper("Corrida grande (não aceita sozinho) a partir de", Grande.on, money(Grande.valor), Grande.PREF_ON, Grande.PREF_VALOR, Grande.VALOR, 100, 1500, 10000)); // 5.269
                 if (Grande.on) c.addView(stepper("…ou com viagem de mais de", true, Filtros.km(Grande.km) + " km", Grande.PREF_ON, Grande.PREF_KM, Grande.KM10, 5, 50, 500, false));
-                c.addView(action("↺ Restaurar configuração", "Rota e 99 a partir de R$1,50/km • 99 mínimo R$9 e negocia a partir de R$1,20/km • Rota abaixo de R$10 a R$2,00/km • 3ª oferta só abaixo de R$2,00/km • corrida grande a partir de R$25 ou 12 km", () -> { Negocia99.restaura(this); android.widget.Toast.makeText(this, "Configuração restaurada", android.widget.Toast.LENGTH_SHORT).show(); render(); })); // 5.266
+                final int fa = Fases.atual(this); final java.util.Map<String, Integer> fp = Fases.padrao(fa);
+                c.addView(action("↺ Restaurar a fase " + fa, "Rota e 99 a partir de " + money(fp.get(Negocia99.PREF_ROTA)) + "/km • 99 mínimo R$9 e negocia a partir de " + money(fp.get(Negocia99.PREF_DE99)) + "/km • Rota abaixo de R$10 a " + money(fp.get(Negocia99.PREF_CURTA)) + "/km • 3ª oferta só abaixo de R$2,00/km • corrida grande a partir de R$25 ou 12 km", () -> { Negocia99.restaura(this); android.widget.Toast.makeText(this, "Configuração restaurada", android.widget.Toast.LENGTH_SHORT).show(); render(); })); // 5.266
                 if (Negocia99.podeDesfazer(this)) c.addView(action("Desfazer", "Volta os valores que estavam antes de restaurar", () -> { Negocia99.desfaz(this); render(); }));
             }
         }
@@ -739,6 +741,15 @@ public final class Painel extends Activity {
     private long mexeuEm; private final Runnable aplica = () -> { final android.content.Context c = getApplicationContext(); Olhos.linha("contas").post(() -> { try { Negocia99.load(c); } catch (Throwable ignored) { } }); if (tab == 1 && !isFinishing()) render(); /* 5.267: a meta mudou */ };
     /** Meio segundo depois do último clique a regra nova já vale. */
     private void mexeu() { mexeuEm = System.currentTimeMillis(); tick.removeCallbacks(aplica); tick.postDelayed(aplica, 500); }
+    /** 5.272: três botões; o que ele mexer nos valores fica guardado na fase ligada. */
+    private View fasesRow() {
+        LinearLayout r = row(); r.setPadding(0, dp(12), 0, 0); final int at = Fases.atual(this);
+        for (int f = 1; f <= 3; f++) { final int fase = f; LinearLayout b = column(); b.setGravity(Gravity.CENTER); b.setPadding(dp(6), dp(12), dp(6), dp(12)); b.setBackground(round(f == at ? ACCENT : SOFT, 16));
+            TextView a = text("Fase " + f, 15, f == at ? ON : INK, true), v = text(Fases.resumo(this, f) + "/km", 13, f == at ? ON : MUTED, true); a.setGravity(Gravity.CENTER); v.setGravity(Gravity.CENTER); b.addView(a); b.addView(v);
+            b.setOnClickListener(x -> { Fases.muda(this, fase, "tela"); android.widget.Toast.makeText(this, "Fase " + fase + " ligada", android.widget.Toast.LENGTH_SHORT).show(); render(); });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); p.setMargins(dp(3), 0, dp(3), 0); r.addView(b, p); }
+        return r;
+    }
     private View stepper(String label, final boolean on, String value, final String onKey, final String valKey, final int def, final int step, final int min, final int max) { return stepper(label, on, value, onKey, valKey, def, step, min, max, true); }
     private View stepper(String label, final boolean on, String value, final String onKey, final String valKey, final int def, final int step, final int min, final int max, boolean withSwitch) {
         LinearLayout r = row(); r.setPadding(0, dp(12), 0, 0);
@@ -1550,6 +1561,13 @@ public final class Painel extends Activity {
             else Updater.procurar(this); // 5.240
         }));
         content.addView(up);
+        section("Fases"); // 5.272
+        LinearLayout fs = card(); fs.addView(text("Quanto o Rota e a 99 têm que pagar por km rodado para o app aceitar sozinho", 13, MUTED, false)); fs.addView(fasesRow());
+        fs.addView(text("Toque na fase e ela já vale. O que você mudar nos valores (Início, cartão da jornada) fica guardado na fase ligada. Uber e inDrive não mudam.", 12, MUTED, false)); content.addView(fs);
+        section("Comando de voz");
+        LinearLayout cv = card(); final boolean mic = Comando.permitido(this);
+        cv.addView(action(mic ? "Testar um comando" : "Permitir o microfone", mic ? "Dirigindo: dois toques na bolinha e fala. Só ouve nessa hora." : "O Android pede uma vez. O app só ouve depois de dois toques na bolinha.", () -> { if (CopilotService.instance != null) Comando.fala(CopilotService.instance); else Comando.tela(this, mic); }));
+        cv.addView(text("• Cortar internet\n• Religar internet\n• Fase 1, fase 2 ou fase 3", 15, INK, true)); content.addView(cv);
         section("99");
         LinearLayout n99 = card();
         final boolean on99 = Store.prefs(this).getBoolean("on_99", true);

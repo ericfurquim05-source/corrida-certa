@@ -57,13 +57,50 @@ public final class Bloqueio extends VpnService {
     /** Pura (testada): a corrida desta hora começou antes do botão de religar? (sem hora da corrida: vale por 30 min depois do botão) */
     public static boolean netOffFor(long rideSince, long releasedAt, long now) { return releasedAt > 0 && (rideSince > 0 ? rideSince <= releasedAt : now - releasedAt < 30 * 60_000L); }
     public static void releaseInternet(Context c) {
-        netRelAt = System.currentTimeMillis(); solta(c);
+        netRelAt = System.currentTimeMillis(); manual = 0; solta(c);
         lastTick = System.currentTimeMillis(); log(c, "internet religada na mão (só a internet: a corrida continua travada e as ofertas levam X)");
     }
     public static void releaseNow(Context c) {
         try { Busy.release(c); } catch (Throwable ignored) { }
         try { Uber.release(); } catch (Throwable ignored) { }
-        solta(c); lastTick = System.currentTimeMillis(); log(c, "internet religada na mão (botão)");
+        manual = 0; solta(c); lastTick = System.currentTimeMillis(); log(c, "internet religada na mão (botão)");
+    }
+    // ---------- 5.272 (Eric, 31/12 06:15: "cortar a internet, religar a internet, tem que ter ambos os comandos") ----------
+    /** O que ele mandou cortar na mão (0 = nada): vale até mandar religar, até essa corrida acabar, até começar outra, ou por 1 h. */
+    private static volatile int manual; private static volatile long manualRide, manualEm; public static final long MANUAL_MS = 60 * 60_000L;
+    /** Pura: corta todos menos o app da corrida. */
+    public static int menos(int daCorrida) { return (B99 | BROTA | BUBER) & ~daCorrida; }
+    /** Pura: o corte na mão ainda vale? */
+    public static boolean manualVale(int mask, long ride, long em, long rideAgora, long now) { return mask != 0 && now - em < MANUAL_MS && ride == rideAgora; }
+    private static int bit(String app) { return app == null ? 0 : app.toLowerCase(java.util.Locale.ROOT).contains("99") ? B99 : app.toLowerCase(java.util.Locale.ROOT).contains("rota") ? BROTA : app.toLowerCase(java.util.Locale.ROOT).contains("uber") ? BUBER : 0; }
+    private static int bitPacote(String p) { return p == null ? 0 : Receipt99Reader.is99(p) ? B99 : UberReader.isUber(p) ? BUBER : "rota77".equals(Store.platformFor(CopilotService.instance, p)) ? BROTA : 0; }
+    /** De qual app é a corrida de agora: a que o app acompanha; senão o que está na tela; senão a última aceita (até 90 min). */
+    private static int daCorrida(Context c, boolean rota, boolean r99, boolean ru, long now) {
+        if (rota || r99 || ru) return (rota ? BROTA : 0) | (r99 ? B99 : 0) | (ru ? BUBER : 0);
+        try { CopilotService s = CopilotService.instance; if (s != null) { int b = bitPacote(Olhos.ativo(s)); if (b != 0) return b; for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) { b = bitPacote(Olhos.dono(w)); if (b != 0) return b; } } } catch (Throwable ignored) { }
+        try { Ultima.R u = Ultima.get(now); if (u != null && now - u.at < 90 * 60_000L) return bit(u.app); } catch (Throwable ignored) { } return 0;
+    }
+    /** "Cortar a internet". Devolve o que falar. */
+    static String cortaVoz(Context c) {
+        if (!permitted(c)) return "Falta a permissão de VPN no aplicativo";
+        long now = System.currentTimeMillis(); boolean[] r = new boolean[3]; long ride = corrida(c, now, r); int app = daCorrida(c, r[0], r[1], r[2], now);
+        manualRide = ride; manualEm = now; manual = menos(app); netRelAt = 0; forceUntil = 0; apply(c, manual, null);
+        log(c, "cortou na mão: " + names(manual) + (app == 0 ? " (sem corrida vista: todos)" : " (corrida no " + names(app) + ")")); Olhos.maos().postDelayed(() -> jaConfere(c), 500); return "Internet cortada: " + nomes(manual);
+    }
+    /** "Religar a internet". Com a corrida ainda longe do fim (a tela mostra), só devolve a internet e não solta a trava, para não pegar duas corridas. */
+    static String religaVoz(Context c) {
+        long now = System.currentTimeMillis(); Falta.Estado e = Falta.estado; boolean longe = Chegando.acompanhando() > 0 && e.fresca(now) && (!e.bordo || e.ultima > Chegando.FALTA_KM);
+        if (longe) { releaseInternet(c); return "Internet religada"; }
+        if (forcarAgora(BubbleMenu.liberouAt, now)) { BubbleMenu.liberouAt = 0; forcar(c); return "Forçando a internet"; } // pediu de novo em até 3 min: não tinha voltado
+        releaseNow(c); BubbleMenu.liberouAt = now; return "Internet religada";
+    }
+    /** Pura: "Rota e Uber", do jeito que se fala. */
+    public static String nomes(int m) { java.util.List<String> l = new java.util.ArrayList<>(); if ((m & B99) != 0) l.add("noventa e nove"); if ((m & BROTA) != 0) l.add("Rota"); if ((m & BUBER) != 0) l.add("Uber"); StringBuilder b = new StringBuilder(); for (int i = 0; i < l.size(); i++) b.append(i == 0 ? "" : i == l.size() - 1 ? " e " : ", ").append(l.get(i)); return b.toString(); }
+    /** A corrida de agora: r = {rota, 99, uber}; devolve desde quando (0 = nenhuma). */
+    private static long corrida(Context c, long now, boolean[] r) {
+        Rota77Ledger l = Rota77App.ledger(c); long rs = l.activeRideSince(now), tap = l.pendingTapSince(now); try { Busy.in99(c.getFilesDir(), now); } catch (Throwable ignored) { } long rel = Busy.releasedAt(); rs = afterRelease(rs, rel); tap = afterRelease(tap, rel);
+        r[0] = rs > 0 || (tap > 0 && now - tap < TAP_MS); r[1] = Busy.in99(c.getFilesDir(), now) || Busy.justAccepted99(now); r[2] = Uber.inRide(now);
+        return r[0] ? (rs > 0 ? rs : tap) : r[1] ? (Busy.ride99Since() > 0 ? Busy.ride99Since() : Busy.aceite99At()) : r[2] ? Uber.rideSince() : 0;
     }
     /** 5.171 (Eric, 09/12 22:39: "caso não venha funcionar, forçar os aplicativos voltar a funcionar"): libera tudo, derruba a VPN
      *  de vez, não corta de novo por 15 min e deixa 99, Uber e Rota online. */
@@ -107,7 +144,7 @@ public final class Bloqueio extends VpnService {
             boolean on = enabled(c) && Busy.enabled(c);
             Rota77Ledger l = Rota77App.ledger(c);
             long rs = l.activeRideSince(now), tap = l.pendingTapSince(now);
-            try { Busy.in99(c.getFilesDir(), now); } catch (Throwable ignored) { } long rel = Busy.releasedAt(); /* carrega a hora do botão gravada */ rs = afterRelease(rs, rel); tap = afterRelease(tap, rel); // 5.160 (Eric, 09/12 06:32: "apertei religar e não voltou"): o próximo conferir cortava de novo a mesma corrida
+            try { Busy.in99(c.getFilesDir(), now); } catch (Throwable ignored) { } long rel = Busy.releasedAt(); /* 5.160: carrega a hora do botão gravada */ rs = afterRelease(rs, rel); tap = afterRelease(tap, rel); // 5.160 (Eric, 09/12 06:32: "apertei religar e não voltou"): o próximo conferir cortava de novo a mesma corrida
             boolean rota = rs > 0 || (tap > 0 && now - tap < TAP_MS);
             boolean r99 = Busy.in99(c.getFilesDir(), now) || Busy.justAccepted99(now);
             boolean ru = Uber.inRide(now);
@@ -116,6 +153,7 @@ public final class Bloqueio extends VpnService {
             int m = want(on, rota, r99, ru, arriving, rideSince, now);
             lastRide = rota || r99 || ru; if (m != 0 && forcadoPara(rideSince, forceUntil, now)) m = 0; // 5.171: forçar = 15 min sem corte; 5.264: só a corrida presa
             if (m != 0 && netOffFor(rideSince, netRelAt, now)) m = 0; // 5.164: "Religar internet" vale para a corrida em andamento (a trava continua)
+            if (manual != 0) { if (Chegando.mesma(true, false, "", "", manualRide, rideSince)) manualRide = rideSince; /* o aceite que agora apareceu na tela */ if (manualVale(manual, manualRide, manualEm, rideSince, now)) m = manual; else { manual = 0; log(c, "acabou o corte na mão"); } } // 5.272
             lastState = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date(now)) + " ligado=" + on + " rota=" + rota + " 99=" + r99 + " uber=" + ru + " corta=" + names(m) + " aplicado=" + names(Math.max(0, applied)) + (applied < 0 ? " (sem permissão)" : "");
             apply(c, m, arriving ? Chegando.como() : null);
         } catch (Throwable t) { log(c, "erro: " + t); } finally { VEZ.set(false); }

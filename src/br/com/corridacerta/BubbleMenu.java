@@ -24,10 +24,11 @@ public final class BubbleMenu {
 
     /** 5.174 (Eric, 10/12 00:32, print da Gentilly: "3 botões que fazem a mesma coisa não faz sentido; as coisonas tampam toda a tela;
      *  pequenininho, profissional; o Dados da corrida tem que ser a primeira coisa"): menu em pílulas ao lado da bolinha, um botão redondo por ação. */
-    static long liberouAt;
+    static long liberouAt; private static long abriuEm; static final long DUPLO_MS = 700;
     public static void show(final Context c) {
         try {
             if (!(c instanceof AccessibilityService)) { open(c); return; }
+            final long tq = android.os.SystemClock.uptimeMillis(); if (tq - abriuEm < DUPLO_MS) { abriuEm = 0; hide(); Comando.fala(c); return; } abriuEm = tq; // 5.272: dois toques = falar
             if (view != null) { hide(); return; } // tocar na bolinha com o menu aberto fecha o menu
             final float d = c.getResources().getDisplayMetrics().density;
             final int sw = c.getResources().getDisplayMetrics().widthPixels, sh = c.getResources().getDisplayMetrics().heightPixels;
@@ -40,6 +41,8 @@ public final class BubbleMenu {
             StringBuilder dots = new StringBuilder(); for (String a : new String[]{Conecta.N99, Conecta.UBER, Conecta.ROTA}) { int on = Jornada.status(a); dots.append(on == Conecta.ON ? "● " : on == Conecta.OFF ? "○ " : "◌ ").append(a).append("   "); }
             box.addView(pill(c, d, dots.toString().trim(), 0xFFCBD5E1, 12, right));
 
+            box.addView(row(c, d, right, "Falar um comando", "🎤", 0xFFFACC15, () -> MAIN.postDelayed(() -> Comando.fala(c), 200))); // 5.272
+            box.addView(faseRow(c, d, right));
             final Ultima.R ult = Ultima.get(now);
             box.addView(row(c, d, right, "Dados da corrida", "🚗", 0xFFFACC15, () -> { if (Ultima.get(System.currentTimeMillis()) != null) Ultima.show(c); else toast(c, "Nenhuma corrida aceita nas últimas 3 horas"); }));
             final int js = Jornada.state(c); String tm = Jornada.curto(Jornada.elapsed(c, now));
@@ -55,6 +58,7 @@ public final class BubbleMenu {
             box.addView(row(c, d, right, force ? "Forçar apps a voltar" : cut > 0 ? "Liberar apps · internet cortada" : "Liberar apps", "🔓", force ? 0xFFF87171 : 0xFFFBBF24, () -> {
                 if (force) { Bloqueio.forcar(c); liberouAt = 0; toast(c, "Forçando: corte desligado por 15 min e apps ficando online"); }
                 else { Bloqueio.releaseNow(c); liberouAt = System.currentTimeMillis(); toast(c, "Liberado. Se não voltar, toque de novo em Liberar para forçar"); } }));
+            if (cut <= 0) box.addView(row(c, d, right, "Cortar internet dos outros apps", "🔒", 0xFFF87171, () -> toast(c, Bloqueio.cortaVoz(c)))); // 5.272
             if (Updater.available(c)) box.addView(row(c, d, right, "Atualizar para " + Updater.name(c), "⬆", 0xFF93C5FD, () -> openPainel(c, "atualizar"))); // 5.99
             box.addView(sizeRow(c, d, right));
             box.addView(row(c, d, right, "Abrir Corrida Certa", "↗", 0xFFFACC15, () -> open(c)));
@@ -94,6 +98,15 @@ public final class BubbleMenu {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.topMargin = (int) (6 * d); r.setLayoutParams(lp);
         r.setOnClickListener(v -> { try { action.run(); } catch (Throwable ignored) { } hide(); });
         return r;
+    }
+
+    /** 5.272: as três fases, com a de agora em amarelo. */
+    static View faseRow(final Context c, float d, boolean right) {
+        LinearLayout r = new LinearLayout(c); r.setOrientation(LinearLayout.HORIZONTAL); r.setGravity(Gravity.CENTER_VERTICAL); final int at = Fases.atual(c);
+        for (int f = 1; f <= 3; f++) { final int fase = f; TextView t = new TextView(c); t.setText("Fase " + f + "\n" + Fases.resumo(c, f)); t.setGravity(Gravity.CENTER); t.setTextSize(14); t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD); t.setTextColor(f == at ? 0xFF0B1220 : 0xFFF1F5F9);
+            t.setPadding((int) (12 * d), (int) (7 * d), (int) (12 * d), (int) (7 * d)); t.setBackground(rounded(f == at ? 0xFFFACC15 : 0xF00E1829, 16 * d)); t.setOnClickListener(v -> { try { Fases.muda(c, fase, "bolinha"); toast(c, "Fase " + fase + ": a partir de " + Fases.resumo(c, fase) + "/km"); } catch (Throwable ignored) { } hide(); });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2); if (f > 1) p.leftMargin = (int) (6 * d); r.addView(t, p); }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.topMargin = (int) (6 * d); r.setLayoutParams(lp); return r;
     }
 
     /** 5.171/5.174: tamanho da bolinha de 10 a 40, numa pílula com − e + (não fecha o menu). */

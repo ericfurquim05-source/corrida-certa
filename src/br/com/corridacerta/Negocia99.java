@@ -35,7 +35,7 @@ public final class Negocia99 {
     /** 5.266 (Eric, 29/12 20:23: "preciso de um botão de restaurar"). Guarda o que estava, para poder desfazer. */
     static void restaura(android.content.Context c) {
         android.content.SharedPreferences p = Store.prefs(c); org.json.JSONObject a = new org.json.JSONObject(); android.content.SharedPreferences.Editor e = p.edit();
-        try { for (java.util.Map.Entry<String, Integer> x : padrao().entrySet()) { if (p.contains(x.getKey())) a.put(x.getKey(), p.getInt(x.getKey(), x.getValue())); e.putInt(x.getKey(), x.getValue()); } for (String b : new String[]{PREF_REGUA, PREF_NEG99, PREF_TERCEIRA, Grande.PREF_ON}) { a.put(b, p.getBoolean(b, true)); e.putBoolean(b, true); } } catch (Exception ignored) { }
+        try { java.util.Map<String, Integer> alvo = padrao(); alvo.putAll(Fases.padrao(Fases.atual(c))); /* 5.272: volta a fase que está ligada */ for (java.util.Map.Entry<String, Integer> x : alvo.entrySet()) { if (p.contains(x.getKey())) a.put(x.getKey(), p.getInt(x.getKey(), x.getValue())); e.putInt(x.getKey(), x.getValue()); } for (String b : new String[]{PREF_REGUA, PREF_NEG99, PREF_TERCEIRA, Grande.PREF_ON}) { a.put(b, p.getBoolean(b, true)); e.putBoolean(b, true); } } catch (Exception ignored) { }
         e.putString(ANTES, a.toString()).putLong(ANTES_EM, System.currentTimeMillis()).apply(); load(c);
     }
     static boolean podeDesfazer(android.content.Context c) { return System.currentTimeMillis() - Store.prefs(c).getLong(ANTES_EM, 0) < 30 * 60_000L; }
