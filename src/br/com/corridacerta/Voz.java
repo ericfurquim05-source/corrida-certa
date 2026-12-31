@@ -37,22 +37,30 @@ public final class Voz {
             final Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
             if (refazer(tts != null, ready, now - criadaAt)) { estado = "não respondeu: refeita"; solta(); }
             if (tts == null) {
-                pending = text; criadaAt = now;
-                tts = new TextToSpeech(app, st -> {
-                    ready = st == TextToSpeech.SUCCESS;
-                    estado = ready ? "pronta" : "falhou ao abrir (" + st + ")"; if (!ready) criadaAt = 0;
-                    if (ready) { try { tts.setLanguage(new Locale("pt", "BR")); tts.setSpeechRate(1.15f); /* 5.273: mais ligeiro */ } catch (Throwable ignored) { } listen(app); if (pending != null) { speak(pending); pending = null; } }
-                });
-                return;
+                pending = text; cria(app); return;
             }
             if (!ready) { pending = text; return; }
             if (!speak(text)) { estado = "caiu: refeita"; solta(); say(c, text, always, true); } // 5.245
         } catch (Throwable ignored) { }
     }
+    /** 5.275: liga a voz quando o app começa, não na primeira frase. */
+    static void aquece(Context c) { try { if (tts == null) cria(c.getApplicationContext() != null ? c.getApplicationContext() : c); } catch (Throwable ignored) { } }
+    /** Resposta a um comando: fala mesmo se acabou de dizer a mesma frase. */
+    static void responde(Context c, String t) { lastText = ""; say(c, t, true); }
+    static boolean pronta() { return tts != null && ready; } static volatile long atraso = -1; private static volatile long pediu;
+    private static void localBr() { try { android.speech.tts.Voice v = tts.getVoice(); if (v == null || !v.isNetworkConnectionRequired()) return; for (android.speech.tts.Voice x : tts.getVoices()) if (!x.isNetworkConnectionRequired() && x.getLocale().getLanguage().equals("pt") && "BR".equals(x.getLocale().getCountry()) && !x.getFeatures().contains("notInstalled")) { tts.setVoice(x); return; } } catch (Throwable ignored) { } }
+    private static void cria(final Context app) {
+                criadaAt = System.currentTimeMillis();
+                tts = new TextToSpeech(app, st -> {
+                    ready = st == TextToSpeech.SUCCESS;
+                    estado = ready ? "pronta" : "falhou ao abrir (" + st + ")"; if (!ready) criadaAt = 0;
+                    if (ready) { try { tts.setLanguage(new Locale("pt", "BR")); localBr(); tts.setSpeechRate(1.15f); /* 5.273: mais ligeiro */ } catch (Throwable ignored) { } listen(app); if (pending != null) { speak(pending); pending = null; } }
+                });
+    }
 
     private static boolean speak(String t) {
         Bundle b = new Bundle(); b.putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_MUSIC);
-        return tts.speak(t, TextToSpeech.QUEUE_FLUSH, b, "cc" + System.nanoTime()) == TextToSpeech.SUCCESS;
+        pediu = System.currentTimeMillis(); return tts.speak(t, TextToSpeech.QUEUE_FLUSH, b, "cc" + System.nanoTime()) == TextToSpeech.SUCCESS;
     }
 
     /** 5.273 */ static boolean falando() { try { return tts != null && ready && tts.isSpeaking(); } catch (Throwable t) { return false; } }
@@ -92,7 +100,7 @@ public final class Voz {
     private static void listen(final Context app) {
         try {
             tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
-                @Override public void onStart(String id) { }
+                @Override public void onStart(String id) { atraso = System.currentTimeMillis() - pediu; }
                 @Override public void onDone(String id) { later(app); }
                 @Override public void onError(String id) { later(app); }
             });

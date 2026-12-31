@@ -62,37 +62,40 @@ public final class Comando {
 
     static void executa(Context c, int k, List<String> l) {
         String o = primeira(l); if (l != null) for (String v : l) if (entende(v) == k) { o = v; break; }
-        if (k == RESPONDER) { log(c, "responder"); Zap.responde(c, resposta(o)); return; } if (k == MANDAR) { log(c, "mandar mensagem"); Zap.manda(c, destino(o)); return; } if (k == LER) { log(c, "ler mensagens"); Voz.say(c, Zap.le(System.currentTimeMillis()), true); return; }
+        if (k == RESPONDER) { log(c, "responder"); Zap.responde(c, resposta(o)); return; } if (k == MANDAR) { log(c, "mandar mensagem"); Zap.manda(c, destino(o)); return; } if (k == LER) { log(c, "ler mensagens"); Ouvindo.mostra(c, Ouvindo.FEITO, "Lendo"); Voz.responde(c, Zap.le(System.currentTimeMillis())); return; }
         executa(c, k, o);
     }
     private static void log(Context c, String m) { try { Trail.log(c.getFilesDir(), "voz", m); } catch (Throwable ignored) { } }
     /** Abre porque ele mandou (o app nunca abre os outros sozinho). */
     private static String abre(Context c, int i) { if (i < 0) return "Não entendi"; for (String p : i == 0 ? new String[]{"com.whatsapp", "com.whatsapp.w4b"} : i == 1 ? new String[]{"com.app99.driver", "com.taxis99"} : new String[]{APPS[i][1].isEmpty() ? c.getPackageName() : APPS[i][1]}) try { Intent n = c.getPackageManager().getLaunchIntentForPackage(p); if (n != null) { c.startActivity(n.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return ""; } } catch (Throwable ignored) { } return "Não achei " + APPS[i][2]; }
+    /** 5.275: hora em que ele disse "comando" (0 = não veio da escuta), para medir a demora. */ static volatile long desde;
+    /** Pura: deu certo? */ public static boolean feito(String diz) { return diz != null && !diz.startsWith("Não") && !diz.startsWith("Falta"); }
+    /** 5.275 (Eric, 31/12 07:49: "quando ele fizer a ação ele tem que falar também: feito"). Pura. */
+    public static String falaFeito(int k, String diz) { return k == ABRIR || diz.isEmpty() ? "Feito" : k == CORTAR && diz.equals("Cortada") ? "Feito, internet cortada" : k == RELIGAR && diz.equals("Religada") ? "Feito, internet religada" : "Feito, " + diz.substring(0, 1).toLowerCase(new Locale("pt", "BR")) + diz.substring(1); }
     static void executa(Context c, int k, String ouviu) {
-        String diz;
+        String diz; long t0 = desde; desde = 0;
         if (k >= FASE1 && k <= FASE3) { Fases.muda(c, k, "voz"); diz = Fases.fala(k); }
         else if (k == RELIGAR) diz = Bloqueio.religaVoz(c);
         else if (k == CORTAR) diz = Bloqueio.cortaVoz(c);
         else if (k == ABRIR) diz = abre(c, app(ouviu));
         else diz = "Não entendi";
-        try { Trail.log(c.getFilesDir(), "voz", "ouvi \"" + (ouviu == null ? "" : ouviu.length() > 80 ? ouviu.substring(0, 80) : ouviu) + "\" → " + diz); } catch (Throwable ignored) { }
-        if (diz.isEmpty()) return;
-        try { android.widget.Toast.makeText(c, diz, android.widget.Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) { } Voz.say(c, diz, true);
+        try { Trail.log(c.getFilesDir(), "voz", "ouvi \"" + (ouviu == null ? "" : ouviu.length() > 80 ? ouviu.substring(0, 80) : ouviu) + "\" → " + diz + (t0 > 0 ? " • " + (System.currentTimeMillis() - t0) + " ms depois do \"comando\"" : "")); } catch (Throwable ignored) { }
+        final boolean ok = feito(diz); final String f = ok ? falaFeito(k, diz) : diz; if (c instanceof AccessibilityService) Ouvindo.mostra(c, ok ? Ouvindo.FEITO : Ouvindo.NAO, f); else try { android.widget.Toast.makeText(c, f, android.widget.Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) { } Voz.responde(c, f);
     }
 
     // ---------- ouvir ----------
     static boolean permitido(Context c) { return c.checkSelfPermission("android.permission.RECORD_AUDIO") == PackageManager.PERMISSION_GRANTED; }
-    private static SpeechRecognizer sr; static boolean ocupado() { return sr != null || perguntando; } private static volatile boolean perguntando; private static int vez; private static View aviso; private static WindowManager wm;
+    private static SpeechRecognizer sr; static boolean ocupado() { return sr != null || perguntando; } private static volatile boolean perguntando; private static long repetiu; private static int vez; private static View aviso; private static WindowManager wm;
     interface Ouviu { void com(List<String> versoes); }
     /** Fala a pergunta, espera terminar e ouve a resposta. */
     static void pergunta(Context c, String diz, Ouviu r) { pergunta(c, diz, false, 0, r); }
     /** sn = espera "enviar" ou "não". Não ouviu: pergunta de novo, até 3 vezes (31/12 07:18: silêncio cancelava na primeira). */
     static void confirma(Context c, String diz, Ouviu r) { pergunta(c, diz, true, 0, r); }
     private static void semResposta(Context c, Ouviu r, boolean sn, int tent) { if (tent >= 2) { log(c, "não ouvi a resposta: desisti"); r.com(null); return; } log(c, "não ouvi a resposta: perguntei de novo"); pergunta(c, sn ? tent == 0 ? "Mando?" : "Mando ou não?" : tent == 0 ? "Fala de novo" : "Pode falar", sn, tent + 1, r); }
-    private static void pergunta(final Context c, final String diz, final boolean sn, final int tent, final Ouviu r) { perguntando = true; Escuta.pausa(); Voz.say(c, diz, true); final long t0 = System.currentTimeMillis(); Olhos.tela().postDelayed(new Runnable() { @Override public void run() { long d = System.currentTimeMillis() - t0; if (d < 25_000L && (Voz.falando() || d < 1200)) { Olhos.tela().postDelayed(this, 150); return; } Olhos.tela().postDelayed(() -> { perguntando = false; fala(c, r, sn, tent); }, 300); /* o finzinho da própria voz não entra na resposta */ } }, 700); }
+    private static void pergunta(final Context c, final String diz, final boolean sn, final int tent, final Ouviu r) { perguntando = true; Escuta.pausa(); Ouvindo.esconde(); Voz.responde(c, diz); final long t0 = System.currentTimeMillis(); Olhos.tela().postDelayed(new Runnable() { @Override public void run() { long d = System.currentTimeMillis() - t0; if (d < 25_000L && (Voz.falando() || d < 700 || !Voz.pronta() && d < 4000)) { Olhos.tela().postDelayed(this, 80); return; } Olhos.tela().postDelayed(() -> { perguntando = false; fala(c, r, sn, tent); }, 200); /* o finzinho da própria voz não entra na resposta */ } }, 300); }
     static void fala(final Context c) { fala(c, null, false, 0); }
     private static void fala(final Context c, final Ouviu r, final boolean sn, final int tent) { if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { Olhos.tela().post(() -> fala(c, r, sn, tent)); return; }
-        Escuta.pausa();
+        Escuta.pausa(); Ouvindo.esconde();
         if (sr != null) { fecha(); return; } // tocou de novo: desiste
         if (!permitido(c) || !(c instanceof AccessibilityService)) { tela(c, false); return; }
         if (!SpeechRecognizer.isRecognitionAvailable(c)) { tela(c, true); return; }
@@ -101,13 +104,14 @@ public final class Comando {
             final boolean aqui = Escuta.provado && android.os.Build.VERSION.SDK_INT >= 31; /* 5.274: o mesmo ouvido que escuta o "comando" também ouve a resposta */ sr = aqui ? SpeechRecognizer.createOnDeviceSpeechRecognizer(c) : SpeechRecognizer.createSpeechRecognizer(c);
             sr.setRecognitionListener(new RecognitionListener() {
                 private boolean feito; private List<String> parcial = new ArrayList<>();
-                private void vai(int k, List<String> l) { if (feito || eu != vez) return; feito = true; fecha(); if (r != null && (primeira(l).isEmpty() || sn && sim(l) == 0)) semResposta(c, r, sn, tent); else if (r != null) r.com(l); else executa(c, k, l); Escuta.volta(c, 1500); }
+                private void vai(int k, List<String> l) { if (feito || eu != vez) return; feito = true; fecha(); if (r != null && (primeira(l).isEmpty() || sn && sim(l) == 0)) semResposta(c, r, sn, tent); else if (r != null) r.com(l); else executa(c, k, l); Escuta.volta(c, 200); }
                 private void resultado(Bundle b, boolean fim) { ArrayList<String> l = b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION); if (l != null && !l.isEmpty()) { ArrayList<String> x = new ArrayList<>(); for (String v : l) { String d = Escuta.depois(v); x.add(d == null || d.isEmpty() ? v : d); } l = x; if (!primeira(l).isEmpty()) parcial = l; } if (l != null && !primeira(l).isEmpty() && eu == vez && !feito) mostra(c, (r != null ? "🎤  Responde: " : "🎤  ") + primeira(l)); if (sn && !fim && l != null) { int q = sim(l); if (q < 0) { vai(NADA, l); return; } if (q > 0) Olhos.tela().postDelayed(() -> vai(NADA, parcial), 500); } int k = r != null ? NADA : entende(l); if (fim || k != NADA && !temTexto(k)) vai(k, parcial); }
                 @Override public void onReadyForSpeech(Bundle p) { if (eu == vez) { mostra(c, r != null ? "🎤  Responde" : "🎤  Fala agora"); vibra(c); } }
                 @Override public void onPartialResults(Bundle b) { resultado(b, false); }
                 @Override public void onResults(Bundle b) { resultado(b, true); }
                 @Override public void onError(int e) { if (feito || eu != vez) return; Trail.log(c.getFilesDir(), "voz", "erro " + e + " do reconhecimento");
                     if (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) { vai(NADA, parcial); return; }
+                    if ((e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == SpeechRecognizer.ERROR_CLIENT || e == 11) && System.currentTimeMillis() - repetiu > 5000) { repetiu = System.currentTimeMillis(); feito = true; fecha(); Olhos.tela().postDelayed(() -> fala(c, r, sn, tent), 250); return; } // 5.275 (07:37:26, erro 11): o Android derrubou o reconhecimento, abre de novo
                     if (aqui) { Escuta.provado = false; if (r != null) { feito = true; fecha(); semResposta(c, r, sn, tent); return; } }
                     feito = true; fecha(); if (e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) { Voz.say(c, "Sem internet para ouvir", true); Escuta.volta(c, 5000); return; }
                     if (r != null) { Voz.say(c, "Não consegui ouvir. Não enviei", true); Escuta.volta(c, 3000); return; }

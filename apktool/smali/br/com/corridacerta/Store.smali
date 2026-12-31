@@ -1755,7 +1755,15 @@
     return-object v0
 .end method
 
-.method public static declared-synchronized save(Landroid/content/Context;)V
+.method public static save(Landroid/content/Context;)V
+    .locals 0
+
+    invoke-static {p0}, Lbr/com/corridacerta/Grava;->depois(Landroid/content/Context;)V
+
+    return-void
+.end method
+
+.method public static declared-synchronized saveNow(Landroid/content/Context;)V
     .locals 5
 
     const-class v0, Lbr/com/corridacerta/Store;

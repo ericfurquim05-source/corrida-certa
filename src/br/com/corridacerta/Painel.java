@@ -1856,7 +1856,7 @@ public final class Painel extends Activity {
         try {
             java.util.Calendar k = java.util.Calendar.getInstance();
             k.set(Integer.parseInt(day.substring(0, 4)), Integer.parseInt(day.substring(5, 7)) - 1, Integer.parseInt(day.substring(8, 10)), 0, 0, 0); k.set(java.util.Calendar.MILLISECOND, 0);
-            DayTimeline.Day d = DayTimeline.build(Receipt99.merge(getFilesDir(), Rota77App.ledger(this).snapshot()), k.getTimeInMillis());
+            DayTimeline.Day d = DayTimeline.build(Receipt99.merge(getFilesDir(), Rota77App.ledger(this).snapshotRecent(k.getTimeInMillis() - 36 * 3600_000L)), k.getTimeInMillis()); // 5.275: copiava os 2 MB do histórico e travava 3 s
             carPaidCard(d, k.getTimeInMillis());
             if (d.rides.isEmpty()) return;
             section("Seu tempo hoje");
@@ -1954,7 +1954,7 @@ public final class Painel extends Activity {
             r.addView(b);
             c.addView(r);
             // 5.07: online x trabalhando (corridas + 2,5 min por corrida para embarque e desembarque)
-            DayTimeline.Day d = DayTimeline.build(Receipt99.merge(getFilesDir(), Rota77App.ledger(this).snapshot()), dayStart(day));
+            DayTimeline.Day d = DayTimeline.build(Receipt99.merge(getFilesDir(), Rota77App.ledger(this).snapshotRecent(dayStart(day) - 36 * 3600_000L)), dayStart(day));
             if (worked > 0 && !d.rides.isEmpty()) {
                 long work = Math.min(worked, Online.working(d)), wait = Math.max(0, worked - work);
                 long income = d.incomeCents; try { income = Math.max(income, summary(day, day).optLong("income_cents")); } catch (Throwable ignored) { }
@@ -2566,7 +2566,7 @@ public final class Painel extends Activity {
         sub.setPadding(dp(4), dp(6), 0, 0); box.addView(sub);
         // tempo
         try {
-            DayTimeline.Day dd = DayTimeline.build(Receipt99.merge(getFilesDir(), Rota77App.ledger(this).snapshot()), dayStart(d));
+            DayTimeline.Day dd = DayTimeline.build(Receipt99.merge(getFilesDir(), Rota77App.ledger(this).snapshotRecent(dayStart(d) - 36 * 3600_000L)), dayStart(d));
             if (!dd.rides.isEmpty()) {
                 long on = new WorkTime(getFilesDir()).elapsed(d, System.currentTimeMillis()); boolean est = on <= 0;
                 if (est) on = Math.max(0, dd.lastEnd - dd.firstStart);

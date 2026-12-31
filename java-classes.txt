@@ -89,3 +89,5 @@ Zap
 Avisos
 Banco
 Apelidos
+Grava
+Ouvindo

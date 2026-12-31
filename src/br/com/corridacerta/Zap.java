@@ -57,7 +57,7 @@ public final class Zap {
     private static void confirma(final Context c, final Nota n, final String t) {
         log(c, "pedi para confirmar"); Comando.confirma(c, (n.grupo ? "No grupo " : "Para ") + n.de + ": " + t + ". Mando?", r -> {
             if (Comando.sim(r) <= 0) { Voz.say(c, "Não enviei", true); return; }
-            try { Intent i = new Intent(); Bundle b = new Bundle(); for (RemoteInput x : n.campos) b.putCharSequence(x.getResultKey(), maiuscula(t)); RemoteInput.addResultsToIntent(n.campos, i, b); n.responde.send(c, 0, i); log(c, "resposta enviada"); Voz.say(c, "Enviado", true); }
+            try { Intent i = new Intent(); Bundle b = new Bundle(); for (RemoteInput x : n.campos) b.putCharSequence(x.getResultKey(), maiuscula(t)); RemoteInput.addResultsToIntent(n.campos, i, b); n.responde.send(c, 0, i); log(c, "resposta enviada"); Ouvindo.mostra(c, Ouvindo.FEITO, "Mensagem enviada"); Voz.responde(c, "Feito, enviada"); }
             catch (Throwable e) { log(c, "a resposta não foi: " + e.getClass().getSimpleName()); Voz.say(c, "Não consegui enviar", true); } });
     }
 
@@ -122,7 +122,7 @@ public final class Zap {
     private static void procura(final Context c, final CopilotService s, final Contato q, final String t, final String antes, final long desde) {
         Olhos.linha("zap").postDelayed(() -> {
             boolean foi = false; try { for (AccessibilityWindowInfo w : s.getWindows()) { if (!eh(Olhos.dono(w))) continue; AccessibilityNodeInfo r = w.getRoot(); if (r == null) continue; String pk = String.valueOf(r.getPackageName()); AccessibilityNodeInfo campo = um(r, pk + ":id/entry"), bt = um(r, pk + ":id/send"); if (campo != null && bt != null && campo.getText() != null && campo.getText().toString().trim().equals(t.trim())) { AccessibilityNodeInfo k = bt; while (k != null && !k.isClickable()) k = k.getParent(); foi = k != null && k.performAction(AccessibilityNodeInfo.ACTION_CLICK); } if (foi) break; } } catch (Throwable ignored) { }
-            if (foi) { log(c, "mensagem enviada em " + (System.currentTimeMillis() - desde) + " ms"); Voz.say(c, "Enviado", true); Olhos.linha("zap").postDelayed(() -> volta(c, antes), 1200); return; }
+            if (foi) { log(c, "mensagem enviada em " + (System.currentTimeMillis() - desde) + " ms"); Ouvindo.mostra(c, Ouvindo.FEITO, "Mensagem enviada"); Voz.responde(c, "Feito, enviada"); Olhos.linha("zap").postDelayed(() -> volta(c, antes), 1200); return; }
             if (System.currentTimeMillis() - desde > 12_000L) { log(c, "não achou o botão de enviar"); Voz.say(c, "Ficou escrito no WhatsApp, mas não consegui enviar", true); return; }
             procura(c, s, q, t, antes, desde); }, 400);
     }

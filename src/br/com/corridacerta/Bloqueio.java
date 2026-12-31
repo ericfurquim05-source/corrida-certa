@@ -127,7 +127,7 @@ public final class Bloqueio extends VpnService {
     private static volatile boolean lastRide;
     /** Pura. */
     public static long passo(int aplicado, boolean corrida) { return aplicado != 0 || corrida ? TICK_MS + 100 : 8000L; }
-    static void liga(Context c) { if (relogio != null || c == null) return; synchronized (Bloqueio.class) { if (relogio != null) return; Vigia.liga(c); Voz.confere(c); ctx = c.getApplicationContext(); relogio = Olhos.maos(); /* 5.266 */ relogio.postDelayed(confere, TICK_MS); } }
+    static void liga(Context c) { if (relogio != null || c == null) return; synchronized (Bloqueio.class) { if (relogio != null) return; Vigia.liga(c); Voz.confere(c); Voz.aquece(c); /* 5.275 */ ctx = c.getApplicationContext(); relogio = Olhos.maos(); /* 5.266 */ relogio.postDelayed(confere, TICK_MS); } }
     /** A VPN está aberta de verdade (não só anotada)? */
     private static boolean aberta() { Bloqueio b = inst; return b != null && b.tun != null; }
     /** Fecha a VPN direto, sem depender de o Android entregar o pedido ao serviço (com o celular travando ele demorava ou se perdia). */
