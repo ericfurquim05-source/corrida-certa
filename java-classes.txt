@@ -91,3 +91,4 @@ Banco
 Apelidos
 Grava
 Ouvindo
+Apps

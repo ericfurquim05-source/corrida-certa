@@ -6,7 +6,7 @@ public class Feito5275Test {
     static void ok(boolean b, String m) { if (!b) throw new AssertionError(m); }
     static String rd(String f) throws Exception { return new String(Files.readAllBytes(Paths.get(f)), "UTF-8"); }
     public static void main(String[] a) throws Exception {
-        ok(Ouvindo.escreve(0, null).endsWith("Escutando") && Ouvindo.escreve(2, "").endsWith("Pode falar") && Ouvindo.escreve(2, "fase 2").endsWith("fase 2") && Ouvindo.escreve(3, "").endsWith("Feito"), "etiqueta");
+        ok(Ouvindo.escreve(0, null).equals("🎤") && Ouvindo.escreve(2, "").endsWith("Escutando") && Ouvindo.escreve(2, "fase 2").endsWith("fase 2") && Ouvindo.escreve(3, "").endsWith("Feito"), "etiqueta");
         ok(!Ouvindo.escreve(2, "manda R$ 50,00 para ela").contains("R$"), "nunca parece preço de oferta");
         ok(Ouvindo.espera(0, 5000, 4000) && !Ouvindo.espera(0, 5000, 5001) && !Ouvindo.espera(2, 5000, 4000), "o feito fica na tela, e um comando novo aparece na hora");
         ok("Feito, fase 2".equals(Comando.falaFeito(2, "Fase 2")) && "Feito, internet cortada".equals(Comando.falaFeito(Comando.CORTAR, "Cortada")) && "Feito, internet religada".equals(Comando.falaFeito(Comando.RELIGAR, "Religada")) && "Feito".equals(Comando.falaFeito(Comando.ABRIR, "")) && "Feito, cortei os três".equals(Comando.falaFeito(Comando.CORTAR, "Cortei os três")), "fala feito");

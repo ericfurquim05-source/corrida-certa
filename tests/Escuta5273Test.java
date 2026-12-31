@@ -14,7 +14,7 @@ public class Escuta5273Test {
         ok(Escuta.espera(7) < 500 && Escuta.espera(2) >= 5000 && Escuta.espera(10) >= 30_000, "sem fala volta na hora; sem internet espera");
 
         // abrir
-        ok(Comando.app("abrir WhatsApp") == 0 && Comando.app("abre o whats") == 0 && Comando.app("abrir a 99") == 1 && Comando.app("abrir noventa e nove") == 1 && Comando.app("abrir o Uber") == 2 && Comando.app("abre o Rota") == 3 && Comando.app("abrir o Waze") == 4 && Comando.app("abrir mapa") == 5 && Comando.app("abrir a porta") == -1, "abrir apps"); ok(Comando.entende("abrir o WhatsApp") == Comando.ABRIR && Comando.entende("abrir a porta") == 0, "comando de abrir");
+        ok(Comando.app("abrir WhatsApp") == 0 && Comando.app("abre o whats") == 0 && Comando.app("abrir a 99") == 1 && Comando.app("abrir noventa e nove") == 1 && Comando.app("abrir o Uber") == 2 && Comando.app("abre o Rota") == 3 && Comando.app("abrir o Waze") == 4 && Comando.app("abrir mapa") == 5 && Comando.app("abrir a porta") == -1, "abrir apps"); ok(Comando.entende("abrir o WhatsApp") == Comando.ABRIR && Comando.entende("abrir Spotify") == Comando.ABRIR, "comando de abrir (5.276: qualquer app)");
         // ler, responder, mandar
         for (String f : new String[]{"ler mensagem", "ler as mensagens", "lê a mensagem", "ler o WhatsApp"}) ok(Comando.entende(f) == Comando.LER, f);
         ok("tô chegando, cinco minutos".equals(Comando.resposta("responder tô chegando, cinco minutos")) && "já vou".equals(Comando.resposta("Responda que já vou")) && "ok".equals(Comando.resposta("responder mensagem dizendo ok")) && "".equals(Comando.resposta("responder")) && Comando.resposta("fase 2") == null, "texto da resposta com acento");

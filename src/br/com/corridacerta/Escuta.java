@@ -49,7 +49,7 @@ public final class Escuta {
     private static void fecha() { ativa = false; SpeechRecognizer s = sr; sr = null; if (s != null) { try { s.cancel(); } catch (Throwable ignored) { } try { s.destroy(); } catch (Throwable ignored) { } } }
     /** 5.275: o mesmo microfone segue valendo; antes fechava e abria outro a cada frase, e nesse buraco ele falava e ninguém ouvia. */
     private static void abre(final Context c) {
-        inicio = ultimoSom = System.currentTimeMillis(); voltas++; sons = 0; pronta = tremeu = false; chamouEm = 0; final int eu = voltas;
+        Apps.prepara(c); inicio = ultimoSom = System.currentTimeMillis(); voltas++; sons = 0; pronta = tremeu = false; chamouEm = 0; final int eu = voltas;
         try {
             if (sr == null) { local = !google && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(c); if (!local) google = true; sr = local ? SpeechRecognizer.createOnDeviceSpeechRecognizer(c) : SpeechRecognizer.createSpeechRecognizer(c); sr.setRecognitionListener(ouvido(c, sr, local)); }
             ativa = true; sr.startListening(Comando.pedido().putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true).putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, c.getPackageName()));
@@ -62,7 +62,7 @@ public final class Escuta {
             private void ouviu(Bundle b, boolean fim) {
                 if (fora()) return; ultimoSom = System.currentTimeMillis(); List<String> l = chamou(b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION));
                 if (!l.isEmpty()) { if (!tremeu) { tremeu = true; chamadas++; chamouEm = System.currentTimeMillis(); Comando.vibra(c); } Ouvindo.mostra(c, Ouvindo.FALA, Comando.primeira(l)); int k = Comando.entende(l); // cortar, religar, fase, abrir: age na hora
-                    if (k != Comando.NADA && (fim || !Comando.temTexto(k))) { fecha(); parou = 0; Comando.desde = chamouEm; Comando.executa(c, k, l); volta(c, 200); return; }
+                    if (k != Comando.NADA && (fim || Comando.jaPode(k, l))) { fecha(); parou = 0; Comando.desde = chamouEm; Comando.executa(c, k, l); volta(c, 200); return; }
                     if (fim) { fecha(); parou = 0; boolean so = true; for (String x : l) if (!x.isEmpty()) so = false; if (so) Comando.fala(c); else { Comando.desde = chamouEm; Comando.executa(c, Comando.NADA, l); volta(c, 200); } return; } }
                 if (fim) { falhas = 0; ativa = false; parou = System.currentTimeMillis(); deNovo(c, 30); }
             }
@@ -80,6 +80,6 @@ public final class Escuta {
     }
     /** Pede o português para usar dentro do celular da próxima vez. */
     private static void baixa(Context c) { if (baixou || Build.VERSION.SDK_INT < 33) return; baixou = true; try { SpeechRecognizer s = SpeechRecognizer.createOnDeviceSpeechRecognizer(c); s.triggerModelDownload(Comando.pedido()); s.destroy(); } catch (Throwable ignored) { } }
-    static org.json.JSONObject diag(Context c) throws org.json.JSONException { return new org.json.JSONObject().put("ligada", ligada(c)).put("estado", estado).put("vezes_que_abriu", voltas).put("ouviu_comando", chamadas).put("som_mais_alto", somMax).put("pelo_google", google).put("sem_ouvir_ms_medio", surdoVezes == 0 ? -1 : surdoSoma / surdoVezes).put("sem_ouvir_ms_pior", surdoPior).put("erros", erros()).put("voz_comecou_em_ms", Voz.atraso).put("gravar_historico_ms", Grava.demorou()); }
+    static org.json.JSONObject diag(Context c) throws org.json.JSONException { return new org.json.JSONObject().put("ligada", ligada(c)).put("estado", estado).put("vezes_que_abriu", voltas).put("ouviu_comando", chamadas).put("som_mais_alto", somMax).put("pelo_google", google).put("sem_ouvir_ms_medio", surdoVezes == 0 ? -1 : surdoSoma / surdoVezes).put("sem_ouvir_ms_pior", surdoPior).put("erros", erros()).put("aplicativos_que_abre", Apps.quantos()).put("voz_comecou_em_ms", Voz.atraso).put("gravar_historico_ms", Grava.demorou()); }
     private static String erros() { StringBuilder b = new StringBuilder(); for (int i = 0; i < ERROS.length; i++) if (ERROS[i] > 0) b.append(b.length() == 0 ? "" : ", ").append(i).append("=").append(ERROS[i]); return b.toString(); }
 }

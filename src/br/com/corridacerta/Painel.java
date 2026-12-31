@@ -1590,7 +1590,7 @@ public final class Painel extends Activity {
         cv.addView(divider()); final boolean ct = Zap.contatosOk(this), av = Avisos.ligado(this);
         cv.addView(action("WhatsApp: contatos " + (ct ? "liberados" : "falta liberar"), "Para \"mandar mensagem para\" alguém da agenda.", () -> { if (!ct) startActivity(new Intent(this, ComandoTela.class).putExtra("contatos", true)); }));
         cv.addView(action("WhatsApp: notificações " + (av ? "liberadas" : "falta liberar"), "Para ler e responder. O app só usa as do WhatsApp e não guarda as mensagens. Na lista, ligue Corrida Certa.", () -> { try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); } catch (Throwable t) { fail(t); } }));
-        cv.addView(text("• Cortar internet  • Religar internet\n• Fase 1, fase 2 ou fase 3\n• Abrir WhatsApp, 99, Uber, Rota, Waze ou mapa\n• Ler mensagem\n• Responder tô chegando\n• Fala para Fulano que...\n• Mandar mensagem para Fulano dizendo...", 15, INK, true)); content.addView(cv);
+        cv.addView(text("• Cortar internet  • Religar internet\n• Fase 1, fase 2 ou fase 3\n• Abrir e o nome de qualquer aplicativo\n• Ler mensagem\n• Responder tô chegando\n• Fala para Fulano que...\n• Mandar mensagem para Fulano dizendo...", 15, INK, true)); content.addView(cv);
         section("99");
         LinearLayout n99 = card();
         final boolean on99 = Store.prefs(this).getBoolean("on_99", true);
