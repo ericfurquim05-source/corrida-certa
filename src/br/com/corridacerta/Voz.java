@@ -22,6 +22,7 @@ public final class Voz {
     public static void perigo(Context c, String text) { say(c, naoVai(text), true, true); }
     /** 5.259 (Eric, 28/12 23:01: "não posso ficar na dúvida. Se tu falar que é ruim, tudo certo"): a primeira coisa que ele ouve é a decisão. Pura. */
     public static String naoVai(String t) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("^Alerta( no [^:]{1,10})?: (.*)$").matcher(t == null ? "" : t); if (!m.find()) return t; String app = m.group(1) == null ? "" : m.group(1) + ","; boolean sei = !m.group(2).replaceAll("(?:destino|busca|endereço) " + LocalPoa.NAO + "(?: e )?", "").trim().isEmpty(); return "Não vai" + app + (app.isEmpty() ? "! " : " ") + (sei ? "Lugar ruim: " : "Na dúvida, não: ") + m.group(2); }
+    /** 5.280 (Eric, 31/12 10:25: "ele tem que falar mais alto"): era 20% do volume; agora 50%, ajustável. */ public static final String PREF_ALTURA = "voz_altura", PREF_ALTURA_ON = "voz_altura_on"; public static final int ALTURA = 50; static double parte(Context c) { try { return Math.max(10, Math.min(100, Store.prefs(c).getInt(PREF_ALTURA, ALTURA))) / 100.0; } catch (Throwable t) { return 0.5; } }
     private static long criadaAt; static volatile String estado = "ainda não usada";
     /** Pura: a voz do Android morreu ou nunca ficou pronta? Então cria outra (antes ficava muda até reiniciar o celular). */
     public static boolean refazer(boolean existe, boolean pronta, long desdeCriada) { return existe && !pronta && desdeCriada > 8000; }
@@ -33,7 +34,7 @@ public final class Voz {
             long now = System.currentTimeMillis();
             if (!alto && text.equals(lastText) && now - lastAt < 8000) return; // não repete a mesma frase
             lastText = text; lastAt = now;
-            volume(c, alto ? 0.6 : 0.2);
+            { double v = parte(c); volume(c, alto ? Math.max(0.6, v) : v); }
             final Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
             if (refazer(tts != null, ready, now - criadaAt)) { estado = "não respondeu: refeita"; solta(); }
             if (tts == null) {
@@ -79,7 +80,7 @@ public final class Voz {
     static void volume(Context c, double parte) {
         try {
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE); if (am == null) return;
-            int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), want = parte > 0.2 ? (int) Math.ceil(max * parte) : target(max), cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+            int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), want = (int) Math.ceil(max * parte - 1e-9), cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
             restoreGen++; final boolean z = zera(c); if (z) { if (restoreTo < 0) restoreTo = 0; setTo = Math.max(cur, want); Store.prefs(c).edit().putBoolean(SUBIU, true).apply(); }
             if (cur < want) { if (restoreTo < 0) restoreTo = cur; setTo = want; am.setStreamVolume(AudioManager.STREAM_MUSIC, want, 0); }
             final Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c; final long g = restoreGen;

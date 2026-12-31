@@ -52,7 +52,7 @@ public final class Escuta {
     private static void fecha() { ativa = false; SpeechRecognizer s = sr; sr = null; if (s != null) { try { s.cancel(); } catch (Throwable ignored) { } try { s.destroy(); } catch (Throwable ignored) { } } }
     /** 5.275: o mesmo microfone segue valendo; antes fechava e abria outro a cada frase, e nesse buraco ele falava e ninguém ouvia. */
     private static void abre(final Context c) {
-        Apps.prepara(c); inicio = ultimoSom = System.currentTimeMillis(); voltas++; sons = 0; pronta = tremeu = false; if (!armada(inicio)) { chamouEm = 0; if (armadaAte > 0) { armadaAte = 0; Ouvindo.mostra(c, Ouvindo.NAO, "Não ouvi"); } } final int eu = voltas;
+        Apps.prepara(c); Zap.prepara(c); inicio = ultimoSom = System.currentTimeMillis(); voltas++; sons = 0; pronta = tremeu = false; if (!armada(inicio)) { chamouEm = 0; if (armadaAte > 0) { armadaAte = 0; Ouvindo.mostra(c, Ouvindo.NAO, "Não ouvi"); } } final int eu = voltas;
         try {
             if (sr == null) { local = !google && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(c); if (!local) google = true; sr = local ? SpeechRecognizer.createOnDeviceSpeechRecognizer(c) : SpeechRecognizer.createSpeechRecognizer(c); sr.setRecognitionListener(ouvido(c, sr, local)); }
             ativa = true; sr.startListening(Comando.pedido().putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true).putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, c.getPackageName()));
@@ -84,6 +84,6 @@ public final class Escuta {
     }
     /** Pede o português para usar dentro do celular da próxima vez. */
     private static void baixa(Context c) { if (baixou || Build.VERSION.SDK_INT < 33) return; baixou = true; try { SpeechRecognizer s = SpeechRecognizer.createOnDeviceSpeechRecognizer(c); s.triggerModelDownload(Comando.pedido()); s.destroy(); } catch (Throwable ignored) { } }
-    static org.json.JSONObject diag(Context c) throws org.json.JSONException { return new org.json.JSONObject().put("ligada", ligada(c)).put("estado", estado).put("vezes_que_abriu", voltas).put("ouviu_comando", chamadas).put("som_mais_alto", somMax).put("pelo_google", google).put("sem_ouvir_ms_medio", surdoVezes == 0 ? -1 : surdoSoma / surdoVezes).put("sem_ouvir_ms_pior", surdoPior).put("erros", erros()).put("aplicativos_que_abre", Apps.quantos()).put("voz_comecou_em_ms", Voz.atraso).put("gravar_historico_ms", Grava.demorou()); }
+    static org.json.JSONObject diag(Context c) throws org.json.JSONException { return new org.json.JSONObject().put("ligada", ligada(c)).put("estado", estado).put("vezes_que_abriu", voltas).put("ouviu_comando", chamadas).put("som_mais_alto", somMax).put("pelo_google", google).put("sem_ouvir_ms_medio", surdoVezes == 0 ? -1 : surdoSoma / surdoVezes).put("sem_ouvir_ms_pior", surdoPior).put("erros", erros()).put("aplicativos_que_abre", Apps.quantos()).put("contatos_na_memoria", Zap.naAgenda()).put("altura_da_voz", Voz.parte(c)).put("voz_comecou_em_ms", Voz.atraso).put("gravar_historico_ms", Grava.demorou()); }
     private static String erros() { StringBuilder b = new StringBuilder(); for (int i = 0; i < ERROS.length; i++) if (ERROS[i] > 0) b.append(b.length() == 0 ? "" : ", ").append(i).append("=").append(ERROS[i]); return b.toString(); }
 }

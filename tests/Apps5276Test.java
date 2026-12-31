@@ -16,7 +16,7 @@ public class Apps5276Test {
         eh("", "abrir a porta"); eh("", "abrir o portão da garagem"); ok(Apps.nome("fase 2") == null && Apps.nome("abrir o") == null && Apps.nome("abrir") == null, "não é pedido");
         ok(Apps.certo("abrir Uber", L) && Apps.certo("abrir Instagram", L) && !Apps.certo("abrir YouTube", L) && !Apps.certo("abrir insta", L) && !Apps.certo("abrir a", L), "pela metade só abre se não puder virar outro");
         ok(Comando.entende("cortar a internet") == Comando.CORTAR && Comando.entende("abrir mensagens") == Comando.ABRIR && Comando.entende("ler mensagem") == Comando.LER, "os outros comandos seguem");
-        String p = rd("src/br/com/corridacerta/Apps.java"); ok(p.contains("a.pacote.equals(Olhos.ativo(s))") && p.contains("foi ? \"Feito, \""), "só diz feito com o app na tela"); ok(rd("apktool/AndroidManifest.xml").contains("android.intent.category.LAUNCHER\"/></intent>"), "o Android deixa ver os aplicativos");
+        String p = rd("src/br/com/corridacerta/Apps.java"); ok(p.contains("if (naTela(s, a.pacote)) return true;") && p.contains("foi ? \"Feito, \""), "só diz feito com o app na tela"); ok(rd("apktool/AndroidManifest.xml").contains("android.intent.category.LAUNCHER\"/></intent>"), "o Android deixa ver os aplicativos");
         ok(Arrays.asList(rd("java-classes.txt").split("\\s+")).contains("Apps"), "classe no APK"); System.out.println("ok");
     }
 }

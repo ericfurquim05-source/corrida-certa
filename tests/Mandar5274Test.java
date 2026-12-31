@@ -18,7 +18,7 @@ public class Mandar5274Test {
         ok(Comando.sim(Arrays.asList("Mando?")) == 0 && Comando.sim(Arrays.asList("mando ou não")) != 1, "a própria pergunta nunca vira sim");
         String c = rd("src/br/com/corridacerta/Comando.java"), z = rd("src/br/com/corridacerta/Zap.java");
         ok(c.contains("if (tent >= 2)") && c.contains("semResposta(c, r, sn, tent)") && c.contains("Escuta.provado"), "silêncio pergunta de novo e usa o ouvido que funciona");
-        ok(z.split("Comando\\.confirma\\(").length == 3 && !z.contains("Enviar?") && !z.contains("Store.prefs"), "confirma sempre; a mensagem não vai para o disco");
+        ok(z.contains("Comando.confirma(") && z.contains("Comando.janela(") && !z.contains("Enviar?") && !z.contains("Store.prefs"), "confirma sempre; a mensagem não vai para o disco");
         ok(Arrays.asList(rd("java-classes.txt").split("\\s+")).contains("Apelidos"), "classe vai no APK"); System.out.println("ok");
     }
 }

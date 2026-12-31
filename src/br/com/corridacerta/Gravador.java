@@ -16,7 +16,9 @@ import java.util.Locale;
 public final class Gravador {
     private Gravador() { }
     public static final String PREF = "gravar_corrida_5277", CH = "gravando", GUARDADA = "GUARDADA_"; static final int NOTA = 7742; static final long DEPOIS_MS = 120_000L, SOLTA_MS = 30 * 60_000L, MANUAL_MS = 2 * 3600_000L, DIAS7 = 7 * 86_400_000L, MIN_LIVRE = 500L << 20, MIN_MS = 45_000L;
-    private static MediaRecorder rec; private static File arq; private static long desde, viuEm, corridaDe; private static boolean manual; private static String app = ""; private static int mudas; private static volatile boolean calaEscuta, gravando; private static volatile String estado = "parado";
+    private static MediaRecorder rec; private static File arq; private static long desde, viuEm, corridaDe; private static boolean manual; private static String app = ""; private static int mudas; private static volatile boolean calaEscuta, gravando; /** 5.280 (Eric, 31/12 10:28: "só tem que gravar quando estiver em corrida"): pediu fora de corrida, vale para a próxima. */ private static volatile boolean proxima, proximaVideo, pedida;
+    /** Pura: grava agora? */ public static boolean grava(boolean corrida, boolean ligado, boolean proxima) { return corrida && (ligado || proxima); }
+    /** "comando, gravar": 1 = gravando, 2 = começa na próxima corrida, 0 = não deu. */ static int pede(Context c, boolean video) { if (video && !Filme.permitido(c) || !Comando.permitido(c)) return 0; if (Bloqueio.emCorrida()) { boolean ok = video ? video(c) : comeca(c, "comando"); return ok ? 1 : 0; } proxima = true; proximaVideo = video; return 2; } private static volatile String estado = "parado";
     static boolean ligado(Context c) { return Store.prefs(c).getBoolean(PREF, false); } static boolean gravando() { return gravando; } /** A escuta do "comando" tem que ficar quieta? */ static boolean calaEscuta() { return gravando && calaEscuta; }
     static File pasta(Context c) { File f = new File(c.getNoBackupFilesDir(), "corridas"); /* fora da cópia automática do Google: fica só no celular */ f.mkdirs(); return f; }
     /** Pura: já pode parar? "Religar a internet" no meio solta a trava e o app deixa de ver a corrida: aí segue gravando mais 30 min, ou até a próxima. */
@@ -28,8 +30,8 @@ public final class Gravador {
 
     /** Chamado a cada conferida da corrida (3 a 8 s). */
     static synchronized void confere(Context c, boolean corrida, long de, String qual) {
-        long now = System.currentTimeMillis(); if (rec == null) { if (corrida && ligado(c)) { comeca(c, qual); corridaDe = de; } return; }
-        if (corrida) { viuEm = now; Filme.vigia(c); if (!manual && outra(corridaDe, de)) { termina(c, "outra corrida"); comeca(c, qual); } corridaDe = de; if (rec == null) return; }
+        long now = System.currentTimeMillis(); if (rec == null) { if (grava(corrida, ligado(c), proxima)) { boolean pv = proximaVideo, pr = proxima; proxima = proximaVideo = false; if (pv) video(c); else comeca(c, qual); if (pr) pedida = true; corridaDe = de; } return; }
+        if (corrida) { viuEm = now; Filme.vigia(c); if (!manual && outra(corridaDe, de)) { termina(c, "outra corrida"); if (ligado(c)) comeca(c, qual); } corridaDe = de; if (rec == null) return; }
         if (acabou(corrida, manual, Busy.releasedAt() > desde, now - viuEm, now - desde)) { termina(c, "acabou a corrida"); return; } if (!corrida) Filme.vigia(c); vigia(c, now);
     }
     private static void vigia(Context c, long now) {
@@ -38,18 +40,18 @@ public final class Gravador {
             if (mudas == 2 && !calaEscuta) { calaEscuta = true; Escuta.pausa(); Trail.log(c.getFilesDir(), "gravação", "a escuta do comando estava deixando a gravação muda: escuta parada até o fim da corrida"); }
             if (mudas == 5) { estado = "SEM SOM: o Android não está entregando o microfone"; Trail.log(c.getFilesDir(), "gravação", estado); nota(c, "Atenção: a gravação está sem som"); } } catch (Throwable t) { estado = "erro: " + t; }
     }
-    /** qual: "99", "Rota", "Uber", "comando" ou "socorro" (os dois últimos param só no comando ou em 2 h). */
+    /** qual: "99", "Rota", "Uber", "comando" ou "socorro" (o socorro grava também fora de corrida, até 2 h). */
     static synchronized boolean comeca(Context ctx, String qual) {
-        final Context c = CopilotService.instance != null ? CopilotService.instance : ctx; boolean m = "comando".equals(qual) || "socorro".equals(qual); if (rec != null) { if (m) manual = true; if ("socorro".equals(qual)) app = qual; /* o que já estava gravando fica guardado */ return true; }
+        final Context c = CopilotService.instance != null ? CopilotService.instance : ctx; boolean m = "socorro".equals(qual); /* só o socorro grava fora de corrida */ if (rec != null) { if ("comando".equals(qual)) pedida = true; if (m) manual = true; if ("socorro".equals(qual)) app = qual; /* o que já estava gravando fica guardado */ return true; }
         if (!Comando.permitido(c)) { estado = "falta a permissão do microfone"; return false; } limpa(c); if (c.getFilesDir().getUsableSpace() < MIN_LIVRE) { estado = "celular sem espaço"; Trail.log(c.getFilesDir(), "gravação", estado); return false; }
         try { arq = new File(pasta(c), new java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(new java.util.Date()) + "_" + qual + ".aac"); MediaRecorder r = android.os.Build.VERSION.SDK_INT >= 31 ? new MediaRecorder(c) : new MediaRecorder();
             r.setAudioSource(MediaRecorder.AudioSource.MIC); r.setOutputFormat(MediaRecorder.OutputFormat.AAC_ADTS); /* abre mesmo se o celular desligar no meio */ r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC); r.setAudioChannels(1); r.setAudioSamplingRate(44100); r.setAudioEncodingBitRate(64000); r.setOutputFile(arq); r.prepare(); r.start();
-            rec = r; desde = viuEm = System.currentTimeMillis(); corridaDe = 0; manual = m; app = qual; mudas = 0; calaEscuta = false; gravando = true; estado = "gravando"; nota(c, "Gravando o áudio" + (m ? "" : " da corrida (" + qual + ")")); Trail.log(c.getFilesDir(), "gravação", "começou (" + qual + ")"); Filme.comeca(c, arq, false); return true;
+            rec = r; desde = viuEm = System.currentTimeMillis(); corridaDe = 0; manual = m; pedida = "comando".equals(qual); app = qual; mudas = 0; calaEscuta = false; gravando = true; estado = "gravando"; nota(c, "Gravando o áudio" + (m ? "" : " da corrida (" + qual + ")")); Trail.log(c.getFilesDir(), "gravação", "começou (" + qual + ")"); Filme.comeca(c, arq, false); return true;
         } catch (Throwable t) { estado = "não começou: " + t; Trail.log(c.getFilesDir(), "gravação", estado); rec = null; gravando = false; if (arq != null) arq.delete(); return false; }
     }
     static synchronized boolean termina(Context c, String porque) {
-        MediaRecorder r = rec; rec = null; gravando = false; calaEscuta = false; if (r == null) return false; Filme.para(c, "socorro".equals(app)); long d = System.currentTimeMillis() - desde; boolean ok = true; try { r.stop(); } catch (Throwable t) { ok = false; } try { r.release(); } catch (Throwable ignored) { }
-        if (!manual && d < MIN_MS || !ok && arq.length() < 4096) arq.delete(); else if ("socorro".equals(app)) arq.renameTo(new File(arq.getParentFile(), GUARDADA + arq.getName())); estado = "parado"; Trail.log(c.getFilesDir(), "gravação", "terminou: " + d / 60000 + " min (" + porque + ")"); try { ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(NOTA); } catch (Throwable ignored) { } return true;
+        MediaRecorder r = rec; rec = null; gravando = false; calaEscuta = false; if (r == null) { boolean p = proxima; proxima = proximaVideo = false; return p; } Filme.para(c, "socorro".equals(app)); long d = System.currentTimeMillis() - desde; boolean ok = true; try { r.stop(); } catch (Throwable t) { ok = false; } try { r.release(); } catch (Throwable ignored) { }
+        if (!manual && !pedida && d < MIN_MS || !ok && arq.length() < 4096) arq.delete(); else if ("socorro".equals(app)) arq.renameTo(new File(arq.getParentFile(), GUARDADA + arq.getName())); estado = "parado"; Trail.log(c.getFilesDir(), "gravação", "terminou: " + d / 60000 + " min (" + porque + ")"); try { ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(NOTA); } catch (Throwable ignored) { } return true;
     }
     static void limpa(Context c) { File[] l = pasta(c).listFiles(); if (l != null) for (File f : l) if (!f.equals(arq) && vence(f.getName(), System.currentTimeMillis() - f.lastModified())) f.delete(); Filme.limpa(c); }
     /** "comando gravar vídeo": filma mesmo com o vídeo desligado nos Ajustes. */ static synchronized boolean video(Context c) { if (!Filme.permitido(c) || !comeca(c, "comando")) return false; if (!Filme.gravando() && !Filme.ligado(c)) Filme.comeca(CopilotService.instance != null ? CopilotService.instance : c, arq, true); return true; }

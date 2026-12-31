@@ -58,8 +58,9 @@ public final class Apps {
     private static boolean vai(Context c, App a, boolean outroJeito) throws InterruptedException {
         CopilotService s = CopilotService.instance; String antes = s == null ? null : Olhos.ativo(s);
         try { Intent i = outroJeito ? c.getPackageManager().getLaunchIntentForPackage(a.pacote) : new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(new ComponentName(a.pacote, a.tela)); if (i == null) return false; c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)); } catch (Throwable t) { return false; }
-        if (s == null) return true; for (int k = 0; k < 20; k++) { Thread.sleep(120); if (a.pacote.equals(Olhos.ativo(s))) return true; }
+        if (s == null) return true; for (int k = 0; k < (outroJeito ? 16 : 10); k++) { Thread.sleep(100); if (naTela(s, a.pacote)) return true; }
         String fim = Olhos.ativo(s); return fim == null || antes != null && !fim.equals(antes); // tela de entrada de outro pacote, ou o Android não disse qual é: a tela mudou, abriu
     }
+    /** 5.280 (10:19: "abrir WhatsApp" levou 6 s): qualquer janela do app já vale. */ private static boolean naTela(CopilotService s, String p) { try { android.view.accessibility.AccessibilityNodeInfo r = s.getRootInActiveWindow(); if (r != null && r.getPackageName() != null && p.contentEquals(r.getPackageName())) return true; for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) if (w.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION && p.equals(Olhos.dono(w))) return true; } catch (Throwable ignored) { } return false; }
     private static void diz(Context c, boolean ok, String f, List<String> v, long t0) { try { String o = Comando.primeira(v); Trail.log(c.getFilesDir(), "voz", "ouvi \"" + (o.length() > 80 ? o.substring(0, 80) : o) + "\" → " + f + (t0 > 0 ? " • " + (System.currentTimeMillis() - t0) + " ms depois do \"comando\"" : "")); } catch (Throwable ignored) { } Ouvindo.mostra(c, ok ? Ouvindo.FEITO : Ouvindo.NAO, f); Voz.responde(c, f); }
 }

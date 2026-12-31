@@ -115,7 +115,9 @@ public final class Rota77Ledger {
             recoveredBackup=false;
         }catch(Exception e){throw new IllegalStateException("Falha ao salvar registros",e);}
     }
-    public static String day(long time){return new SimpleDateFormat("yyyy-MM-dd",Locale.ROOT).format(new Date(time));}
+    /** 5.280 (31/12 10:07, "[travou] 6 s"): criava um formatador de data por corrida, milhares por tela. */
+    private static final ThreadLocal<SimpleDateFormat> DIA=new ThreadLocal<>();
+    public static String day(long time){SimpleDateFormat f=DIA.get();TimeZone z=TimeZone.getDefault();if(f==null||!f.getTimeZone().equals(z)){f=new SimpleDateFormat("yyyy-MM-dd",Locale.ROOT);f.setTimeZone(z);DIA.set(f);}return f.format(new Date(time));}
     public static String month(long time){return new SimpleDateFormat("yyyy-MM",Locale.ROOT).format(new Date(time));}
     public synchronized JSONObject snapshot(){return new JSONObject(data.toString());}
     /** 5.116 (Eric, 05/12 21:46: "o app tá pesando, aparece mau funcionamento"): cópia só com as ofertas que tiveram algo a partir de 'from'.
