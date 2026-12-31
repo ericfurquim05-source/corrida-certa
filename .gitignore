@@ -1,2 +1,5 @@
 out/
 build.log
+apktool/assets/vosk-pt-0.3/
+apktool/lib/*/libvosk.so
+apktool/lib/*/libjnidispatch.so

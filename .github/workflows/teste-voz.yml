@@ -1,0 +1,29 @@
+name: Teste do ouvido
+on:
+  push:
+    branches: [ teste-voz ]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  voz: # monta o APK sem publicar e roda o detector do app em falas com barulho
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: APK
+        shell: bash
+        run: tools/build.sh
+      - name: Falas
+        run: |
+          pip -q install piper-tts numpy soundfile scipy
+          for v in faber cadu jeff; do for e in onnx onnx.json; do curl -fsSL -O "https://huggingface.co/rhasspy/piper-voices/resolve/main/pt/pt_BR/$v/medium/pt_BR-$v-medium.$e"; done; done
+          python tools/voz/gera.py
+      - name: Ouve
+        run: |
+          curl -fsSL -o vosk-pc.jar https://repo1.maven.org/maven2/com/alphacephei/vosk/0.3.45/vosk-0.3.45.jar; curl -fsSL -o jna-pc.jar https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.13.0/jna-5.13.0.jar
+          AJ=$(ls $ANDROID_HOME/platforms/android-34*/android.jar | head -1); CP="vosk-pc.jar:jna-pc.jar:out/tools/json.jar:out/testlib:$AJ"
+          mkdir ov && javac -encoding UTF-8 -cp "$CP" -d ov tools/voz/Ouve.java && java -Dfile.encoding=UTF-8 -cp "ov:$CP" Ouve apktool/assets/vosk-pt-0.3

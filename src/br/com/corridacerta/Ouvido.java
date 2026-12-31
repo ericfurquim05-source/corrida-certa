@@ -3,15 +3,23 @@ package br.com.corridacerta;
 import android.content.Context;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
-import android.os.ParcelFileDescriptor;
+import java.io.File;
+import java.io.InputStream;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.vosk.Model;
+import org.vosk.Recognizer;
 
-/** 5.281 (Eric, 31/12 14:02: "fica tentando toda hora, e fica um barulhinho, muito chato"): a escuta do "comando" abria e fechava o reconhecimento de voz a cada 5 s (518 vezes numa manhã).
- *  Agora o microfone fica aberto quieto aqui dentro, e o reconhecimento só é chamado quando alguém fala, já com o comecinho da frase. O som passa pela memória e some: nada é gravado. Também não briga mais com a gravação da corrida. */
+/** 5.283 (Eric, 31/12 15:47: "como que o Google escuta o OK Google e só funciona quando eu falo? É só ligar quando tem um comando"): detector próprio da palavra "comando".
+ *  O microfone abre uma vez e fica aberto; quem reconhece é um modelo pequeno que roda dentro do app, sem internet e sem chamar o Google (era ele abrindo e fechando que fazia o barulhinho).
+ *  O som passa pela memória e some: nada é gravado, nada sai do celular. */
 public final class Ouvido {
     private Ouvido() { }
-    static final int HZ = 16000, QUADRO = 1600 /* 100 ms */, ANTES = 15; static final long CALA_MS = 900, TETO_MS = 20_000;
+    static final int HZ = 16000, QUADRO = 1600 /* 100 ms */, ANTES = 15; static final long CALA_MS = 1200, SO_MS = 700, ARMA_MS = 6000 /* depois do "comando" sozinho ele respira antes da ordem: espera aqui mesmo, sem chamar o Google */, TETO_MS = 12_000;
     /** Pura: tem voz agora? O barulho do carro é o chão; precisa passar dele em 2 dos últimos 3 pedacinhos. */
     public static final class Nivel {
         private final int[] h = new int[60]; private int n; private boolean a, b;
@@ -19,29 +27,67 @@ public final class Ouvido {
     }
     public static int rms(short[] q, int n) { double s = 0; for (int i = 0; i < n; i++) s += (double) q[i] * q[i]; return n == 0 ? 0 : (int) Math.sqrt(s / n); }
 
-    /** Uma frase indo para o reconhecimento por um cano (pipe). */
-    static final class Frase {
-        final ParcelFileDescriptor le; private final java.util.concurrent.LinkedBlockingQueue<short[]> fila = new java.util.concurrent.LinkedBlockingQueue<>(80); private static final short[] FIM = new short[0]; long desde = System.currentTimeMillis(), vozEm = desde; int comVoz; volatile boolean entupiu, fechada; volatile long fechouEm, bytes;
-        Frase() throws java.io.IOException { ParcelFileDescriptor[] p = ParcelFileDescriptor.createPipe(); le = p[0]; final ParcelFileDescriptor w = p[1]; Thread t = new Thread(() -> { try (java.io.OutputStream o = new ParcelFileDescriptor.AutoCloseOutputStream(w)) { while (true) { short[] q = fila.take(); if (q == FIM) break; byte[] x = new byte[q.length * 2]; for (int i = 0; i < q.length; i++) { x[i * 2] = (byte) q[i]; x[i * 2 + 1] = (byte) (q[i] >> 8); } o.write(x); bytes += x.length; } } catch (Throwable ignored) { } }, "ouvido-cano"); t.setDaemon(true); t.start(); }
-        void poe(short[] q) { if (!fechada && !fila.offer(q)) entupiu = true; }
-        void fecha() { if (fechada) return; fechada = true; fechouEm = System.currentTimeMillis(); if (!fila.offer(FIM)) { fila.clear(); fila.offer(FIM); } }
-        void solta() { fecha(); try { le.close(); } catch (Throwable ignored) { } }
+    /** As frases que ele resolve sozinho, na hora. O resto ("mandar mensagem...", "abrir...") ele só chama e o reconhecimento completo ouve. */
+    public static final String[] FRASES = {"fase um", "fase dois", "fase três", "cortar internet", "cortar a internet", "desligar a internet", "religar internet", "religar a internet", "ligar a internet", "quanto fiz hoje", "ler mensagens", "ler mensagem", "gravar", "parar de gravar",
+            "ligar noventa e nove", "desligar noventa e nove", "ligar rota", "desligar rota", "ligar a rota", "desligar a rota"};
+    /** Só chamam: "socorro" sozinho disparava com conversa parecida no teste. */ static final String[] CHAMAM = {"socorro", "mandar mensagem", "mandar áudio", "abrir", "ir para", "responder", "escrever"};
+    /** CHAMA: ordem livre, abre o reconhecimento completo. ARMOU: só "comando", espera a ordem. NAO: "comando" e uma conversa qualquer. */ public static final String CHAMA = "?", ARMOU = "!", NAO = "x";
+    private static final java.util.regex.Pattern LIVRE = java.util.regex.Pattern.compile("\\b(?:socorro|manda|mandar|mensagem|mensagens|abrir|ir|para|pra|parar|rua|responder|escrever|gravar|ligar|desligar|cortar|religar|fase|internet)\\b");
+    /** Pura: a lista de palavras para o modelo. As outras palavras da língua entram para "comendo" e "recomendo" não virarem "comando". */
+    public static String gramatica(String outras) { JSONArray a = new JSONArray(); for (int i = 0; i < 3; i++) { a.put("comando"); for (String f : FRASES) a.put("comando " + f); for (String f : CHAMAM) a.put("comando " + f); } for (String f : FRASES) a.put(f); for (String p : outras.trim().split("\\s+")) a.put(p); a.put("[unk]"); return a.toString(); }
+    /** Pura: o que fazer com o que ouviu? null = nada. "comando" tem que ser a primeira palavra, a não ser que ele já tenha chamado (armado). */
+    public static String decide(List<String> p, List<Double> c, boolean armado) {
+        int de = 0; if (!p.isEmpty() && "comando".equals(p.get(0)) && c.get(0) >= 0.55) de = 1; else if (!armado) return null; else while (de < p.size() && "[unk]".equals(p.get(de))) de++;
+        double chamou = de == 1 && "comando".equals(p.get(0)) ? c.get(0) : 1; if (de >= p.size()) return de == 1 && "comando".equals(p.get(0)) && chamou >= 0.55 ? ARMOU : null;
+        String r = String.join(" ", p.subList(de, p.size())); boolean tem = false; for (String f : FRASES) if (f.replace(" a ", " ").equals(r.replace(" a ", " "))) tem = true; if (!tem) return chamou < 0.9 ? null : LIVRE.matcher(r).find() ? CHAMA : NAO;
+        double pede = r.contains("ligar") && !r.contains("internet") ? 0.92 : 0.7; for (int i = de; i < p.size(); i++) if (!"a".equals(p.get(i)) && !"e".equals(p.get(i)) && c.get(i) < pede) return CHAMA; return r;
     }
-    private static volatile int vez; private static volatile boolean ligado, surdo, ocupado; private static volatile Frase frase; private static volatile String estado = "parado"; private static volatile int frases; private static volatile long kb;
-    static boolean ligado() { return ligado; } static void surdo(boolean s) { surdo = s; }
-    /** O reconhecimento terminou esta frase. */ static void livre() { Frase f = frase; frase = null; if (f != null) { kb += f.bytes >> 10; f.solta(); } ocupado = false; }
-    static void para() { vez++; ligado = false; livre(); }
-    static synchronized void liga(final Context c) { surdo = false; if (ligado) return; livre(); ligado = true; final int eu = ++vez; Thread t = new Thread(() -> { try { roda(c, eu); } catch (Throwable e) { estado = "erro: " + e; } finally { if (eu == vez) ligado = false; } }, "ouvido"); t.setDaemon(true); t.start(); }
+
+    /** O motor, sem nada de Android: entra som, sai decisão. É este mesmo código que o teste com voz e barulho roda (tools/voz). */
+    public static final class Motor {
+        private final Recognizer r; private final Nivel n = new Nivel(); private final ArrayDeque<short[]> antes = new ArrayDeque<>(); private final List<String> p = new ArrayList<>(); private final List<Double> c = new ArrayList<>(); private boolean falando; private int calado, total, arma; public int frases;
+        private static final int SO = (int) (SO_MS / 100), CALA = (int) (CALA_MS / 100), TETO = (int) (TETO_MS / 100), ARMA = (int) (ARMA_MS / 100);
+        public Motor(Recognizer r) { this.r = r; r.setWords(true); }
+        private void acaba() { falando = false; p.clear(); c.clear(); } public void esquece() { antes.clear(); arma = 0; acaba(); }
+        /** 100 ms de som. Volta a decisão, ou null. */
+        public String passo(short[] q) throws Exception {
+            boolean v = n.passo(rms(q, q.length));
+            if (!falando) { antes.addLast(q); while (antes.size() > (arma > 0 ? 6 : ANTES)) antes.removeFirst(); if (!v) { if (arma > 0 && --arma == 0) return NAO; return null; } falando = true; frases++; calado = total = 0; p.clear(); c.clear(); r.reset(); for (short[] x : antes) poe(x); antes.clear(); return null; }
+            total++; calado = v ? 0 : calado + 1; poe(q); if (calado != SO && calado < CALA && total < TETO) return null;
+            junta(r.getFinalResult()); boolean fim = calado >= CALA || total >= TETO; String d = decide(p, c, arma > 0);
+            if (d == null) { if (fim || arma == 0) acaba(); return null; } if (!fim && (CHAMA.equals(d) || NAO.equals(d))) return null; // pode ter mais
+            acaba(); arma = ARMOU.equals(d) ? ARMA : 0; return d;
+        }
+        private void poe(short[] x) throws Exception { if (r.acceptWaveForm(x, x.length)) junta(r.getResult()); }
+        private void junta(String j) throws Exception { JSONArray a = new JSONObject(j).optJSONArray("result"); if (a == null || a.length() == 0) return; if (!p.isEmpty() && ("comando".equals(a.getJSONObject(0).optString("word")) || arma == 0 && !"comando".equals(p.get(0)))) { p.clear(); c.clear(); } for (int i = 0; i < a.length(); i++) { p.add(a.getJSONObject(i).optString("word")); c.add(a.getJSONObject(i).optDouble("conf", 0)); } }
+    }
+
+    private static volatile int vez; private static volatile boolean ligado, surdo, pronto; private static volatile String estado = "parado", falha; private static volatile int frases, ouviu; private static Model modelo;
+    static final String PREF_ABRINDO = "ouvido_abrindo_5283", PASTA = "vosk-pt-0.3", TUDO = "ok";
+    static boolean pronto() { return ligado && pronto; } static String estado() { return falha != null ? falha : estado; } static boolean falhou() { return falha != null; } static void surdo(boolean s) { surdo = s; }
+    static void para() { vez++; ligado = pronto = false; }
+    static synchronized void liga(final Context c) { surdo = false; if (ligado || falha != null) return; ligado = true; final int eu = ++vez; Thread t = new Thread(() -> { try { roda(c, eu); } catch (Throwable e) { estado = "erro: " + e; if (modelo == null) { falha = "não abriu neste celular: " + e; Trail.log(c.getFilesDir(), "voz", "ouvido: " + falha); } } finally { if (eu == vez) ligado = pronto = false; } }, "ouvido"); t.setDaemon(true); t.start(); }
+    /** Abre o modelo uma vez. Se o app morrer 2 vezes bem nessa hora, não tenta mais: o resto do app não pode cair por causa da voz. */
+    private static synchronized Model modelo(Context c) throws Exception {
+        if (modelo != null) return modelo; android.content.SharedPreferences s = Store.prefs(c); long versao = Updater.current(c); int n = s.getLong(PREF_ABRINDO + "_v", 0) == versao ? s.getInt(PREF_ABRINDO, 0) : 0; if (n >= 2) throw new IllegalStateException("o app fechou 2 vezes ao abrir");
+        s.edit().putInt(PREF_ABRINDO, n + 1).putLong(PREF_ABRINDO + "_v", versao).commit(); estado = "preparando"; long t = System.currentTimeMillis(); try { modelo = new Model(copia(c).getAbsolutePath()); } finally { s.edit().putInt(PREF_ABRINDO, 0).commit(); } Trail.log(c.getFilesDir(), "voz", "ouvido: detector do \"comando\" pronto em " + (System.currentTimeMillis() - t) + " ms"); return modelo;
+    }
+    /** O modelo vem dentro do APK; o reconhecedor precisa dele em arquivo. */
+    private static File copia(Context c) throws Exception { File d = new File(c.getNoBackupFilesDir(), PASTA); if (new File(d, TUDO).exists()) return d; apaga(d); copia(c, PASTA, d); if (!new File(d, TUDO).createNewFile()) throw new java.io.IOException("sem espaço"); return d; }
+    private static void copia(Context c, String de, File para) throws Exception { String[] l = c.getAssets().list(de); if (l != null && l.length > 0) { if (!para.isDirectory() && !para.mkdirs()) throw new java.io.IOException("sem espaço"); for (String x : l) copia(c, de + "/" + x, new File(para, x)); return; } try (InputStream i = c.getAssets().open(de); java.io.OutputStream o = new java.io.FileOutputStream(para)) { byte[] b = new byte[65536]; int k; while ((k = i.read(b)) > 0) o.write(b, 0, k); } }
+    private static void apaga(File f) { File[] l = f.listFiles(); if (l != null) for (File x : l) apaga(x); f.delete(); }
+    private static String outras(Context c) throws Exception { try (InputStream i = c.getAssets().open("ouvido_palavras.txt")) { java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream(); byte[] b = new byte[8192]; int k; while ((k = i.read(b)) > 0) o.write(b, 0, k); return o.toString("UTF-8"); } }
+
     private static void roda(final Context c, int eu) throws Exception {
-        int min = AudioRecord.getMinBufferSize(HZ, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT); AudioRecord a = new AudioRecord(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION, HZ, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, HZ * 2));
-        try { if (a.getState() != AudioRecord.STATE_INITIALIZED) { estado = "o microfone não abriu"; Thread.sleep(3000); return; } a.startRecording(); estado = "ouvindo quieto"; short[] b = new short[QUADRO]; ArrayDeque<short[]> antes = new ArrayDeque<>(); Nivel n = new Nivel(); int ruins = 0;
+        Model m = modelo(c); if (eu != vez) return; int min = AudioRecord.getMinBufferSize(HZ, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT); AudioRecord a = null; Recognizer rec = null;
+        try { rec = new Recognizer(m, HZ, gramatica(outras(c))); Motor k = new Motor(rec); a = new AudioRecord(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION, HZ, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, HZ * 4)); if (a.getState() != AudioRecord.STATE_INITIALIZED) { estado = "o microfone não abriu"; Thread.sleep(3000); return; }
+            a.startRecording(); pronto = true; estado = "esperando a palavra"; short[] b = new short[QUADRO]; int ruins = 0, zeros = 0;
             while (eu == vez) {
-                int k = a.read(b, 0, QUADRO); if (k <= 0) { if (++ruins > 20) { estado = "o microfone parou"; return; } Thread.sleep(50); continue; } ruins = 0; long now = System.currentTimeMillis(); short[] q = Arrays.copyOf(b, k); boolean v = n.passo(rms(q, k)); if (surdo) { antes.clear(); continue; }
-                Frase f = frase; if (f != null && !f.fechada) { f.poe(q); if (v) { f.vozEm = now; f.comVoz++; } if (now - f.vozEm > CALA_MS || now - f.desde > TETO_MS || f.entupiu) f.fecha(); continue; }
-                antes.addLast(q); while (antes.size() > (ocupado ? ANTES * 3 : ANTES)) antes.removeFirst(); if (!v || ocupado) continue;
-                final Frase g = new Frase(); ocupado = true; frases++; g.comVoz = 2; for (short[] x : antes) g.poe(x); antes.clear(); frase = g; Olhos.tela().post(() -> Escuta.frase(c, g));
+                int q = a.read(b, 0, QUADRO); if (q <= 0) { if (++ruins > 20) { estado = "o microfone parou"; return; } Thread.sleep(50); continue; } ruins = 0; if (surdo) { k.esquece(); continue; }
+                short[] x = Arrays.copyOf(b, q); zeros = rms(x, q) == 0 ? zeros + 1 : 0; if (zeros == 50) estado = "outro aplicativo está com o microfone"; else if (zeros == 0) estado = "esperando a palavra";
+                String d = k.passo(x); frases = k.frases; if (d == null || eu != vez) continue; ouviu++; final String f = d; Olhos.tela().post(() -> Escuta.ouviu(c, f));
             }
-        } finally { try { a.stop(); } catch (Throwable ignored) { } a.release(); }
+        } finally { if (a != null) { try { a.stop(); } catch (Throwable ignored) { } a.release(); } if (rec != null) rec.close(); }
     }
-    static org.json.JSONObject diag() throws org.json.JSONException { return new org.json.JSONObject().put("estado", estado).put("ligado", ligado).put("frases", frases).put("kb_lidos", kb); }
+    static JSONObject diag() throws org.json.JSONException { return new JSONObject().put("estado", estado()).put("ligado", ligado).put("pronto", pronto).put("falas", frases).put("ouviu_comando", ouviu); }
 }

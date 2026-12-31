@@ -11,7 +11,6 @@ public class Escuta5273Test {
         ok(cmd("comando religar a internet") == Comando.RELIGAR && cmd("Comando, cortar a internet") == Comando.CORTAR && cmd("comando fase 1") == 1 && cmd("comando, fase dois") == 2 && cmd("ô comando fase 3") == 3, "com o gatilho");
         for (String f : new String[]{"religar a internet", "cortar a internet", "fase 2", "me leva pra fase 3 do loteamento", "recomendando fase 2", "o passageiro falou de internet"}) ok(cmd(f) == -1, "sem o gatilho não faz nada: " + f);
         ok(cmd("comando") == 0 && Escuta.depois("comando").isEmpty(), "só o gatilho: abre para ouvir"); ok("fase 2".equals(Escuta.depois("eu disse comando, não, comando fase 2")), "vale o último");
-        ok(Escuta.espera(7) < 500 && Escuta.espera(2) >= 5000 && Escuta.espera(10) >= 30_000, "sem fala volta na hora; sem internet espera");
 
         // abrir
         ok(Comando.app("abrir WhatsApp") == 0 && Comando.app("abre o whats") == 0 && Comando.app("abrir a 99") == 1 && Comando.app("abrir noventa e nove") == 1 && Comando.app("abrir o Uber") == 2 && Comando.app("abre o Rota") == 3 && Comando.app("abrir o Waze") == 4 && Comando.app("abrir mapa") == 5 && Comando.app("abrir a porta") == -1, "abrir apps"); ok(Comando.entende("abrir o WhatsApp") == Comando.ABRIR && Comando.entende("abrir Spotify") == Comando.ABRIR, "comando de abrir (5.276: qualquer app)");

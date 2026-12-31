@@ -117,7 +117,7 @@ public final class Comando {
         if (!SpeechRecognizer.isRecognitionAvailable(c)) { tela(c, true); return; }
         final int eu = ++vez;
         try {
-            final boolean aqui = Escuta.provado && android.os.Build.VERSION.SDK_INT >= 31; /* 5.274: o mesmo ouvido que escuta o "comando" também ouve a resposta */ sr = aqui ? SpeechRecognizer.createOnDeviceSpeechRecognizer(c) : SpeechRecognizer.createSpeechRecognizer(c);
+            /* 5.283: sempre o do Google; o de dentro do celular morria calado (31/12) */ sr = SpeechRecognizer.createSpeechRecognizer(c);
             sr.setRecognitionListener(new RecognitionListener() {
                 private boolean feito; private List<String> parcial = new ArrayList<>();
                 private void vai(int k, List<String> l) { if (feito || eu != vez) return; feito = true; fecha(); if (r == null && k == NADA && tent < 2 && soChamou(l)) { fala(c, null, false, tent + 1); return; } if (r != null && (primeira(l).isEmpty() || sn && sim(l) == 0)) semResposta(c, r, sn, tent); else if (r != null) r.com(l); else executa(c, k, l); Escuta.volta(c, 200); }
@@ -128,8 +128,7 @@ public final class Comando {
                 @Override public void onError(int e) { if (feito || eu != vez) return; Trail.log(c.getFilesDir(), "voz", "erro " + e + " do reconhecimento");
                     if (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) { vai(NADA, parcial); return; }
                     if ((e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == SpeechRecognizer.ERROR_CLIENT || e == 11) && System.currentTimeMillis() - repetiu > 5000) { repetiu = System.currentTimeMillis(); feito = true; fecha(); Olhos.tela().postDelayed(() -> fala(c, r, sn, tent), 250); return; } // 5.275 (07:37:26, erro 11): o Android derrubou o reconhecimento, abre de novo
-                    if (aqui) { Escuta.provado = false; if (r != null) { feito = true; fecha(); semResposta(c, r, sn, tent); return; } }
-                    feito = true; fecha(); if (e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) { Voz.say(c, "Sem internet para ouvir", true); Escuta.volta(c, 5000); return; }
+feito = true; fecha(); if (e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) { Voz.say(c, "Sem internet para ouvir", true); Escuta.volta(c, 5000); return; }
                     if (r != null) { Voz.say(c, "Não consegui ouvir. Não enviei", true); Escuta.volta(c, 3000); return; }
                     tela(c, true); } // o Android não deixou ouvir por trás: abre a caixa de voz do Google
                 @Override public void onBeginningOfSpeech() { } @Override public void onRmsChanged(float v) { } @Override public void onBufferReceived(byte[] b) { } @Override public void onEndOfSpeech() { } @Override public void onEvent(int t, Bundle b) { }
