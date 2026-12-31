@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Locale;
 
 /** 5.277 (Eric, 31/12 08:13: "gravar áudio quando começa uma corrida; pode ajudar se tem algo ruim"): grava o som do carro do aceite até o fim da corrida.
- *  Desligado até ele ligar. Fica só no celular, some sozinho em 7 dias (menos o que ele guardar). A gravação tem preferência: se a escuta do "comando" deixar ela muda, a escuta para até o fim da corrida. */
+ *  Desligado até ele ligar. Fica só no celular, some sozinho em 7 dias (menos o que ele guardar). 5.282: na corrida o "comando" tem preferência; no socorro, a gravação. */
 public final class Gravador {
     private Gravador() { }
     public static final String PREF = "gravar_corrida_5277", CH = "gravando", GUARDADA = "GUARDADA_"; static final int NOTA = 7742; static final long DEPOIS_MS = 120_000L, SOLTA_MS = 30 * 60_000L, MANUAL_MS = 2 * 3600_000L, DIAS7 = 7 * 86_400_000L, MIN_LIVRE = 500L << 20, MIN_MS = 45_000L;
@@ -34,10 +34,12 @@ public final class Gravador {
         if (corrida) { viuEm = now; Filme.vigia(c); if (!manual && outra(corridaDe, de)) { termina(c, "outra corrida"); if (ligado(c)) comeca(c, qual); } corridaDe = de; if (rec == null) return; }
         if (acabou(corrida, manual, Busy.releasedAt() > desde, now - viuEm, now - desde)) { termina(c, "acabou a corrida"); return; } if (!corrida) Filme.vigia(c); vigia(c, now);
     }
+    /** 5.282 (Eric, 31/12 15:02: o "comando" não funcionava na corrida). Pura: a gravação cala a escuta? Só no socorro. Nas corridas de 31/12 a escuta parou e a gravação seguiu muda: parava o comando à toa. */
+    public static boolean calaPara(boolean socorro, int mudas) { return socorro && mudas >= 2; }
     private static void vigia(Context c, long now) {
         try { if (now - desde < 3000) return; int amp = rec.getMaxAmplitude(); boolean cala = false; try { android.media.AudioRecordingConfiguration k = android.os.Build.VERSION.SDK_INT >= 29 ? rec.getActiveRecordingConfiguration() : null; cala = k != null && k.isClientSilenced(); } catch (Throwable ignored) { }
             if (!cala && amp > 0) { if (mudas >= 5) nota(c, "Gravando o áudio da corrida (" + app + ")"); mudas = 0; estado = "gravando"; return; } if (Comando.ocupado() || AudioZap.gravando()) return; mudas++; // ouvindo um comando dele: uns segundos sem som é normal
-            if (mudas == 2 && !calaEscuta && Escuta.ligada(c) && !Escuta.noCano(c)) { calaEscuta = true; Escuta.pausa(); Trail.log(c.getFilesDir(), "gravação", "a escuta do comando estava deixando a gravação muda: escuta parada até o fim da corrida"); }
+            if (calaPara(manual, mudas) && !calaEscuta && Escuta.ligada(c)) { calaEscuta = true; Escuta.pausa(); Trail.log(c.getFilesDir(), "gravação", "a escuta do comando estava deixando a gravação muda: escuta parada até o fim do socorro"); }
             if (mudas == 5) { estado = "SEM SOM: o Android não está entregando o microfone"; if (++semSom == 1) Trail.log(c.getFilesDir(), "gravação", estado + " • microfones abertos: " + quem(c)); /* 5.281: uma vez por corrida, não a cada minuto */ nota(c, "Atenção: a gravação está sem som"); } } catch (Throwable t) { estado = "erro: " + t; }
     }
     private static int semSom; /** Quais usos do microfone estão abertos agora (o Android não diz de qual app). */
