@@ -96,14 +96,19 @@ public final class OfferLog99 {
         return out;
     }
 
+    /** Pura: a hora da linha, ou -1. */ static long hora(String l) { try { int f = l.indexOf(';', 2); return f > 2 ? Long.parseLong(l.substring(2, f)) : -1; } catch (Throwable t) { return -1; } }
+    /** Pura: primeira posição com hora >= t (as linhas são gravadas em ordem). */ public static int acha(long[] h, long t) { int a = 0, b = h.length; while (a < b) { int m = (a + b) >>> 1; if (h[m] < t) a = m + 1; else b = m; } return a; }
+    /** Pura: a hora de cada linha, sempre subindo; hora maluca (relógio errado) não conta. */ public static long[] horas(List<String> l, long teto) { long[] h = new long[l.size()]; long u = 0; for (int i = 0; i < h.length; i++) { long q = hora(l.get(i)); if (q > u && q <= teto) u = q; h[i] = u; } return h; }
+    private static long[] horas = new long[0];
     private static List<String> cache = new ArrayList<>(); private static long cacheLen = -1, cacheMod = -1;
     public static synchronized List<Entry> read(File dir, long from, long to) {
         File f = new File(dir, FILE);
         if (f.length() != cacheLen || f.lastModified() != cacheMod) { // só relê o arquivo quando ele mudou
             List<String> lines = new ArrayList<>();
             try (BufferedReader r = new BufferedReader(new FileReader(f))) { String l; while ((l = r.readLine()) != null) lines.add(l); } catch (Throwable ignored) { }
+            long fimLog = f.lastModified(); for (int i = lines.size() - 1; i >= 0; i--) { long q = hora(lines.get(i)); if (q > 0) { fimLog = Math.max(fimLog, q); break; } } horas = horas(lines, fimLog + 3600_000L); // 5.285 (01/01 07:46, "[travou] 9 s"): cada corrida percorria o histórico inteiro; agora vai direto na hora
             cache = lines; cacheLen = f.length(); cacheMod = f.lastModified();
         }
-        return parse(cache, from, to);
+        return parse(cache.subList(acha(horas, from - 1_000_000L), acha(horas, to + 1_000_000L)), from, to);
     }
 }

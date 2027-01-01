@@ -100,3 +100,5 @@ Ajudante
 Foto
 Conversa
 Ouvido
+Ditado
+Escolha

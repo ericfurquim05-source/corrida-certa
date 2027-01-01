@@ -111,38 +111,76 @@ public final class Comando {
     /** Fala a pergunta, espera terminar e ouve a resposta. */
     static void pergunta(Context c, String diz, Ouviu r) { pergunta(c, diz, false, 0, r); }
     /** sn = espera "enviar" ou "não". Não ouviu: pergunta de novo, até 3 vezes (31/12 07:18: silêncio cancelava na primeira). */
-    static void confirma(Context c, String diz, Ouviu r) { pergunta(c, diz, true, 0, r); }
+    static void confirma(Context c, String diz, Ouviu r) { confirma(c, diz, r, 0); }
     /** 5.280 (Eric, 31/12 10:25: "tem muita confirmação"): fala e segue; só para se ele disser "não" no tempinho. */ static final int JANELA = 9; static final long JANELA_MS = 2000; private static String naEtiqueta;
     static void janela(Context c, String diz, String mostra, Ouviu r) { naEtiqueta = mostra; pergunta(c, diz, true, JANELA, r); }
     private static void semResposta(Context c, Ouviu r, boolean sn, int tent) { if (tent == JANELA) { r.com(java.util.Collections.singletonList("sim")); return; } if (tent >= 2) { log(c, "não ouvi a resposta: desisti"); r.com(null); return; } log(c, "não ouvi a resposta: perguntei de novo"); pergunta(c, sn ? tent == 0 ? "Mando?" : "Mando ou não?" : tent == 0 ? "Fala de novo" : "Pode falar", sn, tent + 1, r); }
-    private static void pergunta(final Context c, final String diz, final boolean sn, final int tent, final Ouviu r) { perguntando = true; Escuta.pausa(); Ouvindo.esconde(); Voz.responde(c, diz); final long t0 = System.currentTimeMillis(); Olhos.tela().postDelayed(new Runnable() { @Override public void run() { long d = System.currentTimeMillis() - t0; if (d < 25_000L && (Voz.falando() || d < 700 || !Voz.pronta() && d < 4000)) { Olhos.tela().postDelayed(this, 80); return; } Olhos.tela().postDelayed(() -> { perguntando = false; fala(c, r, sn, tent); }, 200); /* o finzinho da própria voz não entra na resposta */ } }, 300); }
-    static void fala(final Context c) { if (AudioZap.chega()) return; fala(c, null, false, 0); }
+    // ---------- 5.285: pergunta que não depende só do Google ----------
+    interface OuviuSom { /** l = o que entendeu (null = nada); s = a gravação, quando não entendeu. */ void com(List<String> l, Ditado.Som s); }
+    static final int SOM = 20; private static Ditado ditado; private static OuviuSom paraSom; private static boolean curta; private static int rodada;
+    /** msg = é a mensagem (guarda também o áudio). */
+    static void perguntaSom(Context c, String diz, boolean msg, OuviuSom r) { perguntaSom(c, diz, msg, false, false, r); }
+    /** rapida = só pode ser "sim", "não" ou um número: a gravação vai direto para o detector do app, sem passar pelo Google. */
+    static void perguntaSom(final Context c, final String diz, final boolean msg, final boolean sn, final boolean rapida, final OuviuSom r) { Olhos.tela().post(() -> { soltaSom(); ditado = new Ditado(c, msg); paraSom = r; curta = rapida; pergunta(c, diz, sn, SOM, l -> { }); }); }
+    private static void soltaSom() { if (ditado != null) ditado.larga(); ditado = null; paraSom = null; }
+    private static void fimSom(final Context c, List<String> l) {
+        final Ditado d = ditado; final OuviuSom r = paraSom; final boolean rapida = curta; final int ro = rodada; ditado = null; paraSom = null; if (d == null || r == null) return;
+        if (!primeira(l).isEmpty()) { final String g = primeira(l); if (!rapida && Ditado.falta(c)) { d.chega(); d.espera(s -> { s.apaga(); Ditado.aprende(c, s, g); }); } else d.larga(); r.com(l, null); Escuta.volta(c, 200); return; }
+        perguntando = true; Ouvindo.mostra(c, Ouvindo.FALA, "Ouvindo…"); final String mic = Gravador.quem(c); Olhos.tela().postDelayed(d::chega, d.msg ? 20_000 : 6_000);
+        d.espera(s -> { if (ro != rodada) { s.apaga(); return; } if (!s.voz) { log(c, "ninguém falou (nem o Google nem a gravação ouviram voz)"); perguntando = false; Escuta.volta(c, 300); r.com(null, s); return; }
+            log(c, "o Google não ouviu, mas a gravação tem voz • microfones abertos: " + mic); if (rapida || Ditado.cano(c) <= 0) { perguntando = false; Escuta.volta(c, 300); r.com(null, s); return; }
+            Ouvindo.mostra(c, Ouvindo.FALA, "Entendendo…"); Ditado.google(c, s, null, x -> { if (ro != rodada) { s.apaga(); return; } perguntando = false; Escuta.volta(c, 300); r.com(primeira(x).isEmpty() ? null : x, s); }); });
+    }
+    /** Ele escolheu com o dedo, ou desistiu: para de ouvir. */ static void desiste(Context c) { Olhos.tela().post(() -> para(c)); }
+    private static void para(Context c) { rodada++; perguntando = false; soltaSom(); fecha(); Escuta.volta(c, 300); }
+    /** Medido em 01/01: o detector do app ouve "não manda" como "manda". Por isso ele só serve para PARAR ("não", "cancela"); quem autoriza o envio é o Google ou o dedo. */
+    private static final List<String> NEGA = java.util.Arrays.asList("não", "cancela", "sim"); private static boolean negou(Ditado.Som s) { return s != null && sim(java.util.Collections.singletonList(Ouvido.le(s.pcm, NEGA, 0.7))) < 0; }
+    /** "Mando?": voz (Google) ou um toque no botão grande. Sem resposta clara não envia. */
+    private static void confirma(final Context c, final String diz, final Ouviu r, final int n) {
+        final int[] foi = {0}; if (c instanceof AccessibilityService) Escolha.mostra(c, java.util.Collections.singletonList("Mandar"), i -> { if (foi[0]++ > 0) return; para(c); log(c, "respondeu na tela"); r.com(java.util.Collections.singletonList(i == 0 ? "sim" : "não")); }, false);
+        perguntaSom(c, diz, false, true, true, (l, s) -> { if (foi[0] > 0) return; if (sim(l) != 0) { foi[0]++; Escolha.tira(); r.com(l); return; } Olhos.linha("zap").post(() -> { final boolean nao = negou(s); Olhos.tela().post(() -> {
+            if (foi[0]++ > 0) return; if (nao) { Escolha.tira(); log(c, "não, pelo detector do app"); r.com(java.util.Collections.singletonList("não")); } else if (n >= 2) { Escolha.tira(); log(c, "não ouvi a resposta: desisti"); r.com(null); } else { log(c, "não ouvi a resposta: perguntei de novo"); confirma(c, n == 0 ? "Mando?" : "Mando ou não?", r, n + 1); } }); }); });
+    }
+    /** O tempinho para dizer "não": ouvem o Google e o detector do app ao mesmo tempo. Se um dos dois ouvir "não" ou "cancela", para. */
+    private static void janelaNossa(final Context c, final Ouviu r) {
+        final int eu = ++vez; perguntando = true; mostra(c, "Mandando: " + curto(naEtiqueta) + "\n🎤  diz CANCELA ou toca aqui para parar"); final Ditado d = new Ditado(c, false); d.comeca(); final Runnable nao = () -> { if (eu != vez) return; d.larga(); perguntando = false; fecha(); r.com(java.util.Collections.singletonList("não")); Escuta.volta(c, 200); };
+        try { if (SpeechRecognizer.isRecognitionAvailable(c)) { sr = SpeechRecognizer.createSpeechRecognizer(c); sr.setRecognitionListener(new RecognitionListener() {
+            private void v(Bundle b) { if (eu == vez && b != null && sim(b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)) < 0) nao.run(); } @Override public void onPartialResults(Bundle b) { v(b); } @Override public void onResults(Bundle b) { v(b); } @Override public void onError(int e) { }
+            @Override public void onReadyForSpeech(Bundle b) { } @Override public void onBeginningOfSpeech() { } @Override public void onRmsChanged(float x) { } @Override public void onBufferReceived(byte[] b) { } @Override public void onEndOfSpeech() { } @Override public void onEvent(int t, Bundle b) { } }); sr.startListening(pedido().putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true).putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, c.getPackageName())); } } catch (Throwable t) { log(c, "tempinho sem o Google: " + t.getClass().getSimpleName()); }
+        Olhos.tela().postDelayed(() -> { if (eu != vez) return; d.chega(); d.espera(s -> { if (eu != vez) return; Olhos.linha("zap").post(() -> { final boolean n = negou(s); Olhos.tela().post(() -> { if (eu != vez) return; if (n) { nao.run(); return; } perguntando = false; fecha(); r.com(java.util.Collections.singletonList("sim")); Escuta.volta(c, 200); }); }); }); }, JANELA_MS + 300);
+    }
+    private static String curto(String s) { return s == null ? "" : s.length() > 140 ? s.substring(0, 140) + "…" : s; }
+    private static void pergunta(final Context c, final String diz, final boolean sn, final int tent, final Ouviu r) { final int ro = ++rodada; perguntando = true; Escuta.pausa(); Ouvindo.esconde(); Voz.responde(c, diz); final long t0 = System.currentTimeMillis(); Olhos.tela().postDelayed(new Runnable() { @Override public void run() { if (ro != rodada) return; long d = System.currentTimeMillis() - t0; if (d < 25_000L && (Voz.falando() || d < 700 || !Voz.pronta() && d < 4000)) { Olhos.tela().postDelayed(this, 80); return; } Olhos.tela().postDelayed(() -> { if (ro != rodada) return; perguntando = false; fala(c, r, sn, tent); }, 200); /* o finzinho da própria voz não entra na resposta */ } }, 300); }
+    static void fala(final Context c) { if (AudioZap.chega()) return; if (perguntando) { Olhos.tela().post(() -> { para(c); Escolha.tira(); Ouvindo.mostra(c, Ouvindo.NAO, "Cancelado"); }); return; } /* 5.285: toque no meio de uma pergunta = desiste */ fala(c, null, false, 0); }
     private static void fala(final Context c, final Ouviu r, final boolean sn, final int tent) { if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { Olhos.tela().post(() -> fala(c, r, sn, tent)); return; }
         Escuta.pausa(); Ouvindo.esconde();
-        if (sr != null) { fecha(); return; } // tocou de novo: desiste
+        if (sr != null) { soltaSom(); fecha(); return; } // tocou de novo: desiste
+        Ditado.corta(); if (tent == JANELA && Ouvido.temModelo() && permitido(c) && c instanceof AccessibilityService) { janelaNossa(c, r); return; }
         if (!permitido(c) || !(c instanceof AccessibilityService)) { tela(c, false); return; }
         if (!SpeechRecognizer.isRecognitionAvailable(c)) { tela(c, true); return; }
         final int eu = ++vez;
         try {
             /* 5.283: sempre o do Google; o de dentro do celular morria calado (31/12) */ sr = SpeechRecognizer.createSpeechRecognizer(c);
+            if (tent == SOM && ditado != null) ditado.comeca();
             sr.setRecognitionListener(new RecognitionListener() {
                 private boolean feito; private List<String> parcial = new ArrayList<>();
-                private void vai(int k, List<String> l) { if (feito || eu != vez) return; feito = true; fecha(); if (r == null && k == NADA && tent < 2 && soChamou(l)) { fala(c, null, false, tent + 1); return; } if (r != null && (primeira(l).isEmpty() || sn && sim(l) == 0)) semResposta(c, r, sn, tent); else if (r != null) r.com(l); else executa(c, k, l); Escuta.volta(c, 200); }
+                private void vai(int k, List<String> l) { if (feito || eu != vez) return; feito = true; fecha(); if (tent == SOM) { fimSom(c, l); return; } if (r == null && k == NADA && tent < 2 && soChamou(l)) { fala(c, null, false, tent + 1); return; } if (r != null && (primeira(l).isEmpty() || sn && sim(l) == 0)) semResposta(c, r, sn, tent); else if (r != null) r.com(l); else executa(c, k, l); Escuta.volta(c, 200); }
                 private void resultado(Bundle b, boolean fim) { ArrayList<String> l = b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION); if (l != null && !l.isEmpty()) { ArrayList<String> x = new ArrayList<>(); for (String v : l) { String d = Escuta.depois(v); x.add(d == null || d.isEmpty() ? v : d); } l = x; if (!primeira(l).isEmpty()) parcial = l; } if (tent != JANELA && l != null && !primeira(l).isEmpty() && eu == vez && !feito && entende(l) != SOCORRO) mostra(c, (r != null ? "🎤  Responde: " : "🎤  ") + primeira(l)); if (sn && !fim && l != null) { int q = sim(l); if (q < 0) { vai(NADA, l); return; } if (q > 0 && tent != JANELA) Olhos.tela().postDelayed(() -> vai(NADA, parcial), 500); } int k = r != null ? NADA : entende(l); if (fim || jaPode(k, parcial)) vai(k, parcial); }
-                @Override public void onReadyForSpeech(Bundle p) { if (eu == vez) { if (tent == JANELA) { mostra(c, "Mandando: " + (naEtiqueta == null ? "" : naEtiqueta.length() > 140 ? naEtiqueta.substring(0, 140) + "…" : naEtiqueta) + "\n🎤  diz NÃO para parar"); Olhos.tela().postDelayed(() -> { if (eu == vez && !feito) vai(NADA, new ArrayList<>()); }, JANELA_MS); return; } mostra(c, r != null ? "🎤  Responde" : "🎤  Fala agora"); vibra(c); } }
+                @Override public void onReadyForSpeech(Bundle p) { if (eu == vez) { if (tent == JANELA) { mostra(c, "Mandando: " + curto(naEtiqueta) + "\n🎤  diz NÃO para parar"); Olhos.tela().postDelayed(() -> { if (eu == vez && !feito) vai(NADA, new ArrayList<>()); }, JANELA_MS); return; } mostra(c, r != null ? "🎤  Responde" : "🎤  Fala agora"); vibra(c); } }
                 @Override public void onPartialResults(Bundle b) { resultado(b, false); }
                 @Override public void onResults(Bundle b) { resultado(b, true); }
-                @Override public void onError(int e) { if (feito || eu != vez) return; Trail.log(c.getFilesDir(), "voz", "erro " + e + " do reconhecimento");
+                @Override public void onError(int e) { if (feito || eu != vez) return; Trail.log(c.getFilesDir(), "voz", "erro " + e + " do reconhecimento"); 
                     if (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) { vai(NADA, parcial); return; }
                     if ((e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == SpeechRecognizer.ERROR_CLIENT || e == 11) && System.currentTimeMillis() - repetiu > 5000) { repetiu = System.currentTimeMillis(); feito = true; fecha(); Olhos.tela().postDelayed(() -> fala(c, r, sn, tent), 250); return; } // 5.275 (07:37:26, erro 11): o Android derrubou o reconhecimento, abre de novo
-feito = true; fecha(); if (e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) { Voz.say(c, "Sem internet para ouvir", true); Escuta.volta(c, 5000); return; }
+                    if (tent == SOM) { vai(NADA, parcial); return; } // sem internet ou ocupado: a gravação continua valendo
+                    feito = true; fecha(); if (e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) { Voz.say(c, "Sem internet para ouvir", true); Escuta.volta(c, 5000); return; }
                     if (r != null) { Voz.say(c, "Não consegui ouvir. Não enviei", true); Escuta.volta(c, 3000); return; }
                     tela(c, true); } // o Android não deixou ouvir por trás: abre a caixa de voz do Google
                 @Override public void onBeginningOfSpeech() { } @Override public void onRmsChanged(float v) { } @Override public void onBufferReceived(byte[] b) { } @Override public void onEndOfSpeech() { } @Override public void onEvent(int t, Bundle b) { }
             });
             sr.startListening(pedido().putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true).putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, c.getPackageName())); mostra(c, "🎤  Abrindo…");
-            Olhos.tela().postDelayed(() -> { if (eu == vez && sr != null) { fecha(); if (r != null) semResposta(c, r, sn, tent); else Voz.say(c, "Não entendi", true); Escuta.volta(c, 2000); } }, tent == JANELA ? 5000 : r != null ? 15_000 : 12_000);
-        } catch (Throwable t) { fecha(); tela(c, true); }
+            Olhos.tela().postDelayed(() -> { if (eu == vez && sr != null) { fecha(); if (tent == SOM) { fimSom(c, null); return; } if (r != null) semResposta(c, r, sn, tent); else Voz.say(c, "Não entendi", true); Escuta.volta(c, 2000); } }, tent == SOM ? 60_000 : tent == JANELA ? 5000 : r != null ? 15_000 : 12_000);
+        } catch (Throwable t) { fecha(); if (tent == SOM) { fimSom(c, null); return; } tela(c, true); }
     }
     static Intent pedido() { return new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR").putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5).putExtra(RecognizerIntent.EXTRA_PROMPT, "Cortar internet • Religar internet • Fase 1, 2 ou 3"); }
     private static void fecha() { vez++; SpeechRecognizer s = sr; sr = null; if (s != null) { try { s.cancel(); } catch (Throwable ignored) { } try { s.destroy(); } catch (Throwable ignored) { } } View v = aviso; aviso = null; if (v != null && wm != null) try { wm.removeViewImmediate(v); } catch (Throwable ignored) { } }
@@ -153,7 +191,7 @@ feito = true; fecha(); if (e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRec
         try {
             if (aviso instanceof TextView) { ((TextView) aviso).setText(s + ajuda(s)); return; }
             float d = c.getResources().getDisplayMetrics().density; TextView t = new TextView(c); t.setText(s + ajuda(s)); t.setTextColor(0xFFF1F5F9); t.setTextSize(17); t.setGravity(Gravity.CENTER); t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            t.setPadding((int) (22 * d), (int) (14 * d), (int) (22 * d), (int) (14 * d)); GradientDrawable g = new GradientDrawable(); g.setColor(0xF50E1829); g.setCornerRadius(20 * d); g.setStroke((int) (2 * d), 0xFFFACC15); t.setBackground(g); t.setOnClickListener(v -> fecha());
+            t.setPadding((int) (22 * d), (int) (14 * d), (int) (22 * d), (int) (14 * d)); GradientDrawable g = new GradientDrawable(); g.setColor(0xF50E1829); g.setCornerRadius(20 * d); g.setStroke((int) (2 * d), 0xFFFACC15); t.setBackground(g); t.setOnClickListener(v -> { para(c); Escolha.tira(); Ouvindo.mostra(c, Ouvindo.NAO, "Cancelado"); });
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT); lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL; lp.y = (int) (70 * d);
             wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE); wm.addView(t, lp); aviso = t;
         } catch (Throwable ignored) { }

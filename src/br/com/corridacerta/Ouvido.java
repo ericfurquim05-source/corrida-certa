@@ -62,7 +62,7 @@ public final class Ouvido {
         private void junta(String j) throws Exception { JSONArray a = new JSONObject(j).optJSONArray("result"); if (a == null || a.length() == 0) return; if (!p.isEmpty() && ("comando".equals(a.getJSONObject(0).optString("word")) || arma == 0 && !"comando".equals(p.get(0)))) { p.clear(); c.clear(); } for (int i = 0; i < a.length(); i++) { p.add(a.getJSONObject(i).optString("word")); c.add(a.getJSONObject(i).optDouble("conf", 0)); } }
     }
 
-    private static volatile int vez; private static volatile boolean ligado, surdo, pronto; private static volatile String estado = "parado", falha; private static volatile int frases, ouviu; private static Model modelo;
+    private static volatile int vez; private static volatile boolean ligado, surdo, pronto; private static volatile String estado = "parado", falha; private static volatile int frases, ouviu; private static volatile Model modelo; static boolean temModelo() { return modelo != null; }
     static final String PREF_ABRINDO = "ouvido_abrindo_5283", PASTA = "vosk-pt-0.3", TUDO = "ok";
     static boolean pronto() { return ligado && pronto; } static String estado() { return falha != null ? falha : estado; } static boolean falhou() { return falha != null; } static void surdo(boolean s) { surdo = s; }
     static void para() { vez++; ligado = pronto = false; }
@@ -81,13 +81,20 @@ public final class Ouvido {
     private static void roda(final Context c, int eu) throws Exception {
         Model m = modelo(c); if (eu != vez) return; int min = AudioRecord.getMinBufferSize(HZ, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT); AudioRecord a = null; Recognizer rec = null;
         try { rec = new Recognizer(m, HZ, gramatica(outras(c))); Motor k = new Motor(rec); a = new AudioRecord(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION, HZ, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, HZ * 4)); if (a.getState() != AudioRecord.STATE_INITIALIZED) { estado = "o microfone não abriu"; Thread.sleep(3000); return; }
-            a.startRecording(); pronto = true; estado = "esperando a palavra"; short[] b = new short[QUADRO]; int ruins = 0, zeros = 0;
+            a.startRecording(); pronto = true; estado = "esperando a palavra"; short[] b = new short[QUADRO]; int ruins = 0, zeros = 0; ArrayDeque<short[]> roda = new ArrayDeque<>();
             while (eu == vez) {
                 int q = a.read(b, 0, QUADRO); if (q <= 0) { if (++ruins > 20) { estado = "o microfone parou"; return; } Thread.sleep(50); continue; } ruins = 0; if (surdo) { k.esquece(); continue; }
                 short[] x = Arrays.copyOf(b, q); zeros = rms(x, q) == 0 ? zeros + 1 : 0; if (zeros == 50) estado = "outro aplicativo está com o microfone"; else if (zeros == 0) estado = "esperando a palavra";
-                String d = k.passo(x); frases = k.frases; if (d == null || eu != vez) continue; ouviu++; final String f = d; Olhos.tela().post(() -> Escuta.ouviu(c, f));
+                roda.addLast(x); while (roda.size() > 120) roda.removeFirst(); String d = k.passo(x); frases = k.frases; if (d == null || eu != vez) continue; ouviu++; if (d.startsWith(CHAMA)) { int n = 0; for (short[] z : roda) n += z.length; short[] u = new short[n]; n = 0; for (short[] z : roda) { System.arraycopy(z, 0, u, n, z.length); n += z.length; } ultima = u; ultimaEm = System.currentTimeMillis(); } roda.clear(); final String f = d; Olhos.tela().post(() -> Escuta.ouviu(c, f));
             }
         } finally { if (a != null) { try { a.stop(); } catch (Throwable ignored) { } a.release(); } if (rec != null) rec.close(); }
     }
+    /** 5.285: a última frase que chamou, só na memória, para o Google ler "mandar mensagem para Fulano..." de uma vez. */ private static volatile short[] ultima; private static volatile long ultimaEm;
+    static Ditado.Som ultima() { short[] u = ultima; ultima = null; if (u == null || System.currentTimeMillis() - ultimaEm > 4000) return null; Ditado.Som s = new Ditado.Som(); s.pcm = u; s.voz = true; return s; }
+    /** Lê uma gravação sabendo o que pode vir (nomes da agenda, "o primeiro"...). "" = não deu certeza. */
+    static String le(short[] pcm, java.util.Collection<String> frases, double minimo) {
+        Model m = modelo; if (m == null || pcm == null || pcm.length == 0 || frases.isEmpty()) return ""; JSONArray g = new JSONArray(); for (String f : frases) g.put(f); g.put("[unk]"); try (Recognizer r = new Recognizer(m, HZ, g.toString())) { r.setWords(true); List<String> p = new ArrayList<>(); double soma = 0; for (int i = 0; i < pcm.length; i += QUADRO) { short[] x = Arrays.copyOfRange(pcm, i, Math.min(pcm.length, i + QUADRO)); if (r.acceptWaveForm(x, x.length)) soma += poe(r.getResult(), p); } soma += poe(r.getFinalResult(), p); return p.isEmpty() || soma / p.size() < minimo ? "" : String.join(" ", p); } catch (Throwable t) { return ""; }
+    }
+    private static double poe(String j, List<String> p) throws Exception { double s = 0; JSONArray a = new JSONObject(j).optJSONArray("result"); if (a != null) for (int i = 0; i < a.length(); i++) { String w = a.getJSONObject(i).optString("word"); if (w.isEmpty() || w.startsWith("[")) continue; p.add(w); s += a.getJSONObject(i).optDouble("conf", 0); } return s; }
     static JSONObject diag() throws org.json.JSONException { return new JSONObject().put("estado", estado()).put("ligado", ligado).put("pronto", pronto).put("falas", frases).put("ouviu_comando", ouviu); }
 }
