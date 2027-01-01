@@ -12,10 +12,12 @@ public class Frase5286Test {
     public static void main(String[] a) throws Exception {
         // o nome dentro da frase
         ok("esposa|90|16".equals(n("comando mandar mensagem esposa:0.9", true, "esposa", "mãe")), "nome"); ok("".equals(n("esposa mandar mensagem", true, "esposa")), "só depois de mensagem"); ok("joão pedro|80|12".equals(n("mensagem joão:0.9 pedro:0.7 mãe", true, "joão", "joão pedro", "mãe")), "o mais comprido"); ok("mãe|100|8".equals(n("a mãe", false, "mãe")), "resposta solta"); ok("".equals(n("comando mandar mensagem", true, "esposa")), "sem nome");
+        ok("".equals(n("comando mandar mensagem a a a joão", true, "joão")), "nome longe de mensagem não vale");
         List<String> fr = Ouvido.frases(Arrays.asList("esposa"), "mensagem"); ok(fr.contains("mensagem para a esposa") && fr.contains("comando enviar mensagem para") && !fr.contains("esposa"), "frases inteiras"); ok(Ouvido.frases(Arrays.asList("esposa"), null).contains("esposa"), "resposta");
         // lista curta: quem é quem, família da agenda, quem já recebeu
         List<Zap.Contato> ag = Arrays.asList(new Zap.Contato("Karina Vida", "5551999990001"), new Zap.Contato("Mãe", "5551999990002"), new Zap.Contato("Marcos Zarp", "5551999990003"), new Zap.Contato("Zé", "5551999990004")); Map<String, String> ap = new HashMap<>(); ap.put("esposa", "Karina Vida"); ap.put("chefe", "Fulano Apagado"); Map<String, Integer> v = new HashMap<>(); v.put("Marcos Zarp", 3); v.put("Não Existe", 9);
         Set<String> l = Zap.curtos(ag, ap, v); ok(l.contains("esposa") && l.contains("mãe") && l.contains("marcos") && l.contains("marcos zarp") && !l.contains("chefe") && !l.contains("não") && !l.contains("sogra") && l.size() < 12, "lista curta: " + l);
+        ok(Arrays.asList("maria", "ana").equals(Zap.comuns(Arrays.asList(new Zap.Contato("Maria Um", "1"), new Zap.Contato("Maria Dois", "2"), new Zap.Contato("Ana", "3"), new Zap.Contato("Zé", "4")), 5)), "nomes comuns");
         // conversa aberta só quando ele não disse nome
         ok(Zap.soPediu("?mandar mensagem") && !Zap.soPediu("?mandar mensagem para") && !Zap.soPediu("?mandar mensagem [unk]") && !Zap.soPediu("?enviar mensagem esposa") && !Zap.soPediu(null), "disse nome: nunca vai para a conversa que está aberta");
         // tem mensagem depois do nome?
