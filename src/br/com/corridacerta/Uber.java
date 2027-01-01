@@ -106,9 +106,9 @@ public final class Uber {
 
     /** 5.273 (Eric, 31/12 06:31: "corrida que vale a pena para ganhar esse bônus": +R$5 a R$7 por viagem): soma o bônus na conta do R$/km. Ligado sozinho em 31/12 e 01/01; depois é no botão. */
     public static final String BONUS_ON = "uber_bonus_on", BONUS = "uber_bonus_cents", BONUS_ALVO = "uber_bonus_alvo"; static volatile long bonus = 0, bonusAlvo = 200;
-    /** Pura. */ public static boolean promo(String dia) { return "2026-12-31".equals(dia) || "2027-01-01".equals(dia); }
-    static boolean bonusLigado(android.content.SharedPreferences p) { return p.getBoolean(BONUS_ON, promo(Rota77Ledger.day(System.currentTimeMillis()))); }
-    static void carregaBonus(android.content.SharedPreferences p) { bonusAlvo = p.getInt(BONUS_ALVO, 200); bonus = bonusLigado(p) ? p.getInt(BONUS, 500) : 0; }
+    static final String TIROU = "uber_bonus_tirou_5287"; /** 5.287 (Eric, 01/01 14:36: "tira esse Uber boa da promoção... tocou R$6 a R$1,10/km"): só liga se ele ligar no botão. */
+    static boolean bonusLigado(android.content.SharedPreferences p) { return p.getBoolean(BONUS_ON, false); }
+    static void carregaBonus(android.content.SharedPreferences p) { if (!p.getBoolean(TIROU, false)) p.edit().putBoolean(BONUS_ON, false).putBoolean(TIROU, true).apply(); bonusAlvo = p.getInt(BONUS_ALVO, 200); bonus = bonusLigado(p) ? p.getInt(BONUS, 500) : 0; }
     /** Pura: com o bônus, paga o R$/km? */
     public static boolean comBonus(long cents, double km, long bonus, long alvo) { return bonus > 0 && km > 0 && cents > 0 && cents + bonus >= km * alvo - 1e-6; }
     static boolean boaComBonus(Offer o) { return comBonus(o.cents, o.km(), bonus, bonusAlvo); }
