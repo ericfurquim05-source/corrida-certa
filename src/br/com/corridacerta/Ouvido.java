@@ -29,10 +29,11 @@ public final class Ouvido {
 
     /** As frases que ele resolve sozinho, na hora. O resto ("mandar mensagem...", "abrir...") ele só chama e o reconhecimento completo ouve. */
     public static final String[] FRASES = {"fase um", "fase dois", "fase três", "cortar internet", "cortar a internet", "desligar a internet", "religar internet", "religar a internet", "ligar a internet", "quanto fiz hoje", "ler mensagens", "ler mensagem", "gravar", "parar de gravar",
-            "ligar noventa e nove", "desligar noventa e nove", "ligar rota", "desligar rota", "ligar a rota", "desligar a rota"};
+            "ligar noventa e nove", "desligar noventa e nove", "ligar rota", "desligar rota", "ligar a rota", "desligar a rota",
+            "aceitar corrida", "aceitar a corrida", "recusar corrida", "recusar a corrida", "pode aceitar", "pode recusar", "aceitar noventa e nove", "recusar noventa e nove", "aceitar rota", "recusar rota", "recusar uber" /* 5.288 */};
     /** Só chamam: "socorro" sozinho disparava com conversa parecida no teste. */ static final String[] CHAMAM = {"socorro", "mandar mensagem", "enviar mensagem", "mandar áudio", "abrir", "ir para", "responder", "escrever"};
     /** CHAMA: ordem livre, abre o reconhecimento completo; vem com o que ouviu ("?mandar mensagem"), para não esquecer do que se trata. ARMOU: só "comando", espera a ordem. NAO: "comando" e uma conversa qualquer. */ public static final String CHAMA = "?", ARMOU = "!", NAO = "x";
-    private static final java.util.regex.Pattern LIVRE = java.util.regex.Pattern.compile("\\b(?:socorro|manda|mandar|enviar|mensagem|mensagens|abrir|ir|para|pra|parar|rua|responder|escrever|gravar|ligar|desligar|cortar|religar|fase|internet)\\b");
+    private static final java.util.regex.Pattern LIVRE = java.util.regex.Pattern.compile("\\b(?:socorro|aceitar|recusar|manda|mandar|enviar|mensagem|mensagens|abrir|ir|para|pra|parar|rua|responder|escrever|gravar|ligar|desligar|cortar|religar|fase|internet)\\b");
     /** Pura: a lista de palavras para o modelo. As outras palavras da língua entram para "comendo" e "recomendo" não virarem "comando". */
     public static String gramatica(String outras) { JSONArray a = new JSONArray(); for (int i = 0; i < 3; i++) { a.put("comando"); for (String f : FRASES) a.put("comando " + f); for (String f : CHAMAM) a.put("comando " + f); } for (String f : FRASES) a.put(f); for (String p : outras.trim().split("\\s+")) a.put(p); a.put("[unk]"); return a.toString(); }
     /** Pura: o que fazer com o que ouviu? null = nada. "comando" tem que ser a primeira palavra, a não ser que ele já tenha chamado (armado). */
@@ -40,7 +41,7 @@ public final class Ouvido {
         int de = 0; if (!p.isEmpty() && "comando".equals(p.get(0)) && c.get(0) >= 0.55) de = 1; else if (!armado) return null; else while (de < p.size() && "[unk]".equals(p.get(de))) de++;
         double chamou = de == 1 && "comando".equals(p.get(0)) ? c.get(0) : 1; if (de >= p.size()) return de == 1 && "comando".equals(p.get(0)) && chamou >= 0.55 ? ARMOU : null;
         String r = String.join(" ", p.subList(de, p.size())); boolean tem = false; for (String f : FRASES) if (f.replace(" a ", " ").equals(r.replace(" a ", " "))) tem = true; if (!tem) return chamou < 0.9 ? null : LIVRE.matcher(r).find() ? CHAMA + r : NAO;
-        double pede = r.contains("ligar") && !r.contains("internet") ? 0.92 : 0.7; for (int i = de; i < p.size(); i++) if (!"a".equals(p.get(i)) && !"e".equals(p.get(i)) && c.get(i) < pede) return CHAMA; return r;
+        double pede = r.contains("ligar") && !r.contains("internet") ? 0.92 : r.contains("aceitar") ? 0.85 : 0.7; for (int i = de; i < p.size(); i++) if (!"a".equals(p.get(i)) && !"e".equals(p.get(i)) && c.get(i) < pede) return CHAMA; return r;
     }
 
     /** O motor, sem nada de Android: entra som, sai decisão. É este mesmo código que o teste com voz e barulho roda (tools/voz). */
@@ -109,8 +110,8 @@ public final class Ouvido {
     /** outros: nomes comuns da agenda. Sem eles, "Sandra" virava "sogra". */
     public static Nome procura(Model mo, short[] pcm, java.util.Set<String> curtos, java.util.Collection<String> outros, String coisa) { java.util.LinkedHashSet<String> t = new java.util.LinkedHashSet<>(curtos); t.addAll(outros); Nome n = procura(mo, pcm, t, coisa); if (n != null) n.outro = !curtos.contains(n.nome); return n; }
     private static Nome procura(Model mo, short[] pcm, java.util.Set<String> nomes, String coisa) {
-        if (mo == null || nomes.isEmpty() || pcm == null) return null; List<String> f = frases(nomes, coisa); List<P> l = palavras(mo, pcm, f); Nome m = nome(l, nomes, coisa != null); if (coisa == null || m != null && m.certeza >= 0.85) return m; double fim = -1; for (P p : l) if (p.w.equals(coisa)) { fim = p.fim; break; } if (fim < 0) return m;
-        for (double d : new double[]{0.9, 1.3, 1.7}) { int k = (int) ((fim + d) * HZ); if (k >= pcm.length) break; Nome n = nome(palavras(mo, Arrays.copyOf(Arrays.copyOf(pcm, k), k + HZ / 2), f), nomes, true); if (n != null && (m == null || n.certeza > m.certeza)) m = n; } return m;
+        if (mo == null || nomes.isEmpty() || pcm == null) return null; List<String> f = frases(nomes, coisa); List<P> l = palavras(mo, pcm, f); Nome m = nome(l, nomes, coisa != null); if (coisa == null || m != null && m.certeza >= 0.85) return m; double fim = -1; for (P p : l) if (p.w.equals(coisa)) { fim = p.fim; break; } if (fim < 0) return m; long t0 = System.currentTimeMillis();
+        for (double d : new double[]{0.9, 1.3, 1.7}) { int k = (int) ((fim + d) * HZ); if (k >= pcm.length || System.currentTimeMillis() - t0 > 2500) break; /* 5.288: no celular dele chegou a 14 s */ Nome n = nome(palavras(mo, Arrays.copyOf(Arrays.copyOf(pcm, k), k + HZ / 2), f), nomes, true); if (n != null && (m == null || n.certeza > m.certeza)) m = n; } return m;
     }
     /** Quando ele terminou de dizer essa palavra, em segundos; -1 = não achei. */ static double fimDe(short[] pcm, String w) { double f = -1; for (P p : palavras(modelo, pcm, Arrays.asList("comando", "mandar " + w, "enviar " + w, "comando mandar " + w, "comando enviar " + w))) if (p.w.equals(w)) f = p.fim; return f; }
     private static List<P> palavras(Model m, short[] pcm, List<String> frases) { ArrayList<P> l = new ArrayList<>(); JSONArray g = new JSONArray(); for (String f : frases) g.put(f); g.put("[unk]"); try (Recognizer r = new Recognizer(m, HZ, g.toString())) { r.setWords(true); for (int i = 0; i < pcm.length; i += QUADRO) { short[] x = Arrays.copyOfRange(pcm, i, Math.min(pcm.length, i + QUADRO)); if (r.acceptWaveForm(x, x.length)) poe2(r.getResult(), l); } poe2(r.getFinalResult(), l); } catch (Throwable ignored) { } return l; }

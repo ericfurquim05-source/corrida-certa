@@ -24,7 +24,7 @@ import java.util.Locale;
  */
 public final class Comando {
     private Comando() {}
-    public static final int NADA = 0, FASE1 = 1, FASE2 = 2, FASE3 = 3, RELIGAR = 10, CORTAR = 11, ABRIR = 20, LER = 30, RESPONDER = 31, MANDAR = 32, AUDIO = 33, AQUI = 34, GRAVAR = 40, PARAR = 41, SOCORRO = 50, APPS_ON = 60, QUANTO = 70, IR = 71; // 5.273/5.277
+    public static final int NADA = 0, FASE1 = 1, FASE2 = 2, FASE3 = 3, RELIGAR = 10, CORTAR = 11, ABRIR = 20, LER = 30, RESPONDER = 31, MANDAR = 32, AUDIO = 33, AQUI = 34, GRAVAR = 40, PARAR = 41, SOCORRO = 50, APPS_ON = 60, QUANTO = 70, IR = 71, ACEITAR = 80, RECUSAR = 81; // 5.273/5.277
     public static boolean temTextoTeste(int k) { return temTexto(k); }
     /** Comandos com texto livre: só agem com a frase inteira. */ static boolean temTexto(int k) { return k == RESPONDER || k == MANDAR || k == AUDIO || k == AQUI || k == APPS_ON || k == IR || k == QUANTO; /* "ligar 99 e Uber": espera a frase inteira */ }
     private static final java.util.regex.Pattern RESP = java.util.regex.Pattern.compile("(?iu)^(?:responder|responde|responda|respondi)(?![\\p{L}])[\\s,.:]*(?:(?:a |essa |esta |à )?mensagem(?![\\p{L}])[\\s,.:]*)?(?:(?:no|pelo) (?:whats?\\s?app|whats|zap)(?![\\p{L}])[\\s,.:]*)?(?:(?:dizendo|falando|que)(?![\\p{L}])[\\s,.:]*)*(.*)$"),
@@ -58,6 +58,7 @@ public final class Comando {
             FASE = java.util.regex.Pattern.compile("\\b(?:fase|face|faze|frase|fazer?|fases) ?(?:numero )?(1|2|3|um|uma|dois|duas|tres)\\b"), ORDEM = java.util.regex.Pattern.compile("\\b(primeira|segunda|terceira) fase\\b");
     /** Pura: o que ele mandou fazer. Na dúvida (duas ordens na mesma frase, ou "não"), nada. */
     public static int entende(String frase) {
+        { int o = Aceita.ordem(frase); if (o != 0) return o == Aceita.ACEITAR ? ACEITAR : RECUSAR; } // 5.288
         if (audio(frase) != null) return AUDIO; if (aqui(frase) != null && !limpa(frase).matches("^\\w+ (?:uma )?(?:mensagem|whats\\w*|zap)\\b.*") && !limpa(frase).matches("^\\w+ (?:para|pra|pro) (?!el[ea]\\b).*")) return AQUI; { String s = limpa(frase); if (SOS.matcher(s).find()) return SOCORRO; if (PARA.matcher(s).find()) return PARAR; if (GRAVA.matcher(s).find()) return GRAVAR; } if (Ajudante.liga(frase) >= 0) return APPS_ON; if (Ajudante.quanto(frase)) return QUANTO; if (Ajudante.ir(frase) != null) return IR; if (destino(frase) != null) return MANDAR; if (resposta(frase) != null) return RESPONDER; String t = limpa(frase); if (LE.matcher(t).find()) return LER; if (Apps.nome(t) != null) return ABRIR; // 5.276: qualquer aplicativo
         switch (t) { case "cortar": case "corta": return CORTAR; case "religar": case "religa": case "liberar": case "libera": return RELIGAR; case "1": case "um": return FASE1; case "2": case "dois": return FASE2; case "3": case "tres": return FASE3; default: } // uma palavra só já vale
         if (t.isEmpty() || t.matches(".*\\bnao\\b.*")) return NADA;
@@ -71,6 +72,7 @@ public final class Comando {
 
     static void executa(Context c, int k, List<String> l) {
         String o = primeira(l); if (l != null) for (String v : l) if (entende(v) == k) { o = v; break; }
+        if (k == ACEITAR || k == RECUSAR) { log(c, k == ACEITAR ? "aceitar corrida" : "recusar corrida"); Aceita.faz(c, k == ACEITAR ? Aceita.ACEITAR : Aceita.RECUSAR, o); return; } // 5.288
         if (k == RESPONDER) { log(c, "responder"); final String x = resposta(o); Olhos.linha("zap").post(() -> Zap.responde(c, x)); return; } if (k == MANDAR) { log(c, "mandar mensagem"); final String x = destino(o); Olhos.linha("zap").post(() -> Zap.manda(c, x)); return; } if (k == LER) { log(c, "ler mensagens"); Ouvindo.mostra(c, Ouvindo.FEITO, "Lendo"); Voz.responde(c, Zap.le(System.currentTimeMillis())); return; }
         if (k == APPS_ON) { log(c, "ouvi \"" + o + "\""); Ajudante.apps(c, o); return; } if (k == QUANTO) { Ajudante.fiz(c); return; } if (k == IR) { Ajudante.leva(c, o); return; } // 5.278
         if (k == AQUI) { log(c, "mensagem na conversa aberta"); final String x = aqui(o); Olhos.linha("zap").post(() -> { if (!Zap.aqui(c, x)) { Ouvindo.mostra(c, Ouvindo.NAO, "Abre a conversa antes"); Voz.responde(c, "Não tem conversa aberta"); } }); return; } // 5.280
@@ -103,7 +105,7 @@ public final class Comando {
         Leitor.corta(); final Ditado.Som u = Ouvido.ultima(); if (u == null || !Leitor.pronto(c) || k == MANDAR && pref(c, Zap.PREF_AUDIO)) { continua(c, k, o, u); return; }
         final int ro = ++rodada; perguntando = true; Escuta.pausa(); Ouvindo.mostra(c, Ouvindo.FALA, "Entendendo…"); Leitor.le(c, Leitor.motor(c), Leitor.fonte(u.pcm), Leitor.ganho(Leitor.pico(u.pcm)), null, 4000, (l, como, ms) -> {
             Leitor.conta(c, !primeira(l).isEmpty(), como, ms); if (ro != rodada) return; perguntando = false; ArrayList<String> x = new ArrayList<>(); for (String v : l) { String d = Escuta.depois(v); x.add(d == null || d.isEmpty() ? v : d); } int q = entende(x);
-            if (q != NADA && !(q == MANDAR && soOrdem(x))) { desde = System.currentTimeMillis(); executa(c, q, x); Escuta.volta(c, 300); } else continua(c, k, o, u); });
+            if (q != NADA && !(q == MANDAR && soOrdem(x))) { desde = System.currentTimeMillis(); executa(c, q, x); Escuta.volta(c, 300); } else if (q == MANDAR) continua(c, k == AUDIO ? AUDIO : MANDAR, "mandar mensagem", null); /* 5.288 (13:58:19, 14 s): ele só disse "mandar mensagem"; não procura um nome que não foi dito */ else continua(c, k, o, u); });
     }
     private static boolean soOrdem(List<String> l) { String d = destino(primeira(l)); return d != null && d.isEmpty(); }
     private static void continua(Context c, int k, String o, Ditado.Som u) {
@@ -148,7 +150,7 @@ public final class Comando {
     /** Ele escolheu com o dedo, ou desistiu: para de ouvir. */ static void desiste(Context c) { Olhos.tela().post(() -> para(c)); }
     private static void para(Context c) { rodada++; perguntando = false; soltaSom(); fecha(); Escuta.volta(c, 300); }
     /** Medido em 01/01: o detector do app ouve "não manda" como "manda". Por isso ele só serve para PARAR ("não", "cancela"); quem autoriza o envio é o Google ou o dedo. */
-    private static final List<String> NEGA = java.util.Arrays.asList("não", "cancela", "sim"); private static boolean negou(Ditado.Som s) { return s != null && sim(java.util.Collections.singletonList(Ouvido.le(s.pcm, NEGA, 0.7))) < 0; }
+    private static final List<String> NEGA = java.util.Arrays.asList("não", "cancela", "sim"); private static boolean negou(Ditado.Som s) { return s != null && s.voz && /* 5.288: silêncio não precisa de detector, eram 3 s a mais */ sim(java.util.Collections.singletonList(Ouvido.le(s.pcm, NEGA, 0.7))) < 0; }
     /** "Mando?": voz (Google) ou um toque no botão grande. Sem resposta clara não envia. */
     private static void confirma(final Context c, final String diz, final Ouviu r, final int n) {
         final int[] foi = {0}; if (c instanceof AccessibilityService) Escolha.mostra(c, java.util.Collections.singletonList("Mandar"), i -> { if (foi[0]++ > 0) return; para(c); log(c, "respondeu na tela"); r.com(java.util.Collections.singletonList(i == 0 ? "sim" : "não")); }, false);

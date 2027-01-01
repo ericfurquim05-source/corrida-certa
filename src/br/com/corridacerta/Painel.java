@@ -289,7 +289,7 @@ public final class Painel extends Activity {
     /** 5.105: fecha o dia 04/12 (pedido do Eric às 00:16 de 05/12). */
     /** 5.106: tira a alimentação estimada (R$/dia) de "Meu carro": agora ele lança o que gastou de verdade. */
     private void semComidaEstimada() {
-        try { android.content.SharedPreferences p = Store.prefs(this); if (p.getBoolean("fix_food_20261205", false)) return;
+        try { android.content.SharedPreferences p = Store.prefs(this); if (Novo.sim || p.getBoolean("fix_food_20261205", false)) return;
             java.util.List<CarPlan> cars = CarPlan.all(this); for (CarPlan k : cars) k.dailyCostCents = 0;
             if (!cars.isEmpty()) CarPlan.saveAll(this, cars, CarPlan.activeIndex(this));
             p.edit().putLong("car_daily_cost", 0).putBoolean("fix_food_20261205", true).apply();
@@ -299,7 +299,7 @@ public final class Painel extends Activity {
     private void fechaDia20261204() {
         try {
             android.content.SharedPreferences p = Store.prefs(this);
-            if (p.getBoolean("fix_dia_20261204", false)) return;
+            if (Novo.sim || p.getBoolean("fix_dia_20261204", false)) return;
             Rota77App.ledger(this).fixNight20261205();
             book().fixGastos20261204(); // 5.106
             book().fixOdo20261205();
@@ -318,6 +318,7 @@ public final class Painel extends Activity {
     private void render() {
         content.removeAllViews();
         dayListeners.clear(); negHolder = null; hoursHolder = null;
+        if (Novo.faltaAviso(this)) { LinearLayout c = card(); c.addView(text("Antes de usar o Corrida Certa", 19, INK, true)); TextView t = text(Novo.AVISO, 15, INK, false); t.setPadding(0, dp(12), 0, dp(14)); c.addView(t); c.addView(bigButton("Entendi e quero usar", ACCENT, ON, () -> { Novo.aceitou(this); render(); })); content.addView(c); return; } // 5.288
         try {
             if (tab == 0) home(); else if (tab == 1) metas(); else if (tab == 2) history(); else if (tab == 3) finance(); else settings();
         } catch (Throwable t) {
@@ -813,7 +814,7 @@ public final class Painel extends Activity {
         batteryCard(); // 5.239
         homeGoalStrip(); // 5.147: meta da semana logo abaixo dos ganhos de hoje
         indriveCard(); // 5.216
-        blablaCard(); // 5.198
+        if (!Novo.sim) blablaCard(); // 5.198; 5.288: a linha Lajeado-Bento é do Eric
         if (Bloqueio.applied() > 0) { // 5.157: internet cortada agora: botão para religar
             LinearLayout bc = card(); bc.setBackground(round(ACCENT_SOFT, 22));
             bc.addView(text("Internet cortada: " + Bloqueio.names(Bloqueio.applied()), 16, INK, true));
@@ -1613,7 +1614,7 @@ public final class Painel extends Activity {
         LinearLayout cv = card(); final boolean mic = Comando.permitido(this);
         cv.addView(action(mic ? "Testar um comando" : "Permitir o microfone", mic ? "Dirigindo: dois toques na bolinha e fala. Só ouve nessa hora." : "O Android pede uma vez. O app só ouve depois de dois toques na bolinha.", () -> { if (CopilotService.instance != null) Comando.fala(CopilotService.instance); else Comando.tela(this, mic); }));
         final boolean esc = Escuta.ligada(this);
-        cv.addView(divider()); cv.addView(action("Escutar sem tocar: " + (esc ? "ligado" : "desligado"), esc ? "Fala \"comando\" antes: \"comando, fase 2\". Agora: " + Escuta.estado + ". Toque para desligar." : "Fica escutando com a tela acesa e só age depois da palavra \"comando\". O microfone fica aberto quieto, sem barulho; quem espera a palavra é o próprio app, sem internet. Depois do \"comando\", ordens livres (mensagem, abrir, ir para) usam o Google uma vez. Toque para ligar.", () -> { if (!mic) { Comando.tela(this, false); return; } Store.prefs(this).edit().putBoolean(Escuta.PREF, !esc).apply(); if (CopilotService.instance != null) { if (esc) Escuta.pausa(); else Escuta.volta(CopilotService.instance, 300); } render(); }));
+        cv.addView(divider()); cv.addView(action("Escutar sem tocar: " + (esc ? "ligado" : "desligado"), esc ? "Fala \"comando\" antes: \"comando, aceitar corrida\", \"comando, recusar corrida\" (99 e Rota; no Uber e inDrive só recusar), \"comando, fase 2\". Agora: " + Escuta.estado + ". Toque para desligar." : "Fica escutando com a tela acesa e só age depois da palavra \"comando\". O microfone fica aberto quieto, sem barulho; quem espera a palavra é o próprio app, sem internet. Depois do \"comando\", ordens livres (mensagem, abrir, ir para) usam o Google uma vez. Toque para ligar.", () -> { if (!mic) { Comando.tela(this, false); return; } Store.prefs(this).edit().putBoolean(Escuta.PREF, !esc).apply(); if (CopilotService.instance != null) { if (esc) Escuta.pausa(); else Escuta.volta(CopilotService.instance, 300); } render(); }));
         cv.addView(divider()); final boolean ct = Zap.contatosOk(this), av = Avisos.ligado(this);
         cv.addView(action("WhatsApp: contatos " + (ct ? "liberados" : "falta liberar"), "Para \"mandar mensagem para\" alguém da agenda.", () -> { if (!ct) startActivity(new Intent(this, ComandoTela.class).putExtra("contatos", true)); }));
         cv.addView(action("WhatsApp: notificações " + (av ? "liberadas" : "falta liberar"), "Para ler e responder. O app só usa as do WhatsApp e não guarda as mensagens. Na lista, ligue Corrida Certa.", () -> { try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); } catch (Throwable t) { fail(t); } }));

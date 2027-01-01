@@ -289,11 +289,29 @@ public final class Rota77Acceptor implements Runnable {
         } finally { scanning = false; }
     }
     private static String listedReason(String alert){return alert+": só a partir de R$"+String.format(java.util.Locale.ROOT,"%.2f",Alertas.minCents()/100.0).replace('.',',')+" e R$"+String.format(java.util.Locale.ROOT,"%.2f",Alertas.rateCents()/100.0).replace('.',',')+"/km";}
+    /** 5.288: ordem dele por voz: vale para esta oferta, mesmo com o automático pausado. true = resolvido. */
+    private boolean vozAgora;
+    private boolean vozRota(String key,List<String> texts,String raw,long fare,AccessibilityNodeInfo botao,AccessibilityNodeInfo root,Rect aceita,Rect recusa,int windowId,boolean mudou){
+        long now=System.currentTimeMillis();double rate=Rota77Policy.hasRate(texts)?Rota77Policy.uniqueRate(texts):Double.NaN;double km=fare>0&&rate>0?fare/100.0/rate:-1;
+        Aceita.Vista v=Aceita.viu(Aceita.ROTA,fare,km,now);if(!Aceita.quer(Aceita.ROTA,now))return false;
+        if(Aceita.trocou(v,Aceita.em)){Aceita.fim(service,false,"Mudou a corrida");return true;}
+        if(mudou){pendingUrgent=true;return true;} // a janela mudou durante a foto: olha de novo antes de tocar
+        vozAgora=true;try{
+            if(Aceita.pede==Aceita.RECUSAR){boolean ok;if(botao!=null){AccessibilityNodeInfo r=findRefuse(root,0);if(r==null)return false;ok=r.performAction(AccessibilityNodeInfo.ACTION_CLICK);}else{if(recusa==null)return false;ok=tap(recusa,windowId);}
+                refusedId=offerId;ledger.manual(offerId,"recusou por voz");lastMessage="Recusou • por voz";trail("recusou por voz "+offerId+": "+money(fare));Aceita.fim(service,ok,"Recusei");return true;}
+            double pk=-1;try{double[] fl=Tempo.legs(raw);if(fl!=null)pk=fl[2];}catch(Throwable ignored){}
+            if((busy99()||Busy.inRota(service,now))&&!Busy.encaixeNow(now)&&!Chegando.pode(service,true,pk,now)){trail("não aceitou por voz: já tem corrida");Aceita.fim(service,false,"Tu já está em corrida");return true;}
+            lastRaw=raw;lastMessage="Aceita • você mandou por voz";boolean ok;
+            if(botao!=null)ok=click(botao,fare,rate);else{ledger.attempt(offerId,now,fare,rate,"image");trail("aceitou por voz (imagem) "+money(fare)+" "+rateTxt(rate));if(fare>0)Ultima.set(service,"Rota 77",fare,kmOf(fare,rate),timeMin,"você mandou por voz",raw,false);gate.attempted(SystemClock.uptimeMillis());ok=tap(aceita,windowId);}
+            if(ok)sent(key,"voz");Aceita.fim(service,ok,ok?"Aceitei":"O botão não respondeu");return true;
+        }finally{vozAgora=false;}
+    }
     /** 4.35: decisão e toque com os textos já lidos neste ciclo; o cartão da oferta é montado depois do toque. */
     private void decide(String key,List<String> texts,List<AccessibilityNodeInfo> buttons,String raw,AccessibilityNodeInfo root){
         long fare0=readOfferCents(buttons.get(0));
         if(fare0<0)fare0=cardFareCents(texts,Rota77Policy.hasRate(texts)?Rota77Policy.uniqueRate(texts):Double.NaN); // 5.51
         record(key, texts, "accessibility", fare0);
+        if(vozRota(key,texts,raw,fare0,buttons.get(0),root,null,null,-1,false))return; // 5.288
         if(areaGuard(raw))return;
         // Financial flags remain in the normal offer renderer and history.
         if(!crossOk(raw))return;
@@ -348,7 +366,7 @@ public final class Rota77Acceptor implements Runnable {
     private void trailOnce(String msg){String k=msg.length()>60?msg.substring(0,60):msg;if(k.equals(trailed))return;trailed=k;trail(msg);}
     private static String money(long c){return c<0?"valor não lido":String.format(java.util.Locale.ROOT,"R$%.2f",c/100.0).replace('.',',');}
     private static String rateTxt(double r){return Double.isNaN(r)||Double.isInfinite(r)?"R$/km não lido":String.format(java.util.Locale.ROOT,"R$%.2f/km",r).replace('.',',');}
-    private static AccessibilityNodeInfo findRefuse(AccessibilityNodeInfo n,int depth){if(n==null||depth>40)return null;if(depth==0&&!Jornada.rejeitaAgora())return null; /* 5.170: auto rejeita desligado (em corrida o X continua) */CharSequence t=n.getText(),d=n.getContentDescription();String v=Rota77Policy.normalize(String.valueOf(t!=null?t:d!=null?d:"")).trim();if(v.matches("recusar(?: corrida)?")){AccessibilityNodeInfo c=n;int up=0;while(c!=null&&!c.isClickable()&&up<3){c=c.getParent();up++;}if(c!=null&&c.isClickable())return c;}for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo r=findRefuse(n.getChild(i),depth+1);if(r!=null)return r;}return null;}
+    private AccessibilityNodeInfo findRefuse(AccessibilityNodeInfo n,int depth){if(n==null||depth>40)return null;if(depth==0&&!vozAgora&&!Jornada.rejeitaAgora())return null; /* 5.170: auto rejeita desligado (em corrida o X continua) */CharSequence t=n.getText(),d=n.getContentDescription();String v=Rota77Policy.normalize(String.valueOf(t!=null?t:d!=null?d:"")).trim();if(v.matches("recusar(?: corrida)?")){AccessibilityNodeInfo c=n;int up=0;while(c!=null&&!c.isClickable()&&up<3){c=c.getParent();up++;}if(c!=null&&c.isClickable())return c;}for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo r=findRefuse(n.getChild(i),depth+1);if(r!=null)return r;}return null;}
     private void collect(AccessibilityNodeInfo n, List<String> texts, List<AccessibilityNodeInfo> buttons, int[] count) {
         if (n == null || count[0]++ > 800) return;
         if (n.isVisibleToUser()) {
@@ -512,14 +530,14 @@ public final class Rota77Acceptor implements Runnable {
     private boolean nativeAreaGuard(){AccessibilityNodeInfo root=visibleRoot(service);if(!target(root))return true;List<String> labels=new ArrayList<>();collect(root,labels,new ArrayList<AccessibilityNodeInfo>(),new int[]{0});return areaGuard(String.join("\n",labels));}
     /** 4.35: valor e R$/km já conferidos neste mesmo ciclo; aqui só confere se o botão continua o mesmo e toca. */
     private boolean click(AccessibilityNodeInfo button,long fare,double checkedRate) {
-        if (!enabled() || !button.refresh() || !button.isVisibleToUser() || !button.isEnabled()) return false;
+        if (!enabled() && !vozAgora || !button.refresh() || !button.isVisibleToUser() || !button.isEnabled()) return false;
         // 4.37: só desiste se o próprio botão mostrar outro valor. Texto vazio ou só na descrição não trava mais o toque.
         CharSequence t=button.getText(),dsc=button.getContentDescription();
         CharSequence label=Rota77Policy.isAccept(t)?t:Rota77Policy.isAccept(dsc)?dsc:null;
         long now=label==null?-1:Rota77Policy.buttonFareCents(label.toString());
         if(now>=0 && fare>=0 && now!=fare)return false;
-        if(busy99()&&!Busy.encaixeNow(System.currentTimeMillis())){lastMessage="Uma corrida por vez • corrida ou pedido da 99 em andamento";trail("não aceitou "+(fare>=0?String.format(java.util.Locale.ROOT,"R$%d,%02d",fare/100,fare%100):"")+": corrida ou pedido da 99 em andamento");return false;} // 5.133: última trava antes do toque
-        if(!ledger.canAttempt(offerId) || !gate.allows(offerId,SystemClock.uptimeMillis()))return false;
+        if(!vozAgora&&busy99()&&!Busy.encaixeNow(System.currentTimeMillis())){lastMessage="Uma corrida por vez • corrida ou pedido da 99 em andamento";trail("não aceitou "+(fare>=0?String.format(java.util.Locale.ROOT,"R$%d,%02d",fare/100,fare%100):"")+": corrida ou pedido da 99 em andamento");return false;} // 5.133: última trava antes do toque
+        if(!vozAgora&&(!ledger.canAttempt(offerId) || !gate.allows(offerId,SystemClock.uptimeMillis())))return false;
         gate.attempted(SystemClock.uptimeMillis());
         trail("aceitou "+(fare>=0?String.format(java.util.Locale.ROOT,"R$%d,%02d",fare/100,fare%100):"valor não lido")+(Double.isNaN(checkedRate)?"":String.format(java.util.Locale.ROOT," a R$%.2f/km",checkedRate))+" • "+lastMessage+" • toque "+(SystemClock.uptimeMillis()-tickT0)+" ms depois de ler a tela"); // 5.133: o aceite rápido não aparecia no diagnóstico
         boolean retry=ledger.attempts(offerId)>=1;
@@ -538,7 +556,7 @@ public final class Rota77Acceptor implements Runnable {
         return done;
     }
     private boolean tap(Rect rect, int windowId) {
-        if (!enabled() || rect == null || rect.isEmpty()) return false;
+        if (!enabled() && !vozAgora || rect == null || rect.isEmpty()) return false;
         AccessibilityNodeInfo active = visibleRoot(service);
         if (!target(active) || active.getWindowId() != windowId) return false;
         Rect window = new Rect(); active.getBoundsInScreen(window);
@@ -722,6 +740,8 @@ public final class Rota77Acceptor implements Runnable {
         finally { show(key,texts,"image"); rotaCard(lastMessage.startsWith("Aceita")); }
     }
     private void decideImage(String key,List<String> texts,String imageRaw,String currentRaw,long fare,Rect button,List<Text.Line> imageLines,float sx,float sy,AccessibilityNodeInfo active,boolean windowChanged,int windowId){
+        {Rect rv=null;for(Text.Line line:imageLines){Rect r=line.getBoundingBox();if(r!=null&&Rota77Policy.normalize(line.getText()).trim().matches("recusar(?: corrida)?")){rv=new Rect(Math.round(r.left*sx),Math.round(r.top*sy),Math.round(r.right*sx),Math.round(r.bottom*sy));break;}}
+            if(vozRota(key,texts,imageRaw+"\n"+currentRaw,fare,null,null,button,rv,windowId,windowChanged))return;} // 5.288
         if(areaGuard(imageRaw) || areaGuard(currentRaw)){trailOnce("sem ação (imagem) "+offerId+": "+lastMessage);return;}
         String danger=Alertas.dangerReason(imageRaw+"\n"+currentRaw); // 5.52
         if(danger!=null){ledger.manual(offerId,danger);lastMessage="Manual • "+danger;return;}

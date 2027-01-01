@@ -25,7 +25,7 @@ public final class Recargas {
 
     /** Extrato da carteira de recarga que o Eric mandou em 04/12 (cargas de 1 a 4/12). Uma vez só. */
     boolean importEric20261204() throws Exception {
-        if (data.optBoolean("import_eric_20261204")) return false;
+        if(Novo.sim||data.optBoolean("import_eric_20261204"))return false;
         Object[][] rows = {{"2026-12-01", 4910}, {"2026-12-01", 1381}, {"2026-12-01", 2833}, {"2026-12-02", 2134}, {"2026-12-02", 4285},
                 {"2026-12-03", 2916}, {"2026-12-03", 2844}, {"2026-12-04", 4424}};
         JSONArray c = charges(); int i = 0;
@@ -39,7 +39,7 @@ public final class Recargas {
     }
     /** 5.221 (Eric, 17/12 14:11): extrato da carteira de 12 a 16/12 (prints) e a carga de hoje (R$20 no rápido de 75 kW a R$2,19/kWh). Uma vez só; não repete valor igual no mesmo dia. */
     boolean importEric20261217() throws Exception {
-        if (data.optBoolean("import_eric_20261217")) return false;
+        if(Novo.sim||data.optBoolean("import_eric_20261217"))return false;
         Object[][] rows = {{"2026-12-12", 1830}, {"2026-12-12", 5715}, {"2026-12-12", 401}, {"2026-12-13", 4856}, {"2026-12-13", 2919}, {"2026-12-14", 2870},
                 {"2026-12-15", 2527}, {"2026-12-15", 3803}, {"2026-12-15", 5389}, {"2026-12-16", 4902}, {"2026-12-17", 2000}};
         JSONArray c = charges(); int i = 0;

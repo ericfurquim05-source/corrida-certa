@@ -295,6 +295,7 @@ public final class AlertaApps {
         for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo f = n.getChild(i); if (f == null) continue; AccessibilityNodeInfo r = acha(f, prof + 1); f.recycle(); if (r != null) return r; } return null;
     }
     /** Aperta só o botão "Pular" do inDrive, no máximo 2 vezes por oferta. Nunca aceita nem oferece valor. true = apertou agora ou já tinha apertado. */
+    /** 5.288: "comando, recusar" com o inDrive na frente. */ static boolean naFrente(CopilotService s) { try { return eIndrive(Olhos.ativo(s)); } catch (Throwable t) { return false; } } static boolean recusaVoz(CopilotService s) { Aviso a = new Aviso(); a.frase = "por voz " + System.currentTimeMillis(); return pula(s, a, System.currentTimeMillis()); }
     private static boolean pula(CopilotService s, Aviso a, long now) {
         String k = a.chave(); long[] v = pulos.get(k); if (v != null && now - v[0] < 1500) return true; if (v != null && v[1] >= 2 && now - v[0] < 60_000L) return false;
         AccessibilityNodeInfo b = null;

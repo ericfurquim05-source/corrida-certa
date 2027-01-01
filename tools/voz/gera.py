@@ -2,7 +2,7 @@
 import glob,subprocess,random,numpy as np,soundfile as sf,os
 from scipy.signal import resample_poly
 HZ=16000; random.seed(7); np.random.seed(7); os.makedirs('w',exist_ok=True)
-pos=['fase um','fase dois','fase três','cortar a internet','cortar internet','religar a internet','quanto fiz hoje','ler mensagens','ligar noventa e nove','desligar rota','gravar','']
+pos=['fase um','fase dois','fase três','cortar a internet','cortar internet','religar a internet','quanto fiz hoje','ler mensagens','ligar noventa e nove','desligar rota','gravar','aceitar corrida','recusar corrida','pode aceitar','pode recusar','aceitar rota','']
 livre=['mandar mensagem para a Karina dizendo que estou chegando','abrir o uber','ir para a rua Bento Gonçalves','socorro']
 nomes=[('a','esposa'),('a','mãe'),('o','pai'),('a','irmã'),('a','sogra'),('a','Karina'),('o','João'),('o','Marcos'),('o','amor'),('a','FORA Sandra'),('o','FORA Wellington'),('o','FORA Rodrigo'),('a','FORA Patrícia')]
 caudas=['',', tô chegando em dez minutos',' dizendo que já tô indo pra casa',' que hoje eu vou me atrasar um pouco, pode jantar sem mim']
