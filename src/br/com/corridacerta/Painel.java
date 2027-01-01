@@ -447,7 +447,7 @@ public final class Painel extends Activity {
     }
     /** 5.267: a meta de faturamento de hoje, refeita com o que faltou ou sobrou nos dias anteriores. */
     private MetaDia.R metaDia() throws Exception {
-        android.content.SharedPreferences p = Store.prefs(this); String hoje = today(); String[] w = MetaDia.periodo(MetaDia.ini(p), MetaDia.fim(p), hoje);
+        android.content.SharedPreferences p = Store.prefs(this); MetaDia.migra(p); String hoje = today(); String[] w = MetaDia.periodo(MetaDia.ini(p), MetaDia.fim(p), hoje);
         java.util.Map<String, Long> g = new java.util.LinkedHashMap<>(); JSONArray rows = summary(w[0], hoje).optJSONArray("rows");
         if (rows != null) for (int k = 0; k < rows.length(); k++) { JSONObject x = rows.optJSONObject(k); if (x != null && x.optString("label").length() == 10) g.put(x.optString("label"), x.optLong("income_cents")); }
         return MetaDia.conta(MetaDia.base(p), MetaDia.ini(p), MetaDia.fim(p), hoje, g);

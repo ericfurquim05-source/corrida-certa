@@ -11,7 +11,7 @@ import java.util.Map;
 public final class MetaDia {
     private MetaDia() {}
     public static final String PREF_DIA = "meta_dia_cents", PREF_INI = "meta_dia_ini", PREF_FIM = "meta_dia_fim";
-    public static final int DIA = 37500; public static final String INI = "2026-12-28", FIM = "2027-01-10"; // R$2.000 de sobra até 10/01
+    public static final int DIA = 36500; public static final String INI = "2027-01-01", FIM = "2027-01-31", MUDOU = "meta_dia_5289"; // 5.289 (Eric, 01/01 20:35: "arruma nossa meta por 365 por dia"; quer R$3.000 de sobra no mês): janeiro inteiro, sem carregar o que faltou em dezembro
     public static final class R { public String ini, fim; public int dias, faltam; public long base, total, feito, hoje, alvo, faltaHoje, amanha; public boolean batida, periodo; }
 
     /** Pura: dias de a até b, contando os dois. */
@@ -31,6 +31,8 @@ public final class MetaDia {
     }
     /** Arredonda para cima, em reais cheios. */
     private static long divide(long falta, int dias) { return falta <= 0 ? 0 : (falta + dias * 100L - 1) / (dias * 100L) * 100; }
+    /** Uma vez só: troca a meta antiga. Depois disso vale o que ele mexer na aba Metas. */
+    static void migra(SharedPreferences p) { if (!p.getBoolean(MUDOU, false)) p.edit().putBoolean(MUDOU, true).remove(PREF_DIA).remove(PREF_INI).remove(PREF_FIM).apply(); }
     static long base(SharedPreferences p) { return p.getInt(PREF_DIA, DIA); }
     static String ini(SharedPreferences p) { return p.getString(PREF_INI, INI); }
     static String fim(SharedPreferences p) { return p.getString(PREF_FIM, FIM); }
