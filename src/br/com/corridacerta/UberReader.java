@@ -444,6 +444,9 @@ public final class UberReader {
             }, X_DELAY_MS);
         } catch (Throwable ignored) { }
     }
+    /** 5.288: tem oferta do Uber na tela agora? */ static boolean temOferta(CopilotService s, long now) { return now - ofertaAt < 8000 && uberVisible(s); }
+    /** "comando, recusar": toca no X. Aceitar no Uber continua sendo só com o dedo. */
+    static void recusaVoz(final CopilotService s) { Olhos.uber().post(() -> { AccessibilityNodeInfo root = null; boolean ok = false; try { root = s.getRootInActiveWindow(); AccessibilityNodeInfo x = root != null && isUber(root.getPackageName()) ? findX(root, 0) : null; if (x != null) { ok = x.performAction(AccessibilityNodeInfo.ACTION_CLICK); x.recycle(); } else if (xSpot != null && temOferta(s, System.currentTimeMillis())) { tapAt(s, xSpot.left, xSpot.top); ok = true; } Trail.log(s.getFilesDir(), "uber", ok ? "recusou por voz" : "recusar por voz: não achei o X"); } catch (Throwable ignored) { } finally { if (root != null) root.recycle(); } Aceita.diz(s, ok, ok ? "Toquei no X" : "Não achei o X"); }); }
     public static final long X_DELAY_MS = 120; // 5.159 (Eric, 09/12: "demorando demais pra recusar"): era 600 ms
     private static String xKey = "", notUberKey = ""; private static int xTries; private static long xAt;
     /** 5.159: o Uber está mesmo na tela (app na frente ou o cartão por cima de outro app)? */

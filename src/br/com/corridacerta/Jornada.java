@@ -114,7 +114,7 @@ public final class Jornada {
     /** 5.222: 18/12 a jornada perdeu o dia no Uber; conta desde as 06:00 (saída pra POA). Uma vez só. */
     public static final String FIX_1218 = "jornada_fix_20261218";
     public static void fix20261218(Context c, long now) {
-        try { SharedPreferences q = p(c); if (q.getBoolean(FIX_1218, false)) return; String today = Rota77Ledger.day(now); long six = Online.at("2026-12-18", 6, 0);
+        try { SharedPreferences q = p(c); if (Novo.sim || q.getBoolean(FIX_1218, false)) return; String today = Rota77Ledger.day(now); long six = Online.at("2026-12-18", 6, 0);
             SharedPreferences.Editor e = q.edit().putBoolean(FIX_1218, true);
             if ("2026-12-18".equals(today) && now > six) { e.putInt(STATE, ANDAMENTO).putLong(SINCE, six).putLong(ACC, 0).putString(DAY, today).putBoolean(AUTO, false).putLong(LAST_WORK, now).remove(PAUSED_AT); lastWork = now; }
             else if ("2026-12-19".equals(today)) e.putLong(LAST, Math.max(q.getLong(LAST, 0), Online.FIX_1218_MS));

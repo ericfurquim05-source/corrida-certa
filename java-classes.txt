@@ -104,3 +104,5 @@ Ditado
 Escolha
 Leitor
 Ogg
+Novo
+Aceita

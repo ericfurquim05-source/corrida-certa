@@ -27,7 +27,7 @@ public final class Extras {
         JSONObject d = new JSONObject();
         try {
             JSONArray p = new JSONArray();
-            Object[][] seed = {
+            Object[][] seed = Novo.sim ? new Object[0][] : new Object[][]{
                 {"Perfume", 2190, 5000}, {"2 perfumes (1 masc. + 1 fem.)", 4380, 8000},
                 {"Bala fina (canudinho)", 125, 250}, {"Bala Minty (rolinho)", 80, 200}, {"Bala de eucalipto", 100, 200},
                 {"Bala de goma", 100, 200}, {"Pastilha (caixinha)", 230, 400}, {"3 rapadurinhas", 90, 200}, {"1 rapadurinha", 30, 100}};

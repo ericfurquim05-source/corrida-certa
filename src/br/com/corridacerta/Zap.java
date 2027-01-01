@@ -130,7 +130,7 @@ public final class Zap {
         for (String x : v) { if (l.size() > 60) break; if (!nomes.contains(x)) continue; String[] p = x.toLowerCase(new Locale("pt", "BR")).replaceAll("[^\\p{L} ]", " ").trim().split("\\s+"); if (p[0].length() < 3) continue; l.add(p[0]); if (p.length > 1) l.add(p[0] + " " + p[1]); } return l;
     }
     private static volatile List<Contato> comunsDe; private static volatile List<String> COMUNS = new ArrayList<>();
-    /** Os primeiros nomes que mais aparecem na agenda. */ static List<String> comuns(List<Contato> ag) { if (comunsDe != ag) { COMUNS = comuns(ag, 130); comunsDe = ag; } return COMUNS; }
+    /** Os primeiros nomes que mais aparecem na agenda. */ static List<String> comuns(List<Contato> ag) { if (comunsDe != ag) { COMUNS = comuns(ag, 80); comunsDe = ag; } return COMUNS; }
     public static List<String> comuns(List<Contato> ag, int max) { java.util.HashMap<String, Integer> m = new java.util.HashMap<>(); for (Contato q : ag) { String p = q.nome.toLowerCase(new Locale("pt", "BR")).replaceAll("[^\\p{L} ]", " ").trim().split("\\s+")[0]; if (p.length() >= 3) m.merge(p, 1, Integer::sum); } List<String> l = new ArrayList<>(m.keySet()); l.sort((a, b) -> m.get(a).equals(m.get(b)) ? a.compareTo(b) : m.get(b) - m.get(a)); return l.size() > max ? new ArrayList<>(l.subList(0, max)) : l; }
     private static String acento(String x) { for (String[] a : ACENTO) if (a[0].equals(x)) return a[1]; return x; }
     private static void pergunta(Context c, boolean podeAqui) { if (podeAqui && aqui(c, "")) return; log(c, "perguntei para quem"); quem(c, "Para quem?", "", 0); }

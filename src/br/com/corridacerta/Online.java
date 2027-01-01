@@ -84,7 +84,7 @@ public final class Online {
     public static final long FIX_1218_MS = (23 * 60 + 10 - 6 * 60) * 60_000L;
     public static boolean fix20261218(File dir, long now) {
         try {
-            File mark = new File(dir, "turno_fix_20261218"); if (mark.exists()) return false;
+            File mark = new File(dir, "turno_fix_20261218"); if (Novo.sim || mark.exists()) return false;
             File f = new File(dir, "work_time_v1.json"); JSONObject o = f.exists() ? new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)) : new JSONObject().put("schema", 1).put("days", new JSONObject());
             JSONObject days = o.optJSONObject("days"); if (days == null) { days = new JSONObject(); o.put("days", days); }
             String day = "2026-12-18", today = Rota77Ledger.day(now); long six = at(day, 6, 0); long rs = o.optLong("running_since", 0);

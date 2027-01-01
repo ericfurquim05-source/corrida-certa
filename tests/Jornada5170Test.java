@@ -89,7 +89,7 @@ public class Jornada5170Test {
         ok(j.contains("Conecta.run(c, false, new String[]{Conecta.N99, Conecta.UBER, Conecta.ROTA}"), "pausar/finalizar desligam os 3 apps");
         ok(j.contains("setAceita(c, false);") && j.contains("setAceita(c, true);"), "pausar desliga o automático; iniciar liga");
         ok(Jornada.rejeitaAgora(), "sem serviço: rejeita (padrão ligado)");
-        ok(read("src/br/com/corridacerta/Rota77Acceptor.java").contains("if(depth==0&&!Jornada.rejeitaAgora())return null;"), "Rota: auto rejeita desligado não toca em Recusar");
+        ok(read("src/br/com/corridacerta/Rota77Acceptor.java").contains("if(depth==0&&!vozAgora&&!Jornada.rejeitaAgora())return null;"), "Rota: auto rejeita desligado não toca em Recusar");
         ok(n.contains("if ((dismissOn || rotaBusy) && "), "99: em corrida o X continua mesmo com auto rejeita desligado");
         ok(read("src/br/com/corridacerta/UberReader.java").contains("d == Uber.REFUSE && !Jornada.rejeitaAgora()"), "Uber: auto rejeita");
         String bm = read("src/br/com/corridacerta/BubbleMenu.java");

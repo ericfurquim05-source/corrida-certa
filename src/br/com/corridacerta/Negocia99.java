@@ -1151,9 +1151,47 @@ public final class Negocia99 {
         } catch (Throwable ignored) { }
     }
 
+    /** Onde está o X da oferta. */
+    private static Rect ondeX(CopilotService s, List<String> lines, List<Rect> boxes, String key) {
+                    android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
+                    Rect xr = null;
+                    for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
+                        Rect r = boxes.get(i); String t = Receipt99.normalized(lines.get(i)).trim();
+                        if (r != null && (t.contains("nao afeta a ta") || ((t.equals("x") || t.equals("×")) && r.centerX() > dm.widthPixels * 0.7))) { xr = r; break; }
+                    }
+                    // 4.97: às vezes o botão é só um "X" redondo, sem texto, sempre do lado direito:
+                    //  • sem corrida: no canto de cima (~91% da largura, ~7,4% da altura);
+                    //  • em corrida: logo acima do cartão da oferta (o topo do cartão é a etiqueta "Pgto. no app"/"Dinheiro"/"Negocia").
+                    if (xr == null) {
+                        int x = Math.round(dm.widthPixels * 0.91f), y = Math.round(dm.heightPixels * 0.074f);
+                        int tries = xTries.getOrDefault("x|" + key, 0);
+                        // 4.98: se o primeiro toque não fechou a oferta, a 2ª tentativa usa a outra posição (topo ⇄ acima do cartão).
+                        if (inTrip ^ (tries % 2 == 1)) {
+                            int top = Integer.MAX_VALUE;
+                            for (int i = 0; i < lines.size() && i < boxes.size(); i++) { Rect r = boxes.get(i); String t = Receipt99.normalized(lines.get(i)); if (r != null && (t.startsWith("pgto") || t.startsWith("dinheiro") || t.startsWith("negocia")) && r.top < top) top = r.top; }
+                            if (top != Integer.MAX_VALUE) y = Math.max(Math.round(dm.heightPixels * 0.05f), top - Math.round(dm.heightPixels * 0.06f));
+                        }
+                        xr = new Rect(x - 5, y - 5, x + 5, y + 5);
+                    }
+                    return xr;
+    }
+    /** Pura: a caixa do botão Aceitar, se só houver um na tela; senão null. */
+    public static int[] botaoAceitar(List<String> lines, List<int[]> boxes) { int[] b = null; for (int i = 0; i < lines.size(); i++) { String t = Receipt99.normalized(lines.get(i)).trim(); if (!ACCEPT_ANY.matcher(t).find() && !FIXED_ACCEPT.matcher(t).matches()) continue; if (b != null || i >= boxes.size() || boxes.get(i) == null) return null; b = boxes.get(i); } return b != null ? b : botaoGrudado(lines, boxes); }
+    /** 5.288: ele mandou aceitar ou recusar por voz. Vale com o automático pausado também, porque a ordem é dele. true = esta tela já foi resolvida. */
+    private static boolean voz(CopilotService s, List<String> lines, List<Rect> boxes, long shotAt) {
+        long now = System.currentTimeMillis(); String all = Receipt99.normalized(String.join(" ", lines)); if (!all.contains("aceitar") || tarde(all) || now - shotAt > 4000) return false; boolean quer = Aceita.quer(Aceita.N99, now); if (!quer && enabled(s) && !Escuta.ligada(s)) return false;
+        load(s); List<int[]> bx = new ArrayList<>(); for (Rect r : boxes) bx.add(r == null ? null : new int[]{r.left, r.top, r.right, r.bottom}); List<Plan> l = planAll(lines, bx); if (l.isEmpty()) return false; Plan p = l.get(0); long cents = p.offerCents > 0 ? p.offerCents : p.cents; Aceita.Vista v = Aceita.viu(Aceita.N99, cents, p.km, now); if (!quer || shotAt < Aceita.em || dialogActive()) return false;
+        if (l.size() > 1 || listaEscolher(all)) { Aceita.fim(s, false, "Tem mais de uma na tela"); return true; } if (Aceita.trocou(v, Aceita.em)) { Aceita.fim(s, false, "Mudou a corrida"); return true; }
+        String txt = p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text, q = money(cents) + (p.km > 0 ? " em " + String.format(new Locale("pt", "BR"), "%.1f", p.km) + " km" : ""); if (cents > 0 && p.km > 0 && seenKeys.put(p.key, now) == null) OfferLog99.seen(s.getFilesDir(), p.key, cents, minCents, p.pickupKm, p.km, now);
+        if (Aceita.pede == Aceita.RECUSAR) { Rect x = ondeX(s, lines, boxes, p.key); xMark("x|" + p.key, now); tap(s, x); OfferLog99.mark(s.getFilesDir(), p.key, OfferLog99.X, now); log(s, "recusou por voz: " + q); Aceita.fim(s, true, "Recusei"); return true; }
+        if (Busy.enabled(s) && (Busy.inRota(s, now) || Busy.justAccepted99(now) || Uber.inRide(now) || Busy.in99(s.getFilesDir(), now)) && !Chegando.pode(s, false, p.pickupKm, now)) { log(s, "não aceitou por voz: já tem corrida"); Aceita.fim(s, false, "Tu já está em corrida"); return true; }
+        int[] b = botaoAceitar(lines, bx); if (b == null) { Shot99.pressa(now); reread(s); return true; } // lê de novo até achar ou passar o tempo
+        done.put(p.key, now); tap(s, new Rect(b[0], b[1], b[2], b[3])); OfferLog99.mark(s.getFilesDir(), p.key, OfferLog99.ACEITOU, now); accTapKey = p.key; accTapAt = now; accRetried = false; accBox = b.clone(); Busy.acceptedReal99(now, cents); Busy.list99 = Busy.isList99(txt); Busy.accepted99(txt, now); VoltaCentro.noteAccepted(s, String.join(" \n ", lines), now); log(s, "aceitou por voz: " + q); logText(s, txt); sayRide(s, cents, p.km, txt, "você mandou por voz", false); Aceita.fim(s, true, "Aceitei"); return true;
+    }
     static synchronized void consider(CopilotService s, List<String> lines, List<Rect> boxes, long shotAt) {
         try {
             if (s == null) return;
+            if (voz(s, lines, boxes, shotAt)) return; // 5.288
             if (!enabled(s)) { pausedOffer(s, lines); return; }
             long now = System.currentTimeMillis();
             if (now - shotAt > 4000) { String ra = Receipt99.normalized(String.join(" ", lines)); if (ra.contains("aceitar") || ra.contains("prioritario")) reread(s); return; } // 5.19: celular lento: lê de novo enquanto a oferta está na tela
@@ -1269,26 +1307,7 @@ public final class Negocia99 {
                         && xAllowed("x|" + plans.get(0).key, now)
                         && !xBlockedAfterAsk(now, askTapAt)
                         && !leaveForAnalysis(s, lines, plans.get(0).key, now)) { // 4.98: abaixo da regra vai pro X mesmo com alerta de bairro/mercado; 5.104: meio-termo fica para analisar
-                    android.util.DisplayMetrics dm = s.getResources().getDisplayMetrics();
-                    Rect xr = null;
-                    for (int i = 0; i < lines.size() && i < boxes.size(); i++) {
-                        Rect r = boxes.get(i); String t = Receipt99.normalized(lines.get(i)).trim();
-                        if (r != null && (t.contains("nao afeta a ta") || ((t.equals("x") || t.equals("×")) && r.centerX() > dm.widthPixels * 0.7))) { xr = r; break; }
-                    }
-                    // 4.97: às vezes o botão é só um "X" redondo, sem texto, sempre do lado direito:
-                    //  • sem corrida: no canto de cima (~91% da largura, ~7,4% da altura);
-                    //  • em corrida: logo acima do cartão da oferta (o topo do cartão é a etiqueta "Pgto. no app"/"Dinheiro"/"Negocia").
-                    if (xr == null) {
-                        int x = Math.round(dm.widthPixels * 0.91f), y = Math.round(dm.heightPixels * 0.074f);
-                        int tries = xTries.getOrDefault("x|" + plans.get(0).key, 0);
-                        // 4.98: se o primeiro toque não fechou a oferta, a 2ª tentativa usa a outra posição (topo ⇄ acima do cartão).
-                        if (inTrip ^ (tries % 2 == 1)) {
-                            int top = Integer.MAX_VALUE;
-                            for (int i = 0; i < lines.size() && i < boxes.size(); i++) { Rect r = boxes.get(i); String t = Receipt99.normalized(lines.get(i)); if (r != null && (t.startsWith("pgto") || t.startsWith("dinheiro") || t.startsWith("negocia")) && r.top < top) top = r.top; }
-                            if (top != Integer.MAX_VALUE) y = Math.max(Math.round(dm.heightPixels * 0.05f), top - Math.round(dm.heightPixels * 0.06f));
-                        }
-                        xr = new Rect(x - 5, y - 5, x + 5, y + 5);
-                    }
+                    Rect xr = ondeX(s, lines, boxes, plans.get(0).key);
                     xMark("x|" + plans.get(0).key, now); tap(s, xr); OfferLog99.mark(s.getFilesDir(), plans.get(0).key, OfferLog99.X, now); log(s, "recusou no X em " + xr.centerX() + "," + xr.centerY() + ": " + plans.get(0).why);
                 } else if ((dismissOn || rotaBusy) && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= STALE_MS) fastX(s, lines, boxes, plans, now);
                 else if ((dismissOn || rotaBusy) && now - shotAt > STALE_MS && plans.size() >= 1 && plans.get(0).kind == 0 && xReason(plans.get(0).why)) { if (!why.containsKey("xvelha|" + plans.get(0).key)) { why.put("xvelha|" + plans.get(0).key, now); log(s, "X esperando leitura nova (" + (now - shotAt) + " ms)"); } reread(s); } // 5.159 (Eric, 09/12: "99 demorando demais pra recusar")

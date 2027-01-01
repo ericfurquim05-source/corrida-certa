@@ -40,7 +40,7 @@ public class Rapido5159Test {
             ok(!s.contains("Voz.corrida(") && !s.contains("Voz.corridaTempo("), f + " não fala a corrida direto");
             ok(s.contains("Ultima.set("), f + " guarda a corrida aceita");
         }
-        ok(src("src/br/com/corridacerta/Rota77Acceptor.java").split("Ultima\\.set\\(").length - 1 == 2, "Rota: aceite pela tela e pela imagem");
+        ok(src("src/br/com/corridacerta/Rota77Acceptor.java").split("Ultima\\.set\\(").length - 1 == 3, "Rota: aceite pela tela, pela imagem e por voz (5.288)");
         ok(src("src/br/com/corridacerta/Painel.java").contains("Ultima.PREF_VOZ") && src("src/br/com/corridacerta/Painel.java").contains("BubbleFace.setSize"), "Ajustes: voz e tamanho");
         // 5) Uber: X do cartão novo fica na linha do Aceitar; nunca toca no aceitar
         int W = 1080, H = 2340;

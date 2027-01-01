@@ -38,7 +38,7 @@ public final class Escuta {
     static void ouviu(Context c, String o) {
         if (parado(c) != null) return; if (Ouvido.NAO.equals(o)) { Ouvindo.mostra(c, Ouvindo.NAO, null); chamou = false; volta(c, 300); return; } Comando.vibra(c); chamou = Ouvido.ARMOU.equals(o); if (chamou) { Ouvindo.mostra(c, Ouvindo.FALA, null); return; } // amarelo "Escutando": agora é a ordem
         List<String> l = Collections.singletonList(o); int k = o.startsWith(Ouvido.CHAMA) ? Comando.NADA : Comando.entende(l);
-        if (k == Comando.NADA) { Comando.continua(c, intencao(o), o); return; } if (k != Comando.SOCORRO) Ouvindo.mostra(c, Ouvindo.FALA, o); Comando.desde = System.currentTimeMillis(); Comando.executa(c, k, l); volta(c, 300);
+        if (k == Comando.NADA) { Comando.continua(c, intencao(o), o); return; } if (k != Comando.SOCORRO && k != Comando.ACEITAR && k != Comando.RECUSAR /* 5.288: "aceitar corrida" escrito na tela seria lido na foto como o botão */) Ouvindo.mostra(c, Ouvindo.FALA, o); Comando.desde = System.currentTimeMillis(); Comando.executa(c, k, l); volta(c, 300);
     }
     /** 5.284 (31/12 16:54:17: "comando, mandar mensagem", ele ditou "te amo" e veio "Não entendi"). Pura: do que se trata a ordem livre? */
     public static int intencao(String o) { String s = " " + (o == null ? "" : o.replace("?", "")) + " "; return s.contains(" áudio ") ? Comando.AUDIO : s.contains(" responder ") ? Comando.RESPONDER : s.matches(".* (?:mandar?|enviar?|mensage(?:m|ns)|escrever) .*") ? Comando.MANDAR : s.contains(" abrir ") ? Comando.ABRIR : s.startsWith(" ir ") ? Comando.IR : Comando.NADA; }

@@ -20,7 +20,7 @@ public final class Rota77Ledger {
         recoverActions(new File(directory,"rota77_events.jsonl"));
     }
     /** 5.105 (Eric, 05/12 00:16): corridas do Rota que começaram em 04/12 e terminaram na madrugada de 05/12 (até 6h) contam em 04/12. */
-    public synchronized int fixNight20261205(){if(data.optBoolean("fix_noite_20261205"))return 0;int n=0;
+    public synchronized int fixNight20261205(){if(Novo.sim||data.optBoolean("fix_noite_20261205"))return 0;int n=0;
         long a=dayStart("2026-12-05"),b=a+6*3600_000L,last=a-1000;JSONArray offers=data.getJSONArray("offers");
         for(int i=0;i<offers.length();i++){JSONObject o=offers.optJSONObject(i);if(o==null)continue;String st=o.optString("state");if(!("finalizada".equals(st)||"concluída".equals(st)))continue;
             for(String k:new String[]{"finished_at","completed_at"}){long t=o.optLong(k);if(t>=a&&t<b){o.put(k+"_real",t).put(k,last);n++;}}}
@@ -29,7 +29,7 @@ public final class Rota77Ledger {
     public synchronized boolean claimAcceptSound(String id,long now){JSONObject o=offer(id);if(o==null || !"aceita".equals(o.optString("state")) || !o.has("click_sent_at") || o.optInt("attempts")==0 || o.has("accept_sound_at") || now-o.optLong("confirmed_at")>5000 || now-o.optLong("click_sent_at")>45000)return false;o.put("accept_sound_at",now);save();return true;}
     private static long morningTime(String hm){try{SimpleDateFormat f=new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.ROOT);f.setTimeZone(TimeZone.getTimeZone("America/Sao_Paulo"));return f.parse("2026-11-10 "+hm).getTime();}catch(Exception e){throw new IllegalStateException(e);}}
     public synchronized void importRequestedMorning(){
-        if(data.optBoolean("import_eric_morning_20261110_v42"))return;
+        if(Novo.sim||data.optBoolean("import_eric_morning_20261110_v42"))return;
         String[] times={"07:46","08:03","09:19"},names={"r. cristiano grun, 87 - florestal → av. benjamin constant, 1126 - centro","r. julio de castilhos, 810 - centro → r. benno jose zart, 905 - jardim do cedro","r. pedro albino muller, 533 - americano → r. carlos henrique schmitt, 321 - bom pastor"};
         long[] values={700,1660,2328};double[] km={3.36,5.44,9.24};JSONArray all=data.getJSONArray("offers");
         for(int n=0;n<times.length;n++){
@@ -47,7 +47,7 @@ public final class Rota77Ledger {
     }
     private static long nov11(String hm){try{SimpleDateFormat f=new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.ROOT);f.setTimeZone(TimeZone.getTimeZone("America/Sao_Paulo"));return f.parse("2026-11-11 "+hm).getTime();}catch(Exception e){throw new IllegalStateException(e);}}
     public synchronized void importRequestedNov11(){
-        if(data.optBoolean("import_eric_morning_20261111_v47"))return;
+        if(Novo.sim||data.optBoolean("import_eric_morning_20261111_v47"))return;
         String[] times={"06:09","06:38","07:06"};
         String[] pickup={"4050","3010","641"};
         String[] streets={"pasqualini","pasqualini","leopoldina"};
@@ -255,7 +255,7 @@ public final class Rota77Ledger {
      *  metade do tempo esperado (km totais × 2,4 min/km), entre 4 e 10 min. Pura. */
     public static long minRideMs(JSONObject o){long p=o.optLong("price_cents"),r=o.optLong("rate_cents");double km=p>0&&r>0?p/(double)r:0;long exp=Math.round(km*2.4*60000);return Math.max(240000L,Math.min(600000L,exp/2));}
     /** 5.125: refaz "sem conclusão" dos últimos 3 dias com a regra nova (viagem vista ≥ 1 min e tempo até a próxima ≥ minRideMs). */
-    public synchronized int repairShort20261207(long now){if(data.optBoolean("repair_short_20261207"))return 0;JSONArray all=data.getJSONArray("offers");int n=0;
+    public synchronized int repairShort20261207(long now){if(Novo.sim||data.optBoolean("repair_short_20261207"))return 0;JSONArray all=data.getJSONArray("offers");int n=0;
         for(int i=0;i<all.length();i++){JSONObject o=all.getJSONObject(i);long ab=o.optLong("abandoned_at");if(!"sem conclusão".equals(o.optString("state"))||ab<=0||now-ab>3*86400000L)continue;
             try{if(travelled(o,ab)){finishUnseen(o,"corrigida 5.125: corrida curta, viagem vista e outra aceita depois");n++;}}catch(Exception ignored){}}
         data.put("repair_short_20261207",true);if(n>0)save();return n;}
