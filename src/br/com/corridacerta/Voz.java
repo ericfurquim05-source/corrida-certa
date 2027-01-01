@@ -98,12 +98,15 @@ public final class Voz {
     }
     /** Pura (testável): o motorista mudou o volume durante a fala? Então não mexe. */
     public static boolean keep(int now, int setTo) { return setTo >= 0 && now != setTo; }
+    private static volatile Runnable doArquivo; private static boolean arq(String id) { if (id == null || !id.startsWith("arq")) return false; Runnable r = doArquivo; doArquivo = null; if (r != null) Olhos.tela().post(r); return true; }
+    /** 5.286: grava a frase num arquivo, sem som. Pronto ou não em 8 s, chama. */
+    static void arquivo(Context c, String t, java.io.File f, final Runnable pronto) { doArquivo = pronto; boolean ok = false; try { f.delete(); ok = tts != null && ready && tts.synthesizeToFile(t, new Bundle(), f, "arq" + System.nanoTime()) == TextToSpeech.SUCCESS; } catch (Throwable ignored) { } Olhos.tela().postDelayed(() -> { if (doArquivo == pronto) { doArquivo = null; pronto.run(); } }, ok ? 8000 : 10); }
     private static void listen(final Context app) {
         try {
             tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
                 @Override public void onStart(String id) { atraso = System.currentTimeMillis() - pediu; }
-                @Override public void onDone(String id) { later(app); }
-                @Override public void onError(String id) { later(app); }
+                @Override public void onDone(String id) { if (arq(id)) return; later(app); }
+                @Override public void onError(String id) { if (arq(id)) return; later(app); }
             });
         } catch (Throwable ignored) { }
     }

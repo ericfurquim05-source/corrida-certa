@@ -98,8 +98,16 @@ public final class Comando {
     /** 5.282 (31/12 15:00:57: tocou, disse "comando", respirou e veio "Não entendi"). Pura: só disse a palavra? Então abre de novo e espera a ordem. */
     public static boolean soChamou(List<String> l) { String d = Escuta.depois(primeira(l)); return d != null && d.isEmpty(); }
     /** 5.284: o detector já sabe do que se trata; pergunta só o que falta. */
-    static void continua(Context c, int k) {
-        if (k == MANDAR) { log(c, "mandar mensagem"); Olhos.linha("zap").post(() -> Zap.pede(c)); return; } if (k == AUDIO) { log(c, "mandar áudio"); Zap.audio(c, ""); return; } if (k == RESPONDER) { log(c, "responder"); Olhos.linha("zap").post(() -> Zap.responde(c, "")); return; }
+    /** 5.286: ele já disse tudo ("comando, mandar mensagem para a esposa, tô chegando"). Lê essa mesma fala, sem abrir outro microfone e sem perguntar de novo. */
+    static void continua(final Context c, final int k, final String o) {
+        Leitor.corta(); final Ditado.Som u = Ouvido.ultima(); if (u == null || !Leitor.pronto(c) || k == MANDAR && pref(c, Zap.PREF_AUDIO)) { continua(c, k, o, u); return; }
+        final int ro = ++rodada; perguntando = true; Escuta.pausa(); Ouvindo.mostra(c, Ouvindo.FALA, "Entendendo…"); Leitor.le(c, Leitor.motor(c), Leitor.fonte(u.pcm), Leitor.ganho(Leitor.pico(u.pcm)), null, 4000, (l, como, ms) -> {
+            Leitor.conta(c, !primeira(l).isEmpty(), como, ms); if (ro != rodada) return; perguntando = false; ArrayList<String> x = new ArrayList<>(); for (String v : l) { String d = Escuta.depois(v); x.add(d == null || d.isEmpty() ? v : d); } int q = entende(x);
+            if (q != NADA && !(q == MANDAR && soOrdem(x))) { desde = System.currentTimeMillis(); executa(c, q, x); Escuta.volta(c, 300); } else continua(c, k, o, u); });
+    }
+    private static boolean soOrdem(List<String> l) { String d = destino(primeira(l)); return d != null && d.isEmpty(); }
+    private static void continua(Context c, int k, String o, Ditado.Som u) {
+        if (k == MANDAR) { log(c, "mandar mensagem"); Zap.pede(c, o, u, false); return; } if (k == AUDIO) { log(c, "mandar áudio"); Zap.pede(c, o, u, true); return; } if (k == RESPONDER) { log(c, "responder"); Olhos.linha("zap").post(() -> Zap.responde(c, "")); return; }
         if (k == ABRIR || k == IR) { pergunta(c, k == ABRIR ? "Abrir o quê?" : "Ir para onde?", r -> { if (r == null) return; List<String> l = completa(k, r); executa(c, entende(l), l); }); return; } fala(c);
     }
     /** Pura: "Waze" → "abrir Waze"; se ele repetiu a ordem inteira, fica como está. */
@@ -125,12 +133,18 @@ public final class Comando {
     private static void soltaSom() { if (ditado != null) ditado.larga(); ditado = null; paraSom = null; }
     private static void fimSom(final Context c, List<String> l) {
         final Ditado d = ditado; final OuviuSom r = paraSom; final boolean rapida = curta; final int ro = rodada; ditado = null; paraSom = null; if (d == null || r == null) return;
-        if (!primeira(l).isEmpty()) { final String g = primeira(l); if (!rapida && Ditado.falta(c)) { d.chega(); d.espera(s -> { s.apaga(); Ditado.aprende(c, s, g); }); } else d.larga(); r.com(l, null); Escuta.volta(c, 200); return; }
+        if (!primeira(l).isEmpty()) { d.larga(); r.com(l, null); Escuta.volta(c, 200); return; }
         perguntando = true; Ouvindo.mostra(c, Ouvindo.FALA, "Ouvindo…"); final String mic = Gravador.quem(c); Olhos.tela().postDelayed(d::chega, d.msg ? 20_000 : 6_000);
         d.espera(s -> { if (ro != rodada) { s.apaga(); return; } if (!s.voz) { log(c, "ninguém falou (nem o Google nem a gravação ouviram voz)"); perguntando = false; Escuta.volta(c, 300); r.com(null, s); return; }
-            log(c, "o Google não ouviu, mas a gravação tem voz • microfones abertos: " + mic); if (rapida || Ditado.cano(c) <= 0) { perguntando = false; Escuta.volta(c, 300); r.com(null, s); return; }
-            Ouvindo.mostra(c, Ouvindo.FALA, "Entendendo…"); Ditado.google(c, s, null, x -> { if (ro != rodada) { s.apaga(); return; } perguntando = false; Escuta.volta(c, 300); r.com(primeira(x).isEmpty() ? null : x, s); }); });
+            log(c, "o Google não ouviu, mas a gravação tem voz • microfones abertos: " + mic); perguntando = false; Escuta.volta(c, 300); r.com(null, s); });
     }
+    /** 5.286: um microfone só, o do app, desde o primeiro instante. O som vai direto para o reconhecedor escrever; a gravação fica de reserva. */
+    private static void ouveNosso(final Context c) {
+        final int ro = rodada; final Ditado d = ditado; final OuviuSom r = paraSom; if (d == null || r == null) return; ++vez; perguntando = true; d.comeca(); vibra(c); mostra(c, "🎤  Responde");
+        final Runnable para = Leitor.le(c, Leitor.motor(c), d, Leitor.ganho(alto), p -> { if (ro == rodada) mostra(c, "🎤  Responde: " + p); }, 4000, (l, como, ms) -> { if (!primeira(l).isEmpty()) d.chega(); /* leitor que caiu não corta a fala dele no meio */ d.espera(s -> { if (s.voz) { Leitor.conta(c, !primeira(l).isEmpty(), como, ms); alto = Leitor.pico(s.pcm); } if (ro != rodada) { s.apaga(); return; } ditado = null; paraSom = null; perguntando = false; fecha(); if (!primeira(l).isEmpty()) { s.apaga(); r.com(l, null); } else r.com(null, s); Escuta.volta(c, 200); }); });
+        d.espera(s -> { if (!s.voz) para.run(); else if (ro == rodada) mostra(c, "Responde: entendendo…"); });
+    }
+    /** O pico da última fala dele, para aumentar o som na medida. */ private static int alto = 6000;
     /** Ele escolheu com o dedo, ou desistiu: para de ouvir. */ static void desiste(Context c) { Olhos.tela().post(() -> para(c)); }
     private static void para(Context c) { rodada++; perguntando = false; soltaSom(); fecha(); Escuta.volta(c, 300); }
     /** Medido em 01/01: o detector do app ouve "não manda" como "manda". Por isso ele só serve para PARAR ("não", "cancela"); quem autoriza o envio é o Google ou o dedo. */
@@ -144,10 +158,11 @@ public final class Comando {
     /** O tempinho para dizer "não": ouvem o Google e o detector do app ao mesmo tempo. Se um dos dois ouvir "não" ou "cancela", para. */
     private static void janelaNossa(final Context c, final Ouviu r) {
         final int eu = ++vez; perguntando = true; mostra(c, "Mandando: " + curto(naEtiqueta) + "\n🎤  diz CANCELA ou toca aqui para parar"); final Ditado d = new Ditado(c, false); d.comeca(); final Runnable nao = () -> { if (eu != vez) return; d.larga(); perguntando = false; fecha(); r.com(java.util.Collections.singletonList("não")); Escuta.volta(c, 200); };
-        try { if (SpeechRecognizer.isRecognitionAvailable(c)) { sr = SpeechRecognizer.createSpeechRecognizer(c); sr.setRecognitionListener(new RecognitionListener() {
+        final boolean nosso = Leitor.pronto(c); if (nosso) Leitor.le(c, Leitor.motor(c), d, Leitor.ganho(alto), p -> { if (eu == vez && sim(java.util.Collections.singletonList(p)) < 0) nao.run(); }, 1200, (l, como, ms) -> { if (eu == vez && sim(l) < 0) nao.run(); });
+        try { if (!nosso && SpeechRecognizer.isRecognitionAvailable(c)) { sr = SpeechRecognizer.createSpeechRecognizer(c); sr.setRecognitionListener(new RecognitionListener() {
             private void v(Bundle b) { if (eu == vez && b != null && sim(b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)) < 0) nao.run(); } @Override public void onPartialResults(Bundle b) { v(b); } @Override public void onResults(Bundle b) { v(b); } @Override public void onError(int e) { }
             @Override public void onReadyForSpeech(Bundle b) { } @Override public void onBeginningOfSpeech() { } @Override public void onRmsChanged(float x) { } @Override public void onBufferReceived(byte[] b) { } @Override public void onEndOfSpeech() { } @Override public void onEvent(int t, Bundle b) { } }); sr.startListening(pedido().putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true).putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, c.getPackageName())); } } catch (Throwable t) { log(c, "tempinho sem o Google: " + t.getClass().getSimpleName()); }
-        Olhos.tela().postDelayed(() -> { if (eu != vez) return; d.chega(); d.espera(s -> { if (eu != vez) return; Olhos.linha("zap").post(() -> { final boolean n = negou(s); Olhos.tela().post(() -> { if (eu != vez) return; if (n) { nao.run(); return; } perguntando = false; fecha(); r.com(java.util.Collections.singletonList("sim")); Escuta.volta(c, 200); }); }); }); }, JANELA_MS + 300);
+        Olhos.tela().postDelayed(() -> { if (eu != vez) return; d.chega(); d.espera(s -> { if (eu != vez) return; Olhos.linha("zap").post(() -> { final boolean n = negou(s); Olhos.tela().postDelayed(() -> { if (eu != vez) return; if (n) { nao.run(); return; } perguntando = false; fecha(); r.com(java.util.Collections.singletonList("sim")); Escuta.volta(c, 200); }, nosso && s.voz ? 900 : 0); }); }); }, JANELA_MS + 300);
     }
     private static String curto(String s) { return s == null ? "" : s.length() > 140 ? s.substring(0, 140) + "…" : s; }
     private static void pergunta(final Context c, final String diz, final boolean sn, final int tent, final Ouviu r) { final int ro = ++rodada; perguntando = true; Escuta.pausa(); Ouvindo.esconde(); Voz.responde(c, diz); final long t0 = System.currentTimeMillis(); Olhos.tela().postDelayed(new Runnable() { @Override public void run() { if (ro != rodada) return; long d = System.currentTimeMillis() - t0; if (d < 25_000L && (Voz.falando() || d < 700 || !Voz.pronta() && d < 4000)) { Olhos.tela().postDelayed(this, 80); return; } Olhos.tela().postDelayed(() -> { if (ro != rodada) return; perguntando = false; fala(c, r, sn, tent); }, 200); /* o finzinho da própria voz não entra na resposta */ } }, 300); }
@@ -155,8 +170,9 @@ public final class Comando {
     private static void fala(final Context c, final Ouviu r, final boolean sn, final int tent) { if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { Olhos.tela().post(() -> fala(c, r, sn, tent)); return; }
         Escuta.pausa(); Ouvindo.esconde();
         if (sr != null) { soltaSom(); fecha(); return; } // tocou de novo: desiste
-        Ditado.corta(); if (tent == JANELA && Ouvido.temModelo() && permitido(c) && c instanceof AccessibilityService) { janelaNossa(c, r); return; }
+        Leitor.corta(); if (tent == JANELA && Ouvido.temModelo() && permitido(c) && c instanceof AccessibilityService) { janelaNossa(c, r); return; }
         if (!permitido(c) || !(c instanceof AccessibilityService)) { tela(c, false); return; }
+        if (tent == SOM && Leitor.pronto(c)) { ouveNosso(c); return; }
         if (!SpeechRecognizer.isRecognitionAvailable(c)) { tela(c, true); return; }
         final int eu = ++vez;
         try {
