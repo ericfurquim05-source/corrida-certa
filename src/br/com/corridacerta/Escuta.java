@@ -29,7 +29,7 @@ public final class Escuta {
     }
     private static void confereJa(Context c) {
         String p = parado(c); if (p != null) { chamou = false; boolean fala = Voz.falando() && !Comando.ocupado() && ligada(c); if (fala) Ouvido.surdo(true); else Ouvido.para(); estado = "parada: " + p; if (!fala && !Comando.ocupado()) Ouvindo.esconde(); if (fala || Comando.ocupado()) volta(c, 300); return; }
-        if (!Ouvido.pronto()) chamou = false; Apps.prepara(c); Zap.prepara(c); Ouvido.liga(c); estado = Ouvido.estado(); if (Ouvido.falhou()) { Ouvindo.esconde(); return; } if (chamou) return; Ouvindo.mostra(c, Ouvido.pronto() ? Ouvindo.ESCUTANDO : Ouvindo.ABRINDO, null); if (!Ouvido.pronto()) volta(c, 1000);
+        if (!Ouvido.pronto()) chamou = false; Apps.prepara(c); Zap.prepara(c); Ouvido.liga(c); estado = Ouvido.estado(); if (Ouvido.falhou()) { Ouvindo.esconde(); return; } if (chamou) return; if (Ouvido.pronto()) Leitor.confere(c); Ouvindo.mostra(c, Ouvido.pronto() ? Ouvindo.ESCUTANDO : Ouvindo.ABRINDO, null); if (!Ouvido.pronto()) volta(c, 1000);
     }
     private static int fila; /** Uma conferida marcada por vez. */
     static void volta(final Context c, long ms) { if (!ligada(c)) return; final int eu = ++fila; Olhos.tela().postDelayed(() -> { if (eu == fila) try { confereJa(c); } catch (Throwable ignored) { } }, ms); }
@@ -38,9 +38,9 @@ public final class Escuta {
     static void ouviu(Context c, String o) {
         if (parado(c) != null) return; if (Ouvido.NAO.equals(o)) { Ouvindo.mostra(c, Ouvindo.NAO, null); chamou = false; volta(c, 300); return; } Comando.vibra(c); chamou = Ouvido.ARMOU.equals(o); if (chamou) { Ouvindo.mostra(c, Ouvindo.FALA, null); return; } // amarelo "Escutando": agora é a ordem
         List<String> l = Collections.singletonList(o); int k = o.startsWith(Ouvido.CHAMA) ? Comando.NADA : Comando.entende(l);
-        if (k == Comando.NADA) { Comando.continua(c, intencao(o)); return; } if (k != Comando.SOCORRO) Ouvindo.mostra(c, Ouvindo.FALA, o); Comando.desde = System.currentTimeMillis(); Comando.executa(c, k, l); volta(c, 300);
+        if (k == Comando.NADA) { Comando.continua(c, intencao(o), o); return; } if (k != Comando.SOCORRO) Ouvindo.mostra(c, Ouvindo.FALA, o); Comando.desde = System.currentTimeMillis(); Comando.executa(c, k, l); volta(c, 300);
     }
     /** 5.284 (31/12 16:54:17: "comando, mandar mensagem", ele ditou "te amo" e veio "Não entendi"). Pura: do que se trata a ordem livre? */
-    public static int intencao(String o) { String s = " " + (o == null ? "" : o.replace("?", "")) + " "; return s.contains(" áudio ") ? Comando.AUDIO : s.contains(" responder ") ? Comando.RESPONDER : s.matches(".* (?:mandar?|mensage(?:m|ns)|escrever) .*") ? Comando.MANDAR : s.contains(" abrir ") ? Comando.ABRIR : s.startsWith(" ir ") ? Comando.IR : Comando.NADA; }
-    static org.json.JSONObject diag(Context c) throws org.json.JSONException { return new org.json.JSONObject().put("ligada", ligada(c)).put("estado", estado).put("detector", Ouvido.diag()).put("google_le_gravacao", Ditado.cano(c)).put("aplicativos_que_abre", Apps.quantos()).put("contatos_na_memoria", Zap.naAgenda()).put("altura_da_voz", Voz.parte(c)).put("voz_comecou_em_ms", Voz.atraso).put("gravar_historico_ms", Grava.demorou()); }
+    public static int intencao(String o) { String s = " " + (o == null ? "" : o.replace("?", "")) + " "; return s.contains(" áudio ") ? Comando.AUDIO : s.contains(" responder ") ? Comando.RESPONDER : s.matches(".* (?:mandar?|enviar?|mensage(?:m|ns)|escrever) .*") ? Comando.MANDAR : s.contains(" abrir ") ? Comando.ABRIR : s.startsWith(" ir ") ? Comando.IR : Comando.NADA; }
+    static org.json.JSONObject diag(Context c) throws org.json.JSONException { return new org.json.JSONObject().put("ligada", ligada(c)).put("estado", estado).put("detector", Ouvido.diag()).put("leitor", Leitor.diag(c)).put("aplicativos_que_abre", Apps.quantos()).put("contatos_na_memoria", Zap.naAgenda()).put("altura_da_voz", Voz.parte(c)).put("voz_comecou_em_ms", Voz.atraso).put("gravar_historico_ms", Grava.demorou()); }
 }

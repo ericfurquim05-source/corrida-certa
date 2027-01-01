@@ -102,3 +102,5 @@ Conversa
 Ouvido
 Ditado
 Escolha
+Leitor
+Ogg
