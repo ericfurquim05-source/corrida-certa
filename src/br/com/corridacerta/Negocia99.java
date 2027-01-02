@@ -536,6 +536,7 @@ public final class Negocia99 {
     /** 5.19: leitura mais velha que isso não toca; o aceite precisa de duas leituras iguais dentro da janela. */
     static final long STALE_MS = 3500, ACCEPT_WINDOW_MS = 8000;
     /** 5.19: pede leituras novas da tela da 99 (o print sai em ~0,7 s, em vez de esperar 3 s com a tela parada). */
+    private static long corEm; static void pelaCor(CopilotService s) { long now = System.currentTimeMillis(); if (now - corEm > 20_000) log(s, "a palavra Aceitar não veio na foto: achei o botão pela cor"); corEm = now; } // 5.292
     private static void reread(CopilotService s) {
         if (Shot99.comPressa(System.currentTimeMillis())) for (int k = 1; k <= 3; k++) main().postDelayed(() -> { try { Receipt99Reader.poke(s); } catch (Throwable ignored) { } }, 60L + 250L * k); // 5.257: a 2ª foto do aceite não espera
         else main().postDelayed(() -> { try { Receipt99Reader.poke(s); } catch (Throwable ignored) { } }, 300);
@@ -1295,14 +1296,14 @@ public final class Negocia99 {
                     p = c; break;
                 }
             if (plans.size() == 1) { Plan c0 = plans.get(0); long cc = c0.offerCents > 0 ? c0.offerCents : c0.cents; // 5.190: cartão em toda oferta da 99
-                int v = c0.kind == 3 ? Cartao.BOA : c0.kind == 1 || c0.kind == 2 ? Cartao.NEGOCIA : c0.why != null && c0.why.startsWith(ROTA_WHY) ? Cartao.EM_CORRIDA : Cartao.RUIM;
+                int v = c0.kind == 3 || c0.why != null && c0.why.startsWith(SEM_BOTAO) ? Cartao.BOA : c0.kind == 1 || c0.kind == 2 ? Cartao.NEGOCIA : c0.why != null && c0.why.startsWith(ROTA_WHY) ? Cartao.EM_CORRIDA : Cartao.RUIM;
                 String wy = c0.kind == 1 ? "pede " + money(c0.cents) : c0.kind == 0 ? (c0.why != null && c0.why.startsWith(ROTA_WHY) && c0.why.contains(Busy.ASK_WHY) ? Busy.ASK_WHY : c0.why) : "";
                 if (c0.kind != 0 || (c0.why != null && !c0.why.isEmpty())) Cartao.show(s, "99", cc, c0.km, c0.pickupKm, v, wy); }
             for (Plan c : plans) if (c.kind == 0 && !why.containsKey(c.key) && (all.contains("aceitar") || c.offerCents > 0)) { why.put(c.key, now); log(s, "não negociou: " + c.why); } // 5.114: valor fixo também deixa o motivo
             if (p == null && plans.size() == 1 && plans.get(0).why != null && plans.get(0).why.startsWith(SEM_BOTAO) && !rotaBusy) { // 5.257: paga a regra e o botão não saiu na foto: lê de novo já, e na 3ª avisa você
                 Plan c = plans.get(0); int n = semBotao.getOrDefault(c.key, 0) + 1; if (semBotao.size() > 60) semBotao.clear(); semBotao.put(c.key, n);
-                if (n <= 4) { Shot99.pressa(now); reread(s); }
-                if (n == 2 && AlertaApps.veta(s, c.text, c.key, now) == null) { log(s, "não achei o botão: avisou você"); Voz.say(s, "Noventa e nove boa, aceita", true); }
+                if (n <= 14) { Shot99.pressa(now); reread(s); } // 5.292: insiste enquanto a oferta está na tela, calado (na 99 o aceite é automático, quem fala "aceita" é só o Uber)
+                if (n == 2) log(s, "não achei o botão Aceitar na foto, tentando de novo");
                 return;
             }
             if (p == null) {

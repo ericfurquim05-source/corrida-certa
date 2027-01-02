@@ -67,7 +67,7 @@ public final class Updater {
     public static boolean available(Context c) { return newer(p(c).getLong("upd_code", 0), current(c)); }
     public static String name(Context c) { return p(c).getString("upd_name", ""); }
     /** " (13 MB, uma vez só)" ou " (já baixado)". */
-    public static String peso(Context c) { long s = p(c).getLong("upd_size", 0); return pronto(c) != null ? " • já baixado, não gasta internet" : s > 0 ? " • " + Math.max(1, Math.round(s / 1048576.0)) + " MB" : ""; }
+    public static String peso(Context c) { JSONObject k = pedaco(c); long s = k != null ? k.optLong("size") : p(c).getLong("upd_size", 0); return pronto(c) != null ? " • já baixado, não gasta internet" : s > 0 ? " • " + Math.max(1, Math.round(s / 1048576.0)) + " MB" : ""; }
     public static String notes(Context c) { return p(c).getString("upd_notes", ""); }
 
     /** Procura versão nova em segundo plano (no máximo a cada 'gapMs'). */
@@ -80,8 +80,7 @@ public final class Updater {
         new Thread(() -> {
             try {
                 JSONObject o = best(fetch(VERSION_URLS[2]), fetch(VERSION_URLS[0]), fetch(VERSION_URLS[1])); if (o == null) return;
-                p(app).edit().putLong("upd_at", System.currentTimeMillis()).putLong("upd_code", o.optLong("versionCode")).putString("upd_name", o.optString("versionName"))
-                        .putString("upd_url", o.optString("url")).putString("upd_notes", o.optString("notes")).putLong("upd_size", o.optLong("size")).putString("upd_sha", o.optString("sha256")).apply();
+                guarda(app, o);
                 Runnable r = achou; if (r != null && newer(o.optLong("versionCode"), current(app))) new Handler(Looper.getMainLooper()).post(r);
                 if (newer(o.optLong("versionCode"), current(app)) && p(app).getLong("upd_notified", 0) != o.optLong("versionCode")) {
                     p(app).edit().putLong("upd_notified", o.optLong("versionCode")).apply();
@@ -116,7 +115,7 @@ public final class Updater {
     /** Pura: tentativa parada há mais de 1 min não segura o botão. */
     public static boolean preso(long passo, long now) { return now - passo > PRESO_MS || now < passo; }
     /** Pura: "Baixando 12 de 44 MB (27%)". */
-    public static String progresso(long feito, long total) { long mb = 1048576; return total > 0 ? "Baixando " + feito / mb + " de " + total / mb + " MB (" + Math.min(100, feito * 100 / total) + "%)" : "Baixando " + feito / mb + " MB"; }
+    public static String progresso(long feito, long total) { long mb = 1048576; if (total > 0 && total < 10 * mb) return String.format(java.util.Locale.ROOT, "Baixando %.1f de %.1f MB (%d%%)", feito / (double) mb, total / (double) mb, Math.min(100, feito * 100 / total)).replace('.', ','); return total > 0 ? "Baixando " + feito / mb + " de " + total / mb + " MB (" + Math.min(100, feito * 100 / total) + "%)" : "Baixando " + feito / mb + " MB"; }
     /** Pura: o que cada resposta do instalador quer dizer. */
     public static String motivo(int st, String msg) {
         String m = st == PackageInstaller.STATUS_FAILURE_BLOCKED ? "O celular bloqueou a instalação. No Samsung, veja Configurações → Segurança e privacidade → Bloqueador automático."
@@ -146,7 +145,7 @@ public final class Updater {
             new Handler(Looper.getMainLooper()).post(() -> { try { if (a.isFinishing() || janela != j || !j.isShowing()) return; if (nova) install(a); else j.setMessage(o == null ? "Não consegui procurar. Confira a internet, ou baixe pelo navegador." : "Você já está na versão mais nova (" + Diag.VERSION + ")."); } catch (Throwable ignored) { } });
         }, "cc-update-find").start();
     }
-    private static void guarda(Context app, JSONObject o) { p(app).edit().putLong("upd_at", System.currentTimeMillis()).putLong("upd_code", o.optLong("versionCode")).putString("upd_name", o.optString("versionName")).putString("upd_url", o.optString("url")).putString("upd_notes", o.optString("notes")).putLong("upd_size", o.optLong("size")).putString("upd_sha", o.optString("sha256")).apply(); }
+    private static void guarda(Context app, JSONObject o) { p(app).edit().putLong("upd_at", System.currentTimeMillis()).putLong("upd_code", o.optLong("versionCode")).putString("upd_name", o.optString("versionName")).putString("upd_url", o.optString("url")).putString("upd_notes", o.optString("notes")).putLong("upd_size", o.optLong("size")).putString("upd_sha", o.optString("sha256")).putString("upd_patch", o.optJSONObject("patch") == null ? "" : o.optJSONObject("patch").toString()).apply(); } // 5.292: o pedaço
 
     /** Baixa e instala (o Android pede a confirmação). */
     public static void install(final Activity a) {
@@ -166,14 +165,28 @@ public final class Updater {
             try {
                 File f = ja;
                 if (f == null) { f = arquivo(app, p(app).getLong("upd_code", 0));
-                    baixa(url, f, p(app).getLong("upd_size", 0), p(app).getString("upd_sha", ""), (feito, total) -> { if (vez != corrida) throw new IllegalStateException("outra tentativa começou"); passoAt = System.currentTimeMillis(); mostra(progresso(feito, total)); });
-                    log(app, "baixou inteiro: " + f.length() / 1048576 + " MB (fica guardado até instalar)"); }
+                    final Anda anda = (feito, total) -> { if (vez != corrida) throw new IllegalStateException("outra tentativa começou"); passoAt = System.currentTimeMillis(); mostra(progresso(feito, total)); };
+                    final long tam = p(app).getLong("upd_size", 0); final String sha = p(app).getString("upd_sha", ""); JSONObject k = pedaco(app); String r = null;
+                    if (k != null) { r = menor(k, url, new File(app.getApplicationInfo().sourceDir), f, tam, sha, anda); if (vez != corrida) return; log(app, r == null ? "baixou só o que mudou: " + k.optLong("size") / 1024 + " KB" : "não deu para baixar só o que mudou (" + r + "): vai inteiro"); }
+                    if (k == null || r != null) { baixa(url, f, tam, sha, anda); log(app, "baixou inteiro: " + f.length() / 1048576 + " MB (fica guardado até instalar)"); } }
                 if (vez == corrida) entrega(app, f, 0, vez);
             } catch (Throwable t) { if (vez != corrida) return; installing = false; passo(app, "A internet caiu (" + t.getMessage() + "). O que já baixou está guardado: toque em Instalar e continua de onde parou."); }
         }, "cc-update-install").start();
     }
 
     // ---------- 5.246 (Eric, 27/12 12:20, no 4G: "tive que baixar 3 vezes pra instalar... gastei 150 MB"): baixa uma vez só ----------
+    // ---------- 5.292 (Eric, 02/01 07:51: "atualização tem que ser só uma atualização, não baixar todo o aplicativo de volta"): baixa só o que mudou ----------
+    /** O pedaço da versão nova, ou null. */ static JSONObject pedaco(Context c) { try { JSONObject k = new JSONObject(p(c).getString("upd_patch", "")); return allowed(k.optString("url")) && k.optLong("size") > 0 && k.optString("sha256").length() == 64 ? k : null; } catch (Throwable t) { return null; } }
+    public static final long MAX_BUSCA = 12L * 1048576;
+    /** Baixa o pedaço e monta o instalador com o que já está no celular. Devolve null se deu certo, ou o motivo para baixar inteiro. Queda de internet sai como exceção (não vira 49 MB). Testável sem Android. */
+    public static String menor(JSONObject k, final String url, File instalado, File destino, long tam, String sha, Anda anda) throws Exception {
+        if (tam <= 0 || sha == null || sha.length() != 64) return "sem conferência"; File g = new File(destino.getPath() + ".ccp"), novo = new File(destino.getPath() + ".novo");
+        try { baixa(k.optString("url"), g, k.optLong("size"), k.optString("sha256"), anda); } catch (java.io.IOException e) { String m = String.valueOf(e.getMessage()); if (m.startsWith("resposta 4") || m.contains("defeito")) { g.delete(); return m; } throw e; }
+        try { Pedaco.monta(g, instalado, novo, tam, (de, n) -> trecho(url, de, n), MAX_BUSCA); if (!sha.equalsIgnoreCase(sha(novo))) return "montado diferente"; destino.delete(); return novo.renameTo(destino) ? null : "não guardou"; }
+        catch (java.io.IOException e) { return String.valueOf(e.getMessage()); } finally { g.delete(); novo.delete(); }
+    }
+    private static byte[] trecho(String url, long de, int n) throws java.io.IOException {
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection(); try { h.setRequestProperty("Accept-Encoding", "identity"); h.setConnectTimeout(15000); h.setReadTimeout(30000); h.setRequestProperty("Range", "bytes=" + de + "-" + (de + n - 1)); if (h.getResponseCode() != 206) throw new java.io.IOException("resposta " + h.getResponseCode()); try (InputStream in = h.getInputStream()) { passoAt = System.currentTimeMillis(); return readAll(in); } } finally { h.disconnect(); } }
     private static volatile long corrida; private static volatile int sessao = -1, tentou;
     public interface Anda { void em(long feito, long total); }
     static File arquivo(Context c, long code) { File d = new File(c.getNoBackupFilesDir(), "atualizacao"); d.mkdirs(); return new File(d, "cc_" + code + ".apk"); }
@@ -181,7 +194,7 @@ public final class Updater {
     static File pronto(Context c) { try { File f = arquivo(c, p(c).getLong("upd_code", 0)); return f.exists() && available(c) ? f : null; } catch (Throwable t) { return null; } }
     /** Apaga instalador de versão que já está instalada (ou mais velha). */
     static void limpa(Context c) { try { File[] l = new File(c.getNoBackupFilesDir(), "atualizacao").listFiles(); if (l == null) return; long cur = current(c); for (File f : l) if (velho(f.getName(), cur)) f.delete(); } catch (Throwable ignored) { } }
-    public static boolean velho(String nome, long atual) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("cc_(\\d+)\\.apk(?:\\.part)?").matcher(nome); return !m.matches() || Long.parseLong(m.group(1)) <= atual; }
+    public static boolean velho(String nome, long atual) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("cc_(\\d+)\\.apk(?:\\.ccp|\\.novo)?(?:\\.part)?").matcher(nome); return !m.matches() || Long.parseLong(m.group(1)) <= atual; }
     public static String sha(File f) throws Exception {
         java.security.MessageDigest d = java.security.MessageDigest.getInstance("SHA-256"); try (InputStream in = new java.io.FileInputStream(f)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) d.update(b, 0, n); }
         StringBuilder s = new StringBuilder(); for (byte x : d.digest()) s.append(String.format("%02x", x)); return s.toString();
