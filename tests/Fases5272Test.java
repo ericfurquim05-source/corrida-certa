@@ -7,9 +7,9 @@ public class Fases5272Test {
     static String rd(String f) throws Exception { return new String(Files.readAllBytes(Paths.get(f)), "UTF-8"); }
     static void ouve(int k, String... fs) { for (String f : fs) ok(Comando.entende(f) == k, "\"" + f + "\" deu " + Comando.entende(f) + ", esperava " + k); }
     public static void main(String[] z) throws Exception {
-        int[] r = {150, 200, 250};
+        int[] r = {165, 200, 250}; /* 5.290 */
         for (int f = 1; f <= 3; f++) { Map<String, Integer> m = Fases.padrao(f); ok(m.get(Negocia99.PREF_ROTA) == r[f - 1] && m.get(Negocia99.PREF_99) == r[f - 1], "fase " + f + ": Rota e 99 no mesmo valor"); ok(m.get(Negocia99.PREF_DE99) < r[f - 1] && m.get(Negocia99.PREF_CURTA) > r[f - 1], "negocia abaixo e curta acima da régua"); }
-        ok(Fases.padrao(1).get(Negocia99.PREF_DE99) == 120 && Fases.padrao(1).get(Negocia99.PREF_CURTA) == 200, "fase 1 = o que ele já usa hoje");
+        ok(Fases.padrao(1).get(Negocia99.PREF_DE99) == 130 && Fases.padrao(1).get(Negocia99.PREF_CURTA) == 215, "fase 1 a R$1,65 (5.290)");
         ok(Fases.perto(150) == 1 && Fases.perto(200) == 2 && Fases.perto(250) == 3 && Fases.perto(300) == 3, "começa na fase mais perto do que ele usa");
         Map<String, Integer> g = Fases.junta(2, "{\"" + Negocia99.PREF_ROTA + "\":210,\"" + Negocia99.PREF_99 + "\":5}"); ok(g.get(Negocia99.PREF_ROTA) == 210 && g.get(Negocia99.PREF_99) == 200, "volta o que ele mexeu; valor estranho fica no padrão"); ok(Fases.junta(3, "lixo").equals(Fases.padrao(3)), "guardado estragado: padrão");
         ok(Fases.fala(2).equals("Fase 2"), "fala curta");
