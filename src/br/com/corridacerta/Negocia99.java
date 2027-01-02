@@ -532,11 +532,11 @@ public final class Negocia99 {
     private static int plusTaps;
     private static long settleUntil, lastValue = -1;
     private static int stuck, plusNet, unreadAfterKeypad, unreadConfirm;
-    private static String acceptKey = ""; private static long acceptAt;
+    private static String acceptKey = ""; private static long acceptAt, acceptFoto;
     /** 5.19: leitura mais velha que isso não toca; o aceite precisa de duas leituras iguais dentro da janela. */
     static final long STALE_MS = 3500, ACCEPT_WINDOW_MS = 8000;
     /** 5.19: pede leituras novas da tela da 99 (o print sai em ~0,7 s, em vez de esperar 3 s com a tela parada). */
-    private static long corEm; static void pelaCor(CopilotService s) { long now = System.currentTimeMillis(); if (now - corEm > 20_000) log(s, "a palavra Aceitar não veio na foto: achei o botão pela cor"); corEm = now; } // 5.292
+    private static long corEm; static void pelaCor(CopilotService s) { long now = System.currentTimeMillis(); if (now - corEm > 3_000) log(s, "a palavra Aceitar não veio na foto: achei o botão pela cor"); corEm = now; } // 5.292
     private static void reread(CopilotService s) {
         if (Shot99.comPressa(System.currentTimeMillis())) for (int k = 1; k <= 3; k++) main().postDelayed(() -> { try { Receipt99Reader.poke(s); } catch (Throwable ignored) { } }, 60L + 250L * k); // 5.257: a 2ª foto do aceite não espera
         else main().postDelayed(() -> { try { Receipt99Reader.poke(s); } catch (Throwable ignored) { } }, 300);
@@ -1177,6 +1177,8 @@ public final class Negocia99 {
                             for (int i = 0; i < lines.size() && i < boxes.size(); i++) { Rect r = boxes.get(i); String t = Receipt99.normalized(lines.get(i)); if (r != null && (t.startsWith("pgto") || t.startsWith("dinheiro") || t.startsWith("negocia")) && r.top < top) top = r.top; }
                             if (top != Integer.MAX_VALUE) y = Math.max(Math.round(dm.heightPixels * 0.05f), top - Math.round(dm.heightPixels * 0.06f));
                         }
+                        List<int[]> bi = new ArrayList<>(); for (Rect r : boxes) bi.add(r == null ? null : new int[]{r.left, r.top, r.right, r.bottom}); // 5.293: X calculado nunca cai no Aceitar
+                        if (!Certa99.xLivre(y, lines, bi, dm.heightPixels)) { y = Math.round(dm.heightPixels * 0.074f); if (!Certa99.xLivre(y, lines, bi, dm.heightPixels)) return null; }
                         xr = new Rect(x - 5, y - 5, x + 5, y + 5);
                     }
                     return xr;
@@ -1189,7 +1191,7 @@ public final class Negocia99 {
         load(s); List<int[]> bx = new ArrayList<>(); for (Rect r : boxes) bx.add(r == null ? null : new int[]{r.left, r.top, r.right, r.bottom}); List<Plan> l = planAll(lines, bx); if (l.isEmpty()) return false; Plan p = l.get(0); long cents = p.offerCents > 0 ? p.offerCents : p.cents; Aceita.Vista v = Aceita.viu(Aceita.N99, cents, p.km, now); if (!quer || shotAt < Aceita.em || dialogActive()) return false;
         if (l.size() > 1 || listaEscolher(all)) { Aceita.fim(s, false, "Tem mais de uma na tela"); return true; } if (Aceita.trocou(v, Aceita.em)) { Aceita.fim(s, false, "Mudou a corrida"); return true; }
         String txt = p.text == null || p.text.isEmpty() ? String.join(" \n ", lines) : p.text, q = money(cents) + (p.km > 0 ? " em " + String.format(new Locale("pt", "BR"), "%.1f", p.km) + " km" : ""); if (cents > 0 && p.km > 0 && seenKeys.put(p.key, now) == null) OfferLog99.seen(s.getFilesDir(), p.key, cents, minCents, p.pickupKm, p.km, now);
-        if (Aceita.pede == Aceita.RECUSAR) { Rect x = ondeX(s, lines, boxes, p.key); xMark("x|" + p.key, now); tap(s, x); OfferLog99.mark(s.getFilesDir(), p.key, OfferLog99.X, now); log(s, "recusou por voz: " + q); Aceita.fim(s, true, "Recusei"); return true; }
+        if (Aceita.pede == Aceita.RECUSAR) { Rect x = ondeX(s, lines, boxes, p.key); if (x == null) { Shot99.pressa(now); reread(s); return true; } xMark("x|" + p.key, now); tap(s, x); OfferLog99.mark(s.getFilesDir(), p.key, OfferLog99.X, now); log(s, "recusou por voz: " + q); Aceita.fim(s, true, "Recusei"); return true; }
         if (Busy.enabled(s) && (Busy.inRota(s, now) || Busy.justAccepted99(now) || Uber.inRide(now) || Busy.in99(s.getFilesDir(), now)) && !Chegando.pode(s, false, p.pickupKm, now)) { log(s, "não aceitou por voz: já tem corrida"); Aceita.fim(s, false, "Tu já está em corrida"); return true; }
         int[] b = botaoAceitar(lines, bx); if (b == null) { Shot99.pressa(now); reread(s); return true; } // lê de novo até achar ou passar o tempo
         done.put(p.key, now); tap(s, new Rect(b[0], b[1], b[2], b[3])); OfferLog99.mark(s.getFilesDir(), p.key, OfferLog99.ACEITOU, now); accTapKey = p.key; accTapAt = now; accRetried = false; accBox = b.clone(); Busy.acceptedReal99(now, cents); Busy.list99 = Busy.isList99(txt); Busy.accepted99(txt, now); VoltaCentro.noteAccepted(s, String.join(" \n ", lines), now); log(s, "aceitou por voz: " + q); logText(s, txt); sayRide(s, cents, p.km, txt, "você mandou por voz", false); Aceita.fim(s, true, "Aceitei"); return true;
@@ -1314,6 +1316,7 @@ public final class Negocia99 {
                         && !xBlockedAfterAsk(now, askTapAt)
                         && !leaveForAnalysis(s, lines, plans.get(0).key, now)) { // 4.98: abaixo da regra vai pro X mesmo com alerta de bairro/mercado; 5.104: meio-termo fica para analisar
                     Rect xr = ondeX(s, lines, boxes, plans.get(0).key);
+                    if (xr == null) { if (!why.containsKey("xperto|" + plans.get(0).key)) { why.put("xperto|" + plans.get(0).key, now); log(s, "X cancelado: cairia no botão Aceitar; lendo de novo"); } reread(s); return; } // 5.293
                     xMark("x|" + plans.get(0).key, now); tap(s, xr); OfferLog99.mark(s.getFilesDir(), plans.get(0).key, OfferLog99.X, now); log(s, "recusou no X em " + xr.centerX() + "," + xr.centerY() + ": " + plans.get(0).why);
                 } else if ((dismissOn || rotaBusy) && !(dialogTarget > 0 && now < dialogUntil && !confirmed) && now - shotAt <= STALE_MS) fastX(s, lines, boxes, plans, now);
                 else if ((dismissOn || rotaBusy) && now - shotAt > STALE_MS && plans.size() >= 1 && plans.get(0).kind == 0 && xReason(plans.get(0).why)) { if (!why.containsKey("xvelha|" + plans.get(0).key)) { why.put("xvelha|" + plans.get(0).key, now); log(s, "X esperando leitura nova (" + (now - shotAt) + " ms)"); } reread(s); } // 5.159 (Eric, 09/12: "99 demorando demais pra recusar")
@@ -1331,8 +1334,9 @@ public final class Negocia99 {
             // uma leitura errada de km não aceita corrida abaixo da regra.
             if (p.kind == 3) {
                 // 5.19: a 2ª leitura é pedida na hora (com a tela parada ela só vinha depois de 4 s ou mais, e o aceite nunca acontecia)
-                if (!p.key.equals(acceptKey) || now - acceptAt > ACCEPT_WINDOW_MS) { acceptKey = p.key; acceptAt = now; Shot99.pressa(now); reread(s); return; }
-                acceptKey = "";
+                boolean nova = !p.key.equals(acceptKey) || now - acceptAt > ACCEPT_WINDOW_MS, prova = nova && plans.size() == 1 && now - corEm > 3000 && Certa99.confere(String.join(" \n ", lines), p.offerCents > 0 ? p.offerCents : p.cents, p.km); // 5.293: os números do cartão se confirmam: uma foto basta
+                if (nova && !prova) { acceptKey = p.key; acceptAt = now; acceptFoto = shotAt; Shot99.pressa(now); reread(s); return; }
+                log(s, "tempo do aceite: " + (now - (prova ? shotAt : acceptFoto)) + " ms desde a 1ª foto • " + (prova ? "1 foto, números conferem" : "2 fotos")); acceptKey = "";
             }
             // 4.87: trava de segurança: um toque que não é "aceitar" nunca pode cair perto de um botão "Aceitar por".
             if (p.kind != 3) {

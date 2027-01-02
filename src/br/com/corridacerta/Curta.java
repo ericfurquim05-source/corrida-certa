@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 public final class Curta {
     private Curta() { }
     public static final String PREF_MIN = "curta_min_rate"; public static final int MIN_PADRAO = 100; /** Os testes antigos rodam com a regra de antes; Negocia99.load liga. */ public static volatile boolean on = false; public static volatile long minCents = MIN_PADRAO;
-    /** Sem o minuto na tela: 8 de cada 10 viagens daqui levam até isso por km. */ public static final double MIN_POR_KM = 2.8;
+    /** Sem o minuto na tela. 5.293: era 2,8 e nas pequenas que pagam o km 1 de cada 4 aceitas não pagava o minuto; com 3,5 cai para 1 em 18 (265 ofertas do Rota dele). */ public static final double MIN_POR_KM = 3.5;
     private static final Pattern DEPOIS = Pattern.compile("\\(\\s*(\\d{1,3}(?:[.,]\\d{1,3})?)\\s*(km|m)\\s*\\)(?:\\s*(\\d{1,3})\\s*min)?");
     /** Pura: minutos da busca mais a viagem; -1 = não deu para ler. O Rota às vezes escreve o minuto depois do km, e não mostra o da busca. */
     public static double minutos(String raw, double km) {
