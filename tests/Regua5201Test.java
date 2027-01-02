@@ -27,7 +27,7 @@ public class Regua5201Test {
         Negocia99.picoOn = false; Negocia99.peakNow = false; Negocia99.applyRegua();
         ok(Negocia99.rotaCorridaoOk(2500, 2.50) && Negocia99.rotaCorridaoOk(900, 3.50) && !Negocia99.rotaCorridaoOk(1900, 1.85) && !Negocia99.rotaCorridaoOk(3000, Double.NaN), "Rota (5.235: 2,50; corridinha a 3,50)");
         String ac = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Rota77Acceptor.java")), "UTF-8");
-        ok(ac.contains("if(Negocia99.reguaOn){boolean ok=Negocia99.rotaCorridaoOk(fare,rate)") && ac.contains("hardRefuse=!ok&&(Double.isNaN(rate)||rate<1.5)"), "Rota: régua; abaixo de R$1,50/km Recusar, entre negocia");
+        ok(ac.contains("if(Negocia99.reguaOn){boolean ok=Negocia99.rotaCorridaoOk(fare,rate)") && ac.contains("hardRefuse=!ok&&(Double.isNaN(rate)||rate<1.5||Curta.pequena(fare))"), "Rota: régua; abaixo de R$1,50/km Recusar, entre negocia");
         String rn = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/RotaNegociator.java")), "UTF-8");
         ok(!rn.contains("if(Negocia99.reguaOn){phase=0;blocked=false;"), "5.212: Rota negocia na régua única");
         String pn = new String(Files.readAllBytes(Paths.get("src/br/com/corridacerta/Painel.java")), "UTF-8");

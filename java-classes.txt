@@ -106,3 +106,4 @@ Leitor
 Ogg
 Novo
 Aceita
+Curta
