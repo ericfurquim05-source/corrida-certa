@@ -532,7 +532,7 @@ public final class Negocia99 {
     private static int plusTaps;
     private static long settleUntil, lastValue = -1;
     private static int stuck, plusNet, unreadAfterKeypad, unreadConfirm;
-    private static String acceptKey = ""; private static long acceptAt, acceptFoto;
+    private static String acceptKey = ""; private static long acceptAt, acceptFoto; private static boolean provou;
     /** 5.19: leitura mais velha que isso não toca; o aceite precisa de duas leituras iguais dentro da janela. */
     static final long STALE_MS = 3500, ACCEPT_WINDOW_MS = 8000;
     /** 5.19: pede leituras novas da tela da 99 (o print sai em ~0,7 s, em vez de esperar 3 s com a tela parada). */
@@ -1336,7 +1336,7 @@ public final class Negocia99 {
                 // 5.19: a 2ª leitura é pedida na hora (com a tela parada ela só vinha depois de 4 s ou mais, e o aceite nunca acontecia)
                 boolean nova = !p.key.equals(acceptKey) || now - acceptAt > ACCEPT_WINDOW_MS, prova = nova && plans.size() == 1 && now - corEm > 3000 && Certa99.confere(String.join(" \n ", lines), p.offerCents > 0 ? p.offerCents : p.cents, p.km, Curta.pequena(p.cents) ? curtaCents : n99Cents); // 5.293: os números do cartão se confirmam: uma foto basta
                 if (nova && !prova) { acceptKey = p.key; acceptAt = now; acceptFoto = shotAt; Shot99.pressa(now); reread(s); return; }
-                log(s, "tempo do aceite: " + (now - (prova ? shotAt : acceptFoto)) + " ms desde a 1ª foto • " + (prova ? "1 foto, números conferem" : "2 fotos")); acceptKey = "";
+                provou = prova; acceptKey = "";
             }
             // 4.87: trava de segurança: um toque que não é "aceitar" nunca pode cair perto de um botão "Aceitar por".
             if (p.kind != 3) {
@@ -1350,6 +1350,7 @@ public final class Negocia99 {
             }
             done.put(p.key, now);
             tap(s, new Rect(p.box[0], p.box[1], p.box[2], p.box[3]));
+            if (p.kind == 3) { long fim = System.currentTimeMillis(), ini = provou ? shotAt : acceptFoto, lido = Shot99.lidoEm; log(s, "tempo do aceite: " + (fim - ini) + " ms da 1ª foto ao toque • " + (provou ? "1 foto, números conferem" : "2 fotos") + " • ler a foto " + Math.max(0, lido - shotAt) + " ms, decidir " + Math.max(0, now - lido) + " ms, tocar " + (fim - now) + " ms"); } // 5.295: toca primeiro, anota depois
             OfferLog99.mark(s.getFilesDir(), p.key, p.kind == 3 ? OfferLog99.ACEITOU : OfferLog99.NEGOCIOU, now);
             Busy.accepted99(p.text, now);
             final boolean ter = p.kind == 1 && p.why != null && p.why.startsWith(TERCEIRA_WHY); if (ter) { if (TERCEIRA.size() > 80) TERCEIRA.clear(); TERCEIRA.put(p.key, now); } // 5.263

@@ -69,7 +69,12 @@ public final class Busy {
         // 5.149: o valor que ficou no pedido pode passar um pouco do alvo (toques de +R$0,50: alvo R$10,00, pediu R$10,43); entre a oferta e o pedido + R$1,50 é a mesma corrida
         long lo = Math.min(askOffer, askAsked) - 5, hi = Math.max(askOffer, askAsked) + 150;
         if (ask99At > 0 && now - ask99At > ASK_MIN_MS && cents > 0 && (cents < lo || cents > hi)) askFreeAt = now;
+        if (cents > 0 && (cents < lo || cents > hi) && outraDepois(real99At, nav99At, home99Em, ride99Since, now)) { cancelled99(); home99N = 0; Pegou.nao("outra oferta na tela"); } // 5.295
     }
+    /** 5.295. Pura: aceite sem navegação nem tela da viagem, a 99 já voltou para "Buscando" e 20 s depois mostra outra oferta: o aceite não pegou (em 02/01 a trava teria barrado a seguinte, de R$13,79). */
+    public static boolean outraDepois(long aceite, long nav, long casa, long viagem, long now) { return aceite > 0 && viagem == 0 && nav < aceite - 1000 && casa > aceite + 8_000L && now - aceite > 20_000L && now - aceite < ACEITE_MS; }
+    /** 5.295: a 99 mostrou que a corrida existe (navegação ou tela da viagem)? Só o toque em Aceitar não basta para gravar. */
+    static boolean certa99(long now) { return ride99Since > 0 || nav99At > 0 && nav99At >= real99At - 1000 && now - nav99At < ACEITE_NAV_MS; }
     /** 5.206 (Eric, 15/12 16:44: "vi corrida a R$3 o km e ele não aceitou"): aceite na lista "Solicitações / escolha uma" é só um lance; se a lista continua
      *  mostrando ofertas, ninguém escolheu ainda. Lá a trava do aceite dura 20 s, não 3 min. */
     public static volatile boolean list99; public static final long LIST_LOCK_MS = 20_000L;
@@ -83,12 +88,12 @@ public final class Busy {
     private static volatile long home99Em; private static volatile int home99N;
     /** 5.264: a 99 voltou pra "Buscando" sem corrida aberta: o aceite não pegou (ou o pedido não foi aceito). Antes os outros apps ficavam 3 min sem internet, e o Rota até 25 min travado. */
     static String home99(long now) {
-        if (ride99Since > 0) { home99N = 0; return null; } if (now - home99Em > 60_000L) home99N = 0; if (home99N == 0 || now - home99Em >= 1500L) { home99N++; home99Em = now; }
+        if (ride99Since > 0) { home99N = 0; return null; } Pegou.casa(now); if (now - home99Em > 60_000L) home99N = 0; if (home99N == 0 || now - home99Em >= 1500L) { home99N++; home99Em = now; }
         boolean ac = justAccepted99(now); if (!naoPegou(ac, real99At, pendingAsk99(now) ? ask99At : 0, home99N, now)) return null;
         cancelled99(); home99N = 0; return ac ? "o aceite da 99 não virou corrida (voltou pra Buscando): solta os outros apps" : "o pedido na 99 não foi aceito (voltou pra Buscando): solta o Rota"; }
     /** 5.264: o aviso fixo de navegação da 99 aparece quando a corrida começa (29/12: 13:16, 14:03, 14:19), antes de o app ver a tela da viagem (1 a 3 min depois). */
     private static volatile long nav99At, fim99At;
-    static boolean nav99(long now) { if (ride99Since > 0 || now - fim99At < 60_000L || nav99At > 0 && now - nav99At < ACEITE_NAV_MS && real99At > releasedAt) return false; nav99At = now; if (!justAccepted99(now)) real99At = now; home99N = 0; return true; }
+    static boolean nav99(long now) { if (ride99Since > 0 || now - fim99At < 60_000L || nav99At > 0 && now - nav99At < ACEITE_NAV_MS && real99At > releasedAt) return false; nav99At = now; if (!justAccepted99(now)) real99At = now; home99N = 0; Pegou.sim(); return true; }
     /** Pura: por quanto tempo o aceite na 99 segura os outros apps sem ver a tela da viagem: lance na lista 20 s; aceite 6 min (era 3: em 29/12 13:18 a internet voltou no meio da busca); com o aviso de navegação 12 min. */
     public static final long ACEITE_MS = 6 * 60_000L, ACEITE_NAV_MS = 12 * 60_000L;
     public static long travaAceite(boolean lista, boolean navegando) { return navegando ? ACEITE_NAV_MS : lista ? LIST_LOCK_MS : ACEITE_MS; }
@@ -107,6 +112,7 @@ public final class Busy {
             ride99Lat = ride99Text.isEmpty() ? Double.NaN : last99Lat; ride99Lon = last99Lon;
             if (!ride99Text.isEmpty()) Geo.prefetch(ride99Text);
         }
+        if (since > 0 && since != ride99Since && init99) Pegou.sim(); // 5.295
         if (since > 0 && since != ride99Since && active != null) { try { Ultima.started(CopilotService.instance, "99", active.optLong("price_cents"), -1, -1, ride99Text); } catch (Throwable ignored) { } } // 5.170: aceite na mão também vai pro Dados da corrida
         if (since > 0 && since != ride99Since) { try { CopilotService s = CopilotService.instance; if (s != null && enabled(s) && inRota(s, System.currentTimeMillis())) conflict(System.currentTimeMillis()); } catch (Throwable ignored) { } } // 5.135
         if (ride99Since > 0 && since == 0) { fim99At = System.currentTimeMillis(); if (real99At <= ride99Since + 60_000L) { real99At = 0; nav99At = 0; } } // 5.264: acabou: o aceite dela não segura mais nada

@@ -37,14 +37,16 @@ public final class Achador {
         return best;
     }
     /** O bairro achado, ou null (ainda procurando, ou não achou). Fora da linha principal espera um pouco pela resposta. */
-    static LocalPoa.Local ver(String endereco) {
+    static LocalPoa.Local ver(String endereco) { return ver(endereco, true); }
+    /** espera = false: só deixa a pergunta andando (5.295: os dois endereços ao mesmo tempo, não um depois do outro). */
+    static LocalPoa.Local ver(String endereco, boolean espera) {
         final Context c = app; if (c == null) return null; final String k; try { k = pergunta(endereco); } catch (Throwable t) { return null; } if (k.isEmpty()) return null;
         Future<LocalPoa.Local> f; long now = System.currentTimeMillis();
         synchronized (CACHE) {
             LocalPoa.Local l = CACHE.get(k); if (l != null) return l; Long e = FALHOU.get(k); if (e != null && now - e < DE_NOVO_MS) return null;
             f = INDO.get(k); Long d0 = DESDE.get(k); if (f == null || d0 == null || now - d0 > 8000) { DESDE.put(k, now); if (DESDE.size() > 100) DESDE.clear(); if (INDO.size() > 20) INDO.clear(); if (tardou.size() > 100) tardou.clear(); FutureTask<LocalPoa.Local> t = new FutureTask<>(() -> busca(c, k, now)); INDO.put(k, t); pedidos++; f = t; IO.execute(t); }
         }
-        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return null; // nunca segura a tela
+        if (!espera || android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return null; // nunca segura a tela
         if (tardou.containsKey(k) && !f.isDone()) return null; // já esperou uma vez
         try { return f.get(ESPERA_MS, TimeUnit.MILLISECONDS); } catch (Throwable t) { tardou.put(k, now); return null; }
     }

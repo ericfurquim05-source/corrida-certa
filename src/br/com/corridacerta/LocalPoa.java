@@ -170,8 +170,10 @@ public final class LocalPoa {
     /** Pura: que lugar é este endereço? aqui = cidade do GPS quando o app não escreve a cidade (null = Porto Alegre; "" = fora da região). */
     public static Local local(String endereco, String aqui) { // 5.253: a mesma oferta é relida a cada 2 s: guarda a resposta pra não pesar no celular
         Local pend; String k = RUAS.size() + "|" + aqui + "|" + endereco; synchronized (PRONTOS) { Local l = PRONTOS.get(k); if (l == null) { if (PRONTOS.size() > 200) PRONTOS.clear(); PRONTOS.put(k, l = marca(calcula(endereco, aqui), endereco)); } if (l.nivel != NAO_SEI) return l; pend = l; }
-        Local g = Achador.ver(endereco); return g != null ? g : pend; // 5.258: não está no mapa da prefeitura: pergunta ao mapa do Android
+        if (ADIANTA.get()) { Achador.ver(endereco, false); return pend; } Local g = Achador.ver(endereco); return g != null ? g : pend; // 5.258: não está no mapa da prefeitura: pergunta ao mapa do Android
     }
+    private static final ThreadLocal<Boolean> ADIANTA = new ThreadLocal<Boolean>() { @Override protected Boolean initialValue() { return false; } };
+    /** 5.295: deixa a busca do endereço andando, sem esperar. */ static void adianta(String endereco, String aqui) { ADIANTA.set(true); try { local(endereco, aqui); } catch (Throwable ignored) { } finally { ADIANTA.set(false); } }
     private static final Map<String, Local> PRONTOS = new HashMap<>();
     /** Pura: o texto do endereço sem preço, km, botões e sinais, com vírgula entre as partes. */
     static String limpo(String endereco) { return " " + Receipt99.normalized(endereco == null ? "" : endereco).replaceAll("(?:\\bpor )?\\br ?[$s] ?\\d+(?:[.,]\\d{1,2})?(?: ?/ ?km)?", " , ").replaceAll("\\(?\\s*(?:\\d+ ?min\\w*\\.?)?\\s*[•,(]?\\s*\\d+(?:[.,]\\d+)? ?k?m\\b\\s*\\)?", " , ").replaceAll("\\b(?:tentando encontrar|a solicitacao de corrida expirou|nao afeta a ta|agendadas|ir agora|escolher|aceitar|verificad[oa]|esperando passageiro|bairro|exclusivo|tenho interesse)\\b", " , ").replaceAll("[|•·]", " ").replaceAll(" [-–—] ", " , ").replaceAll("[()]", " , ").replaceAll("(?:\\s*,)+\\s*", ", ").replaceAll("\\s+", " ") + " "; }

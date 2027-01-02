@@ -68,7 +68,8 @@ public final class Ultima {
         try { if (c != null) Store.prefs(c).edit().putString(PREF_LAST, r.json().toString()).apply(); } catch (Throwable ignored) { }
         try { Trail.log(c.getFilesDir(), "corrida aceita", app + " " + money(cents) + (r.km > 0 ? " • " + km1(r.km) + " km" : "") + (r.minutes > 0 ? " • " + Math.round(r.minutes) + " min" : "") + " • " + r.why); } catch (Throwable ignored) { }
         try { BubbleFace.refresh(); } catch (Throwable ignored) { }
-        if (auto && voiceOn(c)) try { Voz.say(c, Voz.aceitei(app), true); } catch (Throwable ignored) { } // 5.270: só o que o app aceitou, frase curta
+        if (auto && "99".equals(app)) Pegou.espera(r.at); // 5.295: na 99 fala só quando ela confirma
+        else if (auto && voiceOn(c)) try { Voz.say(c, Voz.aceitei(app), true); } catch (Throwable ignored) { } // 5.270: só o que o app aceitou, frase curta
     }
     public static boolean voiceOn(Context c) { try { return Store.prefs(c).getBoolean(PREF_VOZ, true); } catch (Throwable t) { return false; } }
 

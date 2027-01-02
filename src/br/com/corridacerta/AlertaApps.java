@@ -180,6 +180,7 @@ public final class AlertaApps {
     /** 5.257. Pura: por que o automático não pode mexer nesta oferta (vazio = as duas ruas foram reconhecidas e nenhuma é de risco). Nome solto do mapa não conta. */
     public static Set<String> motivos99(String texto, List<RiscoMetro.Item> mapa, String aqui, int hora) {
         String t = Receipt99.normalized(texto); List<Oferta> os = ofertas(java.util.Arrays.asList(BOTAO99.matcher(t).find() ? texto : texto + " aceitar")); Set<String> p = new LinkedHashSet<>();
+        for (Oferta o : os) if (!o.destino.isEmpty() && !o.busca.isEmpty()) { LocalPoa.adianta(o.busca, aqui); LocalPoa.adianta(o.destino, aqui); } // 5.295
         for (Oferta o : os) { if (o.destino.isEmpty() || o.busca.isEmpty()) { p.addAll(perigos(o.texto, false, mapa, true, hora)); p.add("endereço " + LocalPoa.NAO); continue; } Aviso a = avalia(o, mapa, true, aqui, hora, false); if (a != null) p.addAll(a.lugares); for (String e : new String[]{o.busca, o.destino}) { LocalPoa.Local l = LocalPoa.local(e, aqui); if (l.menosAgora(hora)) p.add(l.nome + " (menos pior: decide você)"); } /* 5.261: o automático não escolhe por ele */ }
         if (os.isEmpty()) p.add("endereço " + LocalPoa.NAO); return p;
     }
