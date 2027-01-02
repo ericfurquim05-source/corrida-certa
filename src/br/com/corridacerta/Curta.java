@@ -24,10 +24,11 @@ public final class Curta {
     public static void anota(String raw, double km) { if (!(km > 0)) return; double t = minutos(raw, km); long now = System.currentTimeMillis(); synchronized (LIDAS) { if (t <= 0) return; java.util.Iterator<double[]> i = LIDAS.iterator(); while (i.hasNext()) if (perto(i.next()[0], km)) i.remove(); LIDAS.addLast(new double[]{km, t, now}); while (LIDAS.size() > 30) LIDAS.removeFirst(); } }
     /** Os minutos que foram lidos, ou a conta pelo km. */
     public static double min(double km) { long now = System.currentTimeMillis(); double[] b = null; synchronized (LIDAS) { for (double[] x : LIDAS) if (now - x[2] < 90_000 && perto(x[0], km) && (b == null || Math.abs(x[0] - km) < Math.abs(b[0] - km))) b = x; } return b != null ? b[1] : km * MIN_POR_KM; }
+    /** 5.294: os minutos desta oferta foram lidos na tela? */ public static boolean leu(double km) { long now = System.currentTimeMillis(); synchronized (LIDAS) { for (double[] x : LIDAS) if (now - x[2] < 90_000 && perto(x[0], km)) return true; } return false; }
     public static boolean pequena(long cents) { return on && cents > 0 && cents < Negocia99.REGUA_MIN_CENTS; }
     /** Pura: passa nos dois? */
     public static boolean passa(long cents, double km, double min, long porKm, long porMin) { return km > 0 && cents >= Negocia99.REGUA_CURTA_MIN && cents >= km * porKm - 1e-6 && cents >= min * porMin - 1e-6; }
     public static boolean ok(long cents, double km) { return km > 0 && passa(cents, km, min(km), Negocia99.curtaCents, minCents); }
     public static String regra() { return "abaixo de R$10, " + Negocia99.money(Negocia99.curtaCents) + "/km e " + Negocia99.money(minCents) + "/min"; }
-    public static String conta(long cents, double km) { double m = min(km); return Negocia99.money(cents) + ": " + Negocia99.money(Math.round(cents / km)) + "/km e " + Negocia99.money(Math.round(cents / Math.max(1, m))) + "/min (" + Math.round(m) + " min)"; }
+    public static String conta(long cents, double km) { double m = min(km); return Negocia99.money(cents) + ": " + Negocia99.money(Math.round(cents / km)) + "/km e " + Negocia99.money(Math.round(cents / Math.max(1, m))) + "/min (" + Math.round(m) + (leu(km) ? " min)" : " min calculados, não estavam na tela)"); }
 }

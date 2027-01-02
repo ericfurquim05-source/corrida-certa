@@ -1334,7 +1334,7 @@ public final class Negocia99 {
             // uma leitura errada de km não aceita corrida abaixo da regra.
             if (p.kind == 3) {
                 // 5.19: a 2ª leitura é pedida na hora (com a tela parada ela só vinha depois de 4 s ou mais, e o aceite nunca acontecia)
-                boolean nova = !p.key.equals(acceptKey) || now - acceptAt > ACCEPT_WINDOW_MS, prova = nova && plans.size() == 1 && now - corEm > 3000 && Certa99.confere(String.join(" \n ", lines), p.offerCents > 0 ? p.offerCents : p.cents, p.km); // 5.293: os números do cartão se confirmam: uma foto basta
+                boolean nova = !p.key.equals(acceptKey) || now - acceptAt > ACCEPT_WINDOW_MS, prova = nova && plans.size() == 1 && now - corEm > 3000 && Certa99.confere(String.join(" \n ", lines), p.offerCents > 0 ? p.offerCents : p.cents, p.km, Curta.pequena(p.cents) ? curtaCents : n99Cents); // 5.293: os números do cartão se confirmam: uma foto basta
                 if (nova && !prova) { acceptKey = p.key; acceptAt = now; acceptFoto = shotAt; Shot99.pressa(now); reread(s); return; }
                 log(s, "tempo do aceite: " + (now - (prova ? shotAt : acceptFoto)) + " ms desde a 1ª foto • " + (prova ? "1 foto, números conferem" : "2 fotos")); acceptKey = "";
             }
